@@ -179,7 +179,48 @@ const SETUP = {
   },
   panel: () => { const s = MZ.state.player; s.view = 1; s.x = 0; s.z = -7; s.yaw = 0; s.pitch = 0; MZ.ui.panel(true); }
 };
-const ORDER = ['start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
+/* β0.4.0 区切り 4：町の建物 6 種の寄り（tn-<種類>-10m。建物の正面から 10m・一人称）と遠景（tn-<種類>-60m）、舗装道路の通り（paved）、集合住宅が並ぶ町の見下ろし（aptview）。
+   文字列の SETUP は、そのまま実行する（種類と距離を埋めこむため） */
+const TOWNK = { apartment: [4, 12.4, -0.3], powerplant: [3, 16.5, -0.35], school: [3, 8, -0.1], watertower: [2, 11.1, -0.35], farm: [4, 5, 0.05], mine: [3, 9, -0.1] };
+const townShot = (k, dist) => `(() => {
+  MZ.cancelBuild(); MZ.noSave = true; MZ.ui.panel(false);
+  MZ.town.list().filter(b => b.t !== 'hut').forEach(b => MZ.remove(b.id));
+  const s = MZ.state; s.stage = 3; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+  MZ.world.nodes.forEach(nd => { if (nd.gx >= 20 && nd.gx <= 100 && nd.gz >= -20 && nd.gz <= 70) MZ.world.take(nd.idx, -1); });
+  const w = ${TOWNK[k][0]}, gx = 60, gz = 52;
+  MZ.place(${JSON.stringify(k)}, gx, gz, 0);
+  const cx = (gx - 60) * 2 + w, cz = (gz - 60) * 2 + w;
+  s.player.x = cx + 1.5; s.player.z = cz - w - ${dist}; s.player.yaw = -0.12; s.player.pitch = ${dist >= 60 ? 0.02 : TOWNK[k][2]}; s.player.view = 1;
+})()`;
+Object.keys(TOWNK).forEach(k => { SETUP['tn-' + k + '-10m'] = townShot(k, 10); SETUP['tn-' + k + '-60m'] = townShot(k, 60); });
+/* 舗装道路の通り（一人称）：石畳から舗装道路へつながる通りの両側に集合住宅・家・学校・給水塔（縁石と、石畳との境が見える） */
+SETUP.paved = () => {
+  MZ.cancelBuild(); MZ.noSave = true; MZ.ui.panel(false);
+  MZ.town.list().filter(b => b.t !== 'hut').forEach(b => MZ.remove(b.id));
+  const s = MZ.state; s.stage = 3; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+  MZ.world.nodes.forEach(nd => { if (nd.gx >= 40 && nd.gx <= 90 && nd.gz >= 40 && nd.gz <= 75) MZ.world.take(nd.idx, -1); });
+  for (let g = 40; g <= 59; g++) MZ.place('stoneroad', g, 64, 0);
+  for (let g = 60; g <= 88; g++) MZ.place('pavedroad', g, 64, 0);
+  for (let g = 44; g <= 63; g++) MZ.place('pavedroad', 66, g, 0);
+  [62, 68, 74, 80].forEach(g => MZ.place('apartment', g, 60, 0));
+  [62, 68, 72].forEach(g => MZ.place('house', g, 65, 0));
+  MZ.place('school', 76, 65, 0); MZ.place('watertower', 81, 65, 0);
+  s.player.x = 2; s.player.z = 9; s.player.yaw = Math.PI / 2; s.player.pitch = 0.06; s.player.view = 1;
+};
+/* 集合住宅が並ぶ町の見下ろし（三人称・高い所） */
+SETUP.aptview = () => {
+  MZ.cancelBuild(); MZ.noSave = true; MZ.ui.panel(false);
+  MZ.town.list().filter(b => b.t !== 'hut').forEach(b => MZ.remove(b.id));
+  const s = MZ.state; s.stage = 3; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+  MZ.world.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 100 && nd.gz >= 30 && nd.gz <= 80) MZ.world.take(nd.idx, -1); });
+  for (let g = 34; g <= 96; g++) MZ.place('pavedroad', g, 58, 0);
+  for (let c = 0; c < 6; c++) MZ.place('apartment', 36 + c * 6, 54, 0);
+  for (let c = 0; c < 5; c++) MZ.place('apartment', 62 + c * 6, 59, 2);
+  MZ.place('powerplant', 88, 66, 0); MZ.place('school', 90, 52, 0); MZ.place('watertower', 78, 69, 0);
+  MZ.T.view3 = { back: 60, up: 0 };
+  s.player.x = 4; s.player.z = -32; s.player.yaw = 0; s.player.pitch = 0.62; s.player.view = 3;
+};
+const ORDER = ['tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-powerplant-60m', 'tn-school-10m', 'tn-school-60m', 'tn-watertower-10m', 'tn-watertower-60m', 'tn-farm-10m', 'tn-farm-60m', 'tn-mine-10m', 'tn-mine-60m', 'paved', 'aptview', 'start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
 
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -202,7 +243,15 @@ const ORDER = ['start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work
     const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);
     for (const name of ORDER) {
       if (ONLY.length && !ONLY.includes(name)) continue;
-      await page.evaluate('(' + SETUP[name].toString() + ')()');
+      await page.evaluate(typeof SETUP[name] === 'string' ? SETUP[name] : '(' + SETUP[name].toString() + ')()');
+      /* β0.4.0：段階が村以上なら、町の組（町の建物・舗装道路の絵）を読んで待つ（β0.1.0 には無い） */
+      await page.evaluate(() => { const A = window.MZ.gfx && MZ.gfx.assets; if (A && A.townCheck) A.townCheck(); });
+      await page.waitForFunction(() => {
+        const G = window.MZ.gfx, A = G && G.assets; if (!A || !A.townOn) return true;
+        if (A.done < A.total) return false; if (!A.townOn()) return true;
+        const g = G.looks.state.glb, low = G.key === 'low';
+        return ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far)) && !!G.ground.plugin.asp;
+      }, null, { timeout: 240000 }).catch(() => { console.log('  町の絵が届かなかった', name); });
       /* 並べ直しを待たずに強制（β0.2.0 のときだけ）。そのあと描かせる */
       await page.evaluate(() => { if (window.MZ.gfx && MZ.gfx.nodes) { const s = MZ.state.player; MZ.gfx.nodes.flush(); MZ.gfx.grass.layout(s.x, s.z); if (MZ.gfx.looks.nearTick) MZ.gfx.looks.nearTick(1, true); if (MZ.gfx.fire.smokeTick) MZ.gfx.fire.smokeTick(s.x, s.z); } });
       await frames(q === 'high' ? 2 : 4);

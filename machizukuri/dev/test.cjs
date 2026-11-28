@@ -1465,7 +1465,7 @@ const HELPERS = () => {
       bs.forEach((o, i) => { out[i].mode = o.mode; out[i].xf = o.xf.length; out[i].xfOn = o.xf.length > 0 && o.xf[0].isEnabled(); out[i].baseOn = o.inst[0].isEnabled(); });
       return { out, tris: G.tris() };
     });
-    ok('高→低→高のあと、建物が全部描かれる（遠く用も GLB で付け直されている。70m 先では最遠（小屋・木の家・作業台だけ別ファイル）に切りかわる）', bd.out.length >= 4 && bd.out.every(o => o.n >= 1 && !o.disposed && o.farCode === false && (({ hut: 1, house: 1, bench: 1 }[o.k]) ? (o.mode === 'xfar' && o.xf >= 1 && o.xfOn && !o.baseOn) : (o.mode === 'far' && o.baseOn))), '読み直しが終わるまで ' + twait + 'ms ' + JSON.stringify(bd));
+    ok('高→低→高のあと、建物が全部描かれる（遠く用も GLB で付け直されている。70m 先では最遠（β0.4.0 から全部の建物に別ファイル）に切りかわる）', bd.out.length >= 4 && bd.out.every(o => o.n >= 1 && !o.disposed && o.farCode === false && (({ hut: 1, house: 1, bench: 1, well: 1, kiln: 1 }[o.k]) ? (o.mode === 'xfar' && o.xf >= 1 && o.xfOn && !o.baseOn) : (o.mode === 'far' && o.baseOn))), '読み直しが終わるまで ' + twait + 'ms ' + JSON.stringify(bd));
     await a.c.close();
   }
 
@@ -1512,6 +1512,58 @@ const HELPERS = () => {
     ok('btex：m_wood_col_1024 が読めないと、小屋・木の家・きこり小屋・井戸・工房・商店・倉庫だけ近く用がコードの形（ほかは GLB のまま）', codeSet.every(k => w[k] === false) && glbSet.every(k => w[k] === true), JSON.stringify(w));
     ok('btex：読めないときもページのエラーは 0（Failed to load resource のぞく）', c2.list.filter(BAD_RES).length === 0, c2.list.filter(BAD_RES).slice(0, 3).join(' | '));
     await c2.c.close();
+  }
+
+  /* β0.4.0 区切り 3：町の絵（集合住宅・発電所・学校・給水塔・農場・鉱山の GLB と、舗装道路の写真・コンクリートの写真）は、段階が「村」になってから待ち行列に入れる。
+     今の建物の最遠（れんがの家・井戸・畑・きこり小屋・かまど・炉・たき火・工房）は最初から読む。画質を変えても同じ決まり */
+  {
+    const reqs = [], TOWN = /b_(apartment|powerplant|school|watertower|farm|mine)(_far|_xfar)?\.glb|tex\/asphalt_|m_concrete_/;
+    const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await begin2(a.pg); await loaded(a.pg); await settle(a.pg, 2);
+    const xs = ['bhouse', 'well', 'field', 'lumber', 'kiln', 'furnace', 'fire', 'workshop'];
+    const pre = reqs.filter(u => TOWN.test(u)).length, pst = await ev(a.pg, () => ({ stage: MZ.state.stage, asked: MZ.gfx.assets.townAsked, on: MZ.gfx.assets.townOn(), groups: MZ.gfx.assets.groupsFor('mid').filter(g => g.town).length, glb: !!MZ.gfx.looks.state.glb.apartment && !!MZ.gfx.looks.state.glb.apartment.near }));
+    ok('町の組：開拓の段階では、町の建物・舗装道路・コンクリートの絵を 1 本も取りに行かない（待ち行列にも入っていない）', pre === 0 && pst.stage === 0 && !pst.asked && !pst.on && pst.groups === 0 && !pst.glb, JSON.stringify([pre, pst]));
+    ok('町の組：今の建物の最遠 8 種は最初から読む', xs.every(k => reqs.some(u => u.indexOf('models/b_' + k + '_xfar.glb') === 0)), xs.filter(k => !reqs.some(u => u.indexOf('models/b_' + k + '_xfar.glb') === 0)).join(','));
+    /* 画質を変えても、村より前は同じ（低 → 中） */
+    await ev(a.pg, () => MZ.gfx.setQuality('low')); await loaded(a.pg);
+    await ev(a.pg, () => MZ.gfx.setQuality('mid')); await loaded(a.pg); await settle(a.pg, 2);
+    ok('町の組：画質を変えても（中 → 低 → 中）、村より前は読まない', reqs.filter(u => TOWN.test(u)).length === 0, reqs.filter(u => TOWN.test(u)).join(','));
+    /* 村になる（人口 50。段階は stageCheck が上げる）：町の組が入り、その直後に置いた鉱山はコードの形、届いたら GLB に差しかえる */
+    const v0 = await ev(a.pg, () => {
+      const s = MZ.state; MZ.noSave = true; Object.keys(s.inv).forEach(k => { s.inv[k] = 9999; });
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 40 && nd.gx <= 80 && nd.gz >= 40 && nd.gz <= 80) MZ.world.take(nd.idx, -1); });
+      s.pop = MZ.STAGES[MZ.T.villageStage].pop; MZ.town.stageCheck(true);
+      const placed = MZ.place('mine', 52, 56, 0);
+      return { stage: s.stage, vs: MZ.T.villageStage, asked: MZ.gfx.assets.townAsked, placed, src: MZ.gfx.look('mine').src, groups: MZ.gfx.assets.groupsFor('mid').filter(g => g.town).length };
+    });
+    ok('町の組：村になると町の組が待ち行列に入る。GLB が届く前に置いた鉱山はコードの形で出る', v0.stage === v0.vs && v0.asked && v0.placed && v0.src === 'code' && v0.groups >= 20, JSON.stringify(v0));
+    await loaded(a.pg);
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].every(k => g[k] && g[k].near && g[k].far && g[k].xfar); }, null, { timeout: 180000 }).catch(() => { });
+    await settle(a.pg, 2);
+    const v1 = await ev(a.pg, () => {
+      const G = MZ.gfx, g = G.looks.state.glb, o = Object.values(MZ.town.meshes).find(m => m.key === 'mine'), pl = G.ground.plugin;
+      return { src: G.look('mine').src, swapped: !!o && !!o.inst[0] && o.inst[0].sourceMesh !== MZ.getModel('mine'), all: ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].map(k => !!(g[k] && g[k].near && g[k].far && g[k].xfar)), asp: !!pl.asp, aspN: !!pl.aspN, aspO: !!pl.aspO, failed: G.assets.failed.slice() };
+    });
+    const post = reqs.filter(u => TOWN.test(u));
+    const need = ['b_apartment.glb', 'b_apartment_far.glb', 'b_apartment_xfar.glb', 'b_mine.glb', 'b_mine_xfar.glb', 'b_school.glb', 'b_farm.glb', 'b_watertower.glb', 'b_powerplant.glb', 'tex/asphalt_col.jpg', 'tex/asphalt_nrm_s.jpg', 'm_concrete_col_512.jpg', 'm_concrete_nrm_512.jpg', 'm_concrete_orm_512.jpg'];
+    ok('町の組：村になってから届く（町の建物 6 種の近く用・遠く用・最遠、アスファルトの col と nrm_s（中）、コンクリートの写真 3 枚）。鉱山は GLB に差しかわり、舗装道路の写真が地面の材質に入る', need.every(n => post.some(u => u.indexOf(n) >= 0 || u.indexOf('models/' + n) >= 0)) && v1.src === 'glb' && v1.swapped && v1.all.every(Boolean) && v1.asp && v1.aspN && !v1.aspO && v1.failed.length === 0, JSON.stringify([post.length, need.filter(n => !post.some(u => u.indexOf(n) >= 0)), v1]));
+    ok('町の組：中ではアスファルトの orm・nrm（高用）・col_s（低用）は読まない', !post.some(u => /asphalt_orm|asphalt_nrm\.jpg|asphalt_col_s/.test(u)), post.filter(u => /asphalt/.test(u)).join(','));
+    ok('町の組：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+    /* つづきから読んだ街がもう町なら、はじめから町の組を読む */
+    const reqs2 = [], raw = require('fs').readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b032-town.json'), 'utf8');
+    const b = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs2.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await b.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); } } catch (e) { /* なし */ } }, raw);
+    await b.pg.goto(URL);
+    await b.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    const reqBefore = reqs2.filter(u => TOWN.test(u)).length;
+    await b.pg.click('#tbtn .go');
+    await b.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    await loaded(b.pg);
+    await b.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return g.apartment && g.apartment.near; }, null, { timeout: 180000 }).catch(() => { });
+    const st2 = await ev(b.pg, () => ({ stage: MZ.state.stage, apt: !!(MZ.gfx.looks.state.glb.apartment && MZ.gfx.looks.state.glb.apartment.near), asp: !!MZ.gfx.ground.plugin.asp }));
+    ok('町の組：つづきから読んだ街が町なら、「はじめる」を押してから町の組を読む（押す前は読まない）', reqBefore === 0 && reqs2.some(u => /b_apartment\.glb/.test(u)) && st2.stage === 3 && st2.apt && st2.asp, JSON.stringify([reqBefore, st2]));
+    await b.c.close();
   }
 
   }
@@ -1705,7 +1757,7 @@ const HELPERS = () => {
       ok('三角形の上限（' + q + '）：' + lim[q] + ' 以下', tr[q] <= lim[q], tr[q]);
     }
     console.log('  三角形（建物 20・住民 60 の場面）', JSON.stringify(tr));
-    ok('草の株の数は、予算の草 ÷ 1 株の三角形（30）：低 2,200・中 5,000・高 15,000', grs.low === 2200 && grs.mid === 5000 && grs.high === 15000, JSON.stringify(grs));
+    ok('草の株の数は、予算の草 ÷ 1 株の三角形（30）：低 2,200・中 4,000・高 11,667', grs.low === 2200 && grs.mid === 4000 && grs.high === 11667, JSON.stringify(grs));
     ok('三角形が区切り 3 のとき（低 288,230・中 893,712・高 1,623,956）以下（建物 20・住民 60 の場面。下がってよい）', ['low:288230', 'mid:893712', 'high:1623956'].every(t => { const [q, v] = t.split(':'); return tr[q] <= +v * 1.01; }), JSON.stringify(tr));
     await ev(a.pg, () => MZ.gfx.setQuality('low'));
     await settle(a.pg, 3);
@@ -1990,7 +2042,7 @@ const HELPERS = () => {
       return { n, okAll: okAll.every(Boolean), people: MZ.town.pgroups.reduce((x, g) => x + g.n, 0), land: s.land.length, best: best.map(Math.round), kinds: new Set(bs.map(b => b.t)).size };
     });
     ok('重い場面：9 区画・建物 150 軒（小屋のほか 11 種）・石畳と土の道・人口 200（歩く姿は 60 人）', sc.n === 150 && sc.okAll && sc.land === 9 && sc.people === 60 && sc.kinds === 12, JSON.stringify(sc));
-    const lim = { low: 300000, mid: 900000, high: 1700000 }, nmax = { low: 0, mid: 4, high: 8 }, rep = {};
+    const lim = { low: 300000, mid: 900000, high: 1700000 }, nmax = { low: 0, mid: 8, high: 16 }, tmax = { low: 0, mid: 80000, high: 160000 }, rep = {};
     for (const q of ['low', 'mid', 'high']) {
       await ev(a.pg, q => MZ.gfx.setQuality(q), q);
       await loaded(a.pg); await settle(a.pg, 2);
@@ -2019,10 +2071,10 @@ const HELPERS = () => {
             const c = /^grass/.test(nm) ? '草' : /tree|leaf|wood|stump/i.test(nm) ? '木' : /terrain|mount|fence|out|ground/i.test(nm) ? '地面など' : m.sourceMesh ? '建物' : /person|player|leg|arm|body/.test(nm) ? '人' : 'その他（岩・低木・石・鉱脈・飾りなど）';
             cat[c] = (cat[c] || 0) + Math.round(t);
           }
-          return { tris: G.tris(), active: st.activeMeshes, near: st.nearBuildings, budget: st.budget, frozen: insts.length > 0 && insts.every(i => i.isWorldMatrixFrozen), n: insts.length, cat };
+          return { tris: G.tris(), active: st.activeMeshes, near: st.nearBuildings, nearTris: G.looks.state.nearSum, budget: st.budget, frozen: insts.length > 0 && insts.every(i => i.isWorldMatrixFrozen), n: insts.length, cat };
         }, v);
         rep[q + v] = r;
-        ok('重い場面（' + q + '・' + v + '）：三角形 ' + r.tris + ' が上限 ' + lim[q] + ' 以下。近く用の建物 ' + r.near + ' 軒（上限 ' + nmax[q] + '）。建物のインスタンス ' + r.n + ' 個は行列を固定', r.tris <= lim[q] && r.near <= nmax[q] && r.frozen, JSON.stringify(r));
+        ok('重い場面（' + q + '・' + v + '）：三角形 ' + r.tris + ' が上限 ' + lim[q] + ' 以下。近く用の建物 ' + r.near + ' 軒（上限 ' + nmax[q] + '）・近く用の三角形 ' + r.nearTris + '（上限 ' + tmax[q] + '）。建物のインスタンス ' + r.n + ' 個は行列を固定', r.tris <= lim[q] && r.near <= nmax[q] && r.nearTris <= tmax[q] && r.frozen, JSON.stringify(r));
       }
     }
     /* 予算の手順：草 → 建物の近く用の距離 → 木の近く用の距離の順に 1 段ずつ下げ、逆の順にもどす。採れる物は nodeFar より遠いと出ない */
@@ -2044,6 +2096,61 @@ const HELPERS = () => {
     ok('採れる物は nodeFar（高 250m）より遠いと、どの入れ物にも入らない', bo.farShown === 0, bo.farShown);
     console.log('  重い場面（報告用）', JSON.stringify(rep));
     ok('重い場面でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.4.0 区切り 3：重い場面（9 区画・建物 260 軒＝集合住宅 30・発電所 4・学校 3・給水塔 7・農場 14・鉱山 3 ＋ 今の建物 199・人口 1000）。本物の GLB で、中の一人称・三人称が上限以下。
+     近く用の合計が Q.nearTris（8 万）以下。高・低も入れた表は dev/heavy-b040.cjs（claude/測定-b040-3.md） */
+  {
+    const a = await open2({ pref: 'mid', viewport: { width: 480, height: 300 } });
+    await begin2(a.pg);
+    const sc = await ev(a.pg, () => {
+      const s = MZ.state, W = MZ.world; MZ.noSave = true; W.engine.stopRenderLoop();
+      s.stage = 3; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999999; });
+      MZ.gfx.assets.townCheck();
+      const okAll = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, -1], [-1, 1]].map(c => MZ.expand(c[0], c[1]));
+      const olds = ['house', 'bhouse', 'house', 'well', 'field', 'bigfield', 'shop', 'workshop', 'quarry', 'claypit', 'storehouse', 'lumber', 'house', 'bhouse'];
+      const towns = [].concat(Array(4).fill('powerplant'), Array(3).fill('school'), Array(7).fill('watertower'), Array(14).fill('farm'), Array(3).fill('mine'));
+      const seq = []; for (let i = 0; i < 199; i++) seq.push(olds[i % olds.length]);
+      towns.forEach((t, i) => seq.splice(Math.round((i + 0.5) * 230 / towns.length), 0, t));
+      let n = 0, k = 0;
+      const clear = (gx, gz, r) => W.nodes.forEach(nd => { if (Math.abs(nd.gx - gx) <= (r || 3) && Math.abs(nd.gz - gz) <= (r || 3)) W.take(nd.idx, -1); });
+      const put = (gx0, gz0, cols, rows, cnt, step) => { for (let r = 0; r < rows && cnt > 0; r++) for (let c = 0; c < cols && cnt > 0; c++) { const gx = gx0 + c * step, gz = gz0 + r * step; clear(gx, gz); if (MZ.place(seq[k++ % seq.length], gx, gz, (r + c) % 4)) { n++; cnt--; } } };
+      for (let g = 20; g <= 230; g++) { clear(g, 62, 2); MZ.place('stoneroad', g, 62, 0); }
+      for (let g = 20; g <= 100; g++) { clear(80, g, 2); MZ.place('road', 80, g, 0); }
+      put(26, 26, 10, 5, 50, 5); put(130, 30, 10, 6, 60, 5); put(26, 126, 10, 3, 20, 5); put(130, 126, 10, 2, 20, 5); put(26, 70, 10, 5, 50, 5); put(130, 150, 10, 3, 30, 5);
+      let na = 0; for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) { const gx = 90 + c * 6, gz = 26 + r * 6; clear(gx, gz, 4); if (MZ.place('apartment', gx, gz, (r + c) % 4)) na++; }
+      s.pop = 1000; s.timers.migrate = -1e6; MZ.town.resDirty = true; MZ.tick(1); MZ.town.render(1);
+      const bs = MZ.town.list().filter(b => b.t !== 'road' && b.t !== 'stoneroad' && b.t !== 'hut'), pos = bs.map(b => MZ.town.center(b)), cnt = {}; bs.forEach(b => { cnt[b.t] = (cnt[b.t] || 0) + 1; });
+      let best = pos[0], bc = -1; pos.forEach(p => { const c = pos.filter(o => Math.hypot(o[0] - p[0], o[1] - p[1]) < 40).length; if (c > bc) { bc = c; best = p; } });
+      const aps = MZ.town.list().filter(b => b.t === 'apartment').map(b => MZ.town.center(b));
+      window.VIEWS = { 混んだ所: best, 集合住宅の固まり: [aps.reduce((x, p) => x + p[0], 0) / aps.length, aps.reduce((x, p) => x + p[1], 0) / aps.length] };
+      return { n: bs.length, na, okAll: okAll.every(Boolean), land: s.land.length, pop: s.pop, people: MZ.town.pgroups.reduce((x, g) => x + g.n, 0), cnt };
+    });
+    ok('重い場面（260 軒）：9 区画・建物 260 軒（集合住宅 30・発電所 4・学校 3・給水塔 7・農場 14・鉱山 3）・人口 1000（歩く姿は 60 人のまま）', sc.n === 260 && sc.na === 30 && sc.okAll && sc.land === 9 && sc.pop === 1000 && sc.people === 60 && sc.cnt.apartment === 30 && sc.cnt.powerplant === 4 && sc.cnt.school === 3 && sc.cnt.watertower === 7 && sc.cnt.farm === 14 && sc.cnt.mine === 3, JSON.stringify(sc));
+    await loaded(a.pg);
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].every(k => g[k] && g[k].near && g[k].far && g[k].xfar); }, null, { timeout: 300000 });
+    const rep2 = {};
+    for (const vname of ['混んだ所', '集合住宅の固まり']) for (const v of ['一人称', '三人称']) {
+      const r = await ev(a.pg, ({ v, vname }) => {
+        const s = MZ.state.player, G = MZ.gfx, b = window.VIEWS[vname];
+        s.x = b[0]; s.z = b[1] - 6; s.yaw = 0;
+        if (v === '一人称') { s.view = 1; s.pitch = 0; } else { s.view = 3; s.pitch = 0.5; }
+        MZ.player.updateCamera(0.016);
+        G.grass.setScale(1); G.dyn.houseCut = 0; G.dyn.treeF = 1;
+        let steps = 0;
+        for (let i = 0; i < 60; i++) { G.looks.nearTick(1, true); G.nodes.flush(); G.grass.layout(s.x, s.z); const t = G.tris(); if (t <= G.Q[G.key].trisMax) break; G.budgetStep(t); steps++; }
+        G.looks.nearTick(1, true); G.nodes.flush(); G.grass.layout(s.x, s.z);
+        const apt = Object.values(MZ.town.meshes).filter(o => o.key === 'apartment');
+        return { tris: G.tris(), steps, near: MZ.stats().nearBuildings, nearTris: G.looks.state.nearSum, aptNear: apt.filter(o => o.nearOn).length, aptFar: apt.filter(o => !o.nearOn && o.inst[0] && o.inst[0].isEnabled()).length };
+      }, { v, vname });
+      rep2[vname + v] = r;
+      ok('重い場面（260 軒・中・' + vname + '・' + v + '）：三角形 ' + r.tris + ' が上限 900,000 以下。近く用 ' + r.near + ' 軒・' + r.nearTris + ' 三角形（上限 8 軒・80,000）', r.tris <= 900000 && r.near <= 8 && r.nearTris <= 80000 && r.near >= 1, JSON.stringify(r));
+    }
+    const tm = await ev(a.pg, () => { const G = MZ.gfx, avg = (f, n) => { f(); const t0 = performance.now(); for (let i = 0; i < n; i++) f(); return (performance.now() - t0) / n; }; MZ.state.timers.migrate = -1e6; return +(avg(() => { MZ.town.resDirty = true; MZ.tick(1); }, 10) + avg(() => MZ.town.render(1), 10) + avg(() => G.looks.nearTick(1, true), 10)).toFixed(2); });
+    ok('重い場面（260 軒・人口 1000）：町の仕事（移住・割り振り・住民の姿・近くの建物の係）が 1 フレーム 2ms 以下（' + tm + 'ms）', tm <= 2, tm);
+    console.log('  重い場面 260 軒（報告用）', JSON.stringify(rep2));
+    ok('重い場面（260 軒）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
   }

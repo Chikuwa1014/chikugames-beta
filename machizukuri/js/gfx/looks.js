@@ -47,6 +47,7 @@
   function loadBuild(key) {
     const d = G.BUILD_MODELS[key];
     if (!d) return;
+    if (d.town && !A.townOn()) return;   // 町の建物の GLB は、村になってから取りに行く
     const g = L.glb[key] = L.glb[key] || { near: null, far: null, xfar: null };
     L.pend = L.pend || {};
     const low = L.key === 'low', todo = [];
@@ -61,6 +62,8 @@
     if (!low || !sep) one('far', d.far, true);
     if (sep) one('xfar', d.xfar, true);
   }
+  /* 町の建物の GLB を読みはじめる（村になったとき。assets.js の loadTown から） */
+  function loadTown() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].town) loadBuild(k); }); }
   function apply(key) {
     L.key = key;
     Object.keys(G.BUILD_MODELS).forEach(loadBuild);
@@ -131,12 +134,13 @@
   function repose() { L.objs.forEach(o => o.build()); }
 
   /* 近くの建物の係：0.5 秒に 1 回、(1) 主人公からの距離で 遠く用／最遠／見えない を決め（境は 3m の余裕をもたせる）、(2) 近く用の距離以内の建物を近い順に並べ、上位 nearMax 軒だけに近く用を置く（遠く用は隠す）。
-     はずれた建物は近く用を片づけて遠く用にもどす。近く用を置くのは 1 回に 2 軒まで（ちらつき・かたまりを防ぐ）。force が true なら、数をかぎらず今すぐ（試験用） */
+     はずれた建物は近く用を片づけて遠く用にもどす。近く用を置くのは 1 回に 2 軒まで（ちらつき・かたまりを防ぐ）。上位 nearMax 軒、かつ近く用の三角形の合計が Q.nearTris 以下（β0.4.0）。force が true なら、数をかぎらず今すぐ（試験用） */
   const _cand = [];
   function nearTick(dt, force) {
     L.nacc += dt;
     if (!force && L.nacc < 0.5) return;
     L.nacc = 0;
+    if (G.assets && !G.assets.townAsked) G.assets.townCheck();   // 村になっていたら、町の絵を読みはじめる（段階が上がったとき・つづきから・画質を変えたときは、そこからも呼ぶ）
     const q = G.Q[L.key], st = MZ.state && MZ.state.player;
     if (!st) return;
     const useNear = L.key !== 'low' && q.nearMax > 0;
@@ -153,9 +157,24 @@
       else if (o.nearOn) o.setNear(false);
     });
     _cand.sort((a, b) => a.d2 - b.d2);
-    for (let i = q.nearMax; i < _cand.length; i++) if (_cand[i].nearOn) _cand[i].setNear(false);
+    /* 近い順に、近く用の三角形の合計が q.nearTris に収まる（かつ nearMax 軒まで）所まで使う。入らない建物に当たったら、そこから先（遠い建物）は使わない */
+    let sum = 0, cut = _cand.length;
+    for (let i = 0; i < _cand.length; i++) {
+      const t = nearTrisOf(_cand[i].key);
+      if (i >= q.nearMax || sum + t > q.nearTris) { cut = i; break; }
+      sum += t;
+    }
+    for (let i = cut; i < _cand.length; i++) if (_cand[i].nearOn) _cand[i].setNear(false);
+    L.nearSum = sum;
     let add = force ? 1e9 : 2;
-    for (let i = 0; i < _cand.length && i < q.nearMax && add > 0; i++) if (!_cand[i].nearOn && _cand[i].setNear(true)) add--;
+    for (let i = 0; i < cut && add > 0; i++) if (!_cand[i].nearOn && _cand[i].setNear(true)) add--;
+  }
+  /* 種類ごとの近く用の三角形（読んだ近く用の GLB のメッシュの合計。種類ごとに 1 回数えて、そのメッシュの配列に持つ）。近く用が無い（コードの形・低）は 0 */
+  function nearTrisOf(key) {
+    const g = L.glb[key], ms = g && g.near;
+    if (!ms) return 0;
+    if (ms._tris == null) ms._tris = Math.round(ms.reduce((a, m) => a + m.getTotalIndices() / 3, 0));
+    return ms._tris;
   }
   L.nacc = 0;
   /* 煙の出る位置（世界の座標）。GLB の空ノード smoke（近く用か遠く用）があればその位置、無ければ（コードの形も）既定の位置を、建物の向きで回して足す */
@@ -410,6 +429,6 @@
   }
 
   G.look = look; G.put = put; G.preview = preview; G.setPreviewOk = setPreviewOk; G.repose = repose;
-  G.looks = { apply, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, playerModel, holdTool, toolClones, onPlayer: null };
+  G.looks = { apply, loadTown, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, playerModel, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

@@ -18,7 +18,10 @@
      BTEX は「高と中で読む」写真の名前（法線の 1024 は高だけ。中は texUrl で 512 に読みかえる）。BTEX_USERS は写真を使う GLB の名前（写真がそろってから読む）。
      足すときは、写真を assets/models/tex/ に置き（APP11 を抜いてから）、ここへ足す */
   G.BTEX = ['m_bark_col_1024.jpg', 'm_bark_col_512.jpg', 'm_bark_nrm_1024.jpg', 'm_bark_nrm_512.jpg', 'm_bark_orm_512.jpg', 'm_brick_col_1024.jpg', 'm_brick_nrm_1024.jpg', 'm_brick_orm_512.jpg', 'm_clay_col_1024.jpg', 'm_clay_nrm_1024.jpg', 'm_clay_orm_512.jpg', 'm_hwood_col_512.jpg', 'm_hwood_nrm_512.jpg', 'm_hwood_orm_512.jpg', 'm_iron_col_256.jpg', 'm_iron_nrm_256.jpg', 'm_iron_orm_256.jpg', 'm_leather_col_512.jpg', 'm_leather_nrm_512.jpg', 'm_leather_orm_512.jpg', 'm_linen_col_512.jpg', 'm_linen_nrm_512.jpg', 'm_linen_orm_512.jpg', 'm_mud_col_1024.jpg', 'm_mud_nrm_1024.jpg', 'm_mud_orm_512.jpg', 'm_rust_col_512.jpg', 'm_rust_nrm_512.jpg', 'm_rust_orm_512.jpg', 'm_soil_col_1024.jpg', 'm_soil_nrm_1024.jpg', 'm_soil_orm_512.jpg', 'm_steel_col_512.jpg', 'm_steel_nrm_512.jpg', 'm_steel_orm_512.jpg', 'm_stone_col_1024.jpg', 'm_stone_col_256.jpg', 'm_stone_col_512.jpg', 'm_stone_nrm_1024.jpg', 'm_stone_nrm_256.jpg', 'm_stone_nrm_512.jpg', 'm_stone_orm_256.jpg', 'm_stone_orm_512.jpg', 'm_straw_col_512.jpg', 'm_straw_nrm_512.jpg', 'm_straw_orm_512.jpg', 'm_wood_col_1024.jpg', 'm_wood_col_512.jpg', 'm_wood_nrm_1024.jpg', 'm_wood_nrm_512.jpg', 'm_wood_orm_512.jpg'];
-  G.BTEX_USERS = ['b_hut', 'b_house', 'b_bhouse', 'b_well', 'b_fire', 'b_kiln', 'b_furnace', 'b_field', 'b_lumber', 'b_n_clay', 'b_n_iron', 'b_tool_axe1', 'b_tool_axe2', 'b_tool_axe3', 'b_tool_pick1', 'b_tool_pick2', 'b_tool_pick3', 'b_bigfield', 'b_claypit', 'b_quarry', 'b_workshop', 'b_shop', 'b_storehouse'];
+  G.BTEX_USERS = ['b_hut', 'b_house', 'b_bhouse', 'b_well', 'b_fire', 'b_kiln', 'b_furnace', 'b_field', 'b_lumber', 'b_n_clay', 'b_n_iron', 'b_tool_axe1', 'b_tool_axe2', 'b_tool_axe3', 'b_tool_pick1', 'b_tool_pick2', 'b_tool_pick3', 'b_bigfield', 'b_claypit', 'b_quarry', 'b_workshop', 'b_shop', 'b_storehouse', 'b_apartment', 'b_powerplant', 'b_school', 'b_watertower', 'b_farm', 'b_mine'];
+  /* 町の建物（β0.4.0）の写真：コンクリート（集合住宅・発電所・学校）。町の組なので、村になってから読む（BTEX と同じ決まり：BTEX_TOWN_USERS の GLB は、これも決着してから読む） */
+  G.BTEX_TOWN = ['m_concrete_col_512.jpg', 'm_concrete_nrm_512.jpg', 'm_concrete_orm_512.jpg'];
+  G.BTEX_TOWN_USERS = ['b_apartment', 'b_powerplant', 'b_school', 'b_watertower', 'b_farm', 'b_mine'];
   /* 中画質だけ法線を 512 に読みかえる（高は何もしない）。Babylon が外の画像を取りに行く URL にも同じ関数を通す */
   G.texUrl = (u, tier) => (tier === 'mid' && /\/tex\/m_[a-z]+_nrm_1024\.jpg$/.test(u)) ? u.replace('_nrm_1024.jpg', '_nrm_512.jpg') : u;
   if (B.SceneLoader && B.SceneLoader.OnPluginActivatedObservable) {
@@ -51,19 +54,26 @@
     { id: 'b_house_far', required: false, tiers: ['high', 'mid'], models: ['b_house_far'] },
     { id: 'b_house_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_house_xfar'] },
     { id: 'b_well', required: false, tiers: ['high', 'mid'], models: ['b_well'] },
-    { id: 'b_well_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_well_far'] },
+    { id: 'b_well_far', required: false, tiers: ['high', 'mid'], models: ['b_well_far'] },
+    { id: 'b_well_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_well_xfar'] },
     { id: 'b_fire', required: false, tiers: ['high', 'mid'], models: ['b_fire'] },
-    { id: 'b_fire_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_fire_far'] },
+    { id: 'b_fire_far', required: false, tiers: ['high', 'mid'], models: ['b_fire_far'] },
+    { id: 'b_fire_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_fire_xfar'] },
     { id: 'b_kiln', required: false, tiers: ['high', 'mid'], models: ['b_kiln'] },
-    { id: 'b_kiln_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_kiln_far'] },
+    { id: 'b_kiln_far', required: false, tiers: ['high', 'mid'], models: ['b_kiln_far'] },
+    { id: 'b_kiln_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_kiln_xfar'] },
     { id: 'b_furnace', required: false, tiers: ['high', 'mid'], models: ['b_furnace'] },
-    { id: 'b_furnace_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_furnace_far'] },
+    { id: 'b_furnace_far', required: false, tiers: ['high', 'mid'], models: ['b_furnace_far'] },
+    { id: 'b_furnace_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_furnace_xfar'] },
     { id: 'b_field', required: false, tiers: ['high', 'mid'], models: ['b_field'] },
-    { id: 'b_field_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_field_far'] },
+    { id: 'b_field_far', required: false, tiers: ['high', 'mid'], models: ['b_field_far'] },
+    { id: 'b_field_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_field_xfar'] },
     { id: 'b_lumber', required: false, tiers: ['high', 'mid'], models: ['b_lumber'] },
-    { id: 'b_lumber_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_lumber_far'] },
+    { id: 'b_lumber_far', required: false, tiers: ['high', 'mid'], models: ['b_lumber_far'] },
+    { id: 'b_lumber_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_lumber_xfar'] },
     { id: 'b_bhouse', required: false, tiers: ['high', 'mid'], models: ['b_bhouse'] },
-    { id: 'b_bhouse_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_bhouse_far'] },
+    { id: 'b_bhouse_far', required: false, tiers: ['high', 'mid'], models: ['b_bhouse_far'] },
+    { id: 'b_bhouse_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_bhouse_xfar'] },
     /* 村の建物 6 種（β0.3.0）。近く用・遠く用は高・中、最遠は全部（低は最遠だけを使う）。工房は最遠のファイルが無く、遠く用を最遠に使う（遠く用は全部で読む） */
     { id: 'b_bigfield', required: false, tiers: ['high', 'mid'], models: ['b_bigfield'] },
     { id: 'b_bigfield_far', required: false, tiers: ['high', 'mid'], models: ['b_bigfield_far'] },
@@ -81,7 +91,29 @@
     { id: 'b_storehouse_far', required: false, tiers: ['high', 'mid'], models: ['b_storehouse_far'] },
     { id: 'b_storehouse_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_storehouse_xfar'] },
     { id: 'b_workshop', required: false, tiers: ['high', 'mid'], models: ['b_workshop'] },
-    { id: 'b_workshop_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_workshop_far'] },
+    { id: 'b_workshop_far', required: false, tiers: ['high', 'mid'], models: ['b_workshop_far'] },
+    { id: 'b_workshop_xfar', required: false, tiers: ['high', 'mid', 'low'], models: ['b_workshop_xfar'] },
+    /* 町の建物 6 種（β0.4.0。集合住宅・発電所・学校・給水塔・農場・鉱山）と、舗装道路の写真・コンクリートの写真。town: true の組は、段階が「村」になってから待ち行列に入れる（loadTier・townCheck） */
+    { id: 'asphalt', town: true, required: false, tiers: ['high', 'mid', 'low'], files: photo('asphalt') },   // 舗装道路（高は col・nrm・orm、中は col・nrm_s、低は col_s）
+    { id: 'btex_town', town: true, required: false, tiers: ['high', 'mid'], files: tier => G.BTEX_TOWN.map(f => G.texUrl(M + 'tex/' + f, tier)) },
+    { id: 'b_apartment', town: true, required: false, tiers: ['high', 'mid'], models: ['b_apartment'] },
+    { id: 'b_apartment_far', town: true, required: false, tiers: ['high', 'mid'], models: ['b_apartment_far'] },
+    { id: 'b_apartment_xfar', town: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_apartment_xfar'] },
+    { id: 'b_powerplant', town: true, required: false, tiers: ['high', 'mid'], models: ['b_powerplant'] },
+    { id: 'b_powerplant_far', town: true, required: false, tiers: ['high', 'mid'], models: ['b_powerplant_far'] },
+    { id: 'b_powerplant_xfar', town: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_powerplant_xfar'] },
+    { id: 'b_school', town: true, required: false, tiers: ['high', 'mid'], models: ['b_school'] },
+    { id: 'b_school_far', town: true, required: false, tiers: ['high', 'mid'], models: ['b_school_far'] },
+    { id: 'b_school_xfar', town: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_school_xfar'] },
+    { id: 'b_watertower', town: true, required: false, tiers: ['high', 'mid'], models: ['b_watertower'] },
+    { id: 'b_watertower_far', town: true, required: false, tiers: ['high', 'mid'], models: ['b_watertower_far'] },
+    { id: 'b_watertower_xfar', town: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_watertower_xfar'] },
+    { id: 'b_farm', town: true, required: false, tiers: ['high', 'mid'], models: ['b_farm'] },
+    { id: 'b_farm_far', town: true, required: false, tiers: ['high', 'mid'], models: ['b_farm_far'] },
+    { id: 'b_farm_xfar', town: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_farm_xfar'] },
+    { id: 'b_mine', town: true, required: false, tiers: ['high', 'mid'], models: ['b_mine'] },
+    { id: 'b_mine_far', town: true, required: false, tiers: ['high', 'mid'], models: ['b_mine_far'] },
+    { id: 'b_mine_xfar', town: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_mine_xfar'] },
     /* 主人公・住民・道具・採れる物（第 3 弾）。人と採れる物は近く用（高・中）と遠く用（全部）、道具は近く用だけ（低はコードの形） */
     { id: 'b_player', required: false, tiers: ['high', 'mid'], models: ['b_player'] },
     { id: 'b_player_far', required: false, tiers: ['high', 'mid', 'low'], models: ['b_player_far'] },
@@ -98,19 +130,26 @@
     bench: { near: 'b_bench', far: 'b_bench_far', xfar: 'b_bench_xfar', fix: {} },
     hut: { near: 'b_hut', far: 'b_hut_far', xfar: 'b_hut_xfar', fix: {} },
     house: { near: 'b_house', far: 'b_house_far', xfar: 'b_house_xfar', fix: {}, lod: 32 },
-    well: { near: 'b_well', far: 'b_well_far', xfar: 'b_well_far', fix: {} },
-    fire: { near: 'b_fire', far: 'b_fire_far', xfar: 'b_fire_far', fix: {} },
-    kiln: { near: 'b_kiln', far: 'b_kiln_far', xfar: 'b_kiln_far', fix: {} },
-    furnace: { near: 'b_furnace', far: 'b_furnace_far', xfar: 'b_furnace_far', fix: {} },
-    field: { near: 'b_field', far: 'b_field_far', xfar: 'b_field_far', fix: {} },
-    lumber: { near: 'b_lumber', far: 'b_lumber_far', xfar: 'b_lumber_far', fix: {} },
-    bhouse: { near: 'b_bhouse', far: 'b_bhouse_far', xfar: 'b_bhouse_far', fix: {}, lod: 36 },
+    well: { near: 'b_well', far: 'b_well_far', xfar: 'b_well_xfar', fix: {} },
+    fire: { near: 'b_fire', far: 'b_fire_far', xfar: 'b_fire_xfar', fix: {} },
+    kiln: { near: 'b_kiln', far: 'b_kiln_far', xfar: 'b_kiln_xfar', fix: {} },
+    furnace: { near: 'b_furnace', far: 'b_furnace_far', xfar: 'b_furnace_xfar', fix: {} },
+    field: { near: 'b_field', far: 'b_field_far', xfar: 'b_field_xfar', fix: {} },
+    lumber: { near: 'b_lumber', far: 'b_lumber_far', xfar: 'b_lumber_xfar', fix: {} },
+    bhouse: { near: 'b_bhouse', far: 'b_bhouse_far', xfar: 'b_bhouse_xfar', fix: {}, lod: 36 },
     bigfield: { near: 'b_bigfield', far: 'b_bigfield_far', xfar: 'b_bigfield_xfar', fix: {} },
     claypit: { near: 'b_claypit', far: 'b_claypit_far', xfar: 'b_claypit_xfar', fix: {} },
     quarry: { near: 'b_quarry', far: 'b_quarry_far', xfar: 'b_quarry_xfar', fix: {} },
-    workshop: { near: 'b_workshop', far: 'b_workshop_far', xfar: 'b_workshop_far', fix: {} },
+    workshop: { near: 'b_workshop', far: 'b_workshop_far', xfar: 'b_workshop_xfar', fix: {} },
     shop: { near: 'b_shop', far: 'b_shop_far', xfar: 'b_shop_xfar', fix: {} },
-    storehouse: { near: 'b_storehouse', far: 'b_storehouse_far', xfar: 'b_storehouse_xfar', fix: {}, lod: 34 }
+    storehouse: { near: 'b_storehouse', far: 'b_storehouse_far', xfar: 'b_storehouse_xfar', fix: {}, lod: 34 },
+    /* 町の建物（β0.4.0）。town: true は、村になってから GLB を取りに行く（それまでに置かれたらコードの形。届いたら差しかえる） */
+    apartment: { near: 'b_apartment', far: 'b_apartment_far', xfar: 'b_apartment_xfar', fix: {}, lod: 36, town: true },
+    powerplant: { near: 'b_powerplant', far: 'b_powerplant_far', xfar: 'b_powerplant_xfar', fix: {}, lod: 34, town: true },
+    school: { near: 'b_school', far: 'b_school_far', xfar: 'b_school_xfar', fix: {}, lod: 34, town: true },
+    watertower: { near: 'b_watertower', far: 'b_watertower_far', xfar: 'b_watertower_xfar', fix: {}, lod: 30, town: true },
+    farm: { near: 'b_farm', far: 'b_farm_far', xfar: 'b_farm_xfar', fix: {}, lod: 32, town: true },
+    mine: { near: 'b_mine', far: 'b_mine_far', xfar: 'b_mine_xfar', fix: {}, lod: 34, town: true }
   };
 
   const MP = {};   // 名前 → 読んで作り直したメッシュの Promise（A.model）
@@ -123,6 +162,8 @@
   function progress() { if (A.onProgress) A.onProgress(A.reqDone, A.reqTotal); if (A.onBg) A.onBg(A.done, A.total); }
   /* 読みこみの順（小さいほど先）。必須（空・地面）→ 近く用の木・岩 → 建物 → 人 → 道具・低木 */
   const PRIO = { sky: 0, ground: 0, path: 0, farm: 0, stone: 1, cobble: 1, treetex: 2, rocks: 2, wood: 2, trees: 2, btex: 2.6, b_nodes_far: 2.5, nodes_far: 2.5, b_hut_xfar: 2.4, b_house_xfar: 2.4, b_bench_xfar: 2.4, b_bigfield_xfar: 2.4, b_claypit_xfar: 2.4, b_quarry_xfar: 2.4, b_shop_xfar: 2.4, b_storehouse_xfar: 2.4, b_bigfield_far: 2.5, b_claypit_far: 2.5, b_quarry_far: 2.5, b_shop_far: 2.5, b_storehouse_far: 2.5, b_workshop_far: 2.5, b_bench_far: 2.5, b_hut_far: 2.5, b_house_far: 2.5, b_well_far: 2.5, b_fire_far: 2.5, b_kiln_far: 2.5, b_furnace_far: 2.5, b_field_far: 2.5, b_lumber_far: 2.5, b_bhouse_far: 2.5, b_player_far: 3.5, b_person_far: 3.5, b_player: 4, b_person: 4, plants: 5, b_tools: 5, b_nodes: 5 };
+  ['bhouse', 'well', 'field', 'lumber', 'kiln', 'furnace', 'fire', 'workshop', 'apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].forEach(n => { PRIO['b_' + n + '_xfar'] = 2.4; PRIO['b_' + n + '_far'] = 2.5; });   // 最遠・遠く用は近く用より先
+  PRIO.asphalt = 2.3; PRIO.btex_town = 2.6;
   A.prioOf = g => (g.id in PRIO ? PRIO[g.id] : g.id.indexOf('b_') === 0 ? 3 : 5);
 
   /* 1 回取りに行く。届いた量を見て、20 秒間ひとつも届かなければ打ち切る（全体の時間では打ち切らない）。結果 true／false */
@@ -207,10 +248,14 @@
     return f;
   };
   A.groupFiles = filesOf;
-  A.groupsFor = tier => G.MANIFEST.filter(g => g.tiers.indexOf(tier) >= 0);
+  /* 町の組（town: true）は、段階が「村」（MZ.T.villageStage）以上になってから待ち行列に入れる。段階が上がったとき（town.js）・つづきから読んだとき（main.js）・画質を変えたとき（loadTier）、どれも同じ決まり */
+  A.townOn = () => !!(MZ.state && MZ.T && MZ.state.stage >= MZ.T.villageStage);
+  A.townAsked = false;
+  A.groupsFor = tier => G.MANIFEST.filter(g => g.tiers.indexOf(tier) >= 0 && (!g.town || A.townOn()));
   /* 画質に必要な組を取りに行く（足りない分だけ）。必須がそろったら解決する Promise を返す */
   A.loadTier = function (tier) {
     const gs = A.groupsFor(tier), req = [];
+    if (A.townOn()) A.townAsked = true;   // 画質を変えたときも、町の組は村からだけ（下の groupsFor が決める）
     /* 新しい画質の一覧に無くて、まだ取りに行っていない物は、待ち行列から外す（低に下げたとき、高・中の GLB を取り続けない）。
        failed には入れず、total も引く。待っている Promise は false で解く */
     const want = new Set(); gs.forEach(g => filesOf(g, tier).forEach(f => want.add(f)));
@@ -228,6 +273,15 @@
     });
     return Promise.all(req);
   };
+  /* 村になっていたら、町の組を取りに行き（1 回だけ）、町の建物と舗装道路の写真を入れかえる準備をする */
+  A.townCheck = function () {
+    if (A.townAsked || !A.townOn() || !G.key) return false;
+    A.townAsked = true;
+    G.MANIFEST.forEach(g => { if (g.town && g.tiers.indexOf(G.key) >= 0) { const pr = A.prioOf(g); filesOf(g, G.key).forEach(f => { A.forget(f); need(f, pr); }); } });
+    if (G.looks && G.looks.loadTown) G.looks.loadTown();
+    if (G.photo && G.photo.state.tier) G.photo.apply(G.key);   // 舗装道路の写真
+    return true;
+  };
   A.requiredDone = function (tier) {
     return A.groupsFor(tier).every(g => !g.required || filesOf(g, tier).every(p => p in A.okMap));
   };
@@ -243,7 +297,8 @@
     if (MP[k]) return MP[k];
     /* 外の画像（共通の写真）を使う GLB は、写真が待ち行列で全部決着（届いた・読めない）してから読む（Babylon の取りに行きは待ち行列を通らないので、先に取ってキャッシュから読ませる）。
        読めない写真があっても、ここでは reject しない：その写真を使う GLB だけ、Babylon が読めずに reject する（使わない GLB は読める） */
-    const tx = G.BTEX_USERS.indexOf(name) >= 0 ? Promise.all(filesOf(G.MANIFEST.find(g => g.id === 'btex'), G.key).map(f => need(f, 2.6))) : Promise.resolve([]);
+    const btexOf = id => filesOf(G.MANIFEST.find(g => g.id === id), G.key).map(f => need(f, 2.6));
+    const tx = G.BTEX_USERS.indexOf(name) >= 0 ? Promise.all(btexOf('btex').concat(G.BTEX_TOWN_USERS.indexOf(name) >= 0 ? btexOf('btex_town') : [])) : Promise.resolve([]);
     MP[k] = tx.then(() => need(M + name + '.glb', 5)).then(ok => {
       if (!ok) throw new Error('読めない ' + name);
       if (!loaderOk()) throw new Error('loaders がない');

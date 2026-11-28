@@ -81,10 +81,11 @@
   function registerGround() {
     class GroundPlugin extends B.MaterialPluginBase {
       constructor(material) {
-        super(material, 'GroundPhoto', 250, { GPHOTO: false, GCOBBLE: false, GCNRM: false, GCORM: false });
+        super(material, 'GroundPhoto', 250, { GPHOTO: false, GCOBBLE: false, GCNRM: false, GCORM: false, GASPH: false, GANRM: false, GAORM: false });
         this.rect = [-HALF, HALF, -HALF, HALF];   // 持っている区画を囲む長方形（x0, x1, z0, z1）。シェーダーの「柵の外」の見た目の基準
         this.on = false; this.dirt = null; this.path = null; this.farm = null; this.mark = null;
         this.cob = null; this.cobN = null; this.cobO = null;   // 石畳の写真（色・法線・ORM。読めたものだけ。土・道・畑の写真とは別に有る無しを決める）
+        this.asp = null; this.aspN = null; this.aspO = null;   // 舗装道路の写真（アスファルト。色・法線・ORM。読めたものだけ。町の組なので、村になるまで無い）
         this._enable(true);
       }
       /* 写真が読めたら col（土）・path・farm を渡す。null ならコードの色で描く */
@@ -98,19 +99,26 @@
         this.cob = col || null; this.cobN = col ? (nrm || null) : null; this.cobO = col ? (orm || null) : null;
         this.markAllDefinesAsDirty();
       }
+      /* 舗装道路の写真：col が読めたときだけ GASPH（読めなければ今までのコードの色）。法線（中・高）・ORM（高）は読めた分だけ */
+      setAsphalt(col, nrm, orm) {
+        this.asp = col || null; this.aspN = col ? (nrm || null) : null; this.aspO = col ? (orm || null) : null;
+        this.markAllDefinesAsDirty();
+      }
       isReadyForSubMesh() {
+        if (this.asp && !(this.asp.isReady() && (!this.aspN || this.aspN.isReady()) && (!this.aspO || this.aspO.isReady()))) return false;
         if (this.cob && !(this.cob.isReady() && (!this.cobN || this.cobN.isReady()) && (!this.cobO || this.cobO.isReady()))) return false;
         if (!this.on) return true;
         return this.dirt.isReady() && this.path.isReady() && this.farm.isReady();
       }
-      prepareDefines(defines) { defines.GPHOTO = this.on; defines.GCOBBLE = !!this.cob; defines.GCNRM = !!this.cobN; defines.GCORM = !!this.cobO; }
+      prepareDefines(defines) { defines.GPHOTO = this.on; defines.GCOBBLE = !!this.cob; defines.GCNRM = !!this.cobN; defines.GCORM = !!this.cobO; defines.GASPH = !!this.asp; defines.GANRM = !!this.aspN; defines.GAORM = !!this.aspO; }
       getClassName() { return 'GroundPlugin'; }
       getUniforms() { return { ubo: [{ name: 'gRect', size: 4, type: 'vec4' }], fragment: 'uniform vec4 gRect;' }; }
-      getSamplers(samplers) { samplers.push('gMarkSampler', 'gDirtSampler', 'gPathSampler', 'gFarmSampler', 'gCobSampler', 'gCobNSampler', 'gCobOSampler'); }
+      getSamplers(samplers) { samplers.push('gMarkSampler', 'gDirtSampler', 'gPathSampler', 'gFarmSampler', 'gCobSampler', 'gCobNSampler', 'gCobOSampler', 'gAspSampler', 'gAspNSampler', 'gAspOSampler'); }
       bindForSubMesh(ubo) {
         ubo.updateFloat4('gRect', this.rect[0], this.rect[1], this.rect[2], this.rect[3]);
         ubo.setTexture('gMarkSampler', this.mark);
         if (this.cob) { ubo.setTexture('gCobSampler', this.cob); if (this.cobN) ubo.setTexture('gCobNSampler', this.cobN); if (this.cobO) ubo.setTexture('gCobOSampler', this.cobO); }
+        if (this.asp) { ubo.setTexture('gAspSampler', this.asp); if (this.aspN) ubo.setTexture('gAspNSampler', this.aspN); if (this.aspO) ubo.setTexture('gAspOSampler', this.aspO); }
         if (!this.on) return;
         ubo.setTexture('gDirtSampler', this.dirt);
         ubo.setTexture('gPathSampler', this.path);
@@ -132,6 +140,15 @@
             #endif
             #ifdef GCORM
             uniform sampler2D gCobOSampler;
+            #endif
+            #endif
+            #ifdef GASPH
+            uniform sampler2D gAspSampler;
+            #ifdef GANRM
+            uniform sampler2D gAspNSampler;
+            #endif
+            #ifdef GAORM
+            uniform sampler2D gAspOSampler;
             #endif
             #endif
             vec2 gRot(vec2 v, float k) { if (k < 0.5) return v; if (k < 1.5) return vec2(-v.y, v.x); if (k < 2.5) return -v; return vec2(v.y, -v.x); }
@@ -228,6 +245,20 @@
                   vec2 lp = wp - cc;
                   float fine = gN(wp * 9.0) * 0.5 + gN(wp * 31.0) * 0.5;
                   vec3 asp = vec3(0.155, 0.16, 0.168) * (0.78 + 0.44 * fine) * (0.92 + 0.16 * gN(wp * 1.7));
+                  #ifdef GASPH
+                  /* アスファルトの写真：石畳と同じく 1 マス（2m）に 1 枚、マスごとに 90° ずつ回す。法線・AO も同じだけ回す */
+                  float k = floor(gH(floor(wp / 2.0)) * 4.0);
+                  vec2 uv = gRot(lp, k) * 0.5 + 0.5;
+                  asp = toLinearSpace(texture2D(gAspSampler, uv).rgb) * (0.92 + 0.16 * gN(wp * 1.7));
+                  #ifdef GAORM
+                  asp *= mix(1.0, texture2D(gAspOSampler, uv).r, 0.3);
+                  #endif
+                  #ifdef GANRM
+                  vec3 nt = texture2D(gAspNSampler, uv).xyz * 2.0 - 1.0;
+                  vec2 nw = gRot(nt.xy, mod(4.0 - k, 4.0));
+                  normalW = normalize(mix(normalW, normalize(vec3(nw.x, nt.z, nw.y)), 0.6));
+                  #endif
+                  #endif
                   float ed = 0.0;
                   vec2 nbr[4]; nbr[0] = vec2(2.0, 0.0); nbr[1] = vec2(-2.0, 0.0); nbr[2] = vec2(0.0, 2.0); nbr[3] = vec2(0.0, -2.0);
                   for (int i = 0; i < 4; i++) {
@@ -495,6 +526,8 @@
   function setPhoto(got, tier) {
     const gs = got.ground;
     const cb = got.cobble;
+    const ap = got.asphalt;
+    if (plugin) plugin.setAsphalt(ap && ap.col, ap && ap.nrm, ap && ap.orm);   // 舗装道路の写真（町の組。無ければコードの色）
     if (plugin) plugin.setCobble(cb && cb.col, cb && cb.nrm, cb && cb.orm);   // 石畳の写真は、土・道・畑の写真とは別に有る無しを決める
     if (G.ground.mountPlugin) G.ground.mountPlugin.set(got.stone ? G.photo.view(got.stone.col, 1, 1) : null);
     if (gs && got.path && got.farm) {

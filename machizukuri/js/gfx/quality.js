@@ -16,21 +16,21 @@
       name: '高', tier: 'high', scale: () => 1 / Math.min(window.devicePixelRatio || 1, 2),
       shadow: 2048, cascades: 3, shadowDist: 110, pcf: 'QUALITY_HIGH',
       pipeline: true, bloom: true, fxaa: true, msaa: 4, ssao: true, rays: true, grain: true, chroma: true,
-      grass: Math.round(450000 / GRASS_TRIS), fadeEnd: 55, pebbles: 1800, decor: 1,
+      grass: Math.round(350000 / GRASS_TRIS), fadeEnd: 55, pebbles: 1800, decor: 1,
       models: ['rocks', 'wood', 'trees', 'plants', 'buildings'],
       treeLod: [55, 160], rockDist: 70, bushDist: 35, outer: 0.6, decorDist: 70, houseNear: 25, peopleNear: 12,
       hiTerrain: true, trisMax: 1700000,
-      bldFar: 300, nodeFar: 250, xfarDist: 60, nearMax: 8, budget: { bld: 400000, grass: 450000, tree: 400000 }
+      bldFar: 300, nodeFar: 250, xfarDist: 45, nearMax: 16, nearTris: 160000, budget: { bld: 500000, grass: 350000, tree: 400000 }
     },
     mid: {
       name: '中', tier: 'mid', scale: () => 1 / Math.min(window.devicePixelRatio || 1, 1.25),
       shadow: 1024, cascades: 2, shadowDist: 70, pcf: 'QUALITY_MEDIUM',
       pipeline: true, bloom: true, fxaa: true, msaa: 1, ssao: false, rays: false, grain: true, chroma: false,
-      grass: Math.round(150000 / GRASS_TRIS), fadeEnd: 40, pebbles: 900, decor: 0.5,
+      grass: Math.round(120000 / GRASS_TRIS), fadeEnd: 40, pebbles: 900, decor: 0.5,
       models: ['rocks', 'wood', 'trees', 'plants', 'buildings'],
       treeLod: [22, 160], rockDist: 40, bushDist: 20, outer: 0.3, decorDist: 45, houseNear: 25, peopleNear: 12,
       hiTerrain: true, trisMax: 900000,
-      bldFar: 220, nodeFar: 180, xfarDist: 60, nearMax: 4, budget: { bld: 250000, grass: 150000, tree: 220000 }
+      bldFar: 220, nodeFar: 180, xfarDist: 45, nearMax: 8, nearTris: 80000, budget: { bld: 300000, grass: 120000, tree: 220000 }
     },
     low: {
       name: '低', tier: 'low', scale: () => 1 / Math.min(window.devicePixelRatio || 1, 1),
@@ -40,7 +40,7 @@
       models: [],
       treeLod: [0, 0], rockDist: 0, bushDist: 0, outer: 0.12, decorDist: 30, houseNear: 0, peopleNear: 0,
       hiTerrain: false, trisMax: 300000,
-      bldFar: 150, nodeFar: 130, xfarDist: 0, nearMax: 0, budget: { bld: 120000, grass: 66000, tree: 0 }
+      bldFar: 150, nodeFar: 130, xfarDist: 0, nearMax: 0, nearTris: 0, budget: { bld: 140000, grass: 66000, tree: 0 }
     }
   };
   const ORDER = ['high', 'mid', 'low'];

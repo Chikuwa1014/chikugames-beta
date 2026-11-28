@@ -9,7 +9,8 @@
     path: { file: 'path', colOnly: true },
     farm: { file: 'farm', orm: true },
     stone: { file: 'stone', orm: true },
-    cobble: { file: 'cobble', orm: true }   // 石畳の道（マスごとに 1 枚）
+    cobble: { file: 'cobble', orm: true },   // 石畳の道（マスごとに 1 枚）
+    asphalt: { file: 'asphalt', orm: true, town: true }   // 舗装道路（マスごとに 1 枚）。町の組：村になってから読む（assets.js の townCheck）
   };
   const PHOTO = { cache: {}, texOf: {}, tier: '', views: [], got: null };
 
@@ -57,7 +58,7 @@
   /* 画質に合わせて写真を読み、材質へ貼りかえる（地面・小石）。届いた組から入れかえる */
   function apply(tier) {
     PHOTO.tier = tier;
-    const names = Object.keys(SETS);
+    const names = Object.keys(SETS).filter(n => !SETS[n].town || G.assets.townOn());
     Promise.all(names.map(n => set(n, tier).then(v => v, () => null))).then(arr => {
       if (PHOTO.tier !== tier) return;
       const got = {}; names.forEach((n, i) => { got[n] = arr[i]; });

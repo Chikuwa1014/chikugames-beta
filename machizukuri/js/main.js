@@ -12,6 +12,7 @@
     W.buildNodes(state.land);            // MZ.state はまだ入れない（setQuality の並べ直しが MZ.state の有る無しを見ている）。区画の一覧は引数で渡す
     G.setQuality(G.readPref());          // 画質（資産・材質・採れる物・建物・影の順）。ゲームの状態は触らない
     MZ.state = state;
+    G.assets.townCheck();                // つづきから読んだ街がもう村なら、町の絵も読む（村より前なら何もしない）
     W.applyTaken();
     MZ.town.init();
     MZ.player.init();

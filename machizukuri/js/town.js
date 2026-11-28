@@ -255,6 +255,7 @@
     for (let i = MZ.STAGES.length - 1; i > s.stage; i--) {
       if (s.pop >= MZ.STAGES[i].pop) {
         s.stage = i;
+        if (MZ.gfx.assets) MZ.gfx.assets.townCheck();   // 村になったら、町の建物・舗装道路の絵を裏で読みはじめる
         if (!silent) {
           MZ.ui.banner(MZ.STAGES[i].banner || MZ.STAGES[i].name + 'になった！');
           MZ.saveNow();

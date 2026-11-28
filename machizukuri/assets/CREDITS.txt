@@ -87,3 +87,7 @@ concrete concrete_floor_worn_001  Dimitrios Savva (photo), Rico Cilliers (proces
 --- 敷石（assets/tex/cobble_*.jpg） ---
 assetId            使った建物                     用途                         作者（Poly Haven の表記）     ライセンス  URL
 large_pebbles      石畳の道（assets/tex/cobble_*） 丸い自然石の敷石             Charlotte Baglioni            CC0  https://polyhaven.com/a/large_pebbles
+
+--- 舗装道路のアスファルト（assets/tex/asphalt_*.jpg。β0.4.0） ---
+assetId            使った建物                       用途                                       作者（Poly Haven の表記）  ライセンス  URL
+clean_asphalt      舗装道路（assets/tex/asphalt_*）  アスファルトの写真（色・法線・ORM。1 マス 1 枚）。色は灰色寄りに暗くした   Dimitrios Savva            CC0  https://polyhaven.com/a/clean_asphalt
