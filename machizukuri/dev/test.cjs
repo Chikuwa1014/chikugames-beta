@@ -5,7 +5,7 @@
    ゲームの中は window.MZ の関数（MZ.hit・MZ.craft・MZ.place・MZ.remove・MZ.tick）で進める。 */
 const { chromium } = require('playwright');
 const path = require('path');
-const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-5]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-5]$/.test(a));
+const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-6]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-6]$/.test(a));
 const OUT = (DIR || path.join(require('os').tmpdir(), 'machizukuri-shots')) + '/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'http://localhost:8000/machizukuri/';
@@ -2154,130 +2154,160 @@ const HELPERS = () => {
     await a.c.close();
   }
   }
-  /* ================= 区切り 5：通しの試験（最初から人口 200 まで。1 区画 "0,0" だけ） ================= */
-  if (want(5)) {
-  cur = 5;
-  {
-    const a = await open2({});
-    await begin2(a.pg);
-    const t0 = Date.now();
-    const R = await ev(a.pg, () => {
-      /* 使ってよいのは、ゲームの関数（MZ.hit・MZ.craft・MZ.place・MZ.remove・MZ.setMake・MZ.tick・MZ.startBuild など）と、主人公の場所を書きかえること（採れる物や作業台のそばへ行く代わり）だけ。
-         持ち物・人口・段階は直接書かない。以下の小さな手伝い（gather・craftAt・placeNear など）は、その決まりの中で動く */
-      MZ.noSave = true;
-      const S = MZ.state, T = MZ.T, W = MZ.world, Tn = MZ.town, P = S.player, B = MZ.BUILDS;
-      const st = { hits: 0, byK: {}, tickSec: 0, crafts: {}, craftCalls: 0, waits: 0, placed: 0 };
-      const rawHit = MZ.hit, rawCraft = MZ.craft;
-      MZ.hit = function () { MZ.player.updateAim(); const k = MZ.aim && MZ.aim.k; const r = rawHit.call(MZ); if (r) { st.hits++; st.byK[k] = (st.byK[k] || 0) + 1; } return r; };
-      MZ.craft = function (key, n) { const r = rawCraft.call(MZ, key, n); if (r) { st.crafts[key] = (st.crafts[key] || 0) + (n || 1); st.craftCalls++; } return r; };
-      const tick = sec => { st.tickSec += sec; MZ.tick(sec); };
-      const stand = (x, z) => { P.x = x; P.z = z; P.yaw = 0; P.pitch = 0; };
-      const RAW = { grass: ['bush'], stick: ['bush', 'tree'], stone: ['stone', 'rock'], log: ['tree'], clay: ['clay'], ore: ['iron'] };
-      const PRODUCER = { log: 'lumber', stick: 'lumber', stone: 'quarry', clay: 'claypit' };
-      const cellOf = gx => (gx - T.chunk / 2) * T.cell + T.cell / 2;
-      const log = [];
-      let guardAll = 0;
-      const tooLong = () => { if (++guardAll > 400000) throw new Error('終わらない'); };
-      let eastIronDug = 0;   // 東の岩場で掘り終えた鉄の鉱脈（また出ても数えたまま）
-      const hitNode = nd => { stand(nd.x, nd.z - 1.4); let g = 0; while (W.nodeActive(nd.idx) && g++ < 80) { if (!MZ.hit()) return false; } if (nd.k === 'iron' && nd.ck === '1,0' && !W.nodeActive(nd.idx)) eastIronDug++; return true; };
-      const producing = t => Tn.list().some(b => b.t === t && Tn.workState(b).st === 'run');
-      function ensureTool(name, lv) {
-        if (S.tools[name] >= lv) return;
-        const r = MZ.RECIPES.find(x => x.tool && x.tool[0] === name && x.tool[1] === lv);
-        for (let k = 0; k < 6 && MZ.craftReason(r) !== ''; k++) { Object.keys(r.cost).forEach(i => need(i, r.cost[i])); if (r.at && !Tn.has(r.at)) build(r.at); const c = Tn.list().find(b => b.t === r.at); if (c) { const q = Tn.center(c); stand(q[0], q[1] - 3); } }
-        if (!MZ.craft(r.key)) throw new Error('道具が作れない ' + r.key + ' ' + MZ.craftReason(r));
+  /* ================= 区切り 5・6：通しの試験（5＝最初から人口 200 まで・6＝人口 200 から 1000 まで。1 区画 "0,0" と東の岩場だけ） =================
+     5 と 6 は同じ進め方の道具（PLAYLIB。ページの中に window.PL を作る）を使う。6 は 5 を最後まで流した同じページの続きから始める（5 の終わりと同じ形の街）。
+     使ってよいのは、ゲームの関数（MZ.hit・MZ.craft・MZ.place・MZ.remove・MZ.setMake・MZ.expand・MZ.tick）と、主人公の場所を書きかえること（採れる物や作業台のそばへ行く代わり）だけ。
+     持ち物・人口・段階は直接書かない。以下の小さな手伝い（gather・need・build など）は、その決まりの中で動く */
+  const PLAYLIB = () => {
+    MZ.noSave = true;
+    const S = MZ.state, T = MZ.T, W = MZ.world, Tn = MZ.town, P = S.player, B = MZ.BUILDS;
+    const st = { hits: 0, byK: {}, tickSec: 0, crafts: {}, craftCalls: 0, waits: 0, placed: 0, byT: {}, used: {} };
+    const rawHit = MZ.hit, rawCraft = MZ.craft, rawPlace = MZ.place;
+    MZ.hit = function () { MZ.player.updateAim(); const k = MZ.aim && MZ.aim.k; const r = rawHit.call(MZ); if (r) { st.hits++; st.byK[k] = (st.byK[k] || 0) + 1; } return r; };
+    MZ.craft = function (key, n) { const r = rawCraft.call(MZ, key, n); if (r) { st.crafts[key] = (st.crafts[key] || 0) + (n || 1); st.craftCalls++; } return r; };
+    MZ.place = function (key, gx, gz, r) { const ok = rawPlace.call(MZ, key, gx, gz, r); if (ok) { st.byT[key] = (st.byT[key] || 0) + 1; const c = B[key].cost || {}; Object.keys(c).forEach(i => { st.used[i] = (st.used[i] || 0) + c[i]; }); } return ok; };
+    const tick = sec => { st.tickSec += sec; MZ.tick(sec); };
+    const stand = (x, z) => { P.x = x; P.z = z; P.yaw = 0; P.pitch = 0; };
+    const RAW = { grass: ['bush'], stick: ['bush', 'tree'], stone: ['stone', 'rock'], log: ['tree'], clay: ['clay'], ore: ['iron'] };
+    const PRODUCER = { log: ['lumber'], stick: ['lumber'], stone: ['quarry'], clay: ['claypit'], ore: ['mine'] };
+    let waitLimit = 150;
+    const log = [];
+    let guardAll = 0;
+    const tooLong = () => { if (++guardAll > 400000) throw new Error('終わらない'); };
+    let eastIronDug = 0;   // 東の岩場で掘り終えた鉄の鉱脈（また出ても数えたまま）
+    const hitNode = nd => { stand(nd.x, nd.z - 1.4); let g = 0; while (W.nodeActive(nd.idx) && g++ < 80) { if (!MZ.hit()) return false; } if (nd.k === 'iron' && nd.ck === '1,0' && !W.nodeActive(nd.idx)) eastIronDug++; return true; };
+    const producing = ts => Tn.list().some(b => ts.indexOf(b.t) >= 0 && Tn.workState(b).st === 'run');
+    function ensureTool(name, lv) {
+      if (S.tools[name] >= lv) return;
+      const r = MZ.RECIPES.find(x => x.tool && x.tool[0] === name && x.tool[1] === lv);
+      for (let k = 0; k < 6 && MZ.craftReason(r) !== ''; k++) { Object.keys(r.cost).forEach(i => need(i, r.cost[i])); if (r.at && !Tn.has(r.at)) build(r.at); const c = Tn.list().find(b => b.t === r.at); if (c) { const q = Tn.center(c); stand(q[0], q[1] - 3); } }
+      if (!MZ.craft(r.key)) throw new Error('道具が作れない ' + r.key + ' ' + MZ.craftReason(r));
+    }
+    /* 村（段階 2）になったら、東の岩場（"1,0"）を広げて、鉄の鉱脈をそこで掘る（広げる材料も手でたたいて集める） */
+    let expanded = null;
+    function expandEast() {
+      if (expanded !== null || S.stage < MZ.T.villageStage) return;
+      const cost = MZ.landCost(S.land.length), h0 = st.hits;
+      for (let q = 0; q < 6 && !MZ.afford(cost); q++) Object.keys(cost).forEach(i => need(i, cost[i]));
+      stand(115, 0);   // 柵のきわ（東の端）
+      if (!MZ.expand(1, 0)) throw new Error('東の岩場を広げられない ' + MZ.canExpand(1, 0));
+      expanded = { atSec: Math.round(st.tickSec), hits: st.hits - h0 }; log.push('東の岩場を広げた@' + expanded.atSec + '（広げる材料の手数 ' + expanded.hits + '）');
+    }
+    function gather(item, n) {
+      let waited = 0;
+      if (item === 'ore') { ensureTool('pick', 2); expandEast(); }
+      while (S.inv[item] < n) {
+        tooLong();
+        const pr = PRODUCER[item];
+        if (pr && producing(pr) && waited++ < waitLimit) { st.waits++; tick(30); continue; }
+        let best = null, bd = 1e9;
+        W.nodes.forEach(nd => { if (RAW[item].indexOf(nd.k) < 0 || !W.nodeActive(nd.idx)) return; const d = MZ.NODES[nd.k]; if (d.tool && S.tools[d.tool] < d.need) return; const dd = Math.hypot(nd.x - P.x, nd.z - P.z) - (item === 'ore' && nd.ck === '1,0' ? 1000 : 0); if (dd < bd) { bd = dd; best = nd; } });
+        if (!best) { tick(30); continue; }
+        hitNode(best);
       }
-      /* 村（段階 2）になったら、東の岩場（"1,0"）を広げて、鉄の鉱脈をそこで掘る（広げる材料も手でたたいて集める） */
-      let expanded = null;
-      function expandEast() {
-        if (expanded !== null || S.stage < MZ.T.villageStage) return;
-        const cost = MZ.landCost(S.land.length), h0 = st.hits;
-        for (let q = 0; q < 6 && !MZ.afford(cost); q++) Object.keys(cost).forEach(i => need(i, cost[i]));
-        stand(115, 0);   // 柵のきわ（東の端）
-        if (!MZ.expand(1, 0)) throw new Error('東の岩場を広げられない ' + MZ.canExpand(1, 0));
-        expanded = { atSec: Math.round(st.tickSec), hits: st.hits - h0 }; log.push('東の岩場を広げた@' + expanded.atSec + '（広げる材料の手数 ' + expanded.hits + '）');
+    }
+    function need(item, n) {
+      if (S.inv[item] >= n) return;
+      if (RAW[item]) return gather(item, n);
+      const rec = MZ.RECIPES.find(r => r.tab === 'mat' && r.give[item]);
+      let g = 0;
+      while (S.inv[item] < n) {
+        if (g++ > 500) throw new Error('作れない ' + item);
+        const times = Math.ceil((n - S.inv[item]) / rec.give[item]), k = times >= 5 ? 5 : 1;
+        for (let q = 0; q < 4; q++) { Object.keys(rec.cost).forEach(i => need(i, rec.cost[i] * k)); if (MZ.afford(k === 5 ? Object.fromEntries(Object.keys(rec.cost).map(i => [i, rec.cost[i] * 5])) : rec.cost)) break; }
+        if (rec.at) { if (!Tn.has(rec.at)) build(rec.at); const c = Tn.list().find(b => b.t === rec.at), q = Tn.center(c); stand(q[0], q[1] - 3); }
+        if (!MZ.craft(rec.key, k)) throw new Error('作れない ' + rec.key + ' ' + MZ.craftReason(rec, k));
       }
-      function gather(item, n) {
-        let waited = 0;
-        if (item === 'ore') { ensureTool('pick', 2); expandEast(); }
-        while (S.inv[item] < n) {
-          tooLong();
-          const pr = PRODUCER[item];
-          if (pr && producing(pr) && waited++ < 150) { st.waits++; tick(30); continue; }
-          let best = null, bd = 1e9;
-          W.nodes.forEach(nd => { if (RAW[item].indexOf(nd.k) < 0 || !W.nodeActive(nd.idx)) return; const d = MZ.NODES[nd.k]; if (d.tool && S.tools[d.tool] < d.need) return; const dd = Math.hypot(nd.x - P.x, nd.z - P.z) - (item === 'ore' && nd.ck === '1,0' ? 1000 : 0); if (dd < bd) { bd = dd; best = nd; } });
-          if (!best) { tick(30); continue; }
-          hitNode(best);
-        }
+    }
+    const clearCells = (gx, gz, w) => {
+      for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+        const ni = W.cellNode[MZ.ci(gx + i, gz + j)];
+        if (ni >= 0 && W.nodeActive(ni)) { const nd = W.nodes[ni], d = MZ.NODES[nd.k]; if (d.tool && S.tools[d.tool] < d.need) return false; if (!hitNode(nd)) return false; }
       }
-      function need(item, n) {
-        if (S.inv[item] >= n) return;
-        if (RAW[item]) return gather(item, n);
-        const rec = MZ.RECIPES.find(r => r.tab === 'mat' && r.give[item]);
-        let g = 0;
-        while (S.inv[item] < n) {
-          if (g++ > 500) throw new Error('作れない ' + item);
-          const times = Math.ceil((n - S.inv[item]) / rec.give[item]), k = times >= 5 ? 5 : 1;
-          for (let q = 0; q < 4; q++) { Object.keys(rec.cost).forEach(i => need(i, rec.cost[i] * k)); if (MZ.afford(k === 5 ? Object.fromEntries(Object.keys(rec.cost).map(i => [i, rec.cost[i] * 5])) : rec.cost)) break; }
-          if (rec.at) { if (!Tn.has(rec.at)) build(rec.at); const c = Tn.list().find(b => b.t === rec.at), q = Tn.center(c); stand(q[0], q[1] - 3); }
-          if (!MZ.craft(rec.key, k)) throw new Error('作れない ' + rec.key + ' ' + MZ.craftReason(rec, k));
-        }
+      return true;
+    };
+    const fits = (gx, gz, w) => { for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { if (!MZ.landAt(gx + i, gz + j) || W.owner[MZ.ci(gx + i, gz + j)]) return false; } return true; };
+    const doPlace = (key, gx, gz, r) => { if (!fits(gx, gz, B[key].w) || !clearCells(gx, gz, B[key].w)) return false; stand(-100, -100); const ok = MZ.place(key, gx, gz, r || 0); if (ok) st.placed++; return ok; };
+    const roadKey = () => (S.stage >= B.stoneroad.stage ? 'stoneroad' : 'road');
+    /* 道：小屋の下の行 gz=61 を、東と西へ。家はこの行の上（gz 59）と下（gz 62）にならべる */
+    function layRoad(gx0, gx1) {
+      for (let g = gx0; g <= gx1; g++) { if (W.owner[MZ.ci(g, 61)]) continue; need('stone', B[roadKey()].cost.stone); if (!doPlace(roadKey(), g, 61, 0)) throw new Error('道が置けない ' + g); }
+    }
+    const slots = []; for (let k = 0; k < 58; k++) { slots.push([61 + 2 * k, 59], [61 + 2 * k, 62], [57 - 2 * k, 59], [57 - 2 * k, 62]); }
+    let slotI = 0;
+    const getCost = d => { for (let q = 0; q < 6 && !MZ.afford(d.cost); q++) Object.keys(d.cost).forEach(i => need(i, d.cost[i])); if (!MZ.afford(d.cost)) throw new Error('材料が足りない'); };
+    function placeHouse() {
+      for (; slotI < slots.length; slotI++) {
+        const [gx, gz] = slots[slotI]; if (gx < 2 || gx + 1 > 118 || !fits(gx, gz, 2)) continue;
+        if (gx > 59) layRoad(59, gx + 1); else layRoad(gx, 58);
+        getCost(B.house);   // 道を置いたあとで材料をそろえる（石が道で減るため）
+        if (doPlace('house', gx, gz, 0)) { slotI++; return true; }
       }
-      const clearCells = (gx, gz, w) => {
-        for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
-          const ni = W.cellNode[MZ.ci(gx + i, gz + j)];
-          if (ni >= 0 && W.nodeActive(ni)) { const nd = W.nodes[ni], d = MZ.NODES[nd.k]; if (d.tool && S.tools[d.tool] < d.need) return false; if (!hitNode(nd)) return false; }
-        }
-        return true;
-      };
-      const fits = (gx, gz, w) => { for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { if (!MZ.landAt(gx + i, gz + j) || W.owner[MZ.ci(gx + i, gz + j)]) return false; } return true; };
-      const doPlace = (key, gx, gz, r) => { if (!fits(gx, gz, B[key].w) || !clearCells(gx, gz, B[key].w)) return false; stand(-100, -100); const ok = MZ.place(key, gx, gz, r || 0); if (ok) st.placed++; return ok; };
-      const roadKey = () => (S.stage >= B.stoneroad.stage ? 'stoneroad' : 'road');
-      /* 道：小屋の下の行 gz=61 を、東と西へ。家はこの行の上（gz 59）と下（gz 62）にならべる */
-      function layRoad(gx0, gx1) {
-        for (let g = gx0; g <= gx1; g++) { if (W.owner[MZ.ci(g, 61)]) continue; need('stone', B[roadKey()].cost.stone); if (!doPlace(roadKey(), g, 61, 0)) throw new Error('道が置けない ' + g); }
+      throw new Error('家の場所がない');
+    }
+    const tried = {};
+    function placeZone(key) {
+      const w = B[key].w;
+      for (let gz = 67; gz <= 112; gz += 4) for (let gx = 6; gx <= 112; gx += 4) {
+        if (tried[gx + ',' + gz] || !fits(gx, gz, w)) continue;
+        if (doPlace(key, gx, gz, 0)) return true;
+        tried[gx + ',' + gz] = 1;
       }
-      const slots = []; for (let k = 0; k < 58; k++) { slots.push([61 + 2 * k, 59], [61 + 2 * k, 62], [57 - 2 * k, 59], [57 - 2 * k, 62]); }
-      let slotI = 0;
-      const getCost = d => { for (let q = 0; q < 6 && !MZ.afford(d.cost); q++) Object.keys(d.cost).forEach(i => need(i, d.cost[i])); if (!MZ.afford(d.cost)) throw new Error('材料が足りない'); };
-      function placeHouse() {
-        for (; slotI < slots.length; slotI++) {
-          const [gx, gz] = slots[slotI]; if (gx < 2 || gx + 1 > 118 || !fits(gx, gz, 2)) continue;
-          if (gx > 59) layRoad(59, gx + 1); else layRoad(gx, 58);
-          getCost(B.house);   // 道を置いたあとで材料をそろえる（石が道で減るため）
-          if (doPlace('house', gx, gz, 0)) { slotI++; return true; }
-        }
-        throw new Error('家の場所がない');
+      throw new Error('置き場所がない ' + key);
+    }
+    /* 区切り 6：舗装道路の通り（小屋の道 gz=61 の東の端から北へ gx=119、そこから西へ gz=48 の行）。北側に集合住宅、南側に商店→集合住宅 */
+    const AVE = { z: 48, x0: 119 };
+    let aveW = null;           // 行 gz=48 で舗装した左端の gx（null＝まだ行は無い）
+    let spineDone = false;
+    const side = { n: 116, s: 118 };   // それぞれの側で次に使える右端の gx（左へ詰める）
+    function layPaved(cells) {   // cells：[[gx, gz], ...] のうち、まだ無いマスだけ。材料は少しずつそろえる
+      const todo = cells.filter(c => !W.owner[MZ.ci(c[0], c[1])]);
+      for (let i = 0; i < todo.length; i += 12) {
+        const part = todo.slice(i, i + 12);
+        getCost({ cost: { stone: 2 * part.length, concrete: part.length } });
+        part.forEach(c => { if (!doPlace('pavedroad', c[0], c[1], 0)) throw new Error('舗装道路が置けない ' + c); });
       }
-      const tried = {};
-      function placeZone(key) {
-        const w = B[key].w;
-        for (let gz = 67; gz <= 112; gz += 4) for (let gx = 6; gx <= 112; gx += 4) {
-          if (tried[gx + ',' + gz] || !fits(gx, gz, w)) continue;
-          if (doPlace(key, gx, gz, 0)) return true;
-          tried[gx + ',' + gz] = 1;
-        }
-        throw new Error('置き場所がない ' + key);
+    }
+    function layAvenue(toGx) {   // 行 gz=48 を toGx（左端）までのばす。最初に、小屋の道（gz=61）から北への縦の道もつなぐ
+      if (!spineDone) {
+        const cells = []; for (let g = 59; g <= AVE.x0; g++) cells.push([g, 61]);
+        for (let z = 60; z >= AVE.z; z--) cells.push([AVE.x0, z]);
+        layPaved(cells); spineDone = true; aveW = AVE.x0 + 1;
       }
-      function build(key) {
-        const d = B[key];
-        while (S.stage < (d.stage || 0)) { tooLong(); tick(30); }
-        if (key === 'house') return placeHouse();
-        getCost(d);
-        return placeZone(key);
+      if (toGx < aveW) { const cells = []; for (let g = aveW - 1; g >= toGx; g--) cells.push([g, AVE.z]); layPaved(cells); aveW = toGx; }
+    }
+    function placeAve(key, sd) {
+      const w = B[key].w, gx0 = side[sd] - w + 1;
+      if (gx0 < 3) throw new Error('通りの場所がない ' + key);
+      layAvenue(gx0);
+      const gz = sd === 'n' ? AVE.z - w : AVE.z + 1;
+      getCost(B[key]);
+      if (!doPlace(key, gx0, gz, 0)) throw new Error('通りに置けない ' + key + ' ' + gx0 + ',' + gz);
+      side[sd] = gx0 - 1; return true;
+    }
+    const count = t => Tn.count(t);
+    function build(key) {
+      if (key === 'shopAve') { while (S.stage < B.shop.stage) { tooLong(); tick(30); } return placeAve('shop', 's'); }
+      const d = B[key];
+      while (S.stage < (d.stage || 0)) { tooLong(); tick(30); }
+      if (key === 'house') return placeHouse();
+      if (key === 'apartment') return placeAve(key, side.n >= side.s ? 'n' : 's');
+      getCost(d);
+      return placeZone(key);
+    }
+    const infra = () => {
+      if (!count('bench')) build('bench');
+      ensureTool('pick', 2); ensureTool('axe', 2);
+      if (!count('kiln')) build('kiln');
+      if (!count('furnace')) build('furnace');
+      if (S.stage >= 1 && !count('lumber')) build('lumber');
+      if (S.stage >= 2) {
+        ['quarry', 'claypit', 'storehouse', 'workshop', 'mine'].forEach(k => { if (!count(k)) { build(k); log.push(k + '@' + Math.round(st.tickSec)); } });
+        const ws = Tn.list().find(b => b.t === 'workshop'); if (ws && !ws.mk) MZ.setMake(ws.id, 'plank');
       }
-      const count = t => Tn.count(t);
-      const infra = () => {
-        if (!count('bench')) build('bench');
-        ensureTool('pick', 2); ensureTool('axe', 2);
-        if (!count('kiln')) build('kiln');
-        if (!count('furnace')) build('furnace');
-        if (S.stage >= 1 && !count('lumber')) build('lumber');
-        if (S.stage >= 2) {
-          ['quarry', 'claypit', 'storehouse', 'workshop'].forEach(k => { if (!count(k)) { build(k); log.push(k + '@' + Math.round(st.tickSec)); } });
-          const ws = Tn.list().find(b => b.t === 'workshop'); if (ws && !ws.mk) MZ.setMake(ws.id, 'plank');
-        }
-      };
+    };
+    /* 区切り 5：最初から人口 200 まで。村になったら鉱山を 1 つ建てる（鉄は鉱山と手の両方で集める。鉱山が動くのを待つ間はほかの物を集める） */
+    function run200() {
       let iter = 0;
       while (S.stage < 3 && iter++ < 600) {
         tooLong();
@@ -2292,18 +2322,78 @@ const HELPERS = () => {
         else if (f === 'shop') build('shop');
         if (iter % 25 === 0) log.push('iter' + iter + ' pop' + S.pop + ' st' + S.stage + ' t' + Math.round(st.tickSec) + ' hits' + st.hits);
       }
-      const types = {}; Tn.list().forEach(b => { types[b.t] = (types[b.t] || 0) + 1; });
-      return { stage: S.stage, pop: S.pop, iter, tickSec: st.tickSec, hits: st.hits, byK: st.byK, crafts: st.crafts, craftCalls: st.craftCalls, waits: st.waits, types, total: Tn.list().length, info: { home: Tn.info.homeSum, water: Tn.info.water, food: Tn.info.food, shop: Tn.info.shop, cap: Tn.info.cap }, inv: S.inv, log: log.slice(-12), expanded, land: S.land.length, eastIron: eastIronDug };
-    });
+      return iter;
+    }
+    const snapshot = () => JSON.parse(JSON.stringify({ hits: st.hits, byK: st.byK, tickSec: st.tickSec, crafts: st.crafts, craftCalls: st.craftCalls, waits: st.waits, placed: st.placed, byT: st.byT, used: st.used, land: S.land.length }));
+    /* 区切り 6：人口 200 から 1000 まで。仕事場は WANT6 の数まで先に建て、そのあと「いま人が来るのをいちばん止めている条件」の建物を建てる */
+    const WANT6 = { lumber: 3, claypit: 3, quarry: 2, mine: 2, storehouse: 3 };
+    function run1000(opt) {
+      opt = opt || {}; const want6 = Object.assign({}, WANT6, opt.want || {});
+      waitLimit = 600; PRODUCER.grass = ['bigfield', 'farm'];
+      let iter = 0;
+      while (!(S.stage >= 4 && S.pop >= 1000) && iter++ < 800) {
+        tooLong();
+        infra();
+        Object.keys(want6).forEach(k => { while (count(k) < want6[k]) { build(k); log.push(k + '@' + Math.round(st.tickSec)); } });
+        const I = Tn.info, G = 1000;
+        /* 条件ごとの今の数と、足す建物（同じ数なら この順） */
+        const lim = [['home', I.homeSum, 'apartment'], ['water', I.water, 'watertower'], ['food', I.food, 'farm'], ['power', I.power, 'powerplant'], ['school', I.school, 'school'], ['shop', I.shop, 'shopAve']];
+        let f = null; lim.forEach(x => { if (x[1] < G && (f === null || x[1] < f[1])) f = x; });
+        if (f === null || S.pop < Math.min(G, I.come) - 8) { tick(30); if (f === null || S.pop < Math.min(G, I.come) - 8) continue; }
+        build(f[2]);
+        if (iter % 20 === 0) log.push('iter' + iter + ' pop' + S.pop + ' st' + S.stage + ' t' + Math.round(st.tickSec) + ' hits' + st.hits + ' ' + f[0]);
+      }
+      return iter;
+    }
+    window.PL = { st, log, tick, run200, run1000, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
+  };
+  const playInfo = () => {
+    const S = MZ.state, Tn = MZ.town, types = {}; Tn.list().forEach(b => { types[b.t] = (types[b.t] || 0) + 1; });
+    return { stage: S.stage, pop: S.pop, types, total: Tn.list().length, land: S.land.length, info: { home: Tn.info.homeSum, water: Tn.info.water, food: Tn.info.food, shop: Tn.info.shop, power: Tn.info.power, school: Tn.info.school, cap: Tn.info.cap, come: Tn.info.come }, inv: S.inv };
+  };
+  const play200 = async (a) => {
+    await ev(a.pg, PLAYLIB);
+    const iter = await ev(a.pg, () => PL.run200());
+    const R = await ev(a.pg, iter => Object.assign({ iter, log: PL.log.slice(-12), expanded: PL.expanded, eastIron: PL.eastIron }, PL.snapshot()), iter);
+    return Object.assign(R, await ev(a.pg, playInfo));
+  };
+  if (want(5) || want(6)) {
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const t0 = Date.now();
+    const R = await play200(a);
     const secs = ((Date.now() - t0) / 1000).toFixed(0);
-    console.log('  通しの試験：' + JSON.stringify(R));
+    if (want(5)) {
+    cur = 5;
+    console.log('  通しの試験（区切り 5）：' + JSON.stringify(R));
     console.log('  通しの試験の実時間 ' + secs + ' 秒');
-    const big = Object.keys(R.byK).filter(k => R.byK[k] >= 300);
+    const big = Object.keys(R.byK).filter(k => R.byK[k] >= 300), over = Object.keys(R.byK).filter(k => R.byK[k] > 200);
     ok('通しの試験：最初から人口 200（段階 3）まで行ける（人口 ' + R.pop + '・手数 ' + R.hits + '・ゲームの中の時間 ' + Math.round(R.tickSec) + ' 秒）', R.stage === 3 && R.pop >= 200, JSON.stringify([R.stage, R.pop, R.iter]));
     ok('通しの試験：村（人口 50）のあと東の岩場を広げ、鉄の鉱脈をそこで掘った（' + JSON.stringify(R.expanded) + '・区画 ' + R.land + '・東で掘った鉄 ' + R.eastIron + '）', R.expanded && R.land >= 2 && R.eastIron > 0, JSON.stringify([R.expanded, R.land, R.eastIron]));
-    ok('通しの試験：草むら・鉄の鉱脈とも 200 回以下（目安）：草むら ' + (R.byK.bush || 0) + '・鉄の鉱脈 ' + (R.byK.iron || 0), true);
-    ok('通しの試験：たたく回数（種類ごと）は ' + JSON.stringify(R.byK) + (big.length ? '（300 回以上：' + big.join('・') + '）' : '（300 回以上の種類は無い）'), true);
+    ok('通しの試験：村になったら鉱山を 1 つ建てた（鉱山 ' + (R.types.mine || 0) + '）', (R.types.mine || 0) >= 1, JSON.stringify(R.types));
+    ok('通しの試験：草むら・鉄の鉱脈とも 200 回以下（目安）：草むら ' + (R.byK.bush || 0) + '・鉄の鉱脈 ' + (R.byK.iron || 0) + '（β0.3.x は 151・170）', true);
+    ok('通しの試験：たたく回数（種類ごと）は ' + JSON.stringify(R.byK) + (over.length ? '（200 回をこえた種類：' + over.join('・') + '）' : '（200 回をこえた種類は無い）') + (big.length ? '（300 回以上：' + big.join('・') + '）' : ''), true);
     ok('通しの試験：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    }
+    if (want(6)) {
+    cur = 6;
+    const R5 = R, t1 = Date.now();
+    const iter = await ev(a.pg, () => PL.run1000());
+    const R6 = await ev(a.pg, () => PL.snapshot()), I6 = await ev(a.pg, playInfo);
+    const d = (x, y) => { const o = {}; Object.keys(x).forEach(k => { const v = x[k] - (y[k] || 0); if (v) o[k] = v; }); return o; };
+    const dBy = d(R6.byK, R5.byK), dTypes = d(R6.byT, R5.byT);
+    const types = I6.types;
+    console.log('  区切り 6 の始め（＝区切り 5 の終わり）：人口 ' + R5.pop + '・段階 ' + R5.stage + '・区画 ' + R5.land + '・建物 ' + R5.total + '・時間 ' + Math.round(R5.tickSec));
+    console.log('  通しの試験（区切り 6）：' + JSON.stringify({ iter, stage: I6.stage, pop: I6.pop, tickSecAll: Math.round(R6.tickSec), tickSec6: Math.round(R6.tickSec - R5.tickSec), hits6: R6.hits - R5.hits, byK6: dBy, byKall: R6.byK, crafts6: d(R6.crafts, R5.crafts), craftCalls6: R6.craftCalls - R5.craftCalls, waits6: R6.waits - R5.waits, placed6: dTypes, typesAll: types, total: I6.total, land: I6.land, used6: d(R6.used, R5.used), info: I6.info, inv: I6.inv }));
+    console.log('  通しの試験の実時間 ' + ((Date.now() - t1) / 1000).toFixed(0) + ' 秒');
+    const sec6 = R6.tickSec - R5.tickSec, over = Object.keys(dBy).filter(k => dBy[k] > 200);
+    ok('通しの試験（6）：人口 200 から 1000・段階 4（都市）まで行ける（人口 ' + I6.pop + '・段階 ' + I6.stage + '）', I6.stage === 4 && I6.pop >= 1000, JSON.stringify([I6.stage, I6.pop, iter]));
+    ok('通しの試験（6）：手数 ' + (R6.hits - R5.hits) + '・種類ごと ' + JSON.stringify(dBy) + (over.length ? '（200 回をこえた種類：' + over.join('・') + '）' : '（どの採れる物も 200 回以下）') + '（目安）', true);
+    ok('通しの試験（6）：ゲームの中の時間 ' + Math.round(sec6) + ' 秒（' + (sec6 / 3600).toFixed(2) + ' 時間。目安は 4 時間以内）', true);
+    ok('通しの試験（6）：建てた物 ' + JSON.stringify(dTypes) + '・区画 ' + I6.land + '・材料の使った量 ' + JSON.stringify(d(R6.used, R5.used)), true);
+    ok('通しの試験（6）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    }
     await a.c.close();
   }
   }
