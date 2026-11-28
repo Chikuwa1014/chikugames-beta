@@ -123,7 +123,7 @@
     };
     obj.build();
     if (key === 'fire') obj.fx = G.fire.add(x, z);
-    if (MZ.BUILDS[key].smoke) obj.smoke = G.fire.addSmoke(obj);   // 煙を出す建物（工房。仕事場が動いているときだけ。近い順に 4 つまで）
+    if (MZ.BUILDS[key].smoke) obj.smoke = G.fire.addSmoke(obj);   // 煙を出す建物（smoke の欄。工房は動いているときだけ、人手の無い発電所はいつも。近い順に 4 つまで）
     L.objs.add(obj);
     return obj;
   }
@@ -160,9 +160,10 @@
   L.nacc = 0;
   /* 煙の出る位置（世界の座標）。GLB の空ノード smoke（近く用か遠く用）があればその位置、無ければ（コードの形も）既定の位置を、建物の向きで回して足す */
   const SMOKE0 = new B.Vector3(-1.48, 5.5, 0.3);   // 左手系（Babylon）に直した GLB の値（glTF の [1.48, 5.5, 0.3] は x が反対向きになる）。GLB が読めたらその空ノードの値を使う。コードの形の煙突も同じ位置
+  const SMK = {}; Object.keys(MZ.BUILDS).forEach(k => { const a = MZ.BUILDS[k].smokeAt; if (a) SMK[k] = new B.Vector3(a[0], a[1], a[2]); });   // 建物の表の smokeAt（煙の位置）
   const _sm = new B.Matrix();
   function smokePos(obj, out) {
-    const g = L.glb[obj.key] || {}, mk = (g.near && g.near.marks && g.near.marks.smoke) || (g.far && g.far.marks && g.far.marks.smoke) || SMOKE0;
+    const g = L.glb[obj.key] || {}, mk = (g.near && g.near.marks && g.near.marks.smoke) || (g.far && g.far.marks && g.far.marks.smoke) || SMK[obj.key] || SMOKE0;
     B.Matrix.RotationYToRef(obj.ry, _sm);
     B.Vector3.TransformCoordinatesToRef(mk, _sm, out);
     out.x += obj.x; out.z += obj.z;

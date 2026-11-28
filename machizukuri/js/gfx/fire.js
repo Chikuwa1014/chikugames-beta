@@ -148,7 +148,9 @@
     const Tn = MZ.town;
     for (let i = 0; i < F.smokes.length; i++) {
       const h = F.smokes[i], b = Tn.byId[h.obj.bid];
-      if (!b || Tn.workSt(b) !== 'run') continue;
+      if (!b) continue;
+      const bd = MZ.BUILDS[b.t];
+      if ((bd.jobs || bd.makes) && Tn.workSt(b) !== 'run') continue;   // 人手のある仕事場は動いているときだけ。人手の無い建物（発電所）はいつも
       G.looks.smokePos(h.obj, h.pos);
       const d = Math.hypot(h.pos.x - px, h.pos.z - pz);
       if (d <= SMOKE_NEAR) { h.d = d; _sc.push(h); }

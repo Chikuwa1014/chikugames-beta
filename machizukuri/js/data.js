@@ -24,6 +24,10 @@
     migrateVillage: 6, // 段階が villageStage 以上のときの移住の間かく（秒）
     shopFree: 50,     // 店が無くても来られる人数
     autoCap: 100,     // 自動でたまる材料の上限（倉庫なし。倉庫の store をたす）
+    migrateTown: 3,   // 段階が townStage 以上のときの移住の間かく（秒）
+    powerFree: 200,   // 発電所が無くても来られる人数（電気。発電所の power をたす）
+    schoolFree: 400,  // 学校が無くても来られる人数（学校の school をたす）
+    townStage: 3,     // 「町」の段階の番号（HUD の電気・学校を出す・移住の間かくを変える）
     villageStage: 2,  // 「村」の段階の番号（STAGES の番号。HUD の「店」を出す・移住の間かくを変える）
     baseWater: 0, baseFood: 0, // 井戸・畑がなくてもまかなえる人数（0：井戸も畑もなければ人は来ない）
     radius: 0.35,     // 体の太さ（半径 m）
@@ -74,7 +78,7 @@
     { key: 'plank', tab: 'mat',  name: '板',           cost: { log: 1 },              give: { plank: 2 }, at: 'bench' },
     { key: 'brick', tab: 'mat',  name: 'れんが',       cost: { clay: 2, stick: 1 },   give: { brick: 2 }, at: 'kiln' },
     { key: 'ingot', tab: 'mat',  name: '鉄インゴット', cost: { ore: 2, log: 1 },      give: { ingot: 1 }, at: 'furnace' },
-    { key: 'concrete', tab: 'mat', name: 'コンクリート', cost: { stone: 2, clay: 1 },  give: { concrete: 1 }, at: 'kiln', stage: 3 },
+    { key: 'concrete', tab: 'mat', name: 'コンクリート', cost: { stone: 2, clay: 1 },  give: { concrete: 2 }, at: 'kiln', stage: 3 },
     { key: 'axe2',  tab: 'tool', name: '石の斧',       cost: { stick: 2, stone: 3, rope: 1 }, tool: ['axe', 2], at: 'bench', note: '木を速く切れる' },
     { key: 'pick2', tab: 'tool', name: '石のつるはし', cost: { stick: 2, stone: 3, rope: 1 }, tool: ['pick', 2], at: 'bench', note: '鉄の鉱脈を掘れる' },
     { key: 'axe3',  tab: 'tool', name: '鉄の斧',       cost: { plank: 2, ingot: 2, rope: 1 }, tool: ['axe', 3], at: 'bench', stage: 1, note: 'もっと速く切れる' },
@@ -86,6 +90,8 @@
      fixed：こわせない、jobs：働く住民の数（makes があって jobs が無い建物は、人手なしでいつも動く）、makes・every：every 秒ごとに持ち物へ入る物、
      road：道としてつながる、pave：小屋までつながったこの道に面した家は、住める人数が pave ふえる（1 軒に 1 回）、
      shop：店がまかなう人数、staff：歩く姿と表示だけの人数（人口からは引かない）、store：自動でたまる上限をふやす数、
+     paved：舗装道路のしるし（needPaved の家・pavedShop の商店が見る）、needPaved：paved のある道に面しているときだけ住める家、pavedShop：paved のある道に面した商店の店の人数、
+     power・school：電気・学校がまかなう人数（商店と同じで人手が無くても数える）、smoke：煙を出す建物（smokeAt：煙の出る位置。建物の中心から、向き 0 のときの [x, y, z]（左手系）。人手のある建物は動いているときだけ、人手の無い建物はいつも）、
      craft：工房でつくれる物（MZ.RECIPES の key。1 回ぶんは、そのレシピの cost → give） */
   MZ.BUILDS = {
     hut:    { name: '小屋',       w: 2, solid: true, fixed: true },
@@ -103,11 +109,19 @@
     bhouse: { name: 'れんがの家', w: 2, solid: true,  cost: { brick: 12, plank: 6, ingot: 2 }, home: 4, stage: 1, note: '4人が住める' },
     quarry: { name: '採石場',     w: 2, solid: true,  cost: { plank: 12, ingot: 4, rope: 4 }, stage: 2, jobs: 3, makes: { stone: 3 }, every: 30, note: '住民3人で石を自動でつくる' },
     claypit: { name: '粘土採り場', w: 2, solid: true, cost: { plank: 10, stone: 8, rope: 2 }, stage: 2, jobs: 2, makes: { clay: 2 }, every: 30, note: '住民2人で粘土を自動でつくる' },
-    workshop: { name: '工房',     w: 2, solid: true,  cost: { brick: 16, plank: 12, ingot: 4 }, stage: 2, jobs: 3, every: 25, smoke: true, craft: ['plank', 'brick', 'ingot', 'rope', 'concrete'], note: '住民3人で、えらんだ材料を自動でつくる' },
-    shop:   { name: '商店',       w: 2, solid: true,  cost: { brick: 20, plank: 16, ingot: 4 }, stage: 2, shop: 30, staff: 2, note: '30人分の店' },
-    storehouse: { name: '倉庫',   w: 3, solid: true,  cost: { brick: 24, plank: 24, ingot: 6 }, stage: 2, store: 150, note: '自動でたまる上限が 150 ふえる' }
+    workshop: { name: '工房',     w: 2, solid: true,  cost: { brick: 16, plank: 12, ingot: 4 }, stage: 2, jobs: 3, every: 25, smoke: true, smokeAt: [-1.48, 5.5, 0.3], craft: ['plank', 'brick', 'ingot', 'rope', 'concrete'], note: '住民3人で、えらんだ材料を自動でつくる' },
+    shop:   { name: '商店',       w: 2, solid: true,  cost: { brick: 20, plank: 16, ingot: 4 }, stage: 2, shop: 30, pavedShop: 60, staff: 2, note: '30人分の店。舗装道路に面すると 60 人分' },
+    storehouse: { name: '倉庫',   w: 3, solid: true,  cost: { brick: 24, plank: 24, ingot: 6 }, stage: 2, store: 150, note: '自動でたまる上限が 150 ふえる' },
+    /* β0.4.0 区切り 2：町の建物 6 種と鉱山（村）。見た目はコードの形（GLB は区切り 4） */
+    pavedroad: { name: '舗装道路', w: 1, solid: false, cost: { stone: 2, concrete: 1 }, stage: 3, road: true, pave: 2, paved: true, note: '土の道・石畳と同じにつながる。面した家は 2 人多く住める' },
+    apartment: { name: '集合住宅', w: 4, solid: true, cost: { brick: 30, concrete: 30, plank: 20, ingot: 8 }, stage: 3, home: 30, needPaved: true, note: '30 人が住める（舗装道路に面すると 32 人）。小屋までつながった舗装道路に面していないと人が来ない' },
+    powerplant: { name: '発電所', w: 3, solid: true, cost: { concrete: 40, brick: 20, ingot: 20 }, stage: 3, power: 200, staff: 3, smoke: true, smokeAt: [-1.4, 16.3, -1.4], note: '200 人分の電気（人口が 200 をこえるのに要る）' },
+    school: { name: '学校', w: 3, solid: true, cost: { brick: 40, plank: 30, concrete: 20 }, stage: 3, school: 200, staff: 3, note: '200 人分の学校（人口が 400 をこえるのに要る）' },
+    watertower: { name: '給水塔', w: 2, solid: true, cost: { concrete: 20, stone: 20, ingot: 8 }, stage: 3, water: 120, note: '120 人分の水' },
+    farm: { name: '農場', w: 4, solid: false, cost: { plank: 30, rope: 6, ingot: 4 }, stage: 3, food: 60, jobs: 3, makes: { grass: 6 }, every: 30, note: '住民 3 人で、60 人分の食料と草を自動でつくる' },
+    mine: { name: '鉱山', w: 3, solid: true, cost: { plank: 30, brick: 20, ingot: 6, rope: 6 }, stage: 2, jobs: 5, makes: { ore: 4 }, every: 30, note: '住民 5 人で鉄鉱石を自動でつくる' }
   };
-  MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse'];
+  MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm'];
 
   /* 自動でたまる材料の上限（どの物も同じ）。倉庫の store をたす。建物を数える街の側（town.js）が MZ.autoCap を作る */
 
@@ -135,9 +149,9 @@
   MZ.STAGES = [
     { name: '開拓', pop: 0 },
     { name: '集落', pop: 10, banner: '集落になった！ きこり小屋・れんがの家・鉄の道具が作れる' },
-    { name: '村',   pop: 50, banner: '村になった！ 石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑が作れる' },
-    { name: '町',   pop: 200, banner: '町になった！ ここまでが今の版です' },
-    { name: '都市', pop: 1000 },
+    { name: '村',   pop: 50, banner: '村になった！ 石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑・鉱山が作れる' },
+    { name: '町',   pop: 200, banner: '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' },
+    { name: '都市', pop: 1000, banner: '都市になった！' },
     { name: '大都市', pop: 5000 }
   ];
 })();

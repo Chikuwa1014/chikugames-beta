@@ -51,6 +51,7 @@ header .sp{flex:1}
 #goal::before{content:"目標　";color:var(--accent);font-size:11px}
 #pop{font-size:12px;line-height:1.6;background:rgba(24,22,16,.62);border-radius:8px;padding:4px 10px;max-width:92vw}
 #pop .low{color:var(--warn);font-weight:800}
+#pbody .townl .low{color:var(--warn);font-weight:800}
 #pop em{color:var(--red);font-style:normal;font-weight:700}
 #dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;opacity:.55;box-shadow:0 0 3px #000}
 #dot.hot{background:var(--accent);opacity:1;transform:scale(1.7)}
@@ -251,18 +252,19 @@ body.panelopen .rb{display:none!important}
 
   const box = $('#tbtn'), msg = $('#tmsg');
   const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = txt; b.addEventListener('click', fn); box.appendChild(b); return b; };
-  const start = (state, note) => {
+  const start = (state, note, old) => {
     $('#title').hidden = true; $('#hud').hidden = false; $('#bBag').hidden = false; $('#bView').hidden = false; $('#bQual').hidden = false;
     try { MZ.begin(state); } catch (e) {
       console.error(e); $('#title').hidden = false; $('#hud').hidden = true; box.innerHTML = '';
       msg.hidden = false; msg.textContent = '画面を準備できませんでした（3D に対応していない可能性があります）。'; return;
     }
     if (note) MZ.ui.notice(note, 'warn');
+    if (old) { const t = MZ.migrateNote(state); if (t) MZ.ui.banner(t); }   // 古い街への知らせ（1 回だけ。次の保存で版 3 になる）
   };
   const G = MZ.gfx;
   const r = MZ.loadSave();
   if (r.status === 'ok') {
-    mk('つづきから', 'go', () => start(r.state));
+    mk('つづきから', 'go', () => start(r.state, '', r.migrated));
     mk('さいしょから', 'go sub', () => MZ.ui.confirm('保存してある街を消して、さいしょからはじめます。よろしいですか？', () => { CG.ls.del(MZ.SAVE_KEY); start(MZ.newState()); }));
   } else if (r.status === 'newer') {
     msg.hidden = false; msg.textContent = '新しい版のデータです。ページを読み直してください';

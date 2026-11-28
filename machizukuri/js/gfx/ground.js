@@ -28,7 +28,7 @@
   /* 表は全体のマス G0〜G0+GN−1。左下の角は世界の x = (G0 − N/2)*C（−360m）、幅は GN*C（720m）。シェーダーへ入れる数（数は直書きしない） */
   const MK_HALF = (-(MZ.G0 - N / 2) * C).toFixed(1), MK_SPAN = (MZ.GN * C).toFixed(1);
   const GN = MZ.GN, mark = { data: new Uint8Array(GN * GN * 4), tex: null };
-  const kindOf = t => { const d = t && MZ.BUILDS[t]; return !d ? 0 : d.road ? (d.pave ? 4 : 1) : (d.food && !d.solid) ? 2 : 3; };   // 0＝なし、1＝土の道（road の欄で pave なし）、2＝畑（大きな畑も。食料で通れる物）、3＝そのほかの建物、4＝石畳（road で pave あり）
+  const kindOf = t => { const d = t && MZ.BUILDS[t]; return !d ? 0 : d.road ? (d.paved ? 5 : d.pave ? 4 : 1) : (d.food && !d.solid) ? 2 : 3; };   // 0＝なし、1＝土の道（road の欄で pave なし）、2＝畑（大きな畑も。食料で通れる物）、3＝そのほかの建物、4＝石畳（road で pave あり）、5＝舗装道路（paved あり。石畳とは別の値）
   function cellKind(gx, gz) {
     const ci = MZ.ci(gx, gz);
     if (ci < 0) return 0;
@@ -45,7 +45,7 @@
     else {
       for (let dz = -1; dz <= 1 && !b; dz++) for (let dx = -1; dx <= 1; dx++) if (cellKind(gx + dx, gz + dz) === 3) { b = 128; break; }
     }
-    mark.data[o] = k === 1 ? 255 : 0; mark.data[o + 1] = k === 2 ? 255 : 0; mark.data[o + 2] = b; mark.data[o + 3] = k === 4 ? 255 : 0;   // A＝石畳のマス
+    mark.data[o] = k === 1 ? 255 : 0; mark.data[o + 1] = k === 2 ? 255 : 0; mark.data[o + 2] = b; mark.data[o + 3] = k === 4 ? 255 : k === 5 ? 110 : 0;   // A＝255 が石畳のマス、110 が舗装道路のマス
   }
   /* 建物 b（x,z は左上のマス、w マス四方）のまわりの表だけ書きかえる。呼ぶのは owner を直したあと */
   function markBuilding(b) {
@@ -190,7 +190,7 @@
               /* 石畳：表の A（マスの中心の画素。補間しない）が 255 のマス。1 マス（2m）に写真を 1 枚、マスごとに 90° ずつ回す。縁ははっきり出す */
               {
                 vec2 cc = (floor(wp / 2.0) + 0.5) * 2.0;
-                if (abs(cc.x) < ${MK_HALF} && abs(cc.y) < ${MK_HALF} && texture2D(gMarkSampler, (cc + ${MK_HALF}) / ${MK_SPAN}).a > 0.5) {
+                if (abs(cc.x) < ${MK_HALF} && abs(cc.y) < ${MK_HALF} && texture2D(gMarkSampler, (cc + ${MK_HALF}) / ${MK_SPAN}).a > 0.7) {
                   vec2 lp = wp - cc;
                   float k = floor(gH(floor(wp / 2.0)) * 4.0);
                   vec2 uv = gRot(lp, k) * 0.5 + 0.5;
@@ -218,6 +218,24 @@
                     if (nA < 0.5) { float d = 1.0 - dot(lp, nbr[i]) * 0.5; ed = max(ed, 1.0 - smoothstep(0.0, 0.12, d)); }
                   }
                   col = cob * ao * mix(1.0, 0.7, ed);
+                }
+              }
+              /* 舗装道路：A が 110 のマス。アスファルトらしい暗い灰色＋細かいノイズ。石畳・舗装でないとなりの側の縁 0.12m を少し明るく（縁石） */
+              {
+                vec2 cc = (floor(wp / 2.0) + 0.5) * 2.0;
+                float a0 = (abs(cc.x) < ${MK_HALF} && abs(cc.y) < ${MK_HALF}) ? texture2D(gMarkSampler, (cc + ${MK_HALF}) / ${MK_SPAN}).a : 0.0;
+                if (a0 > 0.2 && a0 < 0.7) {
+                  vec2 lp = wp - cc;
+                  float fine = gN(wp * 9.0) * 0.5 + gN(wp * 31.0) * 0.5;
+                  vec3 asp = vec3(0.155, 0.16, 0.168) * (0.78 + 0.44 * fine) * (0.92 + 0.16 * gN(wp * 1.7));
+                  float ed = 0.0;
+                  vec2 nbr[4]; nbr[0] = vec2(2.0, 0.0); nbr[1] = vec2(-2.0, 0.0); nbr[2] = vec2(0.0, 2.0); nbr[3] = vec2(0.0, -2.0);
+                  for (int i = 0; i < 4; i++) {
+                    vec2 q = cc + nbr[i];
+                    float nA = (abs(q.x) < ${MK_HALF} && abs(q.y) < ${MK_HALF}) ? texture2D(gMarkSampler, (q + ${MK_HALF}) / ${MK_SPAN}).a : 0.0;
+                    if (!(nA > 0.2 && nA < 0.7)) { float d = 1.0 - dot(lp, nbr[i]) * 0.5; ed = max(ed, 1.0 - smoothstep(0.0, 0.12, d)); }
+                  }
+                  col = mix(asp, vec3(0.46, 0.45, 0.42) * (0.9 + 0.2 * fine), ed);
                 }
               }
               surfaceAlbedo = col;

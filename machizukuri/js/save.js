@@ -141,7 +141,15 @@
       try { d = MZ.migrate[v](d); } catch (e) { return { status: 'broken' }; }
     }
     const s = normalize(d);
-    return s ? { status: 'ok', state: s } : { status: 'broken' };
+    /* migrated：版 2 以下の保存を読んで直した（古い街への知らせを 1 回出すため。保存には何も足さない。このあと保存すると版 3 になるので、次からは出ない） */
+    return s ? { status: 'ok', state: s, migrated: box.v < MZ.SAVE_V } : { status: 'broken' };
+  };
+
+  /* 古い街（版 2 以下の保存を直して読んだ）への知らせ：町以上なら町の banner、村なら「鉱山が作れるようになった」。それより前の段階は何も出さない（空） */
+  MZ.migrateNote = function (state) {
+    if (state.stage >= T.townStage) return MZ.STAGES[T.townStage].banner;
+    if (state.stage >= T.villageStage) return MZ.BUILDS.mine.name + 'が作れるようになった';
+    return '';
   };
 
   /* 保存する（新しい版のデータがあるときは上書きしない） */

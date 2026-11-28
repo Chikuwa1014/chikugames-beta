@@ -20,7 +20,7 @@
     { done: () => MZ.town.info.homeSum > 0, text: () => '板を作って（「材料」）、道に面した所に木の家を建てよう（「建てる」）' },
     { done: () => has('well'), text: () => '井戸を建てよう（「持ち物」→「建てる」→ 井戸）' },
     { done: () => has('field'), text: () => '畑をつくろう（「持ち物」→「建てる」→ 畑）' },
-    { done: () => MZ.town.info.cap > 0 && MZ.state.pop >= MZ.town.info.cap, text: () => '移住者を待とう（家・水・食料のいちばん少ない数まで来る）' },
+    { done: () => MZ.town.info.come > 0 && MZ.state.pop >= MZ.town.info.come, text: () => '移住者を待とう（家・水・食料のいちばん少ない数まで来る）' },
     { done: () => has('kiln'), text: () => '粘土を掘ってかまどを建てよう（「建てる」→ かまど）' },
     { done: () => has('furnace'), text: () => 'れんがを作って（「材料」）炉を建てよう（「建てる」→ 炉）' },
     { done: () => inv('ingot') >= 1 || tl('axe') >= 3 || tl('pick') >= 3, text: () => '鉄の鉱脈を掘って、炉の近くで鉄インゴットを作ろう（「材料」）' },
@@ -31,6 +31,7 @@
     { done: () => MZ.state.stage >= T.villageStage, text: () => '人口 ' + MZ.STAGES[T.villageStage].pop + ' で' + MZ.STAGES[T.villageStage].name + 'にしよう（れんがの家は 4 人住める）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.villageStage].pop + '）' },
     { done: () => has('quarry'), text: () => MZ.BUILDS.quarry.name + 'を建てよう（石が自動でたまる）' },
     { done: () => has('claypit'), text: () => MZ.BUILDS.claypit.name + 'を建てよう（粘土が自動でたまる）' },
+    { done: () => has('mine'), text: () => MZ.BUILDS.mine.name + 'を建てよう（鉄鉱石が自動でたまる。手でたたく鉄の鉱脈をへらせる）' },
     { done: () => MZ.town.list().some(b => b.t === 'workshop' && b.mk), text: () => MZ.BUILDS.workshop.name + 'を建てて、「仕事場」タブでつくる物をえらぼう' },
     { done: () => has('shop'), text: () => MZ.BUILDS.shop.name + 'を建てよう（' + T.shopFree + ' 人より先は店が要る）' },
     { done: () => MZ.town.info.paved > 0, text: () => '小屋からの道に' + MZ.BUILDS.stoneroad.name + 'をつなごう（面した家は ' + MZ.BUILDS.stoneroad.pave + ' 人多く住める）' },
@@ -38,10 +39,28 @@
     { done: () => has('storehouse'), text: () => MZ.BUILDS.storehouse.name + 'を建てよう（自動でたまる上限がふえる）' },
     { done: () => MZ.state.land.length >= 2, text: () => '土地を広げよう（「土地」タブ。岩場は鉄の鉱脈が多い）' },
     { done: () => MZ.state.stage >= T.villageStage + 1, text: () => '人口 ' + MZ.STAGES[T.villageStage + 1].pop + ' で' + MZ.STAGES[T.villageStage + 1].name + 'にしよう（家・水・食料・店をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.villageStage + 1].pop + '）' },
+    /* 町（段階 T.townStage）から先。コンクリートは使ったあとの姿（建物を建てた）も満たしているとみなす */
+    { done: () => inv('concrete') >= 1 || has('pavedroad') || has('apartment') || has('powerplant') || has('school') || has('watertower'), text: () => 'コンクリートをつくろう（かまどで石 2・粘土 1。工房でもつくれる）' },
+    { done: () => has('pavedroad'), text: () => MZ.BUILDS.pavedroad.name + 'を引こう（小屋からの道につなぐ。面した家は ' + MZ.BUILDS.pavedroad.pave + ' 人多く住める）' },
+    { done: () => has('apartment'), text: () => MZ.BUILDS.apartment.name + 'を建てよう（舗装道路に面した所に。' + MZ.BUILDS.apartment.home + ' 人が住める）' },
+    { done: () => has('powerplant'), text: () => MZ.BUILDS.powerplant.name + 'を建てよう（人口 ' + T.powerFree + ' より先は電気が要る）' },
+    { done: () => has('school'), text: () => MZ.BUILDS.school.name + 'を建てよう（人口 ' + T.schoolFree + ' より先は学校が要る）' },
+    { done: () => MZ.state.stage >= T.townStage + 1, text: () => '人口 ' + MZ.STAGES[T.townStage + 1].pop + ' で' + MZ.STAGES[T.townStage + 1].name + 'にしよう（家・水・食料・店・電気・学校をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.townStage + 1].pop + '）' },
     { done: () => false, text: () => 'ここまでが今の版です' }
   ];
+  /* 町で、人口が来られる上限（電気か学校）に当たっているとき（住める上限 live より、電気か学校のほうが小さい）は、その目標を先に出す */
+  const needGoal = () => {
+    const I = MZ.town.info, s = MZ.state;
+    if (s.stage < T.townStage || s.pop < I.come || I.come >= I.live) return null;
+    const pw = I.power === I.come, sc = I.school === I.come;
+    /* 両方が当たっているときは、建てた数の少ないほうを先に（同じなら発電所） */
+    if (pw && (!sc || MZ.town.count('powerplant') <= MZ.town.count('school'))) return { text: () => MZ.BUILDS.powerplant.name + 'を建てよう（電気が足りない。電気 ' + I.power + '）' };
+    if (sc) return { text: () => MZ.BUILDS.school.name + 'を建てよう（学校が足りない。学校 ' + I.school + '）' };
+    return null;
+  };
   /* 上から見て、最初に満たしていない 1 行 */
   MZ.currentGoal = function () {
+    const n = needGoal(); if (n) return n.text();
     const g = MZ.GOALS.find(x => !x.done());
     return g ? g.text() : '';
   };
@@ -136,17 +155,24 @@
   /* 仕事場タブ：仕事場（jobs か makes のある建物）と商店を id の順に。工房には、つくる物のボタン。
      ここが返すのは「一覧の形」だけ（建物の並び・ボタン・えらび）。秒数と状態の文は、各行の <span data-ws="建物 id"> に、
      U.render が textContent だけを書きかえる（形が変わったときだけ innerHTML を作り直す＝押している最中のボタン・スクロールの位置を失わない） */
-  const isWork = d => d.jobs || d.shop || d.makes;
+  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school;
+  /* タブの上の 1 行（町以上）：電気 n／m・学校 n／m（n は人口、m は上限。足りないほうは注意の色） */
+  function townLine() {
+    const s = MZ.state, I = MZ.town.info;
+    if (s.stage < T.townStage) return '';
+    return '<p class="small townl"><span' + (s.pop > I.power ? ' class="low"' : '') + '>電気 ' + s.pop + '／' + I.power + '</span>・<span' + (s.pop > I.school ? ' class="low"' : '') + '>学校 ' + s.pop + '／' + I.school + '</span></p>';
+  }
   function workRows() {
     const Tn = MZ.town, list = Tn.list().filter(b => isWork(MZ.BUILDS[b.t])), nth = {};
-    if (!list.length) return '<p class="small">仕事場はまだ無い（' + MZ.BUILDS.lumber.name + 'は' + MZ.STAGES[MZ.BUILDS.lumber.stage].name + 'から、' + MZ.BUILDS.quarry.name + '・' + MZ.BUILDS.claypit.name + '・' + MZ.BUILDS.workshop.name + 'は' + MZ.STAGES[MZ.BUILDS.quarry.stage].name + 'から）</p>' + capLine();
-    let h = '<ul class="rl wk">';
+    if (!list.length) return townLine() + '<p class="small">仕事場はまだ無い（' + MZ.BUILDS.lumber.name + 'は' + MZ.STAGES[MZ.BUILDS.lumber.stage].name + 'から、' + MZ.BUILDS.quarry.name + '・' + MZ.BUILDS.claypit.name + '・' + MZ.BUILDS.workshop.name + 'は' + MZ.STAGES[MZ.BUILDS.quarry.stage].name + 'から）</p>' + capLine();
+    let h = townLine() + '<ul class="rl wk">';
     Tn.jobs();
     list.forEach(b => {
       const d = MZ.BUILDS[b.t], br = Tn.bearing(b);
       nth[b.t] = (nth[b.t] || 0) + 1;
       h += '<li><div class="rt"><b>' + d.name + ' ' + nth[b.t] + '</b><span>' + br.dir + ' ' + br.dist + 'm</span></div>';
-      if (d.shop) h += '<div class="wl">店 ' + d.shop + ' 人分</div>';
+      if (d.shop) h += '<div class="wl">店 ' + (d.pavedShop && Tn.facesPaved(b) ? d.pavedShop + ' 人分（舗装道路に面している）' : d.shop + ' 人分') + '</div>';
+      else if (d.power || d.school) h += '<div class="wl">' + (d.power ? '電気 ' + d.power : '学校 ' + d.school) + ' 人分</div>';
       else {
         const j = Tn.jobsById[b.id];
         let mk = '';
@@ -221,7 +247,7 @@
       ? '<li class="auto' + (s.inv[k] >= cap ? ' over' : '') + '"><span>' + MZ.ITEMS[k] + '</span><b>' + s.inv[k] + '／上限 ' + cap + '</b></li>'
       : '<li><span>' + MZ.ITEMS[k] + '</span><b>' + s.inv[k] + '</b></li>').join('') + '</ul>'
       + '<h4>道具</h4><ul class="inv tl"><li><span>斧</span><b>' + (MZ.TOOLS.axe[s.tools.axe] || '素手') + '</b></li><li><span>つるはし</span><b>' + (MZ.TOOLS.pick[s.tools.pick] || '素手') + '</b></li></ul>'
-      + '<h4>街</h4><p class="small">' + MZ.STAGES[s.stage].name + '　人口 ' + s.pop + '／上限 ' + MZ.town.info.cap + '</p>';
+      + '<h4>街</h4><p class="small">' + MZ.STAGES[s.stage].name + '　人口 ' + s.pop + '／上限 ' + MZ.town.info.come + '</p>';
   }
   U.render = function () {
     const body = $('#pbody'); if (!body) return;
@@ -247,8 +273,10 @@
     const s = MZ.state, I = MZ.town.info;
     $('#goal').textContent = MZ.currentGoal();
     const cls = k => I.low[k] ? ' class="low"' : '';
-    $('#pop').innerHTML = MZ.STAGES[s.stage].name + '｜人口 ' + s.pop + '／上限 ' + I.cap + '　<span' + cls('home') + '>家 ' + I.homeSum + '</span>・<span' + cls('water') + '>水 ' + I.water + '</span>・<span' + cls('food') + '>食料 ' + I.food + '</span>'
+    const town = s.stage >= T.townStage;
+    $('#pop').innerHTML = MZ.STAGES[s.stage].name + '｜人口 ' + s.pop + '／<span' + (s.pop > I.come ? ' class="low"' : '') + '>上限 ' + I.come + '</span>　<span' + cls('home') + '>家 ' + I.homeSum + '</span>・<span' + cls('water') + '>水 ' + I.water + '</span>・<span' + cls('food') + '>食料 ' + I.food + '</span>'
       + (s.stage >= T.villageStage ? '・<span' + cls('shop') + '>店 ' + I.shop + '</span>' : '')
+      + (town ? '・<span' + cls('power') + '>電気 ' + I.power + '</span>・<span' + cls('school') + '>学校 ' + I.school + '</span>' : '')
       + (I.unconnected ? '<br><em>道が小屋とつながっていない家がある</em>' : '');
     /* ねらい */
     const a = MZ.aim, el = $('#aim'), dot = $('#dot');
@@ -274,7 +302,8 @@
       else {
         const d = MZ.BUILDS[nb.t];
         let txt;
-        if (d.shop) txt = d.name + '：' + d.shop + ' 人分の店';
+        if (d.shop) txt = d.name + '：' + (d.pavedShop && MZ.town.facesPaved(nb) ? d.pavedShop : d.shop) + ' 人分の店';
+        else if (d.power || d.school) txt = d.name + '：' + (d.power ? '電気 ' + d.power : '学校 ' + d.school) + ' 人分';
         else { const ws = MZ.town.workState(nb); txt = d.name + '：' + (ws.st === 'run' ? '動いている（' + ws.what + '。' + ws.text.replace(/^動いている（/, '').replace(/）$/, '') + '）' : ws.text); }
         wk.hidden = false; if (wk.textContent !== txt) wk.textContent = txt;
       }

@@ -211,7 +211,7 @@ const HELPERS = () => {
   await goalIs('人口が上限まで来たら「かまど」', 'かまど');
   await page.waitForTimeout(400); await frames(page, 6);
   ok('HUD：人口・上限・家・水・食料', /人口 10／上限 10/.test(await page.textContent('#pop')), await page.textContent('#pop'));
-  const lowTxt = await ev(page, () => { const b = MZ.state.chunks['0,0'].layers.ground.find(x => x.t === 'well'); MZ.remove(b.id); MZ.tick(1); MZ.ui.acc = 1; MZ.ui.update(0.2); return document.querySelector('#pop .low') && document.querySelector('#pop .low').textContent; });
+  const lowTxt = await ev(page, () => { const b = MZ.state.chunks['0,0'].layers.ground.find(x => x.t === 'well'); MZ.remove(b.id); MZ.tick(1); MZ.ui.acc = 1; MZ.ui.update(0.2); return [...document.querySelectorAll('#pop .low')].map(e => e.textContent).join('・'); });   // 人口が上限をこえている間は「上限」も注意の色（β0.4.0）
   ok('足りない物（水）を色で目立たせる', lowTxt && lowTxt.includes('水'), lowTxt);
   await ev(page, () => { TT.build('well', 63, 56, 0); MZ.tick(1); });
   /* 住民の姿 */
@@ -593,7 +593,7 @@ const HELPERS = () => {
       const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
       const near = id => { const b = Tn.byId[id], c = Tn.center(b); s.player.x = c[0]; s.player.z = c[1] - 4; };
       const rc = MZ.RECIPES.find(r => r.key === 'concrete');
-      out.rec = rc && JSON.stringify(rc.cost) === '{"stone":2,"clay":1}' && JSON.stringify(rc.give) === '{"concrete":1}' && rc.at === 'kiln' && rc.stage === 3 && MZ.ITEMS.concrete === 'コンクリート' && MZ.ITEM_ORDER.includes('concrete');
+      out.rec = rc && JSON.stringify(rc.cost) === '{"stone":2,"clay":1}' && JSON.stringify(rc.give) === '{"concrete":2}' && rc.at === 'kiln' && rc.stage === 3 && MZ.ITEMS.concrete === 'コンクリート' && MZ.ITEM_ORDER.includes('concrete');
       out.start = s.inv.concrete === 0;
       /* かまどのそばで、段階 2（村）までは作れず、段階 3（町）で作れる */
       all(999); s.inv.concrete = 0; s.stage = 2;
@@ -628,9 +628,9 @@ const HELPERS = () => {
       out.stateRope = Tn.workSt(Tn.byId[wid]);
       return out;
     });
-    ok('コンクリートのレシピ：石 2・粘土 1 → コンクリート 1、かまどで、段階 3（町）。持ち物の並びに入る・さいしょは 0', R.rec === true && R.start === true, JSON.stringify([R.rec, R.start]));
+    ok('コンクリートのレシピ：石 2・粘土 1 → コンクリート 2、かまどで、段階 3（町）。持ち物の並びに入る・さいしょは 0', R.rec === true && R.start === true, JSON.stringify([R.rec, R.start]));
     ok('コンクリートは段階 2（村）までは作れない（理由は「町（人口 200）で解放」）', R.r2 === '町（人口 200）で解放' && R.c2 === false && R.c2n === false && R.n2 === 0, JSON.stringify([R.r2, R.c2, R.c2n, R.n2]));
-    ok('段階 3（町）で、かまどの近くなら作れる（石 2・粘土 1 を使って 1 つ）。かまどから遠いと作れない', R.r3 === '' && R.c3 === true && R.n3 === 1 && R.stone === 3 && R.clay === 2 && R.far === 'かまどの近くで', JSON.stringify([R.r3, R.c3, R.n3, R.stone, R.clay, R.far]));
+    ok('段階 3（町）で、かまどの近くなら作れる（石 2・粘土 1 を使って 2 つ）。かまどから遠いと作れない', R.r3 === '' && R.c3 === true && R.n3 === 2 && R.stone === 3 && R.clay === 2 && R.far === 'かまどの近くで', JSON.stringify([R.r3, R.c3, R.n3, R.stone, R.clay, R.far]));
     ok('工房の craft に rope・concrete が入る（板・れんが・鉄インゴットのあと）', R.craft === 'plank,brick,ingot,rope,concrete', R.craft);
     ok('工房のえらび：ロープはえらべる。コンクリートは段階 3 まで選べず（false・mk は変わらない）、段階 3 で選べる', R.setRope === true && R.setConc2 === false && R.mk2 === 'rope' && R.setConc3 === true && R.reason2 === '町（人口 200）で解放' && R.reason3 === '' && R.reasonRope === '', JSON.stringify([R.setRope, R.setConc2, R.mk2, R.setConc3, R.reason2, R.reason3, R.reasonRope]));
     ok('仕事場タブ：ロープ・コンクリートのボタンが並び（5 つ＋止める＝6）、コンクリートは段階 3 まで押せない', R.ui2.rope && R.ui2.conc && R.ui2.n === 6 && R.ui3.conc && R.ui3.n === 6, JSON.stringify([R.ui2, R.ui3]));
@@ -644,7 +644,7 @@ const HELPERS = () => {
       MZ.tick(0.5); out.conc = [s.inv.concrete, s.inv.stone, s.inv.clay];
       return out;
     });
-    ok('工房が動く：ロープ（草 3 → 1）・コンクリート（石 2・粘土 1 → 1）がつくられる', W2.rope[0] === 1 && W2.rope[1] === 3 && W2.conc[0] === 1 && W2.conc[1] === 2 && W2.conc[2] === 1, JSON.stringify(W2));
+    ok('工房が動く：ロープ（草 3 → 1）・コンクリート（石 2・粘土 1 → 2）がつくられる', W2.rope[0] === 1 && W2.rope[1] === 3 && W2.conc[0] === 2 && W2.conc[1] === 2 && W2.conc[2] === 1, JSON.stringify(W2));
     const inv = await ev(a.pg, () => {
       const s = MZ.state; s.stage = 2; s.inv.concrete = 0; MZ.ui.tab = 'inv'; MZ.ui.sig = ''; MZ.ui.panel(true);
       const t2 = document.querySelector('#pbody').textContent.includes('コンクリート');
@@ -655,6 +655,262 @@ const HELPERS = () => {
     ok('持ち物タブ：コンクリートは町になるまで（0 のあいだ）出ない。町では出る', inv[0] === false && inv[1] === true, JSON.stringify(inv));
     ok('コンクリート・工房のえらびで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
+  }
+  /* ---- β0.4.0 区切り 2：町の遊び（新しい建物 7 種・舗装道路・電気と学校）。テストの中だけで持ち物・人口・段階・表の数を書く（ゲームに持ち物を増やす関数は作らない） ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T;
+      MZ.noSave = true;
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 95 && nd.gz >= 30 && nd.gz <= 95) W.take(nd.idx, -1); });
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const P = (k, x, z, r) => { all(9999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      const NEW = ['pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'];
+      /* 1 表と段階：鉱山は村、ほかの 6 種は町 */
+      const D = MZ.BUILDS;
+      out.table = JSON.stringify([D.pavedroad.w, D.apartment.w, D.powerplant.w, D.school.w, D.watertower.w, D.farm.w, D.mine.w]) === '[1,4,3,3,2,4,3]'
+        && JSON.stringify(D.pavedroad.cost) === '{"stone":2,"concrete":1}' && D.pavedroad.road && D.pavedroad.pave === 2 && D.pavedroad.paved && !D.pavedroad.solid
+        && D.apartment.home === 30 && D.apartment.needPaved && JSON.stringify(D.apartment.cost) === '{"brick":30,"concrete":30,"plank":20,"ingot":8}'
+        && D.powerplant.power === 200 && D.powerplant.staff === 3 && D.powerplant.smoke && JSON.stringify(D.powerplant.cost) === '{"concrete":40,"brick":20,"ingot":20}'
+        && D.school.school === 200 && D.school.staff === 3 && JSON.stringify(D.school.cost) === '{"brick":40,"plank":30,"concrete":20}'
+        && D.watertower.water === 120 && JSON.stringify(D.watertower.cost) === '{"concrete":20,"stone":20,"ingot":8}'
+        && D.farm.food === 60 && D.farm.jobs === 3 && JSON.stringify(D.farm.makes) === '{"grass":6}' && D.farm.every === 30 && JSON.stringify(D.farm.cost) === '{"plank":30,"rope":6,"ingot":4}'
+        && D.mine.jobs === 5 && JSON.stringify(D.mine.makes) === '{"ore":4}' && D.mine.every === 30 && D.mine.stage === 2 && JSON.stringify(D.mine.cost) === '{"plank":30,"brick":20,"ingot":6,"rope":6}'
+        && D.shop.pavedShop === 60 && T.powerFree === 200 && T.schoolFree === 400 && T.migrateTown === 3 && T.townStage === 3
+        && NEW.every(k => D[k].stage === (k === 'mine' ? 2 : 3)) && NEW.every(k => MZ.BUILD_ORDER.includes(k));
+      all(9999); s.stage = 1;
+      out.lock1 = NEW.every(k => Tn.lockReason(k) !== '' && !MZ.startBuild(k));
+      s.stage = 2;
+      out.lock2 = NEW.map(k => Tn.lockReason(k) === '');   // 鉱山だけ建てられる
+      s.stage = 3;
+      out.lock3 = NEW.every(k => Tn.lockReason(k) === '');
+      /* 2 コードの形：三角形 2000 以下・高さ（集合住宅 12m・発電所の煙突 16m・給水塔 11m）・外形がマスに収まる */
+      out.models = {};
+      NEW.forEach(k => {
+        const m = MZ.getModel(k); m.refreshBoundingInfo();
+        const b = m.getBoundingInfo().boundingBox, half = D[k].w * T.cell / 2;
+        out.models[k] = { tris: m.getTotalIndices() / 3, h: +b.maximum.y.toFixed(2), y0: +b.minimum.y.toFixed(2), fit: b.minimum.x >= -half - 0.1 && b.maximum.x <= half + 0.1 && b.minimum.z >= -half - 0.1 && b.maximum.z <= half + 0.1 };
+      });
+      /* 3 置ける（コードの形・低）。プレイヤーは遠くへ（建物と体が重ならないように） */
+      s.player.x = 100; s.player.z = 100;
+      const at = { pavedroad: [20, 80], apartment: [30, 80], powerplant: [40, 80], school: [50, 80], watertower: [60, 80], farm: [70, 80], mine: [80, 80] };
+      const ids = {};
+      NEW.forEach(k => { ids[k] = P(k, at[k][0], at[k][1], 0); });
+      out.placed = NEW.every(k => !!Tn.byId[ids[k]]) && NEW.filter(k => k !== 'pavedroad').every(k => !!Tn.meshes[ids[k]]);
+      NEW.forEach(k => { const g = Tn.gpos(Tn.byId[ids[k]]), w = D[k].w; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) if (W.owner[MZ.ci(g[0] + i, g[1] + j)] !== ids[k]) out.placed = false; });
+      out.solid = NEW.map(k => { const g = Tn.gpos(Tn.byId[ids[k]]); return W.solid[MZ.ci(g[0], g[1])] === 1; }).join();   // 舗装道路・農場は通れる
+      NEW.forEach(k => { MZ.remove(ids[k]); });
+      out.removed = NEW.every(k => !Tn.byId[ids[k]]);
+      /* 4 舗装道路：行 z=59（小屋の東）に道を並べる。石畳と両方に面した家は +2（足さない）。集合住宅は面さないと 0、面すると 32。商店 30 → 60 */
+      const row = [[61, 'road'], [62, 'pavedroad'], [63, 'stoneroad'], [64, 'road'], [65, 'road'], [66, 'pavedroad'], [67, 'road'], [68, 'road'], [69, 'road'], [70, 'road'], [71, 'road']];
+      row.forEach(r => P(r[1], r[0], 59));
+      P('house', 62, 60); P('house', 64, 60); P('house', 66, 60);
+      const a1 = P('apartment', 62, 55), a3 = P('apartment', 68, 55), sh = P('shop', 70, 60);
+      const info = () => ({ home: Tn.info.homeSum, shop: Tn.info.shop, unc: Tn.info.unconnected, paved: Tn.info.paved });
+      out.r1 = info();   // 家 4 + 2 + 4 + 集合住宅 32 + 0
+      out.facing = [Tn.facesPaved(Tn.byId[sh]), Tn.facesPaved(Tn.byId[a1]), Tn.facesPaved(Tn.byId[a3])];
+      /* 地面の塗り分け：舗装道路は A=110、石畳は 255、土の道は A=0・R=255 */
+      { const md = MZ.gfx.ground.data.data, A = (gx, gz) => md[MZ.ci(gx, gz) * 4 + 3], Rr = (gx, gz) => md[MZ.ci(gx, gz) * 4];
+        out.paint = { paved: [A(62, 59), A(66, 59)], stone: A(63, 59), dirt: [A(64, 59), Rr(64, 59)], pavedR: Rr(62, 59) }; }
+      MZ.remove(Tn.list().find(b => b.t === 'road' && Tn.gpos(b)[0] === 71).id);
+      P('pavedroad', 71, 59);
+      out.r2 = info(); out.facing2 = [Tn.facesPaved(Tn.byId[sh]), Tn.facesPaved(Tn.byId[a3])];
+      /* 小屋につながっていない舗装道路は面していても足さない */
+      P('pavedroad', 80, 40); P('house', 80, 41);
+      out.r3 = info();
+      /* 5 電気と学校・来る上限と住める上限。表の数（baseWater・baseFood・shopFree・家の home）を大きくして、電気・学校だけが足りない街にする（テストの中だけ。終わりに元へもどす） */
+      const sv = { w: T.baseWater, f: T.baseFood, sf: T.shopFree, home: D.house.home };
+      T.baseWater = 5000; T.baseFood = 5000; T.shopFree = 5000; D.house.home = 1000;
+      Tn.recalc(true); s.stage = 3; s.pop = 200; s.timers.migrate = 0;
+      out.e0 = { live: Tn.info.live, come: Tn.info.come, cap: Tn.info.cap, power: Tn.info.power, school: Tn.info.school, home: Tn.info.homeSum };
+      MZ.tick(30); out.e0pop = s.pop;                               // 発電所なし：来ない・出ていかない
+      out.goalP = MZ.currentGoal();
+      const pp1 = P('powerplant', 40, 80);
+      out.e1 = { power: Tn.info.power, school: Tn.info.school, come: Tn.info.come };
+      s.timers.migrate = 0; MZ.tick(3); out.e1a = s.pop;            // 町は 3 秒に 1 人
+      s.timers.migrate = 0; MZ.tick(30); out.e1b = s.pop;           // 10 人ふえる（来る上限 400 まで）
+      s.pop = 400; s.timers.migrate = 0; MZ.tick(30); out.e1c = s.pop;   // 学校なしで 400 に来たら、それ以上は来ない
+      out.goalS = MZ.currentGoal();
+      const pp2 = P('powerplant', 44, 80);                           // 電気 600・学校 400
+      s.timers.migrate = 0; MZ.tick(30); out.e2 = [s.pop, Tn.info.come];
+      const sc1 = P('school', 50, 80);
+      s.timers.migrate = 0; MZ.tick(30); out.e3 = [s.pop, Tn.info.come, Tn.info.school];
+      /* 出ていくのは住める上限（live）をこえたときだけ：電気・学校では減らない */
+      MZ.remove(pp2); MZ.remove(pp1); MZ.remove(sc1);                // 電気 200・学校 400。人口は 410 > 来る上限 200
+      s.pop = 410; s.timers.migrate = 0; MZ.tick(30); out.l1 = [s.pop, Tn.info.come, Tn.info.live];
+      D.house.home = 1; Tn.recalc(true);                             // 住める上限が下がると出ていく（家 3 + 1 + 3 + 集合住宅 64 = 71）
+      s.pop = 410; s.timers.migrate = 0; MZ.tick(30); out.l2 = [s.pop, Tn.info.live];
+      /* HUD に 電気・学校 が出るのは町から */
+      D.house.home = 1000; Tn.recalc(true); s.pop = 410;
+      s.stage = 2; MZ.ui.update(1); out.hud2 = document.querySelector('#pop').textContent;
+      s.stage = 3; MZ.ui.update(1); out.hud3 = document.querySelector('#pop').textContent; out.hudLow = !!document.querySelector('#pop .low');
+      MZ.ui.tab = 'work'; MZ.ui.sig = ''; MZ.ui.panel(true); MZ.ui.render(); out.tab = document.querySelector('#pbody').textContent; MZ.ui.panel(false);
+      T.baseWater = sv.w; T.baseFood = sv.f; T.shopFree = sv.sf; D.house.home = sv.home; Tn.recalc(true);
+      return out;
+    });
+    ok('新しい建物 7 種の表：大きさ・材料・欄（power・school・paved・needPaved・pavedShop・smoke）・段階（鉱山は村、ほかは町）・調整値（powerFree 200・schoolFree 400・migrateTown 3）・建てる一覧に並ぶ', R.table === true, R.table);
+    ok('段階 1 では 7 種とも選べない。段階 2（村）では鉱山だけ、段階 3（町）では 7 種とも選べる', R.lock1 === true && R.lock2.join() === 'false,false,false,false,false,false,true' && R.lock3 === true, JSON.stringify([R.lock1, R.lock2, R.lock3]));
+    const MD = R.models;
+    ok('コードの形：7 種（舗装道路は見本の板）が 2,000 三角形以下で、足もとが y=0、外形がマスに収まる', Object.keys(MD).length === 7 && Object.keys(MD).every(k => MD[k].tris <= 2000 && MD[k].tris > 0 && Math.abs(MD[k].y0) < 0.05 && MD[k].fit), JSON.stringify(MD));
+    ok('コードの形の高さ：集合住宅 12m・発電所の煙突 16m・給水塔 11m（±0.8m）', Math.abs(MD.apartment.h - 12) < 0.8 && Math.abs(MD.powerplant.h - 16) < 0.8 && Math.abs(MD.watertower.h - 11) < 0.8, JSON.stringify([MD.apartment.h, MD.powerplant.h, MD.watertower.h]));
+    ok('7 種ともコードの形で置ける（メッシュが出る・敷地のマスが全部その建物・solid は 舗装道路と農場だけ通れる）。こわせる', R.placed === true && R.solid === 'false,true,true,true,true,false,true' && R.removed === true, JSON.stringify([R.placed, R.solid, R.removed]));
+    ok('舗装道路：小屋までつながる。家 +2（石畳と両方に面しても +2。足さない）：木の家 4・2・4、集合住宅は面すると 32、面さないと 0（つながってはいる）', R.r1.home === 4 + 2 + 4 + 32 && R.r1.unc === 0 && R.facing.join() === 'false,true,false', JSON.stringify([R.r1, R.facing]));
+    ok('舗装道路に面した商店：店 30 → 60（店の合計 ＝ 50 ＋ 30 → 50 ＋ 60）。面していない商店は 30', R.r1.shop === 50 + 30 && R.r2.shop === 50 + 60 && R.facing2.join() === 'true,true', JSON.stringify([R.r1.shop, R.r2.shop, R.facing2]));
+    ok('道を舗装すると、面していなかった集合住宅が 0 → 32（家の合計 +32）', R.r2.home === R.r1.home + 32, JSON.stringify([R.r1.home, R.r2.home]));
+    ok('小屋につながっていない舗装道路に面した家は住めない（つながっていない家として数える。家の合計は変わらない）', R.r3.home === R.r2.home && R.r3.unc === 1, JSON.stringify(R.r3));
+    ok('舗装道路の塗り：表の A が 110（石畳は 255・土の道は 0 で R が 255）。舗装道路は R が 0', R.paint.paved.join() === '110,110' && R.paint.stone === 255 && R.paint.dirt.join() === '0,255' && R.paint.pavedR === 0, JSON.stringify(R.paint));
+    ok('電気・学校の数：発電所・学校が無いと 200・400。住める上限（家・水・食料・店の 4 つ）と、来る上限（電気・学校もふくむ）が別', R.e0.power === 200 && R.e0.school === 400 && R.e0.live === R.e0.home && R.e0.live > 1000 && R.e0.cap === R.e0.live && R.e0.come === 200, JSON.stringify(R.e0));
+    ok('人口 200 で発電所なし：新しく来ない・出ていかない（人口 200 のまま）。目標は「発電所を建てよう」を先に出す', R.e0pop === 200 && /^発電所を建てよう/.test(R.goalP), JSON.stringify([R.e0pop, R.goalP]));
+    ok('発電所を建てると電気 400・来る上限 400。町は 3 秒に 1 人（3 秒で 1 人・30 秒でもう 10 人）', R.e1.power === 400 && R.e1.come === 400 && R.e1a === 201 && R.e1b === 211, JSON.stringify([R.e1, R.e1a, R.e1b]));
+    ok('人口 400 で学校なし：来ない。目標は「学校を建てよう」。発電所を足しても（電気 600）学校がなければ来ない', R.e1c === 400 && /^学校を建てよう/.test(R.goalS) && R.e2[0] === 400 && R.e2[1] === 400, JSON.stringify([R.e1c, R.goalS, R.e2]));
+    ok('学校を建てると学校 600・来る上限 600 になり、また来る（30 秒で 10 人）', R.e3[2] === 600 && R.e3[1] === 600 && R.e3[0] === 410, JSON.stringify(R.e3));
+    ok('電気・学校が足りなくなっても出ていかない（人口 410 のまま、来る上限 200）。住める上限（家）が 71 に下がると出ていく（30 秒で 10 人）', R.l1[0] === 410 && R.l1[1] === 200 && R.l1[2] > 1000 && R.l2[0] === 400 && R.l2[1] === 71, JSON.stringify([R.l1, R.l2]));
+    ok('HUD：町より前は「電気」「学校」を出さず、町から出す。人口が上限（来る上限）をこえている間は上限が注意の色', !/電気/.test(R.hud2) && /電気 200/.test(R.hud3) && /学校 400/.test(R.hud3) && R.hudLow === true, JSON.stringify([R.hud2, R.hud3, R.hudLow]));
+    ok('仕事場タブの上に「電気 n／m・学校 n／m」の 1 行（町）', /電気 410／200・学校 410／400/.test(R.tab), R.tab.slice(0, 80));
+    ok('町の遊び（建物・舗装道路・電気と学校）で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.4.0 区切り 2：鉱山・農場の自動の上限・発電所の煙・目標・段階の文・配置ハッシュ ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state;
+      MZ.noSave = true;
+      let h = 2166136261; const str = W.nodes.filter(n => n.ck === '0,0').map(n => [n.idx, n.k, n.x, n.z, n.s.toFixed(6), n.ry.toFixed(6), n.k === 'tree' ? n.g.vi : 0].join(',')).join(';');
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      out.hash = (h >>> 0).toString(16) + ':' + W.nodes.filter(n => n.ck === '0,0').length;
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 95 && nd.gz >= 30 && nd.gz <= 95) W.take(nd.idx, -1); });
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const P = (k, x, z, r) => { all(9999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k); return Tn.list()[Tn.list().length - 1].id; };
+      s.player.x = 100; s.player.z = 100; s.timers.migrate = -1e6;
+      /* 1 農場：人手 3 で動き、食料 60。鉱山（村で建つ）：人手 5・鉄鉱石 4 */
+      s.stage = 3; const fid = P('farm', 40, 70); s.stage = 2; const mid = P('mine', 60, 70);
+      out.food = Tn.info.food;
+      all(0); s.pop = 2; Tn.recalc(true); Tn.jobsDirty = true; out.fSt2 = Tn.workSt(Tn.byId[fid]);
+      s.pop = 3; Tn.jobsDirty = true; out.fSt3 = Tn.workSt(Tn.byId[fid]); out.mSt3 = Tn.workSt(Tn.byId[mid]);   // 農場が id の先なので 3 人は農場へ。鉱山は人が足りない
+      s.pop = 8; Tn.jobsDirty = true; out.mSt8 = Tn.workSt(Tn.byId[mid]);
+      all(0); s.timers.jobs[fid] = 0.2; s.timers.jobs[mid] = 0.2; MZ.tick(0.5);
+      out.made = [s.inv.grass, s.inv.ore];
+      /* 2 自動の上限（autoCap）：100 に達すると止まる（full）。倉庫で上限がふえる */
+      all(0); s.inv.grass = 100; s.inv.ore = 100; Tn.jobsDirty = true;
+      out.full = [Tn.workSt(Tn.byId[fid]), Tn.workSt(Tn.byId[mid])]; s.timers.jobs[fid] = 0.2; s.timers.jobs[mid] = 0.2; MZ.tick(5); out.keep = [s.inv.grass, s.inv.ore];
+      s.inv.grass = 99; s.inv.ore = 99; s.timers.jobs[fid] = 0.2; s.timers.jobs[mid] = 0.2; MZ.tick(0.5); out.over = [s.inv.grass, s.inv.ore, MZ.autoCap()];   // 1 回で少しこえてよい
+      P('storehouse', 70, 40); out.cap250 = MZ.autoCap();
+      s.stage = 3; out.pid = P('powerplant', 30, 60);
+      return out;
+    });
+    await frames(a.pg, 4);   // 煙の絵の準備（描画の係が動く）
+    const R2 = await ev(a.pg, () => {
+      const out = {}, Tn = MZ.town, s = MZ.state, G = MZ.gfx;
+      const pid = Tn.list().find(b => b.t === 'powerplant').id, b = Tn.byId[pid], c = Tn.center(b);
+      const smk = (x, z) => { s.player.x = x; s.player.z = z; G.fire.smokeTick(x, z); return G.fire.state.smokes.filter(q => q.ps).length; };
+      out.smNear = smk(c[0], c[1] - 10); out.smFar = smk(c[0], c[1] - 120);
+      smk(c[0], c[1] - 10);
+      const o = [...G.looks.state.objs].find(q => q.bid === pid), p = new BABYLON.Vector3(); G.looks.smokePos(o, p);
+      out.smPos = [p.x - c[0], p.y, p.z - c[1]].map(v => +v.toFixed(2));
+      out.smWork = Tn.workSt(b);   // 人手の無い建物は 'off' でも煙は出る
+      s.stage = 3; MZ.ui.tab = 'work'; MZ.ui.sig = ''; MZ.ui.panel(true); MZ.ui.render(); out.wt = document.querySelector('#pbody').textContent; MZ.ui.panel(false);
+      /* 4 目標の並びと段階の文 */
+      const gi = MZ.GOALS.map(g => g.text());
+      const ix = re => gi.findIndex(t => re.test(t));
+      out.order = [ix(/鉱山を建てよう/), ix(/工房を建てて/), ix(/人口 200 で町にしよう/), ix(/コンクリートをつくろう/), ix(/舗装道路を引こう/), ix(/集合住宅を建てよう/), ix(/発電所を建てよう/), ix(/学校を建てよう/), ix(/人口 1000 で都市にしよう/), ix(/ここまでが今の版です/)];
+      s.stage = 2; s.pop = MZ.STAGES[3].pop; Tn.stageCheck(); out.bTown = document.querySelector('#banner').textContent;
+      s.stage = 3; s.pop = MZ.STAGES[4].pop; Tn.stageCheck(); out.bCity = [document.querySelector('#banner').textContent, s.stage];
+      return out;
+    });
+    Object.assign(R, R2);
+    ok('配置のハッシュ 79e4b006:444 が変わらない（採れる物の乱数に触れていない）', R.hash === '79e4b006:444', R.hash);
+    ok('農場：食料 60。人手 3 で動く（2 人では止まる）。鉱山は人手 5（農場が先なので、3 人では止まり、8 人で動く）', R.food === 60 && R.fSt2 === 'staff' && R.fSt3 === 'run' && R.mSt3 === 'staff' && R.mSt8 === 'run', JSON.stringify([R.food, R.fSt2, R.fSt3, R.mSt3, R.mSt8]));
+    ok('農場は 30 秒ごとに草 6、鉱山は鉄鉱石 4（タイマーを進めると 1 回ぶん入る）', R.made.join() === '6,4', JSON.stringify(R.made));
+    ok('自動の上限（autoCap）：100 で農場・鉱山とも止まる（full）。99 なら 1 回ぶん入って少しこえる（105・103）。倉庫で 250', R.full.join() === 'full,full' && R.keep.join() === '100,100' && R.over.join() === '105,103,100' && R.cap250 === 250, JSON.stringify([R.full, R.keep, R.over, R.cap250]));
+    ok('仕事場タブに農場・鉱山・発電所が並ぶ（鉱山は働く人 5・農場は 3）', /農場 1/.test(R.wt) && /鉱山 1/.test(R.wt) && /働く人 \d／5/.test(R.wt) && /電気 200 人分/.test(R.wt), R.wt.slice(0, 200));
+    ok('発電所の煙：人手が無くてもいつも出る（60m 以内で 1 つ・120m はなれると 0）。位置は建物の中心から [x, 16.3, z]（煙突の口）', R.smNear === 1 && R.smFar === 0 && Math.abs(R.smPos[1] - 16.3) < 0.01 && R.smWork === 'off', JSON.stringify([R.smNear, R.smFar, R.smPos, R.smWork]));
+    ok('目標の並び：村に「鉱山を建てよう」（工房より前）。町から コンクリート → 舗装道路 → 集合住宅 → 発電所 → 学校 → 人口 1000 で都市 → 「ここまでが今の版です」', R.order.every(v => v >= 0) && R.order[0] < R.order[1] && R.order.slice(2).every((v, i, ar) => i === 0 || v > ar[i - 1]), JSON.stringify(R.order));
+    ok('段階の文：町「町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる」・都市「都市になった！」', R.bTown === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' && R.bCity[0] === '都市になった！' && R.bCity[1] === 4, JSON.stringify([R.bTown, R.bCity]));
+    ok('鉱山・農場・煙・目標で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.4.0 区切り 2：古い街への知らせ（版 2 の保存を読んだとき 1 回）・版 4 の保存は読まず上書きしない ---- */
+  {
+    const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b032-town.json'), 'utf8'), fj = JSON.parse(raw);
+    const seed = async text => {
+      const a = await open2({});
+      await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); } } catch (e) { /* なし */ } }, text);
+      await a.pg.goto(URL);
+      await a.pg.waitForSelector('#tbtn .go:not([disabled]), #tmsg:not([hidden])', { timeout: 60000 });
+      return a;
+    };
+    const start = async a => { await a.pg.click('#tbtn .go'); await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 }); };
+    /* 町の版 2 */
+    let a = await seed(raw);
+    await start(a);
+    const t1 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, v: JSON.parse(localStorage.getItem('machizukuri-save')).v, stage: MZ.state.stage }));
+    ok('版 2 の町の保存を読む：町の知らせ（STAGES の町の banner）が出る', t1.stage === 3 && t1.b === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' && /show/.test(t1.cls), JSON.stringify(t1));
+    ok('読んだあとの保存は版 3（次から読むときは migrate を通らない）', t1.v === 3, t1.v);
+    await a.pg.reload();
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    await start(a);
+    const t2 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className }));
+    ok('知らせは 1 回だけ（版 3 になった保存を読み直しても出ない）', t2.b === '' && !/show/.test(t2.cls), JSON.stringify(t2));
+    ok('版 2 の町の保存を読んで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+    /* 村の版 2：鉱山が作れるようになった。集落の版 2：何も出ない */
+    const mod = st => JSON.stringify(Object.assign({}, fj, { data: Object.assign({}, fj.data, { stage: st, pop: st === 2 ? 60 : 12 }) }));
+    a = await seed(mod(2)); await start(a);
+    const t3 = await ev(a.pg, () => document.querySelector('#banner').textContent);
+    ok('版 2 の村の保存を読む：「鉱山が作れるようになった」が出る', t3 === '鉱山が作れるようになった', t3);
+    await a.c.close();
+    a = await seed(mod(1)); await start(a);
+    const t4 = await ev(a.pg, () => document.querySelector('#banner').textContent);
+    ok('版 2 の集落の保存を読んでも、知らせは出ない', t4 === '', t4);
+    await a.c.close();
+    /* 版 4 の保存は読まず、上書きしない */
+    const v4 = JSON.stringify({ game: 'machizukuri', v: 4, at: 'x', data: { marker: 'v4' } });
+    a = await seed(v4);
+    const t5 = await ev(a.pg, () => ({ msg: document.querySelector('#tmsg').textContent, go: document.querySelectorAll('#tbtn button').length, raw: localStorage.getItem('machizukuri-save') }));
+    ok('版 4 の保存は読まず（「新しい版のデータです」・遊ぶボタンなし）、上書きしない', /新しい版のデータです/.test(t5.msg) && t5.go === 0 && t5.raw === v4, JSON.stringify([t5.msg, t5.go]));
+    await a.pg.reload(); await a.pg.waitForTimeout(500);
+    ok('読み直しても版 4 の保存はそのまま', (await ev(a.pg, () => localStorage.getItem('machizukuri-save'))) === v4);
+    await a.c.close();
+  }
+  /* ---- β0.4.0 区切り 2：HUD 6 項目（4 けたの数字）。PC・スマホ縦（360×640）・スマホ横（640×360）で、人口の行が 3 行以内・目標・ボタンと重ならない。絵は HUD_DIR（既定は OUT）へ ---- */
+  {
+    const HUD = (process.env.HUD_DIR || OUT).replace(/\/?$/, '/');
+    fs.mkdirSync(HUD, { recursive: true });
+    const shots = [['pc', 1280, 720, false], ['phone-portrait', 360, 640, true], ['phone-landscape', 640, 360, true]];
+    for (const [nm, w, h, touch] of shots) {
+      const c = await br.newContext({ viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
+      await c.addInitScript(LOW);
+      const pg = await c.newPage(), list = [];
+      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.type() + ' ' + m.text()); });
+      await begin2(pg);
+      /* 数字を 4 けたにする（テストの中だけ。表の数を大きくして、家・水・食料・店・電気・学校がどれも 4 けた） */
+      await ev(pg, () => {
+        const T = MZ.T, D = MZ.BUILDS, s = MZ.state, Tn = MZ.town;
+        MZ.noSave = true; s.stage = 3; s.timers.migrate = -1e6;
+        T.baseWater = 1234; T.baseFood = 1234; T.shopFree = 1234; T.powerFree = 1500; T.schoolFree = 1600; D.house.home = 1234;
+        MZ.world.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 95 && nd.gz >= 30 && nd.gz <= 95) MZ.world.take(nd.idx, -1); });
+        Object.keys(s.inv).forEach(k => { s.inv[k] = 9999; });
+        s.player.x = 100; s.player.z = 100;
+        MZ.place('road', 61, 59, 0); MZ.place('road', 62, 59, 0); MZ.place('road', 63, 59, 0); MZ.place('house', 62, 60, 0); MZ.place('house', 80, 41, 0);   // 2 軒め（80,41）は道につながっていない＝「道が小屋とつながっていない家がある」の行も出す（いちばん行が多い形）
+        s.pop = 1500; Tn.recalc(true); MZ.ui.update(1);
+        MZ.ui.notice('1 人移住してきた（人口 1500）'); MZ.ui.notice('舗装道路を建てた');
+      });
+      await frames(pg, 3);
+      const g = await ev(pg, () => {
+        const r = s => { const e = document.querySelector(s); if (!e || e.hidden) return null; const q = e.getBoundingClientRect(); if (!q.width || !q.height) return null; return { l: q.left, t: q.top, r: q.right, b: q.bottom, h: q.height }; };
+        const pop = r('#pop'), others = ['#goal', '#bBag', '#bView', '#bQual', 'header a', '#bHit', '#bPlace', '#bRot', '#bCancel', '#landBtn', '#stick', '#wk'].map(s => [s, r(s)]).filter(x => x[1]);
+        const hit = (p, q) => p.l < q.r && p.r > q.l && p.t < q.b && p.b > q.t;
+        const cs = getComputedStyle(document.querySelector('#pop')), lh = parseFloat(cs.lineHeight), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+        return { pop, lines: Math.round((pop.h - pad) / lh), hits: others.filter(x => hit(pop, x[1])).map(x => x[0]), inView: pop.l >= 0 && pop.r <= innerWidth, noscroll: document.documentElement.scrollWidth <= innerWidth, text: document.querySelector('#pop').textContent };
+      });
+      ok('HUD（' + nm + ' ' + w + '×' + h + '）：人口の行が 3 行以内（' + g.lines + ' 行）・画面の中・横にはみ出さない・目標やボタンと重ならない（' + (g.hits.join('・') || 'なし') + '）', g.lines <= 3 && g.inView && g.noscroll && g.hits.length === 0 && /電気 1500/.test(g.text) && /学校 1600/.test(g.text) && /家 1234/.test(g.text) && /つながっていない/.test(g.text), JSON.stringify(g));
+      await pg.screenshot({ path: HUD + 'hud-' + nm + '.png' });
+      ok('HUD（' + nm + '）でエラー・警告が 0', list.length === 0, list.slice(0, 3).join(' | '));
+      await c.close();
+    }
   }
   /* ---- β0.3.0 区切り 2：村の遊び（1 区画の中）。テストの中だけで持ち物・人口・段階を書く（ゲームに持ち物を増やす関数は作らない） ---- */
   {
@@ -801,7 +1057,7 @@ const HELPERS = () => {
     });
     ok('目標：集落のあとは「人口 50 で村にしよう」。村になったら次の建物の目標へ（途中までの建物で文が順に変わる）', /^人口 50 で村にしよう（れんがの家は 4 人住める）（人口 5／50）/.test(GL[0]) && GL[1].length > 0 && !/村にしよう/.test(GL[1]), JSON.stringify(GL));
     const BN = await ev(a.pg, () => { const s = MZ.state; s.stage = 1; s.pop = MZ.STAGES[2].pop; MZ.town.stageCheck(); return [document.querySelector('#banner').textContent, s.stage]; });
-    ok('段階の文：村になると STAGES の banner が出る', BN[1] === 2 && BN[0] === '村になった！ 石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑が作れる', JSON.stringify(BN));
+    ok('段階の文：村になると STAGES の banner が出る', BN[1] === 2 && BN[0] === '村になった！ 石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑・鉱山が作れる', JSON.stringify(BN));
     ok('区切り 2 の試験でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
