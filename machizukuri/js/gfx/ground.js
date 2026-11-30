@@ -28,7 +28,7 @@
   /* 表は全体のマス G0〜G0+GN−1。左下の角は世界の x = (G0 − N/2)*C（−360m）、幅は GN*C（720m）。シェーダーへ入れる数（数は直書きしない） */
   const MK_HALF = (-(MZ.G0 - N / 2) * C).toFixed(1), MK_SPAN = (MZ.GN * C).toFixed(1);
   const GN = MZ.GN, mark = { data: new Uint8Array(GN * GN * 4), tex: null };
-  const kindOf = t => { const d = t && MZ.BUILDS[t]; return !d ? 0 : d.road ? (d.paved ? 5 : d.pave ? 4 : 1) : (d.food && !d.solid) ? 2 : 3; };   // 0＝なし、1＝土の道（road の欄で pave なし）、2＝畑（大きな畑も。食料で通れる物）、3＝そのほかの建物、4＝石畳（road で pave あり）、5＝舗装道路（paved あり。石畳とは別の値）
+  const kindOf = t => { const d = t && MZ.BUILDS[t]; return !d ? 0 : d.road ? (d.wide ? 6 : d.paved ? 5 : d.pave ? 4 : 1) : d.park ? 7 : (d.food && !d.solid) ? 2 : 3; };   // 0＝なし、1＝土の道（road の欄で pave なし）、2＝畑（大きな畑も。食料で通れる物）、3＝そのほかの建物、4＝石畳（road で pave あり）、5＝舗装道路（paved あり。石畳とは別の値）、6＝大通り（wide あり）、7＝公園（park あり）
   function cellKind(gx, gz) {
     const ci = MZ.ci(gx, gz);
     if (ci < 0) return 0;
@@ -36,6 +36,35 @@
     if (!id) return 0;
     const b = MZ.town.byId[id];
     return b ? kindOf(b.t) : 0;
+  }
+  /* 大通り・公園の「線」：A（アルファ。マスの中心の画素だけを読むので、まわりへにじまない）に、種類の基準値 ＋ 線の向きの 4 ビットを入れる。
+     ビット：1＝東（+x）・2＝西・4＝北（+z）・8＝南。大通りは白い中央線（マスの中心から出る向き）、公園は小道。
+     A の値：舗装道路 110・大通り 120〜135（120 ＋ ビット）・公園 20〜35（20 ＋ ビット）・石畳 255・無し 0 */
+  const AV_A = 120, PK_A = 20;
+  const wideAt = (gx, gz) => { const ci = MZ.ci(gx, gz); if (ci < 0) return false; const id = MZ.world.owner[ci]; if (!id) return false; const b = MZ.town.byId[id]; return !!(b && MZ.BUILDS[b.t].wide); };
+  /* 建物 b（大通り・公園）の中のマス (gx,gz) の線のビット。大通りは、4 辺の中央のすぐ外のマスが大通りか（つながり）で決める：
+     3 方向以上（交差点）は線なし、2 方向が一直線ならその向き、曲がり角は L 字、行き止まり（1 方向）はつながった向きの線、つながりなしは置いたときの向き r（偶数は南北、奇数は東西） */
+  function lineBits(b, gx, gz) {
+    const d = MZ.BUILDS[b.t], w = d.w, g = MZ.town.gpos(b), i = gx - g[0], j = gz - g[1], m = (w - 1) >> 1;
+    if (d.park) {   // 公園：真ん中で十字の小道
+      if (i === m && j === m) return 15;
+      if (i === m) return 12;
+      if (j === m) return 3;
+      return 0;
+    }
+    const cE = wideAt(g[0] + w, g[1] + m), cW = wideAt(g[0] - 1, g[1] + m), cN = wideAt(g[0] + m, g[1] + w), cS = wideAt(g[0] + m, g[1] - 1);
+    const n = (cE ? 1 : 0) + (cW ? 1 : 0) + (cN ? 1 : 0) + (cS ? 1 : 0), h = cE || cW, v = cN || cS;
+    if (n >= 3) return 0;
+    if (n === 2 && h && v) {   // 曲がり角
+      const ci = cE ? w - 1 : 0, cj = cN ? w - 1 : 0;
+      if (i === m && j === m) return (cE ? 1 : 2) | (cN ? 4 : 8);
+      if (j === m && i === ci) return 3;
+      if (i === m && j === cj) return 12;
+      return 0;
+    }
+    const alongX = n === 0 ? (b.r & 1) === 1 : h;
+    if (alongX) return j === m ? 3 : 0;
+    return i === m ? 12 : 0;
   }
   /* マス (gx,gz) の 4 つの値を、建物の表（owner）から求める */
   function writeCell(gx, gz) {
@@ -46,12 +75,28 @@
       for (let dz = -1; dz <= 1 && !b; dz++) for (let dx = -1; dx <= 1; dx++) if (cellKind(gx + dx, gz + dz) === 3) { b = 128; break; }
     }
     mark.data[o] = k === 1 ? 255 : 0; mark.data[o + 1] = k === 2 ? 255 : 0; mark.data[o + 2] = b; mark.data[o + 3] = k === 4 ? 255 : k === 5 ? 110 : 0;   // A＝255 が石畳のマス、110 が舗装道路のマス
+    if (k === 6 || k === 7) {   // 大通り・公園：A に種類 ＋ 線の向き
+      const bd = MZ.town.byId[MZ.world.owner[MZ.ci(gx, gz)]];
+      mark.data[o + 3] = (k === 6 ? AV_A : PK_A) + lineBits(bd, gx, gz);
+    }
   }
   /* 建物 b（x,z は左上のマス、w マス四方）のまわりの表だけ書きかえる。呼ぶのは owner を直したあと */
   function markBuilding(b) {
     const w = MZ.BUILDS[b.t].w, g = MZ.town.gpos(b);
     for (let gz = g[1] - 2; gz < g[1] + w + 2; gz++) for (let gx = g[0] - 2; gx < g[0] + w + 2; gx++) {
       if (MZ.inWorld(gx, gz)) writeCell(gx, gz);
+    }
+    /* 大通りは、となりの大通りの中央線がつながりで変わる（交差点・曲がり角・行き止まり）ので、となりの大通りの全部のマスも書き直す */
+    if (MZ.BUILDS[b.t].wide) {
+      const seen = new Set();
+      for (let gz = g[1] - 1; gz <= g[1] + w; gz++) for (let gx = g[0] - 1; gx <= g[0] + w; gx++) {
+        if (!MZ.inWorld(gx, gz) || (gx >= g[0] && gx < g[0] + w && gz >= g[1] && gz < g[1] + w)) continue;
+        const id = MZ.world.owner[MZ.ci(gx, gz)], nbd = id && MZ.town.byId[id];
+        if (!nbd || seen.has(id) || !MZ.BUILDS[nbd.t].wide) continue;
+        seen.add(id);
+        const g2 = MZ.town.gpos(nbd), w2 = MZ.BUILDS[nbd.t].w;
+        for (let z2 = g2[1]; z2 < g2[1] + w2; z2++) for (let x2 = g2[0]; x2 < g2[0] + w2; x2++) writeCell(x2, z2);
+      }
     }
     if (mark.tex) mark.tex.update(mark.data);
     if (G.grass) G.grass.dirty();
@@ -237,11 +282,14 @@
                   col = cob * ao * mix(1.0, 0.7, ed);
                 }
               }
-              /* 舗装道路：A が 110 のマス。アスファルトらしい暗い灰色＋細かいノイズ。石畳・舗装でないとなりの側の縁 0.12m を少し明るく（縁石） */
+              /* 舗装道路：A が 110 のマス。大通り：A が 120〜135（120 ＋ 中央線の向き）のマス（同じアスファルトを使い回す。写真は足さない）。
+                 アスファルトらしい暗い灰色＋細かいノイズ。舗装道路は、道でないとなりの側の縁 0.12m を少し明るく（縁石）。
+                 大通りは、道でないとなりの側に歩道（外側 0.75m。縁石つき）、まん中に白い中央線（向きは A の下位 4 ビット） */
               {
                 vec2 cc = (floor(wp / 2.0) + 0.5) * 2.0;
                 float a0 = (abs(cc.x) < ${MK_HALF} && abs(cc.y) < ${MK_HALF}) ? texture2D(gMarkSampler, (cc + ${MK_HALF}) / ${MK_SPAN}).a : 0.0;
                 if (a0 > 0.2 && a0 < 0.7) {
+                  bool wide = a0 > 0.455;
                   vec2 lp = wp - cc;
                   float fine = gN(wp * 9.0) * 0.5 + gN(wp * 31.0) * 0.5;
                   vec3 asp = vec3(0.155, 0.16, 0.168) * (0.78 + 0.44 * fine) * (0.92 + 0.16 * gN(wp * 1.7));
@@ -259,14 +307,52 @@
                   normalW = normalize(mix(normalW, normalize(vec3(nw.x, nt.z, nw.y)), 0.6));
                   #endif
                   #endif
-                  float ed = 0.0;
+                  float ed = 0.0, walk = 0.0, curb = 0.0;
+                  vec2 nbr[4]; nbr[0] = vec2(2.0, 0.0); nbr[1] = vec2(-2.0, 0.0); nbr[2] = vec2(0.0, 2.0); nbr[3] = vec2(0.0, -2.0);
+                  for (int i = 0; i < 4; i++) {
+                    vec2 q = cc + nbr[i];
+                    vec4 nm = (abs(q.x) < ${MK_HALF} && abs(q.y) < ${MK_HALF}) ? texture2D(gMarkSampler, (q + ${MK_HALF}) / ${MK_SPAN}) : vec4(0.0);
+                    float nA = nm.a, d = 1.0 - dot(lp, nbr[i]) * 0.5;   // d：その辺からの距離（m）
+                    if (wide) {
+                      /* 道（舗装道路・大通り・石畳・土の道）が続いている辺は歩道なし。それ以外の辺に歩道 */
+                      if (!((nA > 0.2) || (nm.r > 0.5))) { walk = max(walk, 1.0 - smoothstep(0.745, 0.755, d)); curb = max(curb, smoothstep(0.645, 0.655, d) * (1.0 - smoothstep(0.745, 0.755, d))); }
+                    } else if (!(nA > 0.2 && nA < 0.7)) { ed = max(ed, 1.0 - smoothstep(0.0, 0.12, d)); }
+                  }
+                  col = mix(asp, vec3(0.46, 0.45, 0.42) * (0.9 + 0.2 * fine), ed);
+                  if (wide) {
+                    vec2 jf = abs(fract(wp / 1.5) - 0.5);
+                    float joint = smoothstep(0.47, 0.5, max(jf.x, jf.y));
+                    vec3 wk = vec3(0.50, 0.49, 0.46) * (0.9 + 0.2 * fine) * (1.0 - 0.2 * joint);
+                    col = mix(asp, wk, walk);
+                    col = mix(col, vec3(0.66, 0.65, 0.61), curb);
+                    /* 中央線（マスの中心から、ビットの立っている向きへ。幅 0.15m） */
+                    float bt = floor(a0 * 255.0 + 0.5) - 120.0;
+                    float bE = mod(bt, 2.0), bW = mod(floor(bt / 2.0), 2.0), bN = mod(floor(bt / 4.0), 2.0), bS = mod(floor(bt / 8.0), 2.0);
+                    float hw = 0.075, ax = 1.0 - smoothstep(hw - 0.02, hw + 0.02, abs(lp.x)), az = 1.0 - smoothstep(hw - 0.02, hw + 0.02, abs(lp.y));
+                    float ln = max(max(bE * step(-hw, lp.x), bW * step(lp.x, hw)) * az, max(bN * step(-hw, lp.y), bS * step(lp.y, hw)) * ax);
+                    col = mix(col, vec3(0.86, 0.85, 0.80), ln * 0.92 * (1.0 - walk));
+                  }
+                }
+                /* 公園：A が 20〜35（20 ＋ 小道の向き）のマス。芝生（コードの色）と、まん中で十字の小道。公園でないとなりの側は、土との境をノイズでくずす */
+                if (a0 > 0.06 && a0 < 0.16) {
+                  vec2 lp = wp - cc;
+                  float g1 = gN(wp * 4.0) * 0.5 + gN(wp * 13.0) * 0.5;
+                  vec3 lawn = vec3(0.115, 0.215, 0.07) * (0.8 + 0.5 * g1) * (0.92 + 0.16 * gN(wp * 0.9));
+                  float inside = 1.0;
                   vec2 nbr[4]; nbr[0] = vec2(2.0, 0.0); nbr[1] = vec2(-2.0, 0.0); nbr[2] = vec2(0.0, 2.0); nbr[3] = vec2(0.0, -2.0);
                   for (int i = 0; i < 4; i++) {
                     vec2 q = cc + nbr[i];
                     float nA = (abs(q.x) < ${MK_HALF} && abs(q.y) < ${MK_HALF}) ? texture2D(gMarkSampler, (q + ${MK_HALF}) / ${MK_SPAN}).a : 0.0;
-                    if (!(nA > 0.2 && nA < 0.7)) { float d = 1.0 - dot(lp, nbr[i]) * 0.5; ed = max(ed, 1.0 - smoothstep(0.0, 0.12, d)); }
+                    if (!(nA > 0.06 && nA < 0.16)) { float d = 1.0 - dot(lp, nbr[i]) * 0.5; inside = min(inside, smoothstep(0.0, 0.35, d + (nb - 0.5) * 0.7)); }
                   }
-                  col = mix(asp, vec3(0.46, 0.45, 0.42) * (0.9 + 0.2 * fine), ed);
+                  col = mix(col, lawn, inside);
+                  /* 小道：幅 0.9m。ビットの立っている向きへ、マスの中心から */
+                  float bt = floor(a0 * 255.0 + 0.5) - 20.0;
+                  float bE = mod(bt, 2.0), bW = mod(floor(bt / 2.0), 2.0), bN = mod(floor(bt / 4.0), 2.0), bS = mod(floor(bt / 8.0), 2.0);
+                  float hw = 0.45, ax = 1.0 - smoothstep(hw - 0.12, hw + 0.04, abs(lp.x) + (nb - 0.5) * 0.25), az = 1.0 - smoothstep(hw - 0.12, hw + 0.04, abs(lp.y) + (nb - 0.5) * 0.25);
+                  float pth = max(max(bE * step(-hw, lp.x), bW * step(lp.x, hw)) * az, max(bN * step(-hw, lp.y), bS * step(lp.y, hw)) * ax);
+                  vec3 sand = vec3(0.34, 0.28, 0.19) * (0.85 + 0.3 * gN(wp * 11.0));
+                  col = mix(col, sand, pth);
                 }
               }
               surfaceAlbedo = col;

@@ -27,7 +27,15 @@
     migrateTown: 3,   // 段階が townStage 以上のときの移住の間かく（秒）
     powerFree: 200,   // 発電所が無くても来られる人数（電気。発電所の power をたす）
     schoolFree: 400,  // 学校が無くても来られる人数（学校の school をたす）
-    cityStage: 4,     // 「都市」の段階の番号（鋼材・ガラス・都市の建物。β0.5.0）
+    cityStage: 4,     // 「都市」の段階の番号（鋼材・ガラス・都市の建物・HUD の交通・移住の間かく。β0.5.0）
+    transitFree: 2000, // バス停が無くても来られる人数（交通。数えるバス停の transit をたす）
+    migrateCity: 0.6, // 段階が cityStage 以上のときの移住の間かく（秒）
+    bike: 12,         // 自転車の速さ（m/s。足もとが舗装道路・大通りのときは bikeRoad）
+    bikeRoad: 14,
+    busSpeed: 8,      // バスの速さ（m/s。見た目だけの乗り物）
+    busStop: 5,       // バス停の前で止まる秒
+    busGap: 6,        // 前（m）に主人公がいるとバスが止まる距離
+    busLane: 1.1,     // 車線（進む向きの右側。部品の中心からの m）
     townStage: 3,     // 「町」の段階の番号（HUD の電気・学校を出す・移住の間かくを変える）
     villageStage: 2,  // 「村」の段階の番号（STAGES の番号。HUD の「店」を出す・移住の間かくを変える）
     baseWater: 0, baseFood: 0, // 井戸・畑がなくてもまかなえる人数（0：井戸も畑もなければ人は来ない）
@@ -59,7 +67,8 @@
   /* 道具（段 1 さびた・2 石・3 鉄。持つ道具は { axe: 1, pick: 1 }。持ちかえはせず、段の高い方を常に使う） */
   MZ.TOOLS = {
     axe: ['', 'さびた斧', '石の斧', '鉄の斧'],
-    pick: ['', 'さびたつるはし', '石のつるはし', '鉄のつるはし']
+    pick: ['', 'さびたつるはし', '石のつるはし', '鉄のつるはし'],
+    bike: ['', '自転車']   // 持っているだけ（1 台。tools に bike の欄ができる）。乗る・降りるは MZ.ride（player.js）
   };
 
   /* 採れる物。tool：必要な道具（なければ素手）、need：必要な道具の段、n：荒野に置く数、
@@ -85,7 +94,8 @@
     { key: 'axe2',  tab: 'tool', name: '石の斧',       cost: { stick: 2, stone: 3, rope: 1 }, tool: ['axe', 2], at: 'bench', note: '木を速く切れる' },
     { key: 'pick2', tab: 'tool', name: '石のつるはし', cost: { stick: 2, stone: 3, rope: 1 }, tool: ['pick', 2], at: 'bench', note: '鉄の鉱脈を掘れる' },
     { key: 'axe3',  tab: 'tool', name: '鉄の斧',       cost: { plank: 2, ingot: 2, rope: 1 }, tool: ['axe', 3], at: 'bench', stage: 1, note: 'もっと速く切れる' },
-    { key: 'pick3', tab: 'tool', name: '鉄のつるはし', cost: { plank: 2, ingot: 2, rope: 1 }, tool: ['pick', 3], at: 'bench', stage: 1, note: 'もっと速く掘れる' }
+    { key: 'pick3', tab: 'tool', name: '鉄のつるはし', cost: { plank: 2, ingot: 2, rope: 1 }, tool: ['pick', 3], at: 'bench', stage: 1, note: 'もっと速く掘れる' },
+    { key: 'bike', tab: 'tool', name: '自転車', cost: { ingot: 6, plank: 2, rope: 4 }, tool: ['bike', 1], at: 'bench', stage: 4, note: '1 台。道の外は 12m/s、舗装道路・大通りは 14m/s（B キー／「乗る」ボタン）' }
   ];
 
   /* 建築レシピ。w：マスの数（正方形）、solid：通れない、home：住める人数、
@@ -95,6 +105,9 @@
      shop：店がまかなう人数、staff：歩く姿と表示だけの人数（人口からは引かない）、store：自動でたまる上限をふやす数、
      paved：舗装道路のしるし（needPaved の家・pavedShop の商店が見る）、needPaved：paved のある道に面しているときだけ住める家、pavedShop：paved のある道に面した商店の店の人数、
      power・school：電気・学校がまかなう人数（商店と同じで人手が無くても数える）、smoke：煙を出す建物（smokeAt：煙の出る位置。建物の中心から、向き 0 のときの [x, y, z]（左手系）。人手のある建物は動いているときだけ、人手の無い建物はいつも）、
+     wide：大通りのしるし（面した建物の needWide・商業ビルの店・バス停が見る。paved も持つ）、needWide：wide のある道に面しているときだけ住める家（home）、
+     park：面した家（home のある建物）の home に足す割合（floor(home × park)。1 軒に 1 回、いちばん大きい物）、spot：住民が歩くよりどころの重み（公園）、
+     transit：数えるバス停が足す交通の人数、depot：車庫 1 つが数えるバス停の数、buses：車庫 1 つで走るバスの数（描く数は画質の Q.buses まで。見た目だけ）、
      craft：工房でつくれる物（MZ.RECIPES の key。1 回ぶんは、そのレシピの cost → give） */
   MZ.BUILDS = {
     hut:    { name: '小屋',       w: 2, solid: true, fixed: true },
@@ -122,9 +135,21 @@
     school: { name: '学校', w: 3, solid: true, cost: { brick: 40, plank: 30, concrete: 20 }, stage: 3, school: 200, staff: 3, note: '200 人分の学校（人口が 400 をこえるのに要る）' },
     watertower: { name: '給水塔', w: 2, solid: true, cost: { concrete: 20, stone: 20, ingot: 8 }, stage: 3, water: 120, note: '120 人分の水' },
     farm: { name: '農場', w: 4, solid: false, cost: { plank: 30, rope: 6, ingot: 4 }, stage: 3, food: 60, jobs: 3, makes: { grass: 6 }, every: 30, note: '住民 3 人で、60 人分の食料と草を自動でつくる' },
-    mine: { name: '鉱山', w: 3, solid: true, cost: { plank: 30, brick: 20, ingot: 6, rope: 6 }, stage: 2, jobs: 5, makes: { ore: 4 }, every: 30, note: '住民 5 人で鉄鉱石を自動でつくる' }
+    mine: { name: '鉱山', w: 3, solid: true, cost: { plank: 30, brick: 20, ingot: 6, rope: 6 }, stage: 2, jobs: 5, makes: { ore: 4 }, every: 30, note: '住民 5 人で鉄鉱石を自動でつくる' },
+    /* β0.5.0 区切り 2：都市の建物 10 種（段階 4＝都市）。見た目はコードの形（GLB は区切り 5）。staff は歩く姿と表示だけ（人口からは引かない） */
+    avenue: { name: '大通り', w: 3, solid: false, cost: { stone: 8, concrete: 6 }, stage: 4, road: true, pave: 2, paved: true, wide: true, note: '幅 6m の広い道。土の道・石畳・舗装道路とつながる。面した家は 2 人多く住める。住宅ビル・商業ビル・バス停はこれに面す' },
+    tower: { name: '住宅ビル', w: 6, solid: true, cost: { concrete: 60, brick: 20, glass: 12, steel: 8 }, stage: 4, home: 120, needWide: true, note: '120 人が住める（10 階建て）。小屋までつながった大通りに面していないと人が来ない' },
+    office: { name: '商業ビル', w: 4, solid: true, cost: { concrete: 40, glass: 16, steel: 6 }, stage: 4, shop: 300, needWide: true, note: '300 人分の店。大通りに面していないと数えない' },
+    waterworks: { name: '浄水場', w: 4, solid: true, cost: { concrete: 50, stone: 30, steel: 6 }, stage: 4, water: 600, staff: 3, note: '600 人分の水' },
+    market: { name: '市場', w: 4, solid: true, cost: { plank: 30, concrete: 20, steel: 4 }, stage: 4, food: 500, staff: 3, note: '500 人分の食料' },
+    bigpower: { name: '大きな発電所', w: 4, solid: true, cost: { concrete: 60, brick: 30, steel: 20 }, stage: 4, power: 1000, staff: 4, smoke: true, smokeAt: [[-1.8, 27.3, 2.0], [1.8, 27.3, 2.0]], note: '1000 人分の電気。煙突 2 本から煙' },
+    highschool: { name: '高校', w: 4, solid: true, cost: { concrete: 40, brick: 30, plank: 20, glass: 12 }, stage: 4, school: 600, staff: 4, note: '600 人分の学校' },
+    busstop: { name: 'バス停', w: 1, solid: true, cost: { steel: 2, glass: 2 }, stage: 4, transit: 150, note: '大通りに面して置く。交通が 150 人分ふえる（バスの車庫 1 つにつき 12 こまで）' },
+    depot: { name: 'バスの車庫', w: 4, solid: true, cost: { concrete: 40, steel: 16 }, stage: 4, depot: 12, buses: 4, staff: 3, note: 'バスが出る所（4 台）。バス停を 12 こまで数える。大通りに面して置く' },
+    park: { name: '公園', w: 3, solid: false, cost: { plank: 6, stone: 12, log: 4 }, stage: 4, park: 0.1, spot: 20, note: '面した家は、住める人数が 1 割（切り捨て）ふえる。道につながっていなくてよい' }
   };
-  MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm'];
+  MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
+    'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park'];
 
   /* 自動でたまる材料の上限（どの物も同じ）。倉庫の store をたす。建物を数える街の側（town.js）が MZ.autoCap を作る */
 
@@ -154,7 +179,7 @@
     { name: '集落', pop: 10, banner: '集落になった！ きこり小屋・れんがの家・鉄の道具が作れる' },
     { name: '村',   pop: 50, banner: '村になった！ 石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑・鉱山が作れる' },
     { name: '町',   pop: 200, banner: '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' },
-    { name: '都市', pop: 1000, banner: '都市になった！' },
-    { name: '大都市', pop: 5000 }
+    { name: '都市', pop: 1000, banner: '都市になった！ 大通り・住宅ビル・商業ビル・浄水場・市場・大きな発電所・高校・公園・バス停・バスの車庫・自転車・鋼材・ガラスが作れる' },
+    { name: '大都市', pop: 5000, banner: '大都市になった！' }
   ];
 })();

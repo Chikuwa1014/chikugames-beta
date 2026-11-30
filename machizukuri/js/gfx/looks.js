@@ -179,14 +179,24 @@
   L.nacc = 0;
   /* 煙の出る位置（世界の座標）。GLB の空ノード smoke（近く用か遠く用）があればその位置、無ければ（コードの形も）既定の位置を、建物の向きで回して足す */
   const SMOKE0 = new B.Vector3(-1.48, 5.5, 0.3);   // 左手系（Babylon）に直した GLB の値（glTF の [1.48, 5.5, 0.3] は x が反対向きになる）。GLB が読めたらその空ノードの値を使う。コードの形の煙突も同じ位置
-  const SMK = {}; Object.keys(MZ.BUILDS).forEach(k => { const a = MZ.BUILDS[k].smokeAt; if (a) SMK[k] = new B.Vector3(a[0], a[1], a[2]); });   // 建物の表の smokeAt（煙の位置）
+  /* 建物の表の smokeAt：[x, y, z] か、煙突が 2 本なら [[x, y, z], [x, y, z]]。どちらも Vector3 の配列にして持つ */
+  const SMK = {}; Object.keys(MZ.BUILDS).forEach(k => { const a = MZ.BUILDS[k].smokeAt; if (a) SMK[k] = (Array.isArray(a[0]) ? a : [a]).map(v => new B.Vector3(v[0], v[1], v[2])); });
   const _sm = new B.Matrix();
-  function smokePos(obj, out) {
-    const g = L.glb[obj.key] || {}, mk = (g.near && g.near.marks && g.near.marks.smoke) || (g.far && g.far.marks && g.far.marks.smoke) || SMK[obj.key] || SMOKE0;
+  /* which：0 が 1 本めの煙突（GLB の空ノード smoke）、1 が 2 本めの煙突（smoke2）。2 本めが無い建物は false（out は触らない） */
+  function smokePos(obj, out, which) {
+    which = which || 0;
+    const g = L.glb[obj.key] || {}, nm = which ? 'smoke2' : 'smoke';
+    const mk = (g.near && g.near.marks && g.near.marks[nm]) || (g.far && g.far.marks && g.far.marks[nm]) || (SMK[obj.key] && SMK[obj.key][which]) || (which ? null : SMOKE0);
+    if (!mk) return false;
     B.Matrix.RotationYToRef(obj.ry, _sm);
     B.Vector3.TransformCoordinatesToRef(mk, _sm, out);
     out.x += obj.x; out.z += obj.z;
-    return out;
+    return true;
+  }
+  /* その建物の煙突の数（1 か 2） */
+  function smokeCount(obj) {
+    const g = L.glb[obj.key] || {};
+    return ((g.near && g.near.marks && g.near.marks.smoke2) || (g.far && g.far.marks && g.far.marks.smoke2) || (SMK[obj.key] && SMK[obj.key].length > 1)) ? 2 : 1;
   }
   /* 近く用で描いている建物の数（試験・MZ.stats 用） */
   function nearCount() { let n = 0; L.objs.forEach(o => { if (o.nearOn) n++; }); return n; }
@@ -429,6 +439,6 @@
   }
 
   G.look = look; G.put = put; G.preview = preview; G.setPreviewOk = setPreviewOk; G.repose = repose;
-  G.looks = { apply, loadTown, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, playerModel, holdTool, toolClones, onPlayer: null };
+  G.looks = { apply, loadTown, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

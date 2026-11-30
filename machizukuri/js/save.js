@@ -153,13 +153,16 @@
       try { d = MZ.migrate[v](d); } catch (e) { return { status: 'broken' }; }
     }
     const s = normalize(d);
-    /* migrated：版 2 以下の保存を読んで直した（古い街への知らせを 1 回出すため。保存には何も足さない。このあと保存すると新しい版になるので、次からは出ない）。
-       版 3 の街への都市の知らせは区切り 2 で足す（いまは版 3 → 4 の直しで知らせは出さない） */
-    return s ? { status: 'ok', state: s, migrated: box.v < 3 } : { status: 'broken' };
+    /* migrated：今の版より古い保存を読んで直した（古い街への知らせを 1 回出すため。保存には何も足さない。このあと保存すると今の版になるので、次からは出ない）。
+       from：読んだ保存の版（知らせの出し分け。migrateNote） */
+    return s ? { status: 'ok', state: s, migrated: box.v < MZ.SAVE_V, from: box.v } : { status: 'broken' };
   };
 
-  /* 古い街（版 2 以下の保存を直して読んだ）への知らせ：町以上なら町の banner、村なら「鉱山が作れるようになった」。それより前の段階は何も出さない（空） */
-  MZ.migrateNote = function (state) {
+  /* 古い街（版 3 以下の保存を直して読んだ）への知らせ：もう都市以上なら都市の banner（版 1〜3 のどれでも。使えるようになった物が全部入っている）。
+     そうでなくて版 3 なら何も出さない（β0.4.0 で町・村の知らせはもう出ている。2 回出さない）。版 2 以下（from が無いときも）は、町以上なら町の banner、村なら「鉱山が作れるようになった」。それより前の段階は何も出さない（空） */
+  MZ.migrateNote = function (state, from) {
+    if (state.stage >= T.cityStage) return MZ.STAGES[T.cityStage].banner;
+    if (from === 3) return '';
     if (state.stage >= T.townStage) return MZ.STAGES[T.townStage].banner;
     if (state.stage >= T.villageStage) return MZ.BUILDS.mine.name + 'が作れるようになった';
     return '';

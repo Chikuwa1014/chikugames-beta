@@ -123,12 +123,11 @@
   }
   /* 工房の煙：建物（put の返す物。bid は建物の id）ごとに登録しておく。仕事場が動いている（run）工房のうち、主人公から 60m 以内で近い順に 4 つまでだけ、粒を出す */
   const SMOKE_NEAR = 60, SMOKE_MAX = 4;
-  function addSmoke(obj) { const h = { obj, ps: null, pos: new B.Vector3() }; F.smokes.push(h); F.acc = 1; return h; }
+  function addSmoke(obj) { const h = { obj, ps: null, ps2: null, pos: new B.Vector3(), pos2: new B.Vector3() }; F.smokes.push(h); F.acc = 1; return h; }   // pos2・ps2：煙突が 2 本の建物（大きな発電所）の 2 本め
   function removeSmoke(h) { stopSmoke(h); const i = F.smokes.indexOf(h); if (i >= 0) F.smokes.splice(i, 1); }
-  function startSmoke(h) {
-    if (h.ps) return;
-    const low = F.key === 'low', ps = new B.ParticleSystem('chimney', low ? 40 : 70, G.scene);
-    ps.particleTexture = F.puff; ps.emitter = h.pos.clone();
+  function newSmokePs(low, at) {
+    const ps = new B.ParticleSystem('chimney', low ? 40 : 70, G.scene);
+    ps.particleTexture = F.puff; ps.emitter = at.clone();
     ps.minEmitBox = new B.Vector3(-0.15, 0, -0.15); ps.maxEmitBox = new B.Vector3(0.15, 0.1, 0.15);
     ps.color1 = new B.Color4(0.3, 0.29, 0.28, 0.3); ps.color2 = new B.Color4(0.4, 0.38, 0.36, 0.22); ps.colorDead = new B.Color4(0.5, 0.49, 0.47, 0);
     ps.addSizeGradient(0, 0.4); ps.addSizeGradient(1, 3.2);
@@ -139,9 +138,16 @@
     ps.minEmitPower = 0.3; ps.maxEmitPower = 0.7;
     ps.minAngularSpeed = -0.4; ps.maxAngularSpeed = 0.4; ps.minInitialRotation = 0; ps.maxInitialRotation = 6.28;
     ps.updateSpeed = 0.016; ps.preWarmCycles = 60; ps.preWarmStepOffset = 4;
-    ps.start(); h.ps = ps;
+    ps.start();
+    return ps;
   }
-  function stopSmoke(h) { if (h.ps) { h.ps.stop(); h.ps.dispose(); h.ps = null; } }
+  function startSmoke(h) {
+    if (h.ps) return;
+    const low = F.key === 'low';
+    h.ps = newSmokePs(low, h.pos);
+    if (G.looks.smokeCount(h.obj) > 1) h.ps2 = newSmokePs(low, h.pos2);   // 煙突が 2 本
+  }
+  function stopSmoke(h) { if (h.ps) { h.ps.stop(); h.ps.dispose(); h.ps = null; } if (h.ps2) { h.ps2.stop(); h.ps2.dispose(); h.ps2 = null; } }
   const _sc = [];
   function smokeTick(px, pz) {
     _sc.length = 0;
@@ -151,14 +157,14 @@
       if (!b) continue;
       const bd = MZ.BUILDS[b.t];
       if ((bd.jobs || bd.makes) && Tn.workSt(b) !== 'run') continue;   // 人手のある仕事場は動いているときだけ。人手の無い建物（発電所）はいつも
-      G.looks.smokePos(h.obj, h.pos);
+      G.looks.smokePos(h.obj, h.pos, 0);
       const d = Math.hypot(h.pos.x - px, h.pos.z - pz);
       if (d <= SMOKE_NEAR) { h.d = d; _sc.push(h); }
     }
     _sc.sort((a, c) => a.d - c.d);
     for (let i = 0; i < F.smokes.length; i++) {
       const h = F.smokes[i], on = _sc.indexOf(h) >= 0 && _sc.indexOf(h) < SMOKE_MAX;
-      if (on) { startSmoke(h); h.ps.emitter.copyFrom(h.pos); } else stopSmoke(h);
+      if (on) { if (!h.ps) G.looks.smokePos(h.obj, h.pos2, 1); startSmoke(h); h.ps.emitter.copyFrom(h.pos); if (h.ps2) { G.looks.smokePos(h.obj, h.pos2, 1); h.ps2.emitter.copyFrom(h.pos2); } } else stopSmoke(h);
     }
   }
   function apply(key) {

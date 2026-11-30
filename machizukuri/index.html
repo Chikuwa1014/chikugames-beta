@@ -83,6 +83,12 @@ body.touch #hint{left:max(12px,env(safe-area-inset-left,0px));transform:none;bot
 #landBtn{width:66px;height:66px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(134px + env(safe-area-inset-bottom,0px))}
 #landBtn.show{display:block}
 body.building #landBtn.show{display:none}
+#bBike{width:66px;height:66px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(134px + env(safe-area-inset-bottom,0px))}
+body.touch #bBike.show{display:block}
+body.building #bBike.show{display:none}
+body.hasbike #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px)}
+@media (orientation:landscape) and (max-height:480px){#bBike{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px);bottom:calc(26px + env(safe-area-inset-bottom,0px))}body.hasbike #landBtn{right:max(16px,env(safe-area-inset-right,0px))}}
+body.touch.hasbike #wk{max-width:calc(100vw - 232px)}
 body.touch #bHit{display:block}
 body.touch.building #bHit{display:none}
 body.touch.building #bPlace,body.touch.building #bRot,body.touch.building #bCancel{display:block}
@@ -181,6 +187,7 @@ body.panelopen .rb{display:none!important}
 <button class="rb" id="bRot">回す</button>
 <button class="rb" id="bCancel">やめる</button>
 <button class="rb" id="landBtn" aria-label="土地を広げる">土地</button>
+<button class="rb" id="bBike" aria-label="自転車に乗る・降りる">乗る</button>
 
 <section id="panel" hidden>
   <div id="tabs">
@@ -206,8 +213,8 @@ body.panelopen .rb{display:none!important}
   <p class="tmsg" id="tmsg" hidden></p>
   <div id="prep" hidden><div id="prepBar"><i></i></div><span id="prepTxt">準備中 0／0</span></div>
   <p class="how">
-    <span class="pc-only">WASD 歩く・Shift 走る・クリックでマウス固定して見回す・E／左クリック たたく<br>Tab／I 持ち物・V 視点・建てるとき R 回す・E／左クリック 置く・Q やめる</span>
-    <span class="touch-only">左下をなぞって歩く（倒しきると走る）・ほかをなぞって見回す・右下の「たたく」で採集<br>右上の「持ち物」でつくる・建てる、「視点」で一人称／三人称</span>
+    <span class="pc-only">WASD 歩く・Shift 走る・クリックでマウス固定して見回す・E／左クリック たたく<br>Tab／I 持ち物・V 視点・B 自転車に乗る／降りる（持っているとき）・建てるとき R 回す・E／左クリック 置く・Q やめる</span>
+    <span class="touch-only">左下をなぞって歩く（倒しきると走る）・ほかをなぞって見回す・右下の「たたく」で採集<br>右上の「持ち物」でつくる・建てる、「視点」で一人称／三人称（自転車を持っていると「乗る」ボタン）</span>
   </p>
   <div class="ver" id="ver"></div>
 </section>
@@ -229,6 +236,7 @@ body.panelopen .rb{display:none!important}
 <script src="js/gfx/looks.js?v=b050"></script>
 <script src="js/gfx/nodes.js?v=b050"></script>
 <script src="js/gfx/fire.js?v=b050"></script>
+<script src="js/gfx/bus.js?v=b050"></script>
 <script src="js/gfx/post.js?v=b050"></script>
 <script src="js/gfx/quality.js?v=b050"></script>
 <script src="js/world.js?v=b050"></script>
@@ -252,19 +260,19 @@ body.panelopen .rb{display:none!important}
 
   const box = $('#tbtn'), msg = $('#tmsg');
   const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = txt; b.addEventListener('click', fn); box.appendChild(b); return b; };
-  const start = (state, note, old) => {
+  const start = (state, note, old, from) => {
     $('#title').hidden = true; $('#hud').hidden = false; $('#bBag').hidden = false; $('#bView').hidden = false; $('#bQual').hidden = false;
     try { MZ.begin(state); } catch (e) {
       console.error(e); $('#title').hidden = false; $('#hud').hidden = true; box.innerHTML = '';
       msg.hidden = false; msg.textContent = '画面を準備できませんでした（3D に対応していない可能性があります）。'; return;
     }
     if (note) MZ.ui.notice(note, 'warn');
-    if (old) { const t = MZ.migrateNote(state); if (t) MZ.ui.banner(t); }   // 古い街への知らせ（1 回だけ。次の保存で版 3 になる）
+    if (old) { const t = MZ.migrateNote(state, from); if (t) MZ.ui.banner(t); }   // 古い街への知らせ（1 回だけ。次の保存で今の版になる）
   };
   const G = MZ.gfx;
   const r = MZ.loadSave();
   if (r.status === 'ok') {
-    mk('つづきから', 'go', () => start(r.state, '', r.migrated));
+    mk('つづきから', 'go', () => start(r.state, '', r.migrated, r.from));
     mk('さいしょから', 'go sub', () => MZ.ui.confirm('保存してある街を消して、さいしょからはじめます。よろしいですか？', () => { CG.ls.del(MZ.SAVE_KEY); start(MZ.newState()); }));
   } else if (r.status === 'newer') {
     msg.hidden = false; msg.textContent = '新しい版のデータです。ページを読み直してください';

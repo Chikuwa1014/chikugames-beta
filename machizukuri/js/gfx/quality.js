@@ -19,7 +19,7 @@
       grass: Math.round(350000 / GRASS_TRIS), fadeEnd: 55, pebbles: 1800, decor: 1,
       models: ['rocks', 'wood', 'trees', 'plants', 'buildings'],
       treeLod: [55, 160], rockDist: 70, bushDist: 35, outer: 0.6, decorDist: 70, houseNear: 25, peopleNear: 12,
-      hiTerrain: true, trisMax: 1700000,
+      hiTerrain: true, trisMax: 1700000, buses: 8,
       bldFar: 300, nodeFar: 250, xfarDist: 45, nearMax: 16, nearTris: 160000, budget: { bld: 500000, grass: 350000, tree: 400000 }
     },
     mid: {
@@ -29,7 +29,7 @@
       grass: Math.round(120000 / GRASS_TRIS), fadeEnd: 40, pebbles: 900, decor: 0.5,
       models: ['rocks', 'wood', 'trees', 'plants', 'buildings'],
       treeLod: [22, 160], rockDist: 40, bushDist: 20, outer: 0.3, decorDist: 45, houseNear: 25, peopleNear: 12,
-      hiTerrain: true, trisMax: 900000,
+      hiTerrain: true, trisMax: 900000, buses: 4,
       bldFar: 220, nodeFar: 180, xfarDist: 45, nearMax: 8, nearTris: 80000, budget: { bld: 300000, grass: 120000, tree: 220000 }
     },
     low: {
@@ -39,7 +39,7 @@
       grass: 2200, fadeEnd: 28, pebbles: 300, decor: 0.17,
       models: [],
       treeLod: [0, 0], rockDist: 0, bushDist: 0, outer: 0.12, decorDist: 30, houseNear: 0, peopleNear: 0,
-      hiTerrain: false, trisMax: 300000,
+      hiTerrain: false, trisMax: 300000, buses: 1,
       bldFar: 150, nodeFar: 130, xfarDist: 0, nearMax: 0, nearTris: 0, budget: { bld: 140000, grass: 66000, tree: 0 }
     }
   };
@@ -99,6 +99,7 @@
     G.nodes.apply(G.key);
     G.looks.apply(G.key);
     G.fire.apply(G.key);
+    if (G.bus) G.bus.apply(G.key);
     G.post.apply(G.key);
     G.budgetAcc = 0;
     return G.key;

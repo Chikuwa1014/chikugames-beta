@@ -40,6 +40,7 @@
       G.nodes.update(dt, ps.x, ps.z);
       G.looks.nearTick(dt);
       G.fire.update(dt, gtime, ps.x, ps.z);
+      G.bus.update(dt);
       G.post.update(ps.x, ps.z, ps.yaw);
       G.budgetTick(dt);
       G.autoWatch(real);
