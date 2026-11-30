@@ -8,6 +8,7 @@ const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const TOWN = process.argv.includes('--town');   // 人口 200 をこえて「町」になった版 2 の街（β0.3.2 の作りで作る：node ... --v 2 --town --out dev/fixtures/save-v2-b032-town.json）
+const CITY = process.argv.includes('--city');   // 人口 1000 の都市の版 3 の街（β0.4.0 の作りで作る：node ... --city --out dev/fixtures/save-v3-b040-city.json。--v は 3）
 const WANT_V = +arg('v', 1);   // 作る見本の保存の版（版 2 は区切り 1 のコミット 3585c05 の作りで作る：node ... --v 2 --out dev/fixtures/save-v2-b030-1.json）
 const BASE = arg('base', 'http://localhost:8000/machizukuri/'), OUT = arg('out', path.join(__dirname, 'fixtures', 'save-v1.json'));
 (async () => {
@@ -20,7 +21,7 @@ const BASE = arg('base', 'http://localhost:8000/machizukuri/'), OUT = arg('out',
   await pg.goto(BASE);
   await pg.click('#tbtn .go', { timeout: 90000 });
   await pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 180000 });
-  const info = await pg.evaluate(TOWN => {
+  const info = await pg.evaluate(([TOWN, CITY]) => {
     const W = MZ.world, s = MZ.state.player, inArea = nd => nd.gx >= 52 && nd.gx <= 76 && nd.gz >= 57 && nd.gz <= 69;
     /* 採れる物を 10 個ほど採る（草むら・石ころ。建てる場所の外で） */
     const near = W.nodes.filter(nd => (nd.k === 'bush' || nd.k === 'stone') && !inArea(nd)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 10);
@@ -55,14 +56,25 @@ const BASE = arg('base', 'http://localhost:8000/machizukuri/'), OUT = arg('out',
       MZ.state.pop = 210; MZ.town.stageCheck(true);
       MZ.state.inv.stone = 130; MZ.state.inv.plank = 55; MZ.state.inv.brick = 8; MZ.state.inv.grass = 40; MZ.state.inv.clay = 12;
     }
+    if (CITY) {
+      /* 都市の街：町の街のうえに、東の区画で舗装道路の通りと町の建物をならべ、人口 1000・段階 4（都市）にする（人口と材料は試験用に直接入れる） */
+      MZ.state.pop = 210; MZ.town.stageCheck(true);
+      Object.keys(MZ.state.inv).forEach(k => { MZ.state.inv[k] = 9999; });
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 120 && nd.gx <= 239 && nd.gz >= 40 && nd.gz <= 100 && MZ.world.nodeActive(nd.idx)) MZ.world.take(nd.idx, 400); });
+      for (let g = 136; g <= 170; g++) P('pavedroad', g, 70);
+      [138, 144, 150, 156].forEach(g => { P('apartment', g, 64); P('apartment', g, 72); });
+      P('powerplant', 162, 64); P('school', 166, 64); P('watertower', 162, 72); P('watertower', 165, 72); P('farm', 140, 80); P('farm', 146, 80); P('mine', 152, 80); P('shop', 160, 76); P('shop', 164, 76);
+      MZ.state.pop = 1000; MZ.town.stageCheck(true);
+      MZ.state.inv.stone = 410; MZ.state.inv.plank = 135; MZ.state.inv.brick = 28; MZ.state.inv.concrete = 77; MZ.state.inv.ingot = 12; MZ.state.inv.grass = 60; MZ.state.inv.clay = 22; MZ.state.inv.log = 30; MZ.state.inv.stick = 25; MZ.state.inv.ore = 5; MZ.state.inv.rope = 14;
+    }
     MZ.saveNow();
     return { houses: MZ.town.list().length, nextId: MZ.state.nextId, pop: MZ.state.pop, stage: MZ.state.stage };
-  }, TOWN);
+  }, [TOWN || CITY, CITY]);
   const raw = await pg.evaluate(() => localStorage.getItem('machizukuri-save'));
   const box = JSON.parse(raw), d = box.data, ch = d.chunks['0,0'];
   const tk = Object.values(ch.taken);
   console.log(JSON.stringify(info), 'v=' + box.v, 'chunks=' + Object.keys(d.chunks).join('|'), 'taken+=' + tk.filter(v => v > 0).length, 'taken-=' + tk.filter(v => v < 0).length, 'jobs=' + JSON.stringify(d.timers.jobs));
-  const bad = TOWN ? (box.v !== 2 || d.land.join('|') !== '0,0|1,0' || d.pop !== 210 || d.stage !== 3) : (box.v !== WANT_V || (WANT_V === 2 && JSON.stringify(d.land) !== '["0,0"]') || Object.keys(d.chunks).join() !== '0,0' || d.pop < 10 || d.stage !== 1);
+  const bad = CITY ? (box.v !== 3 || d.land.join('|') !== '0,0|1,0' || d.pop !== 1000 || d.stage !== 4 || 'steel' in d.inv || 'glass' in d.inv) : TOWN ? (box.v !== 2 || d.land.join('|') !== '0,0|1,0' || d.pop !== 210 || d.stage !== 3) : (box.v !== WANT_V || (WANT_V === 2 && JSON.stringify(d.land) !== '["0,0"]') || Object.keys(d.chunks).join() !== '0,0' || d.pop < 10 || d.stage !== 1);
   if (bad || errs.length) { console.error('見本がおかしい', errs.slice(0, 3)); process.exit(3); }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, raw);

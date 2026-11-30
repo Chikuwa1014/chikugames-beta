@@ -273,7 +273,7 @@ const HELPERS = () => {
   /* 保存 → 読み直し → つづきから */
   before = await ev(page, () => { MZ.saveNow(); const raw = localStorage.getItem('machizukuri-save'); return raw; });
   const bj = JSON.parse(before);
-  ok('保存の形：game・v・at・data.land・data.chunks["0,0"].layers.ground/under/over', bj.game === 'machizukuri' && bj.v === 3 && Array.isArray(bj.data.land) && bj.data.land[0] === '0,0' && typeof bj.at === 'string' && Array.isArray(bj.data.chunks['0,0'].layers.ground) && Array.isArray(bj.data.chunks['0,0'].layers.under) && Array.isArray(bj.data.chunks['0,0'].layers.over) && typeof bj.data.chunks['0,0'].taken === 'object' && bj.data.player && bj.data.inv && bj.data.tools && bj.data.timers, Object.keys(bj.data).join(','));
+  ok('保存の形：game・v・at・data.land・data.chunks["0,0"].layers.ground/under/over', bj.game === 'machizukuri' && bj.v === 4 && Array.isArray(bj.data.land) && bj.data.land[0] === '0,0' && typeof bj.at === 'string' && Array.isArray(bj.data.chunks['0,0'].layers.ground) && Array.isArray(bj.data.chunks['0,0'].layers.under) && Array.isArray(bj.data.chunks['0,0'].layers.over) && typeof bj.data.chunks['0,0'].taken === 'object' && bj.data.player && bj.data.inv && bj.data.tools && bj.data.timers, Object.keys(bj.data).join(','));
   ok('消えている採れる物が保存に入っている', Object.keys(bj.data.chunks['0,0'].taken).length > 5, Object.keys(bj.data.chunks['0,0'].taken).length);
   require('fs').writeFileSync(OUT + 'save.json', before);
   await page.reload(); await page.waitForTimeout(500);
@@ -465,7 +465,7 @@ const HELPERS = () => {
       localStorage.setItem('machizukuri-save', raw);
       return out;
     });
-    ok('保存の形が版 3：v === 3、data.land が ["0,0"]', r.v === 3 && r.vland.join() === '0,0', JSON.stringify([r.v, r.vland]));
+    ok('保存の形が版 4：v === 4、data.land が ["0,0"]', r.v === 4 && r.vland.join() === '0,0', JSON.stringify([r.v, r.vland]));
     ok('版 2 の行き来：保存 → 読み直し → MZ.state の JSON が同じ', r.roundTrip === true);
     ok('持っていない区画は捨てる：land に無い "1,0"（建物入り）は読むと無い', r.dropChunk === true);
     ok('land：範囲の外・書式がちがう物・重なりは捨てる', r.dropLand === true, JSON.stringify(r.dropLand));
@@ -516,7 +516,7 @@ const HELPERS = () => {
       return { cap, before, popAfter, logAfter, road, hit, gone, grass: MZ.state.inv.grass - g0, v: box.v, again: l.status === 'ok' && JSON.stringify(l.state) === cur, land: box.data.land, jobs: Object.keys(MZ.state.timers.jobs).length, lumber: MZ.town.workState(MZ.town.list().find(b => b.t === 'lumber')).st };
     });
     ok('版 1 の見本（' + fx + '）：そのまま遊べる（MZ.tick で人口が上限まで動き、原木が 100 をこえた古い街ではきこり小屋が上限いっぱいで止まる・道が置ける・物がたたける）', pl.popAfter === pl.cap && pl.logAfter >= pl.before.log && pl.lumber === 'full' && pl.road === true && pl.hit && pl.gone && pl.grass > 0 && pl.jobs >= 1, JSON.stringify(pl));
-    ok('版 1 の見本（' + fx + '）：保存し直すと v が 3 になり、読み直しても同じ', pl.v === 3 && pl.again === true && pl.land.join() === '0,0', JSON.stringify([pl.v, pl.again, pl.land]));
+    ok('版 1 の見本（' + fx + '）：保存し直すと v が 4 になり、読み直しても同じ', pl.v === 4 && pl.again === true && pl.land.join() === '0,0', JSON.stringify([pl.v, pl.again, pl.land]));
     ok('版 1 の見本（' + fx + '）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
@@ -563,12 +563,12 @@ const HELPERS = () => {
       return { s, hash: (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length, meshes: Object.keys(MZ.town.meshes).length, v: box.v, conc: box.data.inv.concrete, V: MZ.SAVE_V };
     });
     const sd = st.s, n0 = fd.chunks['0,0'].layers.ground.length + fd.chunks['1,0'].layers.ground.length;
-    ok('版 2 の町の見本：「つづきから」で遊べ、版 2 の保存が版 3 として読める（SAVE_V 3）', fj.v === 2 && !('concrete' in fd.inv) && st.V === 3 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
+    ok('版 2 の町の見本：「つづきから」で遊べ、版 2 の保存が版 4 として読める（SAVE_V 4）', fj.v === 2 && !('concrete' in fd.inv) && st.V === 4 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
     ok('版 2 の町の見本：持ち物にコンクリート 0 が足され、ほかの持ち物はそのまま', sd.inv.concrete === 0 && Object.keys(fd.inv).every(k => sd.inv[k] === fd.inv[k]), JSON.stringify(sd.inv));
     ok('版 2 の町の見本：人口 210・段階 3（町）・持っている区画 0,0 と 1,0 がそのまま', sd.pop === fd.pop && fd.pop > 200 && sd.stage === 3 && sd.land.join('|') === '0,0|1,0' && sd.land.join() === fd.land.join(), JSON.stringify([sd.pop, sd.stage, sd.land]));
     ok('版 2 の町の見本：建物（2 区画の id・t・x・z・r の並び）・採った物のキー・仕事場の時間（見本のキーは残る）・番号が見本と同じ', ['0,0', '1,0'].every(k => JSON.stringify(sd.chunks[k].layers.ground) === JSON.stringify(fd.chunks[k].layers.ground)) && Object.keys(sd.chunks['0,0'].taken).join() === Object.keys(fd.chunks['0,0'].taken).join() && sd.nextId === fd.nextId && Object.keys(fd.timers.jobs).every(k => k in sd.timers.jobs) && n0 > 25, n0 + ' ' + sd.nextId + '/' + fd.nextId);
     ok('版 2 の町の見本：建物がそろって描かれる・配置のハッシュ 79e4b006:444 が変わらない', st.meshes === n0 && st.hash === '79e4b006:444', JSON.stringify([st.meshes, st.hash]));
-    ok('版 2 の町の見本：保存し直すと版 3・concrete 0 になる', st.v === 3 && st.conc === 0, JSON.stringify([st.v, st.conc]));
+    ok('版 2 の町の見本：保存し直すと版 4・concrete 0 になる', st.v === 4 && st.conc === 0, JSON.stringify([st.v, st.conc]));
     /* 版 2 → 3 の直しは、持ち物以外に触らない。版 1 は 1 → 2 → 3 と順に直る */
     const mg = await ev(a.pg, d => {
       const m = MZ.migrate, o = JSON.parse(JSON.stringify(d.data)), same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -576,11 +576,131 @@ const HELPERS = () => {
       const out = { only: same(noInv(m3), noInv(o)), conc: m3.inv.concrete, keep: !same(m3, o) && o.inv.concrete === undefined };
       const v1 = JSON.parse(JSON.stringify(o)); delete v1.land; v1.chunks = { '0,0': v1.chunks['0,0'] };
       const m13 = m[2](m[1](v1));
-      out.chain = same(m13.land, ['0,0']) && m13.inv.concrete === 0 && same(m13.chunks['0,0'], o.chunks['0,0']) && Object.keys(m).join() === '1,2';
+      out.chain = same(m13.land, ['0,0']) && m13.inv.concrete === 0 && same(m13.chunks['0,0'], o.chunks['0,0']) && Object.keys(m).join() === '1,2,3';
       return out;
     }, fj);
     ok('migrate[2]：持ち物に concrete 0 を足すだけ（元の物は書きかえず、建物・採った物・時間・番号・区画は触らない）。migrate[1]→[2] も順に直る', mg.only && mg.conc === 0 && mg.keep && mg.chain, JSON.stringify(mg));
     ok('版 2 の町の見本の読み込みで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.5.0 区切り 1：保存の版 4（版 3 → 4）。β0.4.0 の作りで作った、人口 1000 の都市の版 3 の保存（dev/fixtures/save-v3-b040-city.json）。版 1・版 2 の見本も 4 まで読める ---- */
+  {
+    const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v3-b040-city.json'), 'utf8'), fj = JSON.parse(raw), fd = fj.data;
+    const a = await open2({});
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); } } catch (e) { /* なし */ } }, raw);
+    await a.pg.goto(URL);
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    const title = await a.pg.textContent('#tbtn');
+    await a.pg.click('#tbtn .go');
+    await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    await ev(a.pg, HELPERS);
+    const st = await ev(a.pg, () => {
+      MZ.noSave = true;
+      const s = JSON.parse(JSON.stringify(MZ.state));
+      let h = 2166136261; const str = MZ.world.nodes.filter(n => n.ck === '0,0').map(n => [n.idx, n.k, n.x, n.z, n.s.toFixed(6), n.ry.toFixed(6), n.k === 'tree' ? n.g.vi : 0].join(',')).join(';');
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      MZ.noSave = false; MZ.saveNow(); MZ.noSave = true;
+      const box = JSON.parse(localStorage.getItem('machizukuri-save'));
+      return { s, hash: (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length, meshes: Object.keys(MZ.town.meshes).length, v: box.v, steel: box.data.inv.steel, glass: box.data.inv.glass, V: MZ.SAVE_V, banner: document.querySelector('#banner').textContent, info: JSON.parse(JSON.stringify({ pop: MZ.state.pop, home: MZ.town.info.homeSum })) };
+    });
+    const sd = st.s, nb = ['0,0', '1,0'].reduce((x, k) => x + fd.chunks[k].layers.ground.length, 0);
+    ok('版 3 の都市の見本：「つづきから」で遊べ、版 3 の保存が版 4 として読める（SAVE_V 4）', fj.v === 3 && !('steel' in fd.inv) && !('glass' in fd.inv) && st.V === 4 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
+    ok('版 3 の都市の見本：鋼材 0・ガラス 0 が足され、ほかの持ち物はそのまま', sd.inv.steel === 0 && sd.inv.glass === 0 && Object.keys(fd.inv).every(k => sd.inv[k] === fd.inv[k]), JSON.stringify(sd.inv));
+    ok('版 3 の都市の見本：人口 1000・段階 4（都市）・持っている区画 0,0 と 1,0 がそのまま', sd.pop === 1000 && sd.stage === 4 && sd.land.join('|') === '0,0|1,0' && sd.land.join() === fd.land.join(), JSON.stringify([sd.pop, sd.stage, sd.land]));
+    ok('版 3 の都市の見本：建物（2 区画の id・t・x・z・r の並び）・採った物のキー・仕事場の時間のキー（見本のキーは残る）・番号が見本と同じ', ['0,0', '1,0'].every(k => JSON.stringify(sd.chunks[k].layers.ground) === JSON.stringify(fd.chunks[k].layers.ground)) && Object.keys(sd.chunks['0,0'].taken).join() === Object.keys(fd.chunks['0,0'].taken).join() && Object.keys(fd.timers.jobs).every(k => k in sd.timers.jobs) && sd.nextId === fd.nextId, JSON.stringify([sd.nextId, fd.nextId]));
+    ok('版 3 の都市の見本：建物がそろって描かれる・配置のハッシュ 79e4b006:444 が変わらない', st.meshes === nb && st.hash === '79e4b006:444', JSON.stringify([st.meshes, nb, st.hash]));
+    ok('版 3 の都市の見本：保存し直すと版 4・steel 0・glass 0 になる', st.v === 4 && st.steel === 0 && st.glass === 0, JSON.stringify([st.v, st.steel, st.glass]));
+    ok('版 3 の都市の見本：知らせはまだ出ない（都市の知らせは区切り 2）', st.banner === '', st.banner);
+    /* migrate[3] は持ち物以外に触らない。版 1・2 の見本は 1 → 2 → 3 → 4 と順に直って読める */
+    const mg = await ev(a.pg, ([d, fx]) => {
+      const m = MZ.migrate, o = JSON.parse(JSON.stringify(d.data)), same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+      const m4 = m[3](o), noInv = c => { const q = JSON.parse(JSON.stringify(c)); delete q.inv; return q; };
+      const out = { only: same(noInv(m4), noInv(o)), vals: m4.inv.steel === 0 && m4.inv.glass === 0, keep: o.inv.steel === undefined && o.inv.glass === undefined, keys: Object.keys(m).join() };
+      const keep = JSON.parse(JSON.stringify(o)); keep.inv.steel = 7; out.noOverwrite = m[3](keep).inv.steel === 7;
+      out.loads = {};
+      Object.keys(fx).forEach(k => {
+        localStorage.setItem('machizukuri-save', fx[k]);
+        const l = MZ.loadSave(), q = l.state;
+        out.loads[k] = l.status === 'ok' && q.inv.steel === 0 && q.inv.glass === 0 && q.inv.concrete === (JSON.parse(fx[k]).data.inv.concrete || 0) && q.chunks['0,0'].layers.ground.some(b => b.t === 'hut');
+      });
+      /* 道具：bike があれば残り、無ければ欄を作らない。1 をこえない */
+      const tl = x => { const w = JSON.parse(fx.v3 || fx.v2); w.v = 4; w.data.inv.steel = 0; w.data.inv.glass = 0; if (x !== undefined) w.data.tools.bike = x; localStorage.setItem('machizukuri-save', JSON.stringify(w)); return MZ.loadSave().state.tools; };
+      const t0 = tl(), t1 = tl(1), t5 = tl(5), t0b = tl(0);
+      out.tools = [JSON.stringify(t0), t1.bike, t5.bike, 'bike' in t0b, t1.axe, t1.pick];
+      return out;
+    }, [fj, { v1a: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v1-b010.json'), 'utf8'), v1b: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v1-b020.json'), 'utf8'), v2a: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b030-1.json'), 'utf8'), v2b: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b032-town.json'), 'utf8'), v3: raw }]);
+    ok('migrate[3]：持ち物に steel 0・glass 0 を足すだけ（元の物は書きかえず、建物・採った物・時間・番号・区画は触らない。持っている steel は上書きしない）。migrate は 1・2・3', mg.only && mg.vals && mg.keep && mg.noOverwrite && mg.keys === '1,2,3', JSON.stringify(mg));
+    ok('版 1（2 つ）・版 2（2 つ）・版 3 の見本が、4 まで順に直って読める（steel・glass・concrete が 0）', Object.keys(mg.loads).length === 5 && Object.values(mg.loads).every(Boolean), JSON.stringify(mg.loads));
+    ok('道具の読み込み：bike を持っていれば 1 で残る（5 は 1 にそろえる）・無ければ欄を作らず・0 も作らない。斧・つるはしはそのまま', mg.tools[0] === '{"axe":1,"pick":1}' && mg.tools[1] === 1 && mg.tools[2] === 1 && mg.tools[3] === false && mg.tools[4] === sd.tools.axe && mg.tools[5] === sd.tools.pick, JSON.stringify(mg.tools));
+    ok('版 3 の都市の見本の読み込みで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.5.0 区切り 1：鋼材・ガラス ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, Tn = MZ.town, s = MZ.state;
+      MZ.noSave = true;
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const near = id => { const b = Tn.byId[id], c = Tn.center(b); s.player.x = c[0]; s.player.z = c[1] - 4; };
+      const rs = MZ.RECIPES.find(r => r.key === 'steel'), rg = MZ.RECIPES.find(r => r.key === 'glass');
+      out.rec = !!rs && !!rg && JSON.stringify(rs.cost) === '{"ingot":2,"stick":1}' && JSON.stringify(rs.give) === '{"steel":1}' && rs.at === 'furnace' && rs.stage === 4 && JSON.stringify(rg.cost) === '{"stone":2}' && JSON.stringify(rg.give) === '{"glass":1}' && rg.at === 'furnace' && rg.stage === 4;
+      out.items = MZ.ITEMS.steel === '鋼材' && MZ.ITEMS.glass === 'ガラス' && MZ.ITEM_ORDER.slice(-2).join() === 'steel,glass' && MZ.ITEM_STAGE.steel === 4 && MZ.ITEM_STAGE.glass === 4 && MZ.T.cityStage === 4 && MZ.STAGES[MZ.T.cityStage].name === '都市';
+      out.start = s.inv.steel === 0 && s.inv.glass === 0;
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 40 && nd.gx <= 90 && nd.gz >= 30 && nd.gz <= 90) MZ.world.take(nd.idx, -1); });
+      s.stage = 3; all(999); s.inv.steel = 0; s.inv.glass = 0;
+      const P = (k, x, z) => { all(999); s.inv.steel = 0; s.inv.glass = 0; if (!MZ.place(k, x, z, 0)) throw new Error('置けない ' + k); return Tn.list()[Tn.list().length - 1].id; };
+      const fid = P('furnace', 60, 70), wid = P('workshop', 64, 70);
+      near(fid); all(999); s.inv.steel = 0; s.inv.glass = 0;
+      /* 段階 3（町）まで：作れず、理由は「都市（人口 1000）で解放」 */
+      out.r3 = [MZ.craftReason(rs), MZ.craftReason(rg)]; out.c3 = [MZ.craft('steel'), MZ.craft('glass'), MZ.craft('steel', 5), MZ.craft('glass', 5)]; out.n3 = [s.inv.steel, s.inv.glass];
+      /* 持ち物の一覧：段階 3 では出ない */
+      s.stage = 3; MZ.ui.tab = 'inv'; MZ.ui.dirty = true; MZ.ui.panel(true); MZ.ui.sig = ''; MZ.ui.render();
+      out.invText3 = document.querySelector('#pbody').textContent; MZ.ui.panel(false);
+      /* 段階 4（都市）：炉の近くで作れる（鉄インゴット 2・枝 1 → 鋼材 1、石 2 → ガラス 1） */
+      s.stage = 4; all(999); s.inv.steel = 0; s.inv.glass = 0; s.inv.ingot = 4; s.inv.stick = 3; s.inv.stone = 5;
+      out.r4 = [MZ.craftReason(rs), MZ.craftReason(rg)];
+      out.c4 = [MZ.craft('steel'), MZ.craft('glass')];
+      out.n4 = [s.inv.steel, s.inv.glass, s.inv.ingot, s.inv.stick, s.inv.stone];
+      all(999); s.inv.steel = 0; s.inv.glass = 0;
+      out.c5 = [MZ.craft('steel', 5), MZ.craft('glass', 5)]; out.n5 = [s.inv.steel, s.inv.glass, s.inv.ingot, s.inv.stick, s.inv.stone];
+      s.player.x = 100; s.player.z = 100; out.far = [MZ.craftReason(rs), MZ.craftReason(rg)];
+      near(fid); s.inv.ingot = 1; out.short = MZ.craftReason(rs);
+      /* 持ち物の一覧：段階 4 では出る */
+      s.stage = 4; MZ.ui.tab = 'inv'; MZ.ui.dirty = true; MZ.ui.panel(true); MZ.ui.sig = ''; MZ.ui.render();
+      out.invText4 = document.querySelector('#pbody').textContent; MZ.ui.panel(false);
+      /* 工房のえらび：steel・glass が craft に入り、段階 4 まで選べない */
+      const wd = MZ.BUILDS.workshop;
+      out.craft = wd.craft.join();
+      s.stage = 3;
+      out.set3 = [MZ.setMake(wid, 'steel'), MZ.setMake(wid, 'glass')]; out.mk3 = Tn.byId[wid].mk;
+      out.reason3 = [Tn.makeReason('steel'), Tn.makeReason('glass')];
+      s.stage = 4;
+      out.set4 = [MZ.setMake(wid, 'steel') && Tn.byId[wid].mk === 'steel', MZ.setMake(wid, 'glass') && Tn.byId[wid].mk === 'glass']; out.reason4 = [Tn.makeReason('steel'), Tn.makeReason('glass')];
+      /* 仕事場タブのボタン */
+      s.stage = 3; MZ.ui.tab = 'work'; MZ.ui.dirty = true; MZ.ui.panel(true); MZ.ui.sig = ''; MZ.ui.render();
+      const btn = k => document.querySelector('#pbody .mk[data-make="' + k + '"]');
+      out.ui3 = { steel: !!btn('steel') && btn('steel').disabled, glass: !!btn('glass') && btn('glass').disabled, n: document.querySelectorAll('#pbody .mk').length };
+      s.stage = 4; MZ.ui.sig = ''; MZ.ui.render();
+      out.ui4 = { steel: !!btn('steel') && !btn('steel').disabled, glass: !!btn('glass') && !btn('glass').disabled, n: document.querySelectorAll('#pbody .mk').length };
+      MZ.ui.panel(false);
+      /* 工房が動く：鋼材（鉄インゴット 2・枝 1 → 1）・ガラス（石 2 → 1）。段階 4 */
+      s.timers.migrate = -1e6; s.pop = Math.max(s.pop, 6); Tn.jobsDirty = true;
+      MZ.setMake(wid, 'steel'); all(0); s.inv.ingot = 4; s.inv.stick = 2; s.timers.jobs[wid] = 0.1; MZ.tick(1);
+      out.wsteel = [s.inv.steel, s.inv.ingot, s.inv.stick];
+      MZ.setMake(wid, 'glass'); all(0); s.inv.stone = 5; s.timers.jobs[wid] = 0.1; MZ.tick(1);
+      out.wglass = [s.inv.glass, s.inv.stone];
+      return out;
+    });
+    ok('鋼材のレシピ：鉄インゴット 2・枝 1 → 1（炉）・ガラス：石 2 → 1（炉）。どちらも stage 4。持ち物の並びの終わりに入る・さいしょは 0・T.cityStage は 4（都市）', R.rec === true && R.items === true && R.start === true, JSON.stringify([R.rec, R.items, R.start]));
+    ok('段階 3（町）までは、鋼材・ガラスは作れない（「都市（人口 1000）で解放」。×5 も）。持ち物の一覧にも出ない', R.r3.join() === '都市（人口 1000）で解放,都市（人口 1000）で解放' && R.c3.every(x => x === false) && R.n3.join() === '0,0' && !/鋼材|ガラス/.test(R.invText3), JSON.stringify([R.r3, R.c3, R.n3]));
+    ok('段階 4（都市）で、炉の近くなら鋼材（鉄インゴット 2・枝 1 → 1）とガラス（石 2 → 1）が作れる', R.r4.join() === ',' && R.c4.join() === 'true,true' && R.n4.join() === '1,1,2,2,3', JSON.stringify([R.r4, R.c4, R.n4]));
+    ok('×5 で 5 つ作れる。炉から遠いと「炉の近くで」・材料が足りないと「材料が足りない」。持ち物の一覧に出る', R.c5.join() === 'true,true' && R.n5.join() === '5,5,989,994,989' && R.far.join() === '炉の近くで,炉の近くで' && R.short === '材料が足りない' && /鋼材/.test(R.invText4) && /ガラス/.test(R.invText4), JSON.stringify([R.c5, R.n5, R.far, R.short]));
+    ok('工房の craft に steel・glass が入る。段階 3（町）まではえらべず（false・mk は変わらない）、段階 4 でえらべる', R.craft === 'plank,brick,ingot,rope,concrete,steel,glass' && R.set3.join() === 'false,false' && R.mk3 === undefined && R.reason3.join() === '都市（人口 1000）で解放,都市（人口 1000）で解放' && R.set4.join() === 'true,true' && R.reason4.join() === ',', JSON.stringify([R.craft, R.set3, R.mk3, R.reason3, R.set4, R.reason4]));
+    ok('仕事場タブ：鋼材・ガラスのボタンが並び（7 つ＋止める＝8）、段階 4 まで押せない', R.ui3.steel && R.ui3.glass && R.ui3.n === 8 && R.ui4.steel && R.ui4.glass && R.ui4.n === 8, JSON.stringify([R.ui3, R.ui4]));
+    ok('工房が鋼材（鉄インゴット 2・枝 1 → 1）・ガラス（石 2 → 1）をつくる', R.wsteel.join() === '1,2,1' && R.wglass.join() === '1,3', JSON.stringify([R.wsteel, R.wglass]));
+    ok('鋼材・ガラスの試験で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
   /* ---- β0.4.0 区切り 1：コンクリートと工房のえらび ---- */
@@ -631,9 +751,9 @@ const HELPERS = () => {
     ok('コンクリートのレシピ：石 2・粘土 1 → コンクリート 2、かまどで、段階 3（町）。持ち物の並びに入る・さいしょは 0', R.rec === true && R.start === true, JSON.stringify([R.rec, R.start]));
     ok('コンクリートは段階 2（村）までは作れない（理由は「町（人口 200）で解放」）', R.r2 === '町（人口 200）で解放' && R.c2 === false && R.c2n === false && R.n2 === 0, JSON.stringify([R.r2, R.c2, R.c2n, R.n2]));
     ok('段階 3（町）で、かまどの近くなら作れる（石 2・粘土 1 を使って 2 つ）。かまどから遠いと作れない', R.r3 === '' && R.c3 === true && R.n3 === 2 && R.stone === 3 && R.clay === 2 && R.far === 'かまどの近くで', JSON.stringify([R.r3, R.c3, R.n3, R.stone, R.clay, R.far]));
-    ok('工房の craft に rope・concrete が入る（板・れんが・鉄インゴットのあと）', R.craft === 'plank,brick,ingot,rope,concrete', R.craft);
+    ok('工房の craft に rope・concrete・steel・glass が入る（板・れんが・鉄インゴットのあと）', R.craft === 'plank,brick,ingot,rope,concrete,steel,glass', R.craft);
     ok('工房のえらび：ロープはえらべる。コンクリートは段階 3 まで選べず（false・mk は変わらない）、段階 3 で選べる', R.setRope === true && R.setConc2 === false && R.mk2 === 'rope' && R.setConc3 === true && R.reason2 === '町（人口 200）で解放' && R.reason3 === '' && R.reasonRope === '', JSON.stringify([R.setRope, R.setConc2, R.mk2, R.setConc3, R.reason2, R.reason3, R.reasonRope]));
-    ok('仕事場タブ：ロープ・コンクリートのボタンが並び（5 つ＋止める＝6）、コンクリートは段階 3 まで押せない', R.ui2.rope && R.ui2.conc && R.ui2.n === 6 && R.ui3.conc && R.ui3.n === 6, JSON.stringify([R.ui2, R.ui3]));
+    ok('仕事場タブ：ロープ・コンクリートのボタンが並び（7 つ＋止める＝8）、コンクリートは段階 3 まで押せない', R.ui2.rope && R.ui2.conc && R.ui2.n === 8 && R.ui3.conc && R.ui3.n === 8, JSON.stringify([R.ui2, R.ui3]));
     /* 工房でロープ・コンクリートが実際にできる */
     const W2 = await ev(a.pg, () => {
       const s = MZ.state, Tn = MZ.town, w = Tn.list().find(b => b.t === 'workshop'), out = {};
@@ -832,7 +952,7 @@ const HELPERS = () => {
     ok('鉱山・農場・煙・目標で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
-  /* ---- β0.4.0 区切り 2：古い街への知らせ（版 2 の保存を読んだとき 1 回）・版 4 の保存は読まず上書きしない ---- */
+  /* ---- β0.4.0 区切り 2：古い街への知らせ（版 2 の保存を読んだとき 1 回）・版 5 の保存は読まず上書きしない ---- */
   {
     const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b032-town.json'), 'utf8'), fj = JSON.parse(raw);
     const seed = async text => {
@@ -848,12 +968,12 @@ const HELPERS = () => {
     await start(a);
     const t1 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, v: JSON.parse(localStorage.getItem('machizukuri-save')).v, stage: MZ.state.stage }));
     ok('版 2 の町の保存を読む：町の知らせ（STAGES の町の banner）が出る', t1.stage === 3 && t1.b === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' && /show/.test(t1.cls), JSON.stringify(t1));
-    ok('読んだあとの保存は版 3（次から読むときは migrate を通らない）', t1.v === 3, t1.v);
+    ok('読んだあとの保存は版 4（次から読むときは migrate を通らない）', t1.v === 4, t1.v);
     await a.pg.reload();
     await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
     await start(a);
     const t2 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className }));
-    ok('知らせは 1 回だけ（版 3 になった保存を読み直しても出ない）', t2.b === '' && !/show/.test(t2.cls), JSON.stringify(t2));
+    ok('知らせは 1 回だけ（版 4 になった保存を読み直しても出ない）', t2.b === '' && !/show/.test(t2.cls), JSON.stringify(t2));
     ok('版 2 の町の保存を読んで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
     /* 村の版 2：鉱山が作れるようになった。集落の版 2：何も出ない */
@@ -866,13 +986,13 @@ const HELPERS = () => {
     const t4 = await ev(a.pg, () => document.querySelector('#banner').textContent);
     ok('版 2 の集落の保存を読んでも、知らせは出ない', t4 === '', t4);
     await a.c.close();
-    /* 版 4 の保存は読まず、上書きしない */
-    const v4 = JSON.stringify({ game: 'machizukuri', v: 4, at: 'x', data: { marker: 'v4' } });
+    /* 版 5 の保存は読まず、上書きしない */
+    const v4 = JSON.stringify({ game: 'machizukuri', v: 5, at: 'x', data: { marker: 'v5' } });
     a = await seed(v4);
     const t5 = await ev(a.pg, () => ({ msg: document.querySelector('#tmsg').textContent, go: document.querySelectorAll('#tbtn button').length, raw: localStorage.getItem('machizukuri-save') }));
-    ok('版 4 の保存は読まず（「新しい版のデータです」・遊ぶボタンなし）、上書きしない', /新しい版のデータです/.test(t5.msg) && t5.go === 0 && t5.raw === v4, JSON.stringify([t5.msg, t5.go]));
+    ok('版 5 の保存は読まず（「新しい版のデータです」・遊ぶボタンなし）、上書きしない', /新しい版のデータです/.test(t5.msg) && t5.go === 0 && t5.raw === v4, JSON.stringify([t5.msg, t5.go]));
     await a.pg.reload(); await a.pg.waitForTimeout(500);
-    ok('読み直しても版 4 の保存はそのまま', (await ev(a.pg, () => localStorage.getItem('machizukuri-save'))) === v4);
+    ok('読み直しても版 5 の保存はそのまま', (await ev(a.pg, () => localStorage.getItem('machizukuri-save'))) === v4);
     await a.c.close();
   }
   /* ---- β0.4.0 区切り 2：HUD 6 項目（4 けたの数字）。PC・スマホ縦（360×640）・スマホ横（640×360）で、人口の行が 3 行以内・目標・ボタンと重ならない。絵は HUD_DIR（既定は OUT）へ ---- */
@@ -1041,10 +1161,10 @@ const HELPERS = () => {
       return out;
     });
     ok('HUD：村のとき「店 80」が出る', /店 \d+/.test(UI.hud), UI.hud);
-    ok('仕事場タブ：名前と番号・向きと距離・働く人・つくる物・状態・上限の行・工房のボタンが出る', /採石場 1/.test(UI.work) && /[北南東西]+ \d+m/.test(UI.work) && /働く人 3／3/.test(UI.work) && /30 秒ごとに 石 3/.test(UI.work) && /動いている（次まで \d+ 秒）|上限いっぱい/.test(UI.work) && /自動でたまる上限：250（倉庫 1）/.test(UI.work) && /店 30 人分/.test(UI.work) && UI.pressed === '板:true|れんが:false|鉄インゴット:false|ロープ:false|コンクリート:false|止める:false', JSON.stringify([UI.work.slice(0, 300), UI.pressed]));
+    ok('仕事場タブ：名前と番号・向きと距離・働く人・つくる物・状態・上限の行・工房のボタンが出る', /採石場 1/.test(UI.work) && /[北南東西]+ \d+m/.test(UI.work) && /働く人 3／3/.test(UI.work) && /30 秒ごとに 石 3/.test(UI.work) && /動いている（次まで \d+ 秒）|上限いっぱい/.test(UI.work) && /自動でたまる上限：250（倉庫 1）/.test(UI.work) && /店 30 人分/.test(UI.work) && UI.pressed === '板:true|れんが:false|鉄インゴット:false|ロープ:false|コンクリート:false|鋼材:false|ガラス:false|止める:false', JSON.stringify([UI.work.slice(0, 300), UI.pressed]));
     ok('タブ「仕事場」が「建てる」の右、「土地」が「仕事場」の右にある', UI.tabs === 'inv,mat,tool,build,work,land', UI.tabs);
     ok('持ち物タブ：自動でたまる物は「石 120／上限 250」の形', /石120／上限 250/.test(UI.inv) && UI.overCls, UI.inv.slice(0, 120));
-    ok('材料タブに「×5」のボタンがある（材料のレシピの数だけ）', UI.x5btn === 5, UI.x5btn);
+    ok('材料タブに「×5」のボタンがある（材料のレシピの数だけ）', UI.x5btn === 7, UI.x5btn);
     ok('近くの 1 行：仕事場のそばで「採石場：…」が出る。建築中・遠いときは出ない', /^採石場：/.test(UI.wk) && UI.wkBuild === true && UI.wkFar === true, JSON.stringify([UI.wk, UI.wkBuild, UI.wkFar]));
     /* 目標・段階の文 */
     const GL = await ev(a.pg, () => {

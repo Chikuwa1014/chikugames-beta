@@ -31,6 +31,7 @@ island_tree_02          assets/tex/tree_leaves.webp（右下） 広葉樹の葉�
 PineNeedles001          assets/tex/tree_leaves.webp（上段） 松・トウヒの針葉（色を緑に変えて使用） ambientCG                                                  CC0  https://ambientcg.com/view?id=PineNeedles001
 LeafSet005              assets/tex/tree_leaves.webp（左下） 広葉樹の葉（大きい葉）                 ambientCG                                                  CC0  https://ambientcg.com/view?id=LeafSet005
 針葉樹の樹皮は pine_bark（bark_*）、枯れ木は rough_wood（log_*）を使いまわしている。
+公園の木の葉 assets/models/tex/m_leaves_col_512.jpg は、tree_leaves.webp の左下（LeafSet005）を切り出したもの（β0.5.0）。
 
 --- 建物（assets/models/b_*.glb・b_*_far.glb） ---
 建物の形は自作（Blender の Python で部材を 1 つずつ組んだもの。bmodels/build.py（リポジトリ外））。
@@ -83,6 +84,7 @@ concrete concrete_floor_worn_001  Dimitrios Savva (photo), Rico Cilliers (proces
 
 新しい建物 6 種（β0.3.0。大きな畑・粘土採り場・採石場・工房・商店・倉庫：b_<種類>.glb・_far.glb・_xfar.glb。工房は _xfar なし）と、最遠の 3 つ（小屋・木の家・作業台の b_hut_xfar.glb・b_house_xfar.glb・b_bench_xfar.glb）も、形は自作で、写真は上の表（m_*.jpg）を使う。
 β0.4.0 の町の建物（集合住宅・発電所・学校・給水塔・農場・鉱山：b_<種類>.glb・_far.glb・_xfar.glb）と、最遠の 8 つ（れんがの家・井戸・畑・きこり小屋・かまど・炉・たき火・工房の b_<種類>_xfar.glb）も、形は自作で、写真は上の表（m_*.jpg）を使う。
+β0.5.0 の都市の物（住宅ビル・商業ビル・浄水場・市場・大きな発電所・高校・バス停・バスの車庫・公園・バス・自転車：b_tower・b_office・b_waterworks・b_market・b_bigpower・b_highschool・b_busstop・b_depot・b_park・b_bus・b_bike と _far・_xfar）も、形は自作で、写真は上の表（m_*.jpg）を使う。
 
 --- 敷石（assets/tex/cobble_*.jpg） ---
 assetId            使った建物                     用途                         作者（Poly Haven の表記）     ライセンス  URL

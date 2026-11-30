@@ -22,6 +22,16 @@
       if (!c.inv || typeof c.inv !== 'object') c.inv = {};
       if (c.inv.concrete === undefined) c.inv.concrete = 0;
       return c;
+    },
+    /* 版 3 → 版 4（β0.5.0）：持ち物に鋼材 0・ガラス 0 を足すだけ（建物・採った物・時間・番号・持っている区画は触らない）。
+       古い JS が新しい保存（鋼材・ガラス・自転車・都市の建物）を読んで捨てて上書きしないように、版だけ上げるための直し */
+    3: d => {
+      const c = JSON.parse(JSON.stringify(d));
+      if (!c || typeof c !== 'object') return c;
+      if (!c.inv || typeof c.inv !== 'object') c.inv = {};
+      if (c.inv.steel === undefined) c.inv.steel = 0;
+      if (c.inv.glass === undefined) c.inv.glass = 0;
+      return c;
     }
   };
 
@@ -74,6 +84,8 @@
       Object.assign(s.player, { x: pc[0], z: pc[1], yaw: num(p.yaw) ? p.yaw : 0, pitch: num(p.pitch) ? p.pitch : 0, view: p.view === 3 ? 3 : 1 });
       MZ.ITEM_ORDER.forEach(k => { if (num(d.inv[k]) && d.inv[k] >= 0) s.inv[k] = Math.floor(d.inv[k]); });
       ['axe', 'pick'].forEach(k => { if (num(d.tools[k])) s.tools[k] = Math.max(0, Math.min(3, Math.floor(d.tools[k]))); });
+      /* 自転車（β0.5.0 区切り 3 で作る）：持っていれば 1。無い保存は持たない（tools に bike の欄を作らない）。乗っているかは保存しない */
+      if (num(d.tools.bike) && d.tools.bike >= 1) s.tools.bike = 1;
       s.pop = num(d.pop) ? Math.max(0, Math.floor(d.pop)) : 0;
       s.stage = num(d.stage) ? Math.max(0, Math.min(MZ.STAGES.length - 1, Math.floor(d.stage))) : 0;
       s.timers.migrate = num(d.timers.migrate) ? d.timers.migrate : 0;
@@ -141,8 +153,9 @@
       try { d = MZ.migrate[v](d); } catch (e) { return { status: 'broken' }; }
     }
     const s = normalize(d);
-    /* migrated：版 2 以下の保存を読んで直した（古い街への知らせを 1 回出すため。保存には何も足さない。このあと保存すると版 3 になるので、次からは出ない） */
-    return s ? { status: 'ok', state: s, migrated: box.v < MZ.SAVE_V } : { status: 'broken' };
+    /* migrated：版 2 以下の保存を読んで直した（古い街への知らせを 1 回出すため。保存には何も足さない。このあと保存すると新しい版になるので、次からは出ない）。
+       版 3 の街への都市の知らせは区切り 2 で足す（いまは版 3 → 4 の直しで知らせは出さない） */
+    return s ? { status: 'ok', state: s, migrated: box.v < 3 } : { status: 'broken' };
   };
 
   /* 古い街（版 2 以下の保存を直して読んだ）への知らせ：町以上なら町の banner、村なら「鉱山が作れるようになった」。それより前の段階は何も出さない（空） */
