@@ -220,7 +220,60 @@ SETUP.aptview = () => {
   MZ.T.view3 = { back: 60, up: 0 };
   s.player.x = 4; s.player.z = -32; s.player.yaw = 0; s.player.pitch = 0.62; s.player.view = 3;
 };
-const ORDER = ['tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-powerplant-60m', 'tn-school-10m', 'tn-school-60m', 'tn-watertower-10m', 'tn-watertower-60m', 'tn-farm-10m', 'tn-farm-60m', 'tn-mine-10m', 'tn-mine-60m', 'paved', 'aptview', 'start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
+
+/* β0.5.0 区切り 5：都市の建物 9 種の寄り（ci-<種類>-10m。正面から 10m・一人称）と遠景（ci-<種類>-60m）、ビルの並ぶ大通りの一人称（city-avenue）、ビルの街の見下ろし（city-view。120m ほど）、走るバス（bus-run）、自転車（bike-side・bike-back34・bike-fp）。
+   絵を撮る間は世界の時間を止める（MZ.timeFix）。バス・自転車は動く部品の向きだけ決めて撮る */
+const CITYK = { tower: [6, 32.8, -0.55], office: [4, 22.9, -0.5], waterworks: [4, 6, 0.05], market: [4, 9, -0.1], bigpower: [4, 27.8, -0.55], highschool: [4, 12, -0.25], busstop: [1, 3.5, 0.02], depot: [4, 6, 0.0], park: [3, 4.5, 0.05] };
+const cityShot = (k, dist) => `(() => {
+  MZ.cancelBuild(); MZ.noSave = true; MZ.ui.panel(false);
+  MZ.town.list().filter(b => b.t !== 'hut').forEach(b => MZ.remove(b.id));
+  const s = MZ.state; s.stage = 4; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+  MZ.world.nodes.forEach(nd => { if (nd.gx >= 20 && nd.gx <= 100 && nd.gz >= -20 && nd.gz <= 70) MZ.world.take(nd.idx, -1); });
+  const w = ${CITYK[k][0]}, gx = 60, gz = 52;
+  s.player.x = 60; s.player.z = -60;   // 建てる所から離れる（自分の体と重なると置けない）
+  MZ.place(${JSON.stringify(k)}, gx, gz, 0);
+  const cx = (gx - 60) * 2 + w, cz = (gz - 60) * 2 + w;
+  s.player.x = cx + 1.5; s.player.z = cz - w - ${dist}; s.player.yaw = -0.12; s.player.pitch = ${dist >= 60 ? 0.02 : CITYK[k][2]}; s.player.view = 1;
+})()`;
+Object.keys(CITYK).forEach(k => { SETUP['ci-' + k + '-10m'] = cityShot(k, 10); SETUP['ci-' + k + '-60m'] = cityShot(k, 60); });
+/* ビルの並ぶ大通り：東西の大通り（gz 70〜72）の両側に住宅ビル・商業ビル。city-avenue は一人称（大通りの上から東を見る）、city-view は見下ろし（三人称の高い所） */
+const cityStreet = () => {
+  MZ.cancelBuild(); MZ.noSave = true; MZ.ui.panel(false);
+  MZ.town.list().filter(b => b.t !== 'hut').forEach(b => MZ.remove(b.id));
+  const s = MZ.state; s.stage = 4; s.pop = 3000; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; }); s.tools.bike = 1;
+  MZ.world.nodes.forEach(nd => { if (nd.gx >= 20 && nd.gx <= 130 && nd.gz >= 30 && nd.gz <= 110) MZ.world.take(nd.idx, -1); });
+  for (let g = 61; g <= 69; g++) MZ.place('road', g, 59, 0);
+  for (let g = 60; g <= 70; g++) MZ.place('road', 69, g, 0);
+  for (let k = 0; k < 14; k++) MZ.place('avenue', 70 + k * 3, 70, 0);
+  [70, 77, 84, 91].forEach(g => MZ.place('tower', g, 73, 0)); [98, 103].forEach(g => MZ.place('office', g, 73, 0)); MZ.place('market', 108, 73, 0);
+  [70, 76].forEach(g => MZ.place('tower', g, 64, 0)); [83, 88].forEach(g => MZ.place('office', g, 66, 0)); MZ.place('depot', 94, 66, 0); MZ.place('highschool', 99, 66, 0); MZ.place('busstop', 106, 69, 0);
+  MZ.place('waterworks', 62, 73, 0); MZ.place('bigpower', 62, 80, 0); MZ.place('park', 109, 66, 0);
+  s.timers.migrate = -1e6; MZ.town.resDirty = true;
+};
+/* 関数をつないで、ページの中でそのまま実行する文字列にする（SETUP の関数は文字列にして送るので、外の変数は使えない） */
+const chain = (...fns) => '(() => { ' + fns.map(f => '(' + f.toString() + ')();').join(' ') + ' })()';
+SETUP['city-avenue'] = chain(cityStreet, () => { const s = MZ.state.player; s.view = 1; s.x = 2 * (74 - 60) + 3; s.z = 2 * (71 - 60) + 1 + 0.5; s.yaw = Math.PI / 2; s.pitch = 0.08; });
+SETUP['city-view'] = chain(cityStreet, () => { MZ.T.view3 = { back: 100, up: 60 }; const s = MZ.state.player; s.view = 3; s.x = 2 * (88 - 60); s.z = 2 * (71 - 60) - 55; s.yaw = 0; s.pitch = 0.55; });
+SETUP['city-far'] = chain(cityStreet, () => { const s = MZ.state.player; s.view = 1; s.x = 2 * (90 - 60); s.z = 2 * (71 - 60) - 330; s.yaw = 0; s.pitch = 0.0; });
+/* 走るバス：車庫・バス停・大通りを建て、バスを走らせてから、近くの 1 台のうしろに立つ */
+SETUP['bus-run'] = chain(cityStreet, () => {
+  const G = MZ.gfx; G.bus.apply(); for (let i = 0; i < 900; i++) G.bus.step(0.1);
+  G.bus.lodTick(); G.bus.draw(); MZ.timeFix = 5;
+  const b = G.bus.state.buses.filter(q => q.on && q.root.isEnabled())[0] || G.bus.state.buses[0], s = MZ.state.player;
+  s.view = 1; s.x = b.x - b.hx * 9 + b.hz * 3; s.z = b.z - b.hz * 9 - b.hx * 3; s.yaw = Math.atan2(b.hx, b.hz) - 0.2; s.pitch = 0.1;
+});
+/* 自転車：三人称（横・斜め後ろ）と一人称。横・斜めはカメラを直接置く（window.__cam） */
+const bikeBase = () => {
+  MZ.timeFix = 5;
+  const s = MZ.state.player; s.x = 2 * (80 - 60); s.z = 2 * (71 - 60) + 1; s.yaw = Math.PI / 2; s.pitch = 0.1;
+  MZ.ride(true); MZ.player.bikeV = 6; MZ.player.pedPh = 0.6;
+  if (!window.__camHook) { window.__camHook = true; MZ.world.scene.onBeforeRenderObservable.add(() => { const c = window.__cam; if (!c) return; const p = MZ.state.player, cam = MZ.world.camera; cam.position.set(p.x + c[0], c[1], p.z + c[2]); cam.setTarget(new BABYLON.Vector3(p.x + (c[3] || 0), 0.95, p.z)); }); }
+};
+SETUP['bike-side'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 3; window.__cam = [0.3, 1.0, -2.8, 0.2]; });
+SETUP['bike-back34'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 3; window.__cam = [-2.2, 1.5, -1.9, 0.2]; });
+SETUP['bike-front34'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 3; window.__cam = [2.2, 1.4, -1.9, 0.0]; });
+SETUP['bike-fp'] = chain(cityStreet, bikeBase, () => { window.__cam = null; const s = MZ.state.player; s.view = 1; s.pitch = 0.05; });
+const ORDER = ['ci-tower-10m', 'ci-tower-60m', 'ci-office-10m', 'ci-office-60m', 'ci-waterworks-10m', 'ci-waterworks-60m', 'ci-market-10m', 'ci-market-60m', 'ci-bigpower-10m', 'ci-bigpower-60m', 'ci-highschool-10m', 'ci-highschool-60m', 'ci-busstop-10m', 'ci-busstop-60m', 'ci-depot-10m', 'ci-depot-60m', 'ci-park-10m', 'ci-park-60m', 'city-avenue', 'city-view', 'city-far', 'bus-run', 'bike-side', 'bike-back34', 'bike-front34', 'bike-fp', 'tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-powerplant-60m', 'tn-school-10m', 'tn-school-60m', 'tn-watertower-10m', 'tn-watertower-60m', 'tn-farm-10m', 'tn-farm-60m', 'tn-mine-10m', 'tn-mine-60m', 'paved', 'aptview', 'start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
 
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -243,6 +296,7 @@ const ORDER = ['tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-
     const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);
     for (const name of ORDER) {
       if (ONLY.length && !ONLY.includes(name)) continue;
+      await page.evaluate(() => { window.__cam = null; });
       await page.evaluate(typeof SETUP[name] === 'string' ? SETUP[name] : '(' + SETUP[name].toString() + ')()');
       /* β0.4.0：段階が村以上なら、町の組（町の建物・舗装道路の絵）を読んで待つ（β0.1.0 には無い） */
       await page.evaluate(() => { const A = window.MZ.gfx && MZ.gfx.assets; if (A && A.townCheck) A.townCheck(); });
@@ -250,7 +304,10 @@ const ORDER = ['tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-
         const G = window.MZ.gfx, A = G && G.assets; if (!A || !A.townOn) return true;
         if (A.done < A.total) return false; if (!A.townOn()) return true;
         const g = G.looks.state.glb, low = G.key === 'low';
-        return ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far)) && !!G.ground.plugin.asp;
+        const okT = ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far)) && !!G.ground.plugin.asp;
+        if (!okT || !A.cityOn || !A.cityOn()) return okT;
+        const v = G.looks.vehicles;   // β0.5.0：都市の組（建物 9 種・バス・自転車）
+        return ['tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far)) && !!(v.bus && v.bus.xfar) && !!(v.bike && v.bike.far) && (low || !!(v.bus.near && v.bike.near));
       }, null, { timeout: 240000 }).catch(() => { console.log('  町の絵が届かなかった', name); });
       /* 並べ直しを待たずに強制（β0.2.0 のときだけ）。そのあと描かせる */
       await page.evaluate(() => { if (window.MZ.gfx && MZ.gfx.nodes) { const s = MZ.state.player; MZ.gfx.nodes.flush(); MZ.gfx.grass.layout(s.x, s.z); if (MZ.gfx.looks.nearTick) MZ.gfx.looks.nearTick(1, true); if (MZ.gfx.fire.smokeTick) MZ.gfx.fire.smokeTick(s.x, s.z); } });

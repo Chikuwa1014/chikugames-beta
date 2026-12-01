@@ -524,6 +524,7 @@
     if (b.mode === 'place') {
       const d = MZ.BUILDS[b.key], w = d.w;
       b.gx = Math.round(p.x / C + N / 2 - w / 2); b.gz = Math.round(p.z / C + N / 2 - w / 2);
+      if (d.wide) { const sn = Tn.snapWide(b.key, b.gx, b.gz); b.gx = sn[0]; b.gz = sn[1]; }   // となりの大通りがあれば、その 3 マスの並びにそろえる
       const r = Tn.canPlace(b.key, b.gx, b.gz); b.ok = r.ok; b.reason = r.reason;
       const m = pvMesh(b.key);
       m.position.set((b.gx - N / 2) * C + w * C / 2, 0.02, (b.gz - N / 2) * C + w * C / 2); m.rotation.y = b.r * Math.PI / 2; m.scaling.setAll(1);
@@ -537,6 +538,24 @@
         m.position.set(c[0], 0.02, c[1]); m.rotation.y = bd.r * Math.PI / 2; m.scaling.setAll(1.03); MZ.gfx.setPreviewOk(m, false);
       } else hidePreview();
     }
+  };
+  /* 大通りの吸いつき（β0.5.0 区切り 5）：置く位置（左上のマス gx, gz）のまわり SNAP_R（4）マス以内に大通り（wide）の部品があれば、いちばん近い部品の 3 マスの並び（部品の左上のマス ＋ 3 の倍数）にそろえた [gx, gz] を返す。
+     無ければそのまま。大通りの部品だけ（ほかの建物は触らない）。見本の位置と建てる位置の両方がこれを通る（updatePreview） */
+  const SNAP_R = 4;
+  Tn.snapWide = function (key, gx, gz) {
+    const d = MZ.BUILDS[key];
+    if (!d || !d.wide) return [gx, gz];
+    const w = d.w;
+    let best = null, bd = Infinity;
+    list().forEach(b => {
+      if (!MZ.BUILDS[b.t].wide) return;
+      const g = Tn.gpos(b), dx = gx - g[0], dz = gz - g[1], cheb = Math.max(Math.abs(dx), Math.abs(dz));
+      if (cheb > SNAP_R) return;
+      const e = dx * dx + dz * dz;
+      if (e < bd) { bd = e; best = g; }
+    });
+    if (!best) return [gx, gz];
+    return [best[0] + w * Math.round((gx - best[0]) / w), best[1] + w * Math.round((gz - best[1]) / w)];
   };
   /* 主人公から T.near + w m 以内にある仕事場か商店のうち、いちばん近い 1 つ（無ければ null）。画面の下の 1 行（#wk）に使う */
   Tn.nearWork = function () {

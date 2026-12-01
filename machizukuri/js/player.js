@@ -20,11 +20,12 @@
       P.hands[k] = { root: h, code, glb: {}, on: false };
       h.setEnabled(false);
     });
-    /* 自転車（β0.5.0 区切り 3。コードの形。GLB は区切り 5）：三人称は P.bike（根。車輪・ペダルの節を回す）、一人称はカメラの子のハンドル P.bikeFp */
+    /* 自転車（β0.5.0 区切り 3・5）：三人称は P.bike（根。車輪・ペダルの節を回す。GLB の b_bike か、読めるまで・低でないときの代わりにコードの形）、一人称はカメラの子のハンドル P.bikeFp（GLB は bar・wheelF の部品。コードの形は bikeHand） */
     P.bike = MZ.getModel('bike'); P.bike.setEnabled(false);
+    P.bikeKey = 'code'; P.bikeRoots = {}; P.fpRoots = {};
     const fp = new B.TransformNode('bikeFp', scene); fp.parent = MZ.world.camera; fp.setEnabled(false);
     const hm = MZ.getModel('bikeHand'); hm.parent = fp; hm.isVisible = true; hm.renderingGroupId = 1; hm.isPickable = false;
-    P.bikeFp = fp;
+    P.bikeFp = fp; P.bikeHand = hm; P.fpRoot = null;
     P.bindInput();
   };
   /* ---------- 自転車に乗る・降りる（乗っているかは保存しない。MZ.state には入れない） ---------- */
@@ -42,6 +43,38 @@
   MZ.toggleBike = () => MZ.ride(!P.riding);
   /* 一人称のハンドルの大きさ・位置は、画面の縦横比で決める（縦持ちでも画面の中央のまわりだけ。スマホの丸いボタンと重ならない：棒の半分の長さを画面の幅の 19% にする） */
   const BKH = { half: 0.215, aspect: 0 };
+  /* 自転車の姿の選びなおし：低は遠く用、高・中は近く用（読めていなければ下りて、無ければコードの形）。GLB が届いた・片づけたとき（looks.js の vehChanged）は作った根を捨てる */
+  const bikeKeyNow = () => { const lv = MZ.gfx.looks.vehicleLevel('bike', MZ.gfx.key === 'low' ? 'far' : 'near'); return lv || 'code'; };
+  P.pickBike = function () {
+    const key = bikeKeyNow();
+    if (key === P.bikeKey && P.bike) return;
+    P.bike.setEnabled(false);
+    if (P.fpRoot) P.fpRoot.setEnabled(false);
+    P.bikeKey = key;
+    if (key === 'code') { P.bike = MZ.getModel('bike'); P.fpRoot = null; P.bikeHand.setEnabled(true); BKH.half = 0.215; }
+    else {
+      if (!P.bikeRoots[key]) P.bikeRoots[key] = MZ.gfx.looks.vehicle('bike', key);
+      P.bike = P.bikeRoots[key];
+      /* 一人称：同じ GLB をもう 1 つ作り、bar（ハンドル・フォーク）と wheelF だけ残して、ハンドルの中心を原点にして、カメラの子にする（描く順は手前） */
+      if (!P.fpRoots[key]) {
+        const r = MZ.gfx.looks.vehicle('bike', key), pr = r.metadata.parts;
+        r.getChildren().forEach(c => { if (c !== pr.bar && c !== pr.wheelF) c.setEnabled(false); });
+        r.position.set(-r.metadata.marks.bar.x, -r.metadata.marks.bar.y, -r.metadata.marks.bar.z);
+        r.getChildMeshes().forEach(m => { m.renderingGroupId = 1; m.receiveShadows = false; });
+        r.parent = P.bikeFp; P.fpRoots[key] = r;
+      }
+      P.fpRoot = P.fpRoots[key]; P.fpRoot.setEnabled(true); P.bikeHand.setEnabled(false); BKH.half = 0.4;
+    }
+    BKH.aspect = 0;   // 画面の大きさに合わせる計算をやりなおす
+  };
+  P.relookBike = function () {
+    if (!P.bikeRoots) return;   // まだ準備前
+    [P.bikeRoots, P.fpRoots].forEach(o => Object.keys(o).forEach(k => { o[k].dispose(false, false); delete o[k]; }));
+    P.bikeKey = ''; P.fpRoot = null;
+    P.bike = MZ.getModel('bike');
+    if (P.bikeHand) { P.bikeHand.setEnabled(true); }
+  };
+  const BIKE_LEAN = 0.3, BIKE_HIP = 0.1;   // 乗った姿：上半身を前へ傾ける角度（ラジアン）、腰（脚の付け根）を seat より上にのせる高さ（m）
   P.layoutBike = function () {
     const e = MZ.world.engine, cam = MZ.world.camera;
     if (!e || !cam) return;
@@ -49,7 +82,7 @@
     if (Math.abs(asp - BKH.aspect) < 1e-3) return;
     BKH.aspect = asp;
     const th = Math.tan(cam.fov / 2) * 0.55, hw = th * asp;   // 手前 0.55m での画面の半分の高さ・幅
-    P.bikeFp.scaling.setAll(Math.max(0.22, Math.min(1.1, 0.38 * hw / BKH.half)));
+    P.bikeFp.scaling.setAll(Math.max(0.0473, Math.min(0.2365, 0.38 * hw)) / BKH.half);   // 棒の半分の長さ（m）を画面の半幅の 38%（画面の幅の 19%）に。0.0473〜0.2365m の間（コードのハンドルは half 0.215＝今までの 0.22〜1.1 倍）
     P.bikeFp.position.set(0, -0.78 * th, 0.55);
     P.bikeFp.rotation.x = 0.35;
   };
@@ -146,37 +179,44 @@
     if (pm !== P.model) { P.model.setEnabled(false); P.model = pm; }
     P.model.setEnabled(third);
     const rid = P.riding;
+    if (rid) P.pickBike();
     P.bike.setEnabled(third && rid); P.bikeFp.setEnabled(!third && rid);
     if (third) {
       const tn = P.lastTool, tl = MZ.state.tools[tn] || 0;
       MZ.gfx.looks.holdTool(P.model, tn, rid ? 0 : tl);
       const pt = P.model.metadata.parts;
       if (rid) {
-        /* 乗った姿：腰をサドルにのせ（足もとの高さを、脚の付け根からペダルの円の中心までが 0.64m になるように直す）、脚は左右で半周ずれたペダルを追い、手はハンドルをにぎる。
-           脚・腕は 1 つの部品なので、向きと長さ（scaling.y）だけを、付け根から目標へ向けて決める（曲げは無い）。寸法は models.js の M.bike の注と同じ */
+        /* 乗った姿：腰（脚の付け根）を自転車の seat の少し上にのせ、上半身を LEAN だけ前へ傾ける。脚は左右で半周ずれたペダル（crank のまわりを回る pedalL/R）を、手は gripL/R を追う。
+           脚・腕は 1 つの部品なので、向きと長さ（scaling.y）だけを、付け根から目標へ向けて決める（曲げは無い）。位置は自転車の座標（前が +z）で考えて、最後に向き yaw で回す */
+        const bm = P.bike.metadata, mk = bm.marks, bp = bm.parts, md = P.model.metadata;
         P.wheelPh += P.bikeV / 0.34 * dt; P.pedPh += P.bikeV * 0.8 * dt;
-        const py = pt.legL.position.y, ry = 0.89 - py, sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), bp = P.bike.metadata.parts;
-        P.model.position.set(s.x, ry, s.z); P.model.rotation.y = s.yaw;
-        P.bike.position.set(s.x + sy * 0.16, 0, s.z + cy * 0.16); P.bike.rotation.y = s.yaw;
-        bp.wheelF.rotation.x = bp.wheelR.rotation.x = P.wheelPh; bp.crank.rotation.x = -P.pedPh;
+        const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), py = pt.legL.position.y, lc = Math.cos(BIKE_LEAN), ls = Math.sin(BIKE_LEAN);
+        const rootY = mk.seat.y + BIKE_HIP - py * lc, rootZ = mk.seat.z - py * ls;
+        const bx = s.x - sy * mk.seat.z, bz = s.z - cy * mk.seat.z;
+        P.bike.position.set(bx, 0, bz); P.bike.rotation.y = s.yaw;
+        P.model.position.set(bx + sy * rootZ, rootY, bz + cy * rootZ); P.model.rotation.set(BIKE_LEAN, s.yaw, 0);
+        bp.wheelF.rotation.x = bp.wheelR.rotation.x = P.wheelPh; bp.crank.rotation.x = P.pedPh;
+        const legLen = (md && md.legLen) || 0.78, armLen = (md && md.armLen) || 0.6;
+        const aim = (part, ty, tz, len, lo, hi) => {   // 自転車の座標の目標（高さ ty・前 tz）へ、部品を向けて伸び縮みさせる
+          const dy0 = ty - rootY, dz0 = tz - rootZ, dy = dy0 * lc + dz0 * ls - part.position.y, dz = -dy0 * ls + dz0 * lc - part.position.z, d = Math.hypot(dz, dy);
+          part.rotation.x = Math.atan2(-dz, -dy); part.scaling.y = Math.max(lo, Math.min(hi, d / len));
+        };
+        const ca = Math.cos(P.pedPh), sa = Math.sin(P.pedPh);
         [pt.legL, pt.legR].forEach(leg => {
-          const ph = P.pedPh + (leg.position.x > 0 ? 0 : Math.PI);
-          const dz = 0.04 + 0.1 * Math.sin(ph) - leg.position.z, dy = -0.64 - 0.1 * Math.cos(ph), d = Math.hypot(dz, dy);
-          leg.rotation.x = Math.atan2(-dz, -dy); leg.scaling.y = Math.max(0.55, Math.min(1.05, d / 0.78));
+          const rest = leg.position.x > 0 ? mk.pedalR : mk.pedalL, ry = rest.y - mk.crank.y, rz = rest.z - mk.crank.z;
+          aim(leg, mk.crank.y + ry * ca - rz * sa, mk.crank.z + ry * sa + rz * ca, legLen, 0.4, 1.1);
         });
-        [pt.armL, pt.armR].forEach(arm => {
-          const dz = 0.46 - arm.position.z, dy = (1.0 - ry) - arm.position.y, d = Math.hypot(dz, dy);
-          arm.rotation.x = Math.atan2(-dz, -dy); arm.scaling.y = Math.max(0.6, Math.min(1.1, d / 0.6));
-        });
+        [pt.armL, pt.armR].forEach(arm => { const g = arm.position.x > 0 ? mk.gripR : mk.gripL; aim(arm, g.y, g.z, armLen, 0.6, 1.1); });
         P.rodeLast = true;
       } else {
-        if (P.rodeLast) { P.rodeLast = false; [pt.legL, pt.legR, pt.armL, pt.armR].forEach(m => { m.scaling.y = 1; }); }
+        if (P.rodeLast) { P.rodeLast = false; P.model.rotation.x = 0; [pt.legL, pt.legR, pt.armL, pt.armR].forEach(m => { m.scaling.y = 1; }); }
         P.model.position.set(s.x, 0, s.z); P.model.rotation.y = s.yaw;
         const sw = P.moving ? Math.sin(P.walkPh) * 0.7 : 0;
         pt.legL.rotation.x = sw; pt.legR.rotation.x = -sw; pt.armL.rotation.x = -sw * 0.8; pt.armR.rotation.x = sw * 0.8 - (P.swing > 0 ? Math.sin(P.swing * Math.PI) * 1.4 : 0);
       }
     } else if (rid) {
       P.wheelPh += P.bikeV / 0.34 * dt; P.pedPh += P.bikeV * 0.8 * dt;
+      if (P.fpRoot) P.fpRoot.metadata.parts.wheelF.rotation.x = P.wheelPh;
       P.layoutBike();
     }
     /* 一人称：手に持つ道具を振る（自転車に乗っている間は持たない） */

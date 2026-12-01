@@ -1756,6 +1756,45 @@ const HELPERS = () => {
       await c.close();
     }
   }
+
+  /* ---- β0.5.0 区切り 5：大通りの吸いつき。置く位置のまわり 4 マス以内に大通りの部品があれば、その部品の 3 マスの並びにそろう（見本の位置も）。無いとき・大通りでない建物はそのまま ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const s = MZ.state, Tn = MZ.town, out = {}, B = MZ.build;
+      MZ.noSave = true; s.stage = 4; Object.keys(s.inv).forEach(k => { s.inv[k] = 9999; });
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 40 && nd.gx <= 100 && nd.gz >= 40 && nd.gz <= 100) MZ.world.take(nd.idx, -1); });
+      s.player.x = 100; s.player.z = 100;
+      out.none = Tn.snapWide('avenue', 71, 72);
+      MZ.place('avenue', 70, 70, 0);
+      out.exact = Tn.snapWide('avenue', 73, 70);
+      out.near1 = Tn.snapWide('avenue', 74, 71);
+      out.near2 = Tn.snapWide('avenue', 72, 74);
+      out.west = Tn.snapWide('avenue', 66, 69);
+      out.far = Tn.snapWide('avenue', 80, 70);
+      out.house = Tn.snapWide('house', 74, 71);
+      MZ.place('avenue', 73, 70, 0);
+      out.chain = Tn.snapWide('avenue', 77, 71);   // いちばん近い部品（73,70）の並び：76
+      /* 見本の位置：画面の真ん中の点の代わりに、rayPoint を一時的に入れかえる */
+      const P = MZ.player, ray = P.rayPoint, cell = (gx, gz, w) => ({ x: (gx + w / 2 - 60) * 2, z: (gz + w / 2 - 60) * 2 });
+      P.rayPoint = () => cell(77, 71, 3);
+      MZ.startBuild('avenue'); Tn.updatePreview(); out.pvSnap = [B.gx, B.gz]; out.pvSnapOk = B.ok;
+      MZ.cancelBuild();
+      P.rayPoint = () => cell(95, 71, 3);
+      MZ.startBuild('avenue'); Tn.updatePreview(); out.pvFree = [B.gx, B.gz];
+      MZ.cancelBuild();
+      P.rayPoint = () => cell(75, 75, 2);
+      MZ.startBuild('house'); Tn.updatePreview(); out.pvHouse = [B.gx, B.gz];
+      MZ.cancelBuild(); P.rayPoint = ray;
+      return out;
+    });
+    ok('大通りの吸いつき：となりの大通りが無ければそのまま・ほかの建物はそのまま・遠い（10 マス）ならそのまま', R.none.join() === '71,72' && R.house.join() === '74,71' && R.far.join() === '80,70', JSON.stringify([R.none, R.house, R.far]));
+    ok('大通りの吸いつき：近い大通り（70,70）の 3 マスの並びにそろう（73,70 の位置・1 マスのずれ・斜め・西がわ。2 つめを置くと、いちばん近い部品の並び）', R.exact.join() === '73,70' && R.near1.join() === '73,70' && R.near2.join() === '73,73' && R.west.join() === '67,70' && R.chain.join() === '76,70', JSON.stringify([R.exact, R.near1, R.near2, R.west, R.chain]));
+    ok('大通りの吸いつき：見本（MZ.build の gx・gz）もそろう（77,71 → 76,70 に吸いつく。95,71 の近くに無ければそのまま。家は吸いつかない）', R.pvSnap.join() === '76,70' && R.pvSnapOk === true && R.pvFree.join() === '95,71' && R.pvHouse.join() === '75,75', JSON.stringify([R.pvSnap, R.pvFree, R.pvHouse]));
+    ok('大通りの吸いつきでエラー・警告が 0', a.list.length === 0, a.list.slice(0, 3).join(' | '));
+    await a.c.close();
+  }
   }
 
   if (want(2)) {
@@ -1950,6 +1989,74 @@ const HELPERS = () => {
     await b.c.close();
   }
 
+  /* β0.5.0 区切り 4：都市の絵（住宅ビル・商業ビル・浄水場・市場・大きな発電所・高校・バス停・車庫・公園の GLB、バス・自転車の GLB、公園の葉の写真 m_leaves_col_512）は、段階が「町」になってから待ち行列に入れる。
+     町より前（開拓・村）には 1 本も取りに行かない。町になると入る（町の組は村から）。画質を変えても同じ決まり。つづきから読んだ街がもう都市（版 3 の見本）なら、「はじめる」を押してから読む */
+  {
+    const reqs = [], CITY = /b_(tower|office|waterworks|market|bigpower|highschool|busstop|depot|park|bus|bike)(_far|_xfar)?\.glb|m_leaves_col_512/;
+    const KEYS = ['tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park'];
+    const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await begin2(a.pg); await loaded(a.pg); await settle(a.pg, 2);
+    const q0 = await ev(a.pg, () => ({ stage: MZ.state.stage, on: MZ.gfx.assets.cityOn(), asked: MZ.gfx.assets.cityAsked, groups: MZ.gfx.assets.groupsFor('mid').filter(g => g.city).length }));
+    ok('都市の組：開拓の段階では、都市の建物・バス・自転車・公園の葉の写真を 1 本も取りに行かない（待ち行列にも入っていない）', reqs.filter(u => CITY.test(u)).length === 0 && q0.stage === 0 && !q0.on && !q0.asked && q0.groups === 0, JSON.stringify([reqs.filter(u => CITY.test(u)).length, q0]));
+    await ev(a.pg, () => MZ.gfx.setQuality('low')); await loaded(a.pg);
+    await ev(a.pg, () => MZ.gfx.setQuality('mid')); await loaded(a.pg); await settle(a.pg, 2);
+    ok('都市の組：画質を変えても（中 → 低 → 中）、町より前は読まない', reqs.filter(u => CITY.test(u)).length === 0, reqs.filter(u => CITY.test(u)).join(','));
+    /* 村になる：町の組は入るが、都市の組はまだ */
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.villageStage].pop; MZ.town.stageCheck(true); });
+    await loaded(a.pg); await settle(a.pg, 2);
+    const q1 = await ev(a.pg, () => ({ stage: MZ.state.stage, town: MZ.gfx.assets.townAsked, asked: MZ.gfx.assets.cityAsked, groups: MZ.gfx.assets.groupsFor('mid').filter(g => g.city).length }));
+    ok('都市の組：村になって町の組が入っても、都市の組は読まない', reqs.filter(u => CITY.test(u)).length === 0 && q1.town && !q1.asked && q1.groups === 0 && q1.stage === 2, JSON.stringify([reqs.filter(u => CITY.test(u)).length, q1]));
+    /* 町になる：都市の組が待ち行列に入る。その直後に（試験のため段階を都市にして）置いた住宅ビルはコードの形。届いたら GLB に差しかえる */
+    const v0 = await ev(a.pg, () => {
+      const s = MZ.state; Object.keys(s.inv).forEach(k => { s.inv[k] = 9999; });
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 40 && nd.gx <= 80 && nd.gz >= 40 && nd.gz <= 80) MZ.world.take(nd.idx, -1); });
+      s.pop = MZ.STAGES[MZ.T.townStage].pop; MZ.town.stageCheck(true);
+      const st = s.stage; s.stage = MZ.T.cityStage;   // 試験のため：都市の建物を置けるようにする（保存しない）
+      s.player.x = 60; s.player.z = -60;
+      const placed = MZ.place('tower', 52, 56, 0);
+      return { st, ts: MZ.T.townStage, asked: MZ.gfx.assets.cityAsked, placed, src: MZ.gfx.look('tower').src, groups: MZ.gfx.assets.groupsFor('mid').filter(g => g.city).length };
+    });
+    ok('都市の組：町になると都市の組が待ち行列に入る。GLB が届く前に置いた住宅ビルはコードの形で出る', v0.st === v0.ts && v0.asked && v0.placed && v0.src === 'code' && v0.groups >= 30, JSON.stringify(v0));
+    await loaded(a.pg);
+    await a.pg.waitForFunction(KEYS => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles; return KEYS.every(k => g[k] && g[k].near && g[k].far && g[k].xfar) && v.bus && v.bus.near && v.bus.far && v.bus.xfar && v.bike && v.bike.near && v.bike.far; }, KEYS, { timeout: 240000 }).catch(() => { });
+    await settle(a.pg, 2);
+    const v1 = await ev(a.pg, KEYS => {
+      const G = MZ.gfx, g = G.looks.state.glb, v = G.looks.vehicles, o = Object.values(MZ.town.meshes).find(m => m.key === 'tower');
+      return { src: G.look('tower').src, swapped: !!o && !!o.inst[0] && o.inst[0].sourceMesh !== MZ.getModel('tower'), all: KEYS.map(k => !!(g[k] && g[k].near && g[k].far && g[k].xfar)), bus: ['near', 'far', 'xfar'].map(l => !!(v.bus && v.bus[l])), bike: ['near', 'far'].map(l => !!(v.bike && v.bike[l])), failed: G.assets.failed.slice() };
+    }, KEYS);
+    const post = reqs.filter(u => CITY.test(u));
+    const need = [].concat(...KEYS.map(k => ['b_' + k + '.glb', 'b_' + k + '_far.glb', 'b_' + k + '_xfar.glb']), ['b_bus.glb', 'b_bus_far.glb', 'b_bus_xfar.glb', 'b_bike.glb', 'b_bike_far.glb', 'm_leaves_col_512.jpg']);
+    ok('都市の組：町になってから届く（建物 9 種の近く用・遠く用・最遠、バス 3 つ、自転車の近く用・遠く用、公園の葉の写真）。住宅ビルは GLB に差しかわる', need.every(n => post.some(u => u.indexOf(n) >= 0)) && v1.src === 'glb' && v1.swapped && v1.all.every(Boolean) && v1.bus.every(Boolean) && v1.bike.every(Boolean) && v1.failed.length === 0, JSON.stringify([post.length, need.filter(n => !post.some(u => u.indexOf(n) >= 0)), v1]));
+    ok('都市の組：中では自転車の最遠は無い（b_bike_xfar を取りに行かない）。コンクリートの写真はもう読んである（町の組）', !post.some(u => /b_bike_xfar/.test(u)) && reqs.filter(u => /m_concrete_col_512/.test(u)).length >= 1, post.filter(u => /bike/.test(u)).join(','));
+    ok('都市の組：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+    /* 低：都市の建物・バスは最遠だけ、自転車は遠く用だけ。近く用・写真は読まない */
+    const reqs3 = [];
+    const c3 = await open2({ pref: 'low', route: c => c.route('**/assets/**', async r => { reqs3.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await begin2(c3.pg); await loaded(c3.pg);
+    await ev(c3.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await c3.pg.waitForFunction(KEYS => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles; return KEYS.every(k => g[k] && g[k].xfar) && v.bus && v.bus.xfar && v.bike && v.bike.far; }, KEYS, { timeout: 240000 }).catch(() => { });
+    await loaded(c3.pg); await settle(c3.pg, 2);
+    const lo = reqs3.filter(u => CITY.test(u));
+    ok('都市の組（低）：町以上になると、建物 9 種・バスは最遠だけ、自転車は遠く用だけ（近く用・遠く用の建物・公園の葉の写真は読まない）', KEYS.every(k => lo.some(u => u.indexOf('b_' + k + '_xfar.glb') === 0 || u.indexOf('models/b_' + k + '_xfar.glb') === 0)) && lo.some(u => /b_bus_xfar/.test(u)) && lo.some(u => /b_bike_far/.test(u)) && !lo.some(u => /b_(tower|office|bus|bike|park)\.glb|m_leaves|_far\.glb/.test(u.replace(/b_bike_far\.glb/, ''))), lo.join(','));
+    ok('都市の組（低）：エラー・警告が 0', c3.list.length === 0, c3.list.slice(0, 4).join(' | '));
+    await c3.c.close();
+    /* つづきから読んだ街がもう都市（版 3 の見本。段階 4）なら、「はじめる」を押してから都市の組を読む */
+    const reqs2 = [], raw = require('fs').readFileSync(path.join(__dirname, 'fixtures', 'save-v3-b040-city.json'), 'utf8');
+    const b = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs2.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await b.c.addInitScript(sv => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', sv); sessionStorage.setItem('mz-seeded', '1'); } } catch (e) { /* なし */ } }, raw);
+    await b.pg.goto(URL);
+    await b.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    const reqBefore = reqs2.filter(u => CITY.test(u)).length;
+    await b.pg.click('#tbtn .go');
+    await b.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    await loaded(b.pg);
+    await b.pg.waitForFunction(() => { const v = MZ.gfx.looks.vehicles; return v.bus && v.bus.near && v.bike && v.bike.near; }, null, { timeout: 240000 }).catch(() => { });
+    const st2 = await ev(b.pg, () => ({ stage: MZ.state.stage, bus: !!(MZ.gfx.looks.vehicles.bus && MZ.gfx.looks.vehicles.bus.near), asked: MZ.gfx.assets.cityAsked }));
+    ok('都市の組：つづきから読んだ街が都市なら、「はじめる」を押してから都市の組を読む（押す前は読まない）', reqBefore === 0 && reqs2.some(u => /b_tower\.glb/.test(u)) && st2.stage === 4 && st2.bus && st2.asked, JSON.stringify([reqBefore, st2]));
+    await b.c.close();
+  }
+
   }
   if (want(3)) {
   cur = 3;
@@ -2000,7 +2107,9 @@ const HELPERS = () => {
     const b = await open2({ pref: 'auto' });
     await begin2(b.pg);
     const k0 = await ev(b.pg, () => MZ.gfx.key);
-    await b.pg.waitForFunction(() => MZ.gfx.downgraded, null, { timeout: 240000 });
+    await b.pg.waitForFunction(() => MZ.gfx.assets.done >= MZ.gfx.assets.total, null, { timeout: 240000 });
+    await ev(b.pg, () => { for (let i = 0; i < 120; i++) MZ.gfx.autoWatch(0.2); });   // 遅い端末の代わり：速い機械ではフレームが 20fps をこえて下がらないので、0.2 秒のフレームを入れる（自動の判定そのものは変えない）
+    await b.pg.waitForFunction(() => MZ.gfx.downgraded, null, { timeout: 240000 }).catch(async e => { console.log('  自動の判定が来ない', JSON.stringify(await ev(b.pg, () => ({ d: MZ.gfx.assets.done, t: MZ.gfx.assets.total, f: MZ.gfx.assets.failed, k: MZ.gfx.key, p: MZ.gfx.pref, h: document.hidden })))); throw e; });
     const k2 = await ev(b.pg, () => [MZ.gfx.key, MZ.gfx.pref, localStorage.getItem('machizukuri-gfx')]);
     const notes = await ev(b.pg, () => TT.notes());
     ok('自動：遊びはじめて 10 秒の平均が 20fps 未満なら 1 段下げて、1 回だけお知らせ', (k0 === 'high' || k0 === 'mid') && k2[0] === 'mid' && k2[1] === 'auto' && k2[2] === 'auto' && (await ev(b.pg, () => MZ.gfx.autoKey)) === 'mid', [k0, k2, notes].join(' / '));   // 1 回だけのお知らせは autoWatch の done で守っている（お知らせは数秒で消えるので文面は見ない）
@@ -2535,6 +2644,184 @@ const HELPERS = () => {
     ok('重い場面（260 軒・人口 1000）：町の仕事（移住・割り振り・住民の姿・近くの建物の係）が 1 フレーム 2ms 以下（' + tm + 'ms）', tm <= 2, tm);
     console.log('  重い場面 260 軒（報告用）', JSON.stringify(rep2));
     ok('重い場面（260 軒）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.5.0 区切り 5：都市の建物 9 種の GLB（近く用・遠く用・最遠）の外形がマスに収まる・足もとが地面。バス・自転車の GLB（部品・位置の印・前が +z） */
+  {
+    const a = await open2({ pref: 'mid' });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    const KEYS = ['tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park'];
+    await a.pg.waitForFunction(KEYS => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles; return KEYS.every(k => g[k] && g[k].near && g[k].far && g[k].xfar) && v.bus && v.bus.near && v.bike && v.bike.near; }, KEYS, { timeout: 240000 });
+    const r = await ev(a.pg, KEYS => {
+      const L = MZ.gfx.looks.state, o = {};
+      KEYS.forEach(k => {
+        const half = MZ.BUILDS[k].w * MZ.T.cell / 2, g = L.glb[k];
+        const bb = ms => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; ms.forEach(m => { m.refreshBoundingInfo(); const b = m.getBoundingInfo().boundingBox; x0 = Math.min(x0, b.minimum.x); x1 = Math.max(x1, b.maximum.x); z0 = Math.min(z0, b.minimum.z); z1 = Math.max(z1, b.maximum.z); y0 = Math.min(y0, b.minimum.y); y1 = Math.max(y1, b.maximum.y); }); return { x: [x0, x1], z: [z0, z1], y0, y1 }; };
+        const fit = b => b.x[0] >= -half - 0.1 && b.x[1] <= half + 0.1 && b.z[0] >= -half - 0.1 && b.z[1] <= half + 0.1 && Math.abs(b.x[0] + b.x[1]) < 0.4 && Math.abs(b.z[0] + b.z[1]) < 1.3 && Math.abs(b.y0) < 0.03;
+        const nb = bb(g.near), fb = bb(g.far), xb = bb(g.xfar);
+        o[k] = { half, near: fit(nb), far: fit(fb), xfar: fit(xb), h: +nb.y1.toFixed(1), tris: [g.near, g.far, g.xfar].map(ms => Math.round(ms.reduce((t, m) => t + m.getTotalIndices() / 3, 0))), nz: nb.z.map(v => +v.toFixed(2)) };
+      });
+      return o;
+    }, KEYS);
+    ok('都市の建物 9 種の GLB：近く用・遠く用・最遠の外形が敷地（1×1＝±1m・3×3＝±3m・4×4＝±4m・6×6＝±6m）に収まり、足もとが y=0、中心が原点（奥行きの中心は ±0.65m までのずれ）', Object.values(r).every(v => v.near && v.far && v.xfar), JSON.stringify(r));
+    ok('都市の建物 9 種の GLB：高さ（住宅ビル 32.8m・商業ビル 22.9m・大きな発電所 27.8m）。最遠の三角形（住宅ビル・商業ビル 150 以下、ほか 400 以下）', Math.abs(r.tower.h - 32.8) < 0.3 && Math.abs(r.office.h - 22.9) < 0.3 && Math.abs(r.bigpower.h - 27.8) < 0.3 && r.tower.tris[2] <= 150 && r.office.tris[2] <= 150 && KEYS.every(k => r[k].tris[2] <= 400) && KEYS.every(k => r[k].tris[0] > r[k].tris[1] && r[k].tris[1] > r[k].tris[2]), JSON.stringify(Object.fromEntries(KEYS.map(k => [k, r[k].tris]))));
+    /* バス・自転車（根の子の部品・位置の印・前が +z） */
+    const v = await ev(a.pg, () => {
+      const G = MZ.gfx.looks, out = {}, f = p => p ? [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)] : null;
+      ['near', 'far', 'xfar'].forEach(l => {
+        const b = G.vehicle('bus', l), m = b.metadata;
+        out['bus_' + l] = { parts: Object.keys(m.parts).sort().join(), len: +m.len.toFixed(1), wr: +m.wheelR.toFixed(2), glb: m.glb, wfl: f(m.marks.wheelFL), wrr: f(m.marks.wheelRR) };
+        b.dispose();
+      });
+      ['near', 'far'].forEach(l => {
+        const b = G.vehicle('bike', l), m = b.metadata, mk = m.marks;
+        out['bike_' + l] = { parts: Object.keys(m.parts).sort().join(), marks: ['seat', 'gripL', 'gripR', 'pedalL', 'pedalR', 'crank', 'bar'].every(k => !!mk[k]), front: mk.wheelF.z > 0 && mk.wheelR.z < 0, bar: f(mk.bar), seat: f(mk.seat), pedR: f(mk.pedalR) };
+        b.dispose();
+      });
+      out.level = [G.vehicleLevel('bus', 'near'), G.vehicleLevel('bus', 'far'), G.vehicleLevel('bus', 'xfar'), G.vehicleLevel('bike', 'near'), G.vehicleLevel('bike', 'xfar')].join();
+      return out;
+    });
+    ok('バスの GLB：根の子 wheelFL・wheelFR・wheelRL・wheelRR（回す中心の印つき）、全長 9〜11m、車輪の半径 0.5m、前を +z にそろえてある（近く用・遠く用・最遠）', ['near', 'far', 'xfar'].every(l => { const b = v['bus_' + l]; return b.parts === 'wheelFL,wheelFR,wheelRL,wheelRR' && b.len > 9 && b.len < 11 && Math.abs(b.wr - 0.5) < 0.05 && b.glb === l && b.wfl[2] > 0 && b.wrr[2] < 0; }), JSON.stringify([v.bus_near, v.bus_far, v.bus_xfar]));
+    ok('自転車の GLB：部品 bar・crank・wheelF・wheelR、印 seat・gripL/R・pedalL/R・crank・bar、前が +z（前輪が +z 側）。姿の選びは 近く用 → 遠く用 → 最遠 の順に下りる（自転車は最遠が無く遠く用）', ['near', 'far'].every(l => { const b = v['bike_' + l]; return b.parts === 'bar,crank,wheelF,wheelR' && b.marks && b.front; }) && v.level === 'near,far,xfar,near,far', JSON.stringify([v.bike_near, v.bike_far, v.level]));
+    ok('バス・自転車の GLB を調べてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.5.0 区切り 5：バス（GLB。近い 2 台だけ近く用・ほかは遠く用・45m より先は最遠・車輪が回る）と、煙突が 2 本の大きな発電所（GLB の空ノード smoke・smoke2） */
+  {
+    const a = await open2({ pref: 'mid' });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles; return g.bigpower && g.bigpower.near && g.bigpower.far && v.bus && v.bus.near && v.bus.far && v.bus.xfar; }, null, { timeout: 240000 });
+    const R = await ev(a.pg, () => {
+      const out = {}, s = MZ.state, G = MZ.gfx, bus = G.bus;
+      Object.keys(s.inv).forEach(k => { s.inv[k] = 9999; });
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 40 && nd.gx <= 120 && nd.gz >= 40 && nd.gz <= 100) MZ.world.take(nd.idx, -1); });
+      s.player.x = 150; s.player.z = 150;
+      for (let k = 0; k < 8; k++) MZ.place('avenue', 70 + k * 3, 70, 0);
+      MZ.place('depot', 72, 66, 0); MZ.place('busstop', 82, 69, 0); MZ.place('bigpower', 94, 66, 0);
+      bus.rebuild(); bus.apply();
+      for (let i = 0; i < 700; i++) bus.step(0.1);
+      s.player.x = 2 * (80 - 60); s.player.z = 2 * (71 - 60) - 12;
+      bus.lodTick(); bus.draw();
+      const st = () => bus.stats().buses.map(b => b.look);
+      out.count = bus.stats().count; out.near = st();
+      const bs = bus.state.buses.filter(b => b.on);
+      out.d = bs.map(b => Math.round(Math.hypot(b.x - s.player.x, b.z - s.player.z)));
+      out.enabled = bs.map(b => b.root.isEnabled());
+      /* 主人公が遠く（300m）：全部最遠 */
+      s.player.x = 300; s.player.z = 300; bus.lodTick(); out.farAway = st();
+      /* 中ほど（20〜45m）：近い 2 台だけ近く用ではない…主人公が 30m 手前：45m 以内の台は遠く用か近く用（近い 2 台まで） */
+      s.player.x = 2 * (80 - 60); s.player.z = 2 * (71 - 60) - 30; bus.lodTick(); out.mid = st();
+      /* 車輪：走らせると回る。near の根の wheel の rotation.x が変わる */
+      s.player.x = 2 * (80 - 60); s.player.z = 2 * (71 - 60) - 12; bus.lodTick();
+      const b0 = bs.find(b => b.rootKey === 'near'), w0 = b0 ? b0.axles.map(x => x.rotation.x) : [];
+      for (let i = 0; i < 30; i++) bus.step(0.1); bus.draw();
+      out.wheels = b0 ? { n: b0.axles.length, moved: b0.axles.every((x, i) => Math.abs(x.rotation.x - w0[i]) > 0.01 || b0.v === 0), v: b0.v, same: new Set(b0.axles.map(x => +x.rotation.x.toFixed(4))).size } : null;
+      out.relook = (() => { const n0 = bus.state.buses.filter(b => b.on).length; bus.relook(); bus.lodTick(); return [n0, bus.state.buses.filter(b => b.on && b.root.isEnabled()).length, bus.stats().buses.map(b => b.look).join()]; })();
+      /* 大きな発電所の煙：GLB の空ノード smoke・smoke2。位置は建物の向きで回る */
+      const L = G.looks.state, o = [...L.objs].find(q => q.key === 'bigpower'), p0 = new BABYLON.Vector3(), p1 = new BABYLON.Vector3();
+      const mk = L.glb.bigpower.near && L.glb.bigpower.near.marks;
+      out.smoke = { cnt: G.looks.smokeCount(o), has: !!(mk && mk.smoke && mk.smoke2), a: G.looks.smokePos(o, p0, 0), b: G.looks.smokePos(o, p1, 1), p0: [p0.x - o.x, p0.y, p0.z - o.z].map(v => +v.toFixed(2)), p1: [p1.x - o.x, p1.y, p1.z - o.z].map(v => +v.toFixed(2)), mk: mk && mk.smoke ? [mk.smoke.x, mk.smoke.y, mk.smoke.z].map(v => +v.toFixed(2)) : null, mk2: mk && mk.smoke2 ? [mk.smoke2.x, mk.smoke2.y, mk.smoke2.z].map(v => +v.toFixed(2)) : null };
+      return out;
+    });
+    const near = R.near.filter(x => x === 'near').length, within = R.d.filter(d => d <= 45).length;
+    ok('バス（GLB・中）：4 台が出て、近い 2 台だけ近く用（' + R.near.join() + '）・45m 以内のほかは遠く用・45m より先は最遠', R.count === 4 && R.enabled.every(Boolean) && near === Math.min(2, within) && R.near.every((l, i) => (R.d[i] > 48 ? l === 'xfar' : l === 'near' || l === 'far')) && near >= 1, JSON.stringify([R.count, R.near, R.d]));
+    ok('バス（GLB・中）：主人公が 300m はなれると全部最遠・30m 手前では最遠でない台は近く用か遠く用（近く用は 2 台まで）', R.farAway.length === 4 && R.farAway.every(l => l === 'xfar') && R.mid.filter(l => l === 'near').length <= 2 && R.mid.some(l => l === 'far' || l === 'near'), JSON.stringify([R.farAway, R.mid]));
+    ok('バスの車輪（GLB の近く用）：4 つの節が走ると回る（4 つとも同じ角度）', R.wheels && R.wheels.n === 4 && R.wheels.same === 1 && (R.wheels.v > 0 ? R.wheels.moved : true), JSON.stringify(R.wheels));
+    ok('バス：GLB が届き直した・片づけたとき（relook）、台数は変わらず姿を選び直す', R.relook[0] === 4 && R.relook[1] === 4, JSON.stringify(R.relook));
+    const sk = R.smoke;
+    ok('大きな発電所の煙突 2 本：GLB の空ノード smoke・smoke2 から（煙突の数 2・位置は建物の中心から y 25〜28m・2 本は x が約 3.2m はなれる）', sk.cnt === 2 && sk.has && sk.a && sk.b && sk.p0[1] > 25 && sk.p0[1] < 29 && sk.p1[1] > 24 && sk.p1[1] < 29 && Math.abs(Math.abs(sk.p0[0] - sk.p1[0]) - 3.2) < 0.2, JSON.stringify(sk));
+    ok('バス・大きな発電所（GLB）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.5.0 区切り 5：自転車（GLB）に乗った主人公。三人称は seat に腰をのせ、手は gripL/R・足は pedalL/R に届く（自転車は座った姿・上半身を前に傾ける）。一人称は bar・wheelF の部品を画面の下に（スマホ縦でもボタンと重ならない）。高・中は近く用、低は遠く用 */
+  {
+    for (const [nm, vp, q, touch] of [['PC・中', { width: 1000, height: 600 }, 'mid', false], ['スマホ縦・低', { width: 360, height: 640 }, 'low', true]]) {
+      const c = await br.newContext({ viewport: vp, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1 });
+      await c.addInitScript(qq => { try { localStorage.setItem('machizukuri-gfx', qq); } catch (e) { /* なし */ } }, q);
+      const pg = await c.newPage(), list = [];
+      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.type() + ' ' + m.text()); });
+      await begin2(pg); await loaded(pg);
+      await ev(pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+      await pg.waitForFunction(q => { const v = MZ.gfx.looks.vehicles; return v.bike && (q === 'low' ? v.bike.far : v.bike.near); }, q, { timeout: 240000 });
+      await loaded(pg);
+      const R = await ev(pg, () => {
+        const s = MZ.state, P = MZ.player, B = BABYLON, out = {};
+        Object.keys(s.inv).forEach(k => { s.inv[k] = 9999; }); s.tools.bike = 1;
+        s.player.x = 20; s.player.z = 20; s.player.yaw = 0.7; s.player.pitch = 0; s.player.view = 3;
+        out.ride = MZ.ride(true); P.bikeV = 6; P.pedPh = 1.1; P.wheelPh = 0.3;
+        P.updateCamera(0.016);
+        const bm = P.bike.metadata, mk = bm.marks, pt = P.model.metadata.parts;
+        out.glb = bm.glb || 'code'; out.key = P.bikeKey; out.parts = Object.keys(bm.parts).sort().join();
+        const bw = P.bike.computeWorldMatrix(true), at = (v) => B.Vector3.TransformCoordinates(v, bw);
+        const pedal = (right) => { const r = right ? mk.pedalR : mk.pedalL, ry = r.y - mk.crank.y, rz = r.z - mk.crank.z, a = P.pedPh; return at(new B.Vector3(r.x, mk.crank.y + ry * Math.cos(a) - rz * Math.sin(a), mk.crank.z + ry * Math.sin(a) + rz * Math.cos(a))); };
+        const tip = (part, len) => B.Vector3.TransformCoordinates(new B.Vector3(0, -len, 0), part.computeWorldMatrix(true));
+        const md = P.model.metadata;
+        const legs = [pt.legL, pt.legR].map(l => { const right = l.position.x > 0, t = tip(l, md.legLen || 0.78), p = pedal(right); return { right, d: +B.Vector3.Distance(t, p).toFixed(3), sc: +l.scaling.y.toFixed(2) }; });
+        const arms = [pt.armL, pt.armR].map(l => { const right = l.position.x > 0, g = at(right ? mk.gripR : mk.gripL), t = tip(l, md.armLen || 0.6); return { right, d: +B.Vector3.Distance(t, g).toFixed(3), sc: +l.scaling.y.toFixed(2) }; });
+        const hip = pt.legL.getAbsolutePosition(), seat = at(mk.seat);
+        out.legs = legs; out.arms = arms; out.lean = +P.model.rotation.x.toFixed(2);
+        out.hip = { up: +(hip.y - seat.y).toFixed(3), dz: +Math.hypot(hip.x - seat.x, hip.z - seat.z).toFixed(3) };
+        out.crank = +bm.parts.crank.rotation.x.toFixed(2); out.wheel = +bm.parts.wheelF.rotation.x.toFixed(2);
+        out.mdl = P.model.isEnabled(); out.bikeOn = P.bike.isEnabled(); out.fpOn = P.bikeFp.isEnabled();
+        /* 降りたら、傾き・長さがもどる */
+        MZ.ride(false); P.updateCamera(0.016); out.off = [+P.model.rotation.x.toFixed(2), legs.length && pt.legL.scaling.y, P.bike.isEnabled()];
+        /* 一人称 */
+        MZ.ride(true); s.player.view = 1; s.player.pitch = 0.05; P.updateCamera(0.016); P.updateCamera(0.016);
+        const fp = P.fpRoot;
+        out.fp = { glb: !!fp, on: P.bikeFp.isEnabled(), hand: P.bikeHand.isEnabled(), bike: P.bike.isEnabled(), model: P.model.isEnabled(), kids: fp ? fp.getChildMeshes().filter(m => m.isEnabled()).length : 0, rg: fp ? fp.getChildMeshes().every(m => m.renderingGroupId === 1) : false };
+        /* 画面での広がり：bar・wheelF の部品の箱の 8 つの角を、画面（CSS px）に投影する */
+        MZ.world.scene.render();
+        const e = MZ.world.engine, cam = MZ.world.camera, vp = cam.viewport.toGlobal(e.getRenderWidth(), e.getRenderHeight()), tm = MZ.world.scene.getTransformMatrix(), k = innerWidth / e.getRenderWidth();
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        const pts = fp ? [fp.metadata.marks.gripL, fp.metadata.marks.gripR].map(v => B.Vector3.TransformCoordinates(v, fp.computeWorldMatrix(true))) : [];   // ハンドルの両はし（グリップ）の位置
+        if (!fp) P.bikeHand.getBoundingInfo().boundingBox.vectorsWorld.forEach(v => pts.push(v));
+        pts.forEach(v => { const q = B.Vector3.Project(v, B.Matrix.Identity(), tm, vp); x0 = Math.min(x0, q.x * k); x1 = Math.max(x1, q.x * k); y0 = Math.min(y0, q.y * k); y1 = Math.max(y1, q.y * k); });
+        out.rect = { l: x0, r: x1, t: y0, b: y1, w: innerWidth, h: innerHeight };
+        const rr = sel => { const el = document.querySelector(sel); if (!el || el.hidden) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
+        const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+        out.hits = ['#bHit', '#bPlace', '#bRot', '#bCancel', '#bBike', '#landBtn', '#stick', '#bBag', '#bView', '#bQual'].map(sel => [sel, rr(sel)]).filter(x => x[1] && hit({ l: x0, r: x1, t: y0, b: y1 }, x[1])).map(x => x[0]);
+        out.stick = rr('#stick');
+        return out;
+      });
+      const okLeg = R.legs.every(l => l.d < 0.05 && l.sc >= 0.4 && l.sc <= 1.1), okArm = R.arms.every(l => l.d < 0.13 && l.sc >= 0.6 && l.sc <= 1.1);   // 腕は x 方向（肩の幅とグリップの幅のちがい 約 0.11m）には動かない
+      ok('自転車に乗った姿（三人称・' + nm + '）：' + (q === 'low' ? '低は遠く用の自転車' : '近く用の自転車') + '（部品 bar・crank・wheelF・wheelR）。足がペダル（pedalL/R）・手がグリップ（gripL/R）に届く（脚の長さ ' + R.legs.map(l => l.sc).join('・') + ' 倍・腕 ' + R.arms.map(l => l.sc).join('・') + ' 倍）', R.ride && R.key === (q === 'low' ? 'far' : 'near') && R.parts === 'bar,crank,wheelF,wheelR' && okLeg && okArm, JSON.stringify([R.key, R.parts, R.legs, R.arms]));
+      ok('自転車に座った姿（' + nm + '）：腰（脚の付け根）が seat の上 0.1m・真上にのり、上半身が前に 0.3 ラジアン傾く。車輪・ペダルが回る', Math.abs(R.hip.up - 0.1) < 0.03 && R.hip.dz < 0.12 && Math.abs(R.lean - 0.3) < 0.02 && Math.abs(R.crank - 1.18) < 0.02 && Math.abs(R.wheel - 0.58) < 0.02 && R.mdl && R.bikeOn && !R.fpOn, JSON.stringify([R.hip, R.lean, R.crank, R.wheel, R.mdl, R.bikeOn, R.fpOn]));
+      ok('自転車から降りると、傾き・脚の長さがもどり、自転車が消える（' + nm + '）', R.off[0] === 0 && R.off[1] === 1 && R.off[2] === false, JSON.stringify(R.off));
+      const rc = R.rect, inView = rc.l >= -2 && rc.r <= rc.w + 2 && rc.b <= rc.h + 2, mid = (rc.l + rc.r) / 2;
+      ok('自転車の一人称（' + nm + '）：GLB の bar・wheelF だけが画面の下に出る（調べるのはハンドルの両はし。前輪は下へはみ出してよい）（コードのハンドルは隠れる。主人公・自転車の全体は出ない）。幅は画面の幅の ' + Math.round((rc.r - rc.l) / rc.w * 100) + '%・下半分で中央・' + (touch ? '丸いボタンと重ならない（' + (R.hits.join('・') || 'なし') + '）' : 'ボタンと重ならない'), R.fp.glb && R.fp.on && !R.fp.hand && !R.fp.bike && !R.fp.model && R.fp.kids >= 3 && R.fp.rg && rc.t > rc.h * 0.45 && inView && Math.abs(mid - rc.w / 2) < rc.w * 0.1 && (rc.r - rc.l) < rc.w * 0.45 && (rc.r - rc.l) > rc.w * 0.25 && R.hits.length === 0, JSON.stringify([R.fp, rc, R.hits]));
+      ok('自転車（GLB・' + nm + '）でエラー・警告が 0', list.length === 0, list.slice(0, 4).join(' | '));
+      await c.close();
+    }
+  }
+
+  /* β0.5.0 区切り 4：重い場面（9 区画・建物 370 軒＝β0.4.0 の 260 軒 ＋ 都市の建物 110 軒・大通り 100 片ほど・人口 5000・バスは中の 4 台を実際に走らせる・自転車に乗った主人公）。本物の GLB で、中の一人称・三人称（混んだ所・ビルの固まり・集合住宅の固まり）が上限 90 万以下。
+     ビルの見えなくなる距離 1.5 倍（BUILD_MODELS の farMul）あり。高・低も入れた表は dev/heavy-b050.cjs（claude/測定-b050-4.md） */
+  {
+    const H = require('./heavy-b050.cjs');
+    const a = await open2({ pref: 'mid', viewport: { width: 480, height: 300 } });
+    await begin2(a.pg);
+    const sc = await ev(a.pg, H.SETUP, { CITY_KEYS: H.CITY_KEYS });
+    ok('重い場面（370 軒）：9 区画・建物 370 軒（都市の建物 110 軒）・大通り 90 片以上・人口 5000（歩く姿は 60 人のまま）', sc.buildings === 370 && sc.okAll && sc.land === 9 && sc.pop === 5000 && sc.people === 60 && sc.avenues >= 90 && sc.avenues <= 110 && (sc.count.tower || 0) >= 25 && (sc.count.office || 0) >= 10, JSON.stringify(sc));
+    await loaded(a.pg);
+    await a.pg.waitForFunction(K => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles; return K.every(k => g[k] && g[k].near && g[k].far && g[k].xfar) && v.bus && v.bus.near && v.bus.far && v.bus.xfar && v.bike && v.bike.near; }, H.CITY_KEYS, { timeout: 300000 });
+    await loaded(a.pg);
+    const rb = await ev(a.pg, H.RUN_BUSES);
+    ok('重い場面（370 軒）：バスは中の 4 台を、車庫（3 つ）から実際に走らせた（台数 ' + rb.count + '）', rb.count === 4 && rb.depots >= 3, JSON.stringify(rb));
+    const rep3 = {};
+    for (const vname of ['混んだ所', 'ビルの固まり', '集合住宅の固まり']) for (const v of ['一人称', '三人称']) {
+      const r = await ev(a.pg, H.MEASURE, { q: 'mid', view: v, vname, far15: true });
+      rep3[vname + v] = { tris: r.tris, steps: r.steps, near: r.near.n, nearTris: r.near.tris, buses: r.buses, look: r.busLook };
+      ok('重い場面（370 軒・中・' + vname + '・' + v + '・自転車）：三角形 ' + r.tris + ' が上限 900,000 以下。近く用 ' + r.near.n + ' 軒・' + r.near.tris + ' 三角形（上限 8 軒・80,000）。バス ' + r.buses + ' 台（' + r.busLook + '）', r.tris <= 900000 && r.near.n <= 8 && r.near.tris <= 80000 && r.buses === 4, JSON.stringify(r));
+    }
+    const tm = await ev(a.pg, H.TIMING);
+    ok('重い場面（370 軒・人口 5000・大通り ' + sc.avenues + ' 片）：町の仕事（移住・割り振り・住民の姿・近くの建物の係・バスの動き）が 1 フレーム 2ms 以下（' + tm.cityWork + 'ms）', tm.cityWork <= 2, JSON.stringify(tm));
+    console.log('  重い場面 370 軒（報告用）', JSON.stringify(rep3), JSON.stringify(tm));
+    ok('重い場面（370 軒）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
   }

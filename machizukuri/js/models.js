@@ -417,7 +417,9 @@
     const crank = new B.TransformNode('crank', S); crank.parent = root; crank.position.set(0, 0.25, -0.12);
     const cm = merge('crankM', [box(0.03, 0.2, 0.03, 0.1, -0.05, 0, '#8E8A82'), box(0.06, 0.02, 0.1, 0.12, -0.1, 0, R), box(0.03, 0.2, 0.03, -0.1, 0.05, 0, '#8E8A82'), box(0.06, 0.02, 0.1, -0.12, 0.1, 0, R), rotZ(cyl(0.2, 0.2, 0.02, 0.06, 0, 0, '#6C7480', 10), Math.PI / 2)]);
     cm.parent = crank; cm.isVisible = true;
-    root.metadata = { parts: { wheelF, wheelR, crank } };
+    /* 乗った姿の目標（自転車の座標。前が +z）：seat・グリップ・crank の中心・ペダル（crank を回していない姿。右が下、左が上）。GLB の b_bike も同じ名前を空ノードに持つ（A.model の marks） */
+    const V3 = (x, y, z) => new B.Vector3(x, y, z);
+    root.metadata = { parts: { wheelF, wheelR, crank }, marks: { seat: V3(0, 0.84, -0.18), gripL: V3(-0.3, 1.0, 0.3), gripR: V3(0.3, 1.0, 0.3), crank: V3(0, 0.25, -0.12), pedalR: V3(0.12, 0.15, -0.12), pedalL: V3(-0.12, 0.35, -0.12), bar: V3(0, 1.0, 0.3) }, wheelR: 0.34 };
     return root;
   };
   /* バス（1950〜60 年代ごろの路線バス風の箱。上がクリーム色、下が緑）：前が +z。全長 8m・幅 2.4m・高さ 3.1m。根の子：body・axleF・axleR（前後の車軸の節。x まわりに回す。左右の車輪をまとめて 1 つ）。
