@@ -11,7 +11,7 @@
     running: false, char: CG.ls.get(KEY_CHAR, 'gatasu'),
     equip: { shoes: 'normal', clothes: 'normal', acc: 'none', charm: 'none' },
     yaw: Math.PI, pitch: .05, keys: {}, mv: [0, 0], bob: 0, step: 0, room: '監禁部屋',
-    inv: [], flags: {}, paused: false,
+    inv: [], flags: {}, paused: false, t: 0, ended: false, hintN: {},
     on: null, footY: 0, footVis: 0, actHeld: false, moving: false, run: false
   };
   if (!SY.CHARS.find(c => c.key === G.char)) G.char = 'gatasu';
@@ -178,6 +178,35 @@
   const tankLight = new B.PointLight('tankL', new V3(p.x, 1.2, p.z), scene);
   tankLight.diffuse = hex('#5dff7a'); tankLight.range = 7; tankLight.intensity = .7;
 
+  // 研究室：金庫
+  p = at(13, 3, .08, 0);
+  const safeM = mat('safeM', { color: hex('#3b4340'), spec: new C3(.3, .3, .3) });
+  box(.6, .9, .7, safeM, p.x, .45, p.z, { solid: true, kind: 'safe' });
+  box(.02, .5, .5, mat('safeF', { color: hex('#222826') }), p.x - .31, .55, p.z, { kind: 'safe', cast: false });
+  const safeLamp = B.MeshBuilder.CreateSphere('safeLamp', { diameter: .05 }, scene);
+  safeLamp.position.set(p.x - .33, .72, p.z - .15); safeLamp.metadata = { kind: 'safe' }; targets.push(safeLamp);
+  const lampRedM = mat('lampR', { color: C3.Black(), emissive: hex('#d23a2a') }), lampGreenM = mat('lampG', { color: C3.Black(), emissive: hex('#4dff7a') });
+  lampRedM.disableLighting = lampGreenM.disableLighting = true;
+  safeLamp.material = lampRedM;
+  hitbox(1.1, 1.2, 1.2, p.x - .2, .6, p.z, { kind: 'safe' });
+
+  // 廊下：配電盤（南の壁）
+  p = at(9, 6, 0, .455);
+  box(.8, .9, .1, safeM, p.x, 1.4, p.z, { kind: 'panel', cast: false });
+  box(.62, .72, .02, mat('panelF', { color: hex('#262b28') }), p.x, 1.4, p.z + .0 - .06, { kind: 'panel', cast: false });
+  const panelLamp = B.MeshBuilder.CreateSphere('panelLamp', { diameter: .07 }, scene);
+  panelLamp.position.set(p.x + .22, 1.7, p.z + 0 - .09); panelLamp.material = lampRedM; panelLamp.metadata = { kind: 'panel' }; targets.push(panelLamp);
+  hitbox(1.1, 1.3, .9, p.x, 1.4, p.z + .05, { kind: 'panel' });
+
+  // 出口：扉のそとの白い光
+  p = at(12, 11, 0, 0.6);
+  const outM = mat('outM', { color: C3.Black(), emissive: hex('#dfe9ff') }); outM.disableLighting = true;
+  const outP = B.MeshBuilder.CreatePlane('out', { width: 3, height: 3.4, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+  outP.material = outM; outP.position.set(p.x, 1.7, p.z); outP.isPickable = false;
+  const exitLamp = B.MeshBuilder.CreateSphere('exitLamp', { diameter: .1 }, scene);
+  { const q = at(12, 11, 0, -.46); exitLamp.position.set(q.x + .9, 2.5, q.z); }
+  exitLamp.material = lampRedM;
+
   /* ---------- 扉（マップの A〜Z。開くと蝶番を軸に回る） ---------- */
   const doorM = mat('doorM', { color: hex('#3d3a33'), spec: new C3(.2, .2, .2) });
   const knobM = mat('knobM', { color: hex('#9a8a6a'), spec: new C3(.6, .5, .3) });
@@ -202,9 +231,16 @@
   const pickups = {};
   SY.PICKUPS.forEach(pk => {
     const q = SY.cellPos(pk.col, pk.row, pk.dx, pk.dz);
-    const m = B.MeshBuilder.CreatePlane('memo', { width: .21, height: .28, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
-    m.material = mat('memoM', { color: hex('#e8e0c8'), emissive: hex('#2a2618') });
-    m.position.set(q.x, pk.y + .002, q.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 3);
+    let m;
+    if (SY.ITEMS[pk.item].kind === 'tool') {
+      m = B.MeshBuilder.CreateCylinder('tool', { height: .12, diameter: .035 }, scene);
+      m.material = mat('toolM', { color: hex('#c9a24a'), emissive: hex('#4a3a10'), spec: new C3(.6, .6, .5) });
+      m.position.set(q.x, pk.y, q.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 3);
+    } else {
+      m = B.MeshBuilder.CreatePlane('memo', { width: .21, height: .28, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+      m.material = mat('memoM', { color: hex('#e8e0c8'), emissive: hex('#2a2618') });
+      m.position.set(q.x, pk.y + .002, q.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 3);
+    }
     m.metadata = { kind: 'pickup', item: pk.item };
     const hb = hitbox(.5, .3, .5, q.x, pk.y + .15, q.z, m.metadata);
     m.onDisposeObservable.add(() => hb.dispose());
@@ -437,6 +473,7 @@
     if (k === 'door') {
       const d = doors[aim.door], info = SY.DOORS[aim.door];
       if (d.open) return say(SY.TEXTS.doorOpen);
+      if (info.power && !F.power) { audio.hit(300, .25, .5); return say(SY.TEXTS.exitNoPower); }
       if (has(info.key)) { openDoor(aim.door); return say(`${SY.ITEMS[info.key].name}を使った。${info.name}が開いた。`); }
       audio.hit(300, .25, .5);
       return say(`${info.name}。鍵がかかっている。`);
@@ -457,9 +494,49 @@
       audio.hit(700, .4, .3); say(SY.TEXTS.lockerBack);
       return setTimeout(() => give('key-lab'), 1200);
     }
+    if (k === 'safe') {
+      if (has('key-tank')) return say(SY.TEXTS.safeEmpty);
+      audio.hit(900, .08, .2); return openKeypad();
+    }
+    if (k === 'panel') {
+      if (F.power) return say(SY.TEXTS.panelOn);
+      if (!has('fuse')) { audio.hit(900, .08, .2); return say(SY.TEXTS.panel); }
+      G.inv = G.inv.filter(i => i !== 'fuse'); F.power = true;
+      panelLamp.material = lampGreenM; exitLamp.material = lampGreenM;
+      audio.tone(60, 120, 1.6, .2); audio.hit(300, .5, .4);
+      return say(SY.TEXTS.panelFuse);
+    }
     audio.hit(900, .08, .2);
     say(SY.TEXTS[k] || '……');
   }
+
+  /* ---------- 金庫のダイヤル（4 桁） ---------- */
+  let code = '';
+  const showCode = () => { $('#kpShow').textContent = (code + '＿＿＿＿').slice(0, 4).split('').join(' '); };
+  function openKeypad() { pause(true); code = ''; showCode(); $('#kpMsg').textContent = ''; $('#keypad').hidden = false; }
+  function closeKeypad() { $('#keypad').hidden = true; pause(false); }
+  function kpPress(d) {
+    audio.hit(1200, .05, .15);
+    if (d === 'c') code = ''; else if (code.length < 4) code += d;
+    showCode(); $('#kpMsg').textContent = '';
+  }
+  function kpEnter() {
+    if (code.length < 4) return;
+    if (code === SY.SAFE_CODE) {
+      safeLamp.material = lampGreenM; closeKeypad(); audio.tone(500, 900, .3, .1); audio.hit(500, .3, .4);
+      say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
+    } else { audio.hit(300, .3, .4); $('#kpMsg').textContent = SY.TEXTS.safeWrong; code = ''; showCode(); }
+  }
+  $('#kpPad').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) kpPress(b.dataset.k); });
+  $('#kpOk').addEventListener('click', kpEnter);
+  $('#kpClose').addEventListener('click', closeKeypad);
+  addEventListener('keydown', e => {
+    if ($('#keypad').hidden) return;
+    if (/^Digit\d$/.test(e.code) || /^Numpad\d$/.test(e.code)) kpPress(e.code.slice(-1));
+    else if (e.code === 'Backspace' || e.code === 'Delete') kpPress('c');
+    else if (e.code === 'Enter' || e.code === 'NumpadEnter') kpEnter();
+    else if (e.code === 'Escape') closeKeypad();
+  });
 
   /* ---------- 持ち物とメモの画面 ---------- */
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -467,13 +544,26 @@
     G.paused = on; G.keys = {}; G.mv = [0, 0]; G.actHeld = false;
     if (on && document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
   }
+  const doneOf = {
+    cell: () => doors.A.open, lab: () => doors.B.open, safe: () => has('key-tank'), power: () => !!G.flags.power, exit: () => false
+  };
+  const objective = () => SY.OBJECTIVES.find(o => !doneOf[o.id]());
+  function hintHtml() {
+    const o = objective(); if (!o) return '';
+    const n = G.hintN[o.id] || 0;
+    return `<h3>いまの目的</h3><p class="goal">${esc(o.goal)}</p>` +
+      (n ? `<ul class="hints">${o.hints.slice(0, n).map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : '') +
+      (n < o.hints.length ? `<button class="hintb" data-hint>${n ? 'もっと詳しいヒント' : 'ヒントを見る'}</button>` : '');
+  }
   function openBag() {
+    G.giveSure = false;
     pause(true); $('#bBag').classList.remove('new');
     const keys = G.inv.filter(id => SY.ITEMS[id].kind !== 'memo'), memos = G.inv.filter(id => SY.ITEMS[id].kind === 'memo');
     const li = id => `<li><b>${esc(SY.ITEMS[id].name)}</b><span>${esc(SY.ITEMS[id].desc || '')}</span></li>`;
     $('#bagBody').innerHTML =
       `<h3>持ち物</h3>${keys.length ? `<ul class="items">${keys.map(li).join('')}</ul>` : '<p class="none">まだ何も持っていない。</p>'}` +
-      `<h3>メモ</h3>${memos.length ? `<ul class="memos">${memos.map(id => `<li><button data-memo="${id}">${esc(SY.ITEMS[id].name)}</button></li>`).join('')}</ul>` : '<p class="none">まだ拾っていない。</p>'}`;
+      `<h3>メモ</h3>${memos.length ? `<ul class="memos">${memos.map(id => `<li><button data-memo="${id}">${esc(SY.ITEMS[id].name)}</button></li>`).join('')}</ul>` : '<p class="none">まだ拾っていない。</p>'}` +
+      hintHtml() + `<div class="giveup"><button data-giveup>${G.giveSure ? 'ほんとうにあきらめる' : 'あきらめる'}</button></div>`;
     $('#bag').hidden = false;
   }
   function openMemo(id) {
@@ -482,15 +572,43 @@
     $('#memoText').textContent = SY.ITEMS[id].text;
     $('#memo').hidden = false;
   }
-  function closeAll() { $('#bag').hidden = true; $('#memo').hidden = true; pause(false); }
+  function closeAll() { $('#bag').hidden = true; $('#memo').hidden = true; if (!G.ended) pause(false); }
   $('#bBag').addEventListener('click', () => { if (G.running) openBag(); });
-  $('#bagBody').addEventListener('click', e => { const b = e.target.closest('[data-memo]'); if (b) { $('#bag').hidden = true; openMemo(b.dataset.memo); } });
+  $('#bagBody').addEventListener('click', e => {
+    const b = e.target.closest('[data-memo]'); if (b) { $('#bag').hidden = true; openMemo(b.dataset.memo); return; }
+    if (e.target.closest('[data-hint]')) { const o = objective(); if (o) G.hintN[o.id] = Math.min(o.hints.length, (G.hintN[o.id] || 0) + 1); return openBag(); }
+    if (e.target.closest('[data-giveup]')) { if (!G.giveSure) { G.giveSure = true; return openBag(); } $('#bag').hidden = true; endGame('giveup'); }
+  });
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeAll));
   addEventListener('keydown', e => {
-    if (!G.running) return;
+    if (!G.running || G.ended || !$('#keypad').hidden) return;
     if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); $('#bag').hidden && $('#memo').hidden ? openBag() : closeAll(); }
     else if (e.code === 'Escape' && G.paused) closeAll();
   });
+
+  /* ---------- 終わりの画面（脱出・あきらめる）と共有 ---------- */
+  const KEY_BEST = 'kenkyujo-best';
+  const fmt = t => { t = Math.floor(t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+  function endGame(type) {
+    if (G.ended) return;
+    G.ended = true; pause(true);
+    const tm = fmt(G.t), clear = type === 'clear';
+    let bestTxt = '';
+    if (clear) {
+      const best = +CG.ls.get(KEY_BEST, 0) || 0;
+      if (!best || G.t < best) { CG.ls.set(KEY_BEST, String(Math.floor(G.t))); bestTxt = best ? 'ベストタイム更新！' : 'はじめての脱出！'; }
+      else bestTxt = 'ベスト ' + fmt(best);
+    }
+    $('#endTitle').textContent = clear ? '脱出' : 'まだ、地下にいる……';
+    $('#endSub').textContent = clear ? '重い扉の向こうに、夜明けの光が見えた。' : '出口は、見つからないままだ。';
+    $('#endTime').textContent = (clear ? 'クリアタイム ' : '生き延びた時間 ') + tm;
+    $('#endBest').textContent = bestTxt;
+    const msg = clear ? `サイレント夜（仮）の研究施設から ${tm} で脱出した……！` : `サイレント夜（仮）の地下で ${tm} 生き延びた……`;
+    $('#endShare').onclick = () => CG.share.open({ msg, tags: ['サイレント夜'], url: CG.pageUrl() });
+    $('#end').hidden = false; $('#hud').hidden = true;
+    audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
+  }
+  $('#endAgain').addEventListener('click', () => location.reload());
 
   /* ---------- メインループ ---------- */
   scene.registerBeforeRender(() => {
@@ -499,6 +617,7 @@
       let sx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + G.mv[0];
       let sz = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0) - G.mv[1];
       const l = Math.hypot(sx, sz); if (l > 1) { sx /= l; sz /= l; }
+      G.t += dt; const ck = fmt(G.t); if ($('#clock').textContent !== ck) $('#clock').textContent = ck;
       G.moving = l > .1; G.run = G.moving && G.actHeld;
       const rm = G.run ? T.run : 1, sp = G.stats.speed * rm * dt, s = Math.sin(G.yaw), c = Math.cos(G.yaw);
       player.position.y = G.footY + .86;
@@ -517,6 +636,7 @@
         G.bob += dt * 9 * rm * Math.min(1, l); G.step += dt * rm * (G.run ? T.runStep / T.run : 1) * Math.min(1, l);
         if (G.step > T.stepEvery) { G.step = 0; audio.hit(rnd(420, 560), .12, G.run ? .34 : .22, rnd(-.2, .2)); }
       }
+      if (doors.C.open && player.position.z < -(11 * C + C / 2 + .4)) endGame('clear');
       // いまいる部屋の名前
       const col = Math.floor(player.position.x / C), row = Math.floor(-player.position.z / C);
       const rn = SY.roomAt(col, row);
@@ -555,7 +675,7 @@
   /* ---------- 画面の切りかえ（タイトル → プロローグ → 地下） ---------- */
   SY.begin = function () {
     G.running = true;
-    $('#hud').hidden = false;
+    $('#hud').hidden = false; $('#clock').hidden = false;
     $('#bBag').hidden = false; $('#bAct').hidden = false;
     $('#who').textContent = (SY.CHARS.find(c => c.key === G.char) || SY.CHARS[0]).name;
     setTimeout(() => say('……ここは、どこだ。', 4), 600);

@@ -87,6 +87,22 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .paper h3{color:#5a4c32;letter-spacing:.1em;font-size:15px}
 .paper p{margin:0;white-space:pre-wrap;font-size:16px;line-height:1.9}
 .paper .close{color:#2a2418;border-color:rgba(42,36,24,.4)}
+#clock{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:calc(42px + env(safe-area-inset-top,0px));font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000;letter-spacing:.1em}
+.goal{margin:0;font-size:15px}
+.hints li{background:#1d1d1a;border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.6;color:var(--ink)}
+.hintb,.giveup button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:8px 18px;font-size:13px;cursor:pointer;align-self:flex-start}
+.giveup{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.giveup button{color:var(--sub);align-self:auto}
+#kpShow{font-size:32px;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums;background:#0c0c0b;border:1px solid var(--line);border-radius:10px;padding:10px}
+#kpMsg{min-height:1.4em;text-align:center;font-size:13px;color:var(--red)}
+#kpPad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#kpPad button{border:1px solid var(--line);background:#1d1d1a;color:var(--ink);border-radius:10px;padding:14px 0;font-size:20px;cursor:pointer}
+#kpPad .ok{background:var(--accent);color:#0B1A0E;font-size:16px;font-weight:800;border:0}
+.endbox{align-items:center;text-align:center;gap:12px}
+.endbox h2{margin:0;font-size:28px;letter-spacing:.2em;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+.endbox p{margin:0;font-size:14px;color:var(--sub)}
+.endbox .time{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
+.endbox .best{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){#prologue p{transition:none}#room.show{animation-duration:.01s}}
 </style>
 </head>
@@ -100,6 +116,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 </header>
 
 <div id="hud" hidden>
+  <div id="clock" hidden>00:00</div>
   <div id="dot"></div>
   <div id="room"></div>
   <div class="bottom">
@@ -125,11 +142,36 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   </div>
 </section>
 
+<section class="modal" id="keypad" hidden>
+  <div class="mbox">
+    <h3>金庫</h3>
+    <div id="kpShow">＿ ＿ ＿ ＿</div>
+    <div id="kpMsg"></div>
+    <div id="kpPad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="c">消す</button><button data-k="0">0</button><button id="kpOk" class="ok">決定</button>
+    </div>
+    <button class="close" id="kpClose">やめる</button>
+  </div>
+</section>
+<section class="modal" id="end" hidden>
+  <div class="mbox endbox">
+    <h2 id="endTitle"></h2>
+    <p id="endSub"></p>
+    <p class="time" id="endTime"></p>
+    <p class="best" id="endBest"></p>
+    <button class="go" id="endShare">結果を共有する</button>
+    <button class="close" id="endAgain">もう一度はじめから</button>
+  </div>
+</section>
+
 <section class="scr" id="title">
   <h1>サイレント夜<small>SILENT NIGHT（仮）</small></h1>
   <div class="chars" id="chars"></div>
   <button class="go" id="bStart">はじめる</button>
-  <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・I で持ち物<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）</p>
+  <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・I で持ち物（ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）</p>
   <div class="ver" id="ver"></div>
 </section>
 
@@ -142,6 +184,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 </section>
 
 <script src="../common/v1/core.js"></script>
+<script src="../common/v1/share.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="js/tuning.js"></script>
 <script src="js/world.js"></script>
