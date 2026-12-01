@@ -262,6 +262,17 @@ SETUP['bus-run'] = chain(cityStreet, () => {
   const b = G.bus.state.buses.filter(q => q.on && q.root.isEnabled())[0] || G.bus.state.buses[0], s = MZ.state.player;
   s.view = 1; s.x = b.x - b.hx * 9 + b.hz * 3; s.z = b.z - b.hz * 9 - b.hx * 3; s.yaw = Math.atan2(b.hx, b.hz) - 0.2; s.pitch = 0.1;
 });
+/* バスの車線（β0.5.0 区切り 6）：まっすぐな大通りの上から、走るバスを真上に近い角度で見る（車体の幅が車線・歩道の縁に収まるか）。カメラは bikeBase と同じ window.__cam（主人公からのずれ） */
+SETUP['bus-lane'] = chain(cityStreet, () => {
+  const G = MZ.gfx; G.bus.apply(); for (let i = 0; i < 900; i++) G.bus.step(0.1);
+  G.bus.lodTick(); G.bus.draw(); MZ.timeFix = 5;
+  const bs = G.bus.state.buses.filter(q => q.on && q.root.isEnabled()), s = MZ.state.player;
+  const b = bs.find(q => Math.abs(q.hx) > 0.9) || bs[0];   // 東西にまっすぐ走っているバス
+  s.view = 1; s.x = b.x; s.z = b.z; s.yaw = 0; s.pitch = 0;
+  G.bus.lodTick(); G.bus.draw(); if (G.looks.nearTick) G.looks.nearTick(1, true);   // 主人公が動いたので、近い 2 台を近く用にする
+  if (!window.__camHook2) { window.__camHook2 = true; MZ.world.scene.onBeforeRenderObservable.add(() => { const c = window.__cam2; if (!c) return; const p = MZ.state.player, cam = MZ.world.camera; cam.position.set(p.x + c[0], c[1], p.z + c[2]); cam.setTarget(new BABYLON.Vector3(p.x, 0, p.z)); }); }
+  window.__cam2 = [0, 12, -0.5];
+});
 /* 自転車：三人称（横・斜め後ろ）と一人称。横・斜めはカメラを直接置く（window.__cam） */
 const bikeBase = () => {
   MZ.timeFix = 5;
@@ -273,7 +284,7 @@ SETUP['bike-side'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 
 SETUP['bike-back34'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 3; window.__cam = [-2.2, 1.5, -1.9, 0.2]; });
 SETUP['bike-front34'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 3; window.__cam = [2.2, 1.4, -1.9, 0.0]; });
 SETUP['bike-fp'] = chain(cityStreet, bikeBase, () => { window.__cam = null; const s = MZ.state.player; s.view = 1; s.pitch = 0.05; });
-const ORDER = ['ci-tower-10m', 'ci-tower-60m', 'ci-office-10m', 'ci-office-60m', 'ci-waterworks-10m', 'ci-waterworks-60m', 'ci-market-10m', 'ci-market-60m', 'ci-bigpower-10m', 'ci-bigpower-60m', 'ci-highschool-10m', 'ci-highschool-60m', 'ci-busstop-10m', 'ci-busstop-60m', 'ci-depot-10m', 'ci-depot-60m', 'ci-park-10m', 'ci-park-60m', 'city-avenue', 'city-view', 'city-far', 'bus-run', 'bike-side', 'bike-back34', 'bike-front34', 'bike-fp', 'tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-powerplant-60m', 'tn-school-10m', 'tn-school-60m', 'tn-watertower-10m', 'tn-watertower-60m', 'tn-farm-10m', 'tn-farm-60m', 'tn-mine-10m', 'tn-mine-60m', 'paved', 'aptview', 'start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
+const ORDER = ['ci-tower-10m', 'ci-tower-60m', 'ci-office-10m', 'ci-office-60m', 'ci-waterworks-10m', 'ci-waterworks-60m', 'ci-market-10m', 'ci-market-60m', 'ci-bigpower-10m', 'ci-bigpower-60m', 'ci-highschool-10m', 'ci-highschool-60m', 'ci-busstop-10m', 'ci-busstop-60m', 'ci-depot-10m', 'ci-depot-60m', 'ci-park-10m', 'ci-park-60m', 'city-avenue', 'city-view', 'city-far', 'bus-run', 'bus-lane', 'bike-side', 'bike-back34', 'bike-front34', 'bike-fp', 'tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-powerplant-60m', 'tn-school-10m', 'tn-school-60m', 'tn-watertower-10m', 'tn-watertower-60m', 'tn-farm-10m', 'tn-farm-60m', 'tn-mine-10m', 'tn-mine-60m', 'paved', 'aptview', 'start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
 
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -296,7 +307,7 @@ const ORDER = ['ci-tower-10m', 'ci-tower-60m', 'ci-office-10m', 'ci-office-60m',
     const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);
     for (const name of ORDER) {
       if (ONLY.length && !ONLY.includes(name)) continue;
-      await page.evaluate(() => { window.__cam = null; });
+      await page.evaluate(() => { window.__cam = null; window.__cam2 = null; });
       await page.evaluate(typeof SETUP[name] === 'string' ? SETUP[name] : '(' + SETUP[name].toString() + ')()');
       /* β0.4.0：段階が村以上なら、町の組（町の建物・舗装道路の絵）を読んで待つ（β0.1.0 には無い） */
       await page.evaluate(() => { const A = window.MZ.gfx && MZ.gfx.assets; if (A && A.townCheck) A.townCheck(); });

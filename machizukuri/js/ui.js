@@ -66,7 +66,7 @@
      都市からは大きな発電所・高校・バスの車庫とバス停。足りない物が複数なら、建てた数の少ないほうを先に（同じなら 電気 → 学校 → 交通） */
   const needGoal = () => {
     const I = MZ.town.info, s = MZ.state, Tn = MZ.town;
-    if (s.stage < T.townStage || s.pop < I.come || I.come >= I.live) return null;
+    if (s.stage < T.townStage || s.stage >= MZ.STAGES.length - 1 || s.pop < I.come || I.come >= I.live) return null;   // 大都市（最後の段階）では出さない（β0.5.0 区切り 6）
     const city = s.stage >= T.cityStage;
     const c = [
       { on: I.power === I.come, n: Tn.count('powerplant') + Tn.count('bigpower'), text: () => MZ.BUILDS[city ? 'bigpower' : 'powerplant'].name + 'を建てよう（電気が足りない。電気 ' + I.power + '）' },

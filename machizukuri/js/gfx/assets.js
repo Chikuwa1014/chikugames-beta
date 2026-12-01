@@ -199,7 +199,7 @@
     depot: { near: 'b_depot', far: 'b_depot_far', xfar: 'b_depot_xfar', fix: {}, lod: 34, city: true },
     park: { near: 'b_park', far: 'b_park_far', xfar: 'b_park_xfar', fix: {}, lod: 30, city: true }
   };
-  /* 乗り物の見た目（β0.5.0）：種類 → { near, far, xfar, parts（根の子の部品の名前）, front（GLB の前向き。−z なら 'z-'） }。city: true の組。GLB は looks.js の vehicle が使う（バス・自転車） */
+  /* 乗り物の見た目（β0.5.0）：種類 → { near, far, xfar, parts（根の子の部品の名前）, marks（空ノードの名前） }。city: true の組。GLB の前は −z に出るので、読むときに Y を 180° 回して焼く（`A.model` の乗り物の分。回したあとは前が +z。`front` の欄は無い）。GLB は looks.js の vehicle が使う（バス・自転車） */
   G.VEHICLE_MODELS = {
     bus: { near: 'b_bus', far: 'b_bus_far', xfar: 'b_bus_xfar', parts: ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'], marks: [] },
     bike: { near: 'b_bike', far: 'b_bike_far', xfar: null, parts: ['wheelF', 'wheelR', 'crank', 'bar'], marks: ['seat', 'gripL', 'gripR', 'pedalL', 'pedalR'] }

@@ -11,9 +11,10 @@
   const S = { nodes: [], byId: {}, depots: [], buses: [], count: 0, kind: 'bus', rebuilds: 0, acc: 0, lodAcc: 9 };
 
   /* 乗り物の種類（差しかえられる形）。make：根を作る、speed：速さ m/s、len：全長（前に主人公がいるかの測りに使う） */
-  /* make(level)：level は 'near'|'far'|'xfar'|''（読めている GLB の姿。'' はコードの形）。len：GLB のバスの全長（コードの形は 8m。前の人・バスとの間の測りは長いほうに合わせる） */
+  /* GLB のバスは幅 2.9m ほどで、大通りの車線（片側 2.25m）と歩道の縁にかかるので、横（x）だけ T.busWidth（2.5m）に縮める（車輪の回る向きは x 軸なので、縮めてもそのまま回る）。
+     make(level)：level は 'near'|'far'|'xfar'|''（読めている GLB の姿。'' はコードの形）。len：GLB のバスの全長（コードの形は 8m。前の人・バスとの間の測りは長いほうに合わせる） */
   const kinds = {
-    bus: { make: lv => (lv && G.looks.vehicle('bus', lv)) || MZ.models.bus(), level: want => G.looks.vehicleLevel('bus', want), speed: () => T.busSpeed, len: 10.0 }
+    bus: { make: lv => { const r = lv && G.looks.vehicle('bus', lv); if (r) { const w = r.metadata.width; if (w > T.busWidth) r.scaling.x = T.busWidth / w; return r; } return MZ.models.bus(); }, level: want => G.looks.vehicleLevel('bus', want), speed: () => T.busSpeed, len: 10.0 }
   };
   /* 近く用で描くのは、主人公に近い NEAR_N 台だけ。ほかは遠く用、xfarDist m（高・中 45m）より先は最遠。低はいつも最遠。 */
   const NEAR_N = 2;

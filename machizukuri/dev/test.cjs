@@ -5,7 +5,7 @@
    ゲームの中は window.MZ の関数（MZ.hit・MZ.craft・MZ.place・MZ.remove・MZ.tick）で進める。 */
 const { chromium } = require('playwright');
 const path = require('path');
-const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-6]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-6]$/.test(a));
+const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-7]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-7]$/.test(a));
 const OUT = (DIR || path.join(require('os').tmpdir(), 'machizukuri-shots')) + '/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'http://localhost:8000/machizukuri/';
@@ -2837,7 +2837,20 @@ const HELPERS = () => {
     MZ.hit = function () { MZ.player.updateAim(); const k = MZ.aim && MZ.aim.k; const r = rawHit.call(MZ); if (r) { st.hits++; st.byK[k] = (st.byK[k] || 0) + 1; } return r; };
     MZ.craft = function (key, n) { const r = rawCraft.call(MZ, key, n); if (r) { st.crafts[key] = (st.crafts[key] || 0) + (n || 1); st.craftCalls++; } return r; };
     MZ.place = function (key, gx, gz, r) { const ok = rawPlace.call(MZ, key, gx, gz, r); if (ok) { st.byT[key] = (st.byT[key] || 0) + 1; const c = B[key].cost || {}; Object.keys(c).forEach(i => { st.used[i] = (st.used[i] || 0) + c[i]; }); } return ok; };
-    const tick = sec => { st.tickSec += sec; MZ.tick(sec); };
+    /* 区切り 7：工房の動きを数える。wsCnt＝つくった回数（つくる物ごと。仕事のタイマーがもどった回数）・wsState＝工房 1 軒ごとの秒を状態ごとに足した物（run 動いている・short 材料が足りない・full 上限いっぱい・off 止めている・staff 人が足りない） */
+    const wsCnt = {}, wsState = {}, tBy = {};   // tBy：ゲームの中の時間を、いま建てようとしている物ごとに足した物（待ちの内訳。区切り 7）
+    let curKey = '人口待ち';
+    const tick = sec => {
+      tBy[curKey] = (tBy[curKey] || 0) + sec;
+      const jobs = S.timers.jobs;
+      for (let t = 0; t < sec; t += 0.5) {
+        const ws = Tn.list().filter(b => b.t === 'workshop'), pre = ws.map(b => [Tn.workSt(b), jobs[b.id], b.mk]);
+        ws.forEach((b, i) => { wsState[pre[i][0]] = (wsState[pre[i][0]] || 0) + 0.5; });
+        MZ.tick(0.5);
+        ws.forEach((b, i) => { if (pre[i][0] === 'run' && pre[i][1] !== undefined && pre[i][1] <= 0.5 && jobs[b.id] > pre[i][1] + 1) wsCnt[pre[i][2]] = (wsCnt[pre[i][2]] || 0) + 1; });
+      }
+      st.tickSec += sec;
+    };
     const stand = (x, z) => { P.x = x; P.z = z; P.yaw = 0; P.pitch = 0; };
     const RAW = { grass: ['bush'], stick: ['bush', 'tree'], stone: ['stone', 'rock'], log: ['tree'], clay: ['clay'], ore: ['iron'] };
     const PRODUCER = { log: ['lumber'], stick: ['lumber'], stone: ['quarry'], clay: ['claypit'], ore: ['mine'] };
@@ -3010,13 +3023,136 @@ const HELPERS = () => {
         /* 条件ごとの今の数と、足す建物（同じ数なら この順） */
         const lim = [['home', I.homeSum, 'apartment'], ['water', I.water, 'watertower'], ['food', I.food, 'farm'], ['power', I.power, 'powerplant'], ['school', I.school, 'school'], ['shop', I.shop, 'shopAve']];
         let f = null; lim.forEach(x => { if (x[1] < G && (f === null || x[1] < f[1])) f = x; });
+        curKey = '人口待ち';
         if (f === null || S.pop < Math.min(G, I.come) - 8) { tick(30); if (f === null || S.pop < Math.min(G, I.come) - 8) continue; }
         build(f[2]);
         if (iter % 20 === 0) log.push('iter' + iter + ' pop' + S.pop + ' st' + S.stage + ' t' + Math.round(st.tickSec) + ' hits' + st.hits + ' ' + f[0]);
       }
       return iter;
     }
-    window.PL = { st, log, tick, run200, run1000, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
+
+    /* ---- 区切り 7：人口 1000 → 5000（大都市）。材料の大半は工房（WS7 軒）でつくる。大通りの通りは、小屋の道の北の端（舗装道路の通り gz=48 の東の端）から北へ幹線（gx 117〜119）を引き、
+       横の通り（gz=6・21・36）を西へ。通りに面した側（帯）に、住宅ビル・公園・商業ビルなどを東から西へ詰めて並べる ---- */
+    const WANT7 = { lumber: 3, claypit: 3, quarry: 4, mine: 2, storehouse: 3, workshop: 7 };
+    const CRAFTED = ['concrete', 'steel', 'glass', 'brick', 'plank', 'ingot', 'rope'];
+    const recOf = k => MZ.RECIPES.find(r => r.key === k);
+    /* 工房のつくる物の割り当て：want（持ち物でほしい数）に足りない分を、つくる回数にして、工房を回数に比例して配る。いま動いている物はできるだけ変えない */
+    function wsAssign(want) {
+      const def = {}; CRAFTED.forEach(k => { def[k] = Math.max(0, (want[k] || 0) - S.inv[k]); });
+      const crafts = {};
+      ['steel', 'glass', 'concrete', 'brick', 'plank', 'rope'].forEach(k => { if (def[k] > 0) crafts[k] = Math.ceil(def[k] / recOf(k).give[k]); });
+      const ing = Math.max(0, (want.ingot || 0) + 2 * (crafts.steel || 0) - S.inv.ingot); if (ing > 0) crafts.ingot = ing;
+      const ws = Tn.list().filter(b => b.t === 'workshop'), prods = Object.keys(crafts).sort((a, b) => crafts[b] - crafts[a]);
+      if (!ws.length || !prods.length) return;
+      const desired = {}; prods.slice(0, ws.length).forEach(k => { desired[k] = 1; });
+      for (let left = ws.length - Object.keys(desired).length; left > 0; left--) {
+        let bk = null; Object.keys(desired).forEach(k => { if (bk === null || crafts[k] / desired[k] > crafts[bk] / desired[bk]) bk = k; });
+        desired[bk]++;
+      }
+      const todo = [];
+      ws.forEach(b => { if (b.mk && desired[b.mk] > 0) desired[b.mk]--; else todo.push(b); });
+      todo.forEach(b => { const k = Object.keys(desired).find(x => desired[x] > 0); if (k) { desired[k]--; if (b.mk !== k) MZ.setMake(b.id, k); } });
+    }
+    /* 材料をそろえる：工房が WANT7.workshop 軒そろったら、つくる材料は工房に任せて待つ（待つ間は工房の割り当てを毎回直す）。そろうまでは手でつくる（MZ.craft）。
+       もとの材料（石・原木・粘土・鉄鉱石など）は、自動の仕事場を待つ（なければ手でたたく） */
+    function procure7(cost) {
+      const crafted = {}, raw = {};
+      Object.keys(cost).forEach(k => { (CRAFTED.indexOf(k) >= 0 ? crafted : raw)[k] = cost[k]; });
+      if (count('workshop') >= WANT7.workshop) {   // 工房がそろってから
+        let w = 0;
+        while (Object.keys(crafted).some(k => S.inv[k] < crafted[k])) {
+          tooLong(); if (w++ > 3000) throw new Error('工房を待ちすぎ ' + JSON.stringify(crafted) + ' ' + JSON.stringify(S.inv));
+          wsAssign(crafted); tick(30);
+        }
+        Object.keys(raw).forEach(k => need(k, raw[k]));
+      } else {
+        for (let q = 0; q < 6 && !MZ.afford(cost); q++) Object.keys(cost).forEach(k => need(k, cost[k]));
+      }
+      if (!MZ.afford(cost)) { for (let q = 0; q < 6 && !MZ.afford(cost); q++) Object.keys(cost).forEach(k => need(k, cost[k])); }
+      if (!MZ.afford(cost)) throw new Error('材料が足りない ' + JSON.stringify(cost) + ' ' + JSON.stringify(S.inv));
+    }
+    const TRUNK = 117;   // 幹線の左端の gx（3 マス。gx 117〜119）。南の端は gz=45（舗装道路の通りの gz=48 のすぐ北）
+    function layAve7(row, gxLeft) {
+      const cells = [];
+      for (let z = 45; z >= row; z -= 3) cells.push([TRUNK, z]);
+      for (let x = TRUNK - 3; x >= TRUNK - 3 * Math.ceil((TRUNK - gxLeft) / 3); x -= 3) cells.push([x, row]);
+      const todo = cells.filter(c => !W.owner[MZ.ci(c[0], c[1])]);
+      for (let i = 0; i < todo.length; i += 8) {
+        const part = todo.slice(i, i + 8);
+        procure7({ stone: B.avenue.cost.stone * part.length, concrete: B.avenue.cost.concrete * part.length });
+        part.forEach(c => { if (!doPlace('avenue', c[0], c[1], 0)) throw new Error('大通りが置けない ' + c); });
+      }
+    }
+    /* 帯：row の通りの北側（north）か南側。cur は次に使える右端の gx（西へ詰める） */
+    const STRIP = { T1: { row: 21, north: true }, T2: { row: 6, north: false }, T3: { row: 6, north: true }, M1: { row: 21, north: false }, M2: { row: 36, north: true }, B1: { row: 36, north: false } };
+    Object.keys(STRIP).forEach(k => { STRIP[k].cur = TRUNK - 1; STRIP[k].seq = 0; });
+    const stripPos = (s, w) => ({ gx: s.cur - w + 1, gz: s.north ? s.row - w : s.row + 3 });
+    function putStrip(name, key) {
+      const s = STRIP[name], w = B[key].w, p = stripPos(s, w);
+      if (p.gx < 3) return false;
+      layAve7(s.row, p.gx);
+      procure7(B[key].cost);
+      if (!doPlace(key, p.gx, p.gz, 0)) throw new Error('帯に置けない ' + key + ' ' + name + ' ' + p.gx + ',' + p.gz);
+      s.cur = p.gx - 1; return true;
+    }
+    function buildTower() {   // 帯は 公園・住宅ビル・住宅ビル の繰り返し（どの住宅ビルも公園に面する）
+      for (const n of ['T1', 'T2', 'T3']) {
+        const s = STRIP[n];
+        for (;;) {
+          const item = ['park', 'tower', 'tower'][s.seq % 3];
+          if (stripPos(s, B[item].w).gx < 3 || !putStrip(n, item)) break;
+          s.seq++;
+          if (item === 'tower') return true;
+        }
+      }
+      throw new Error('住宅ビルの場所がない');
+    }
+    function buildMisc(key) {
+      for (const n of ['M1', 'M2']) { if (stripPos(STRIP[n], B[key].w).gx >= 3 && putStrip(n, key)) return true; }
+      throw new Error('置き場所がない ' + key);
+    }
+    function build7(key) {
+      const d = B[key]; curKey = key;
+      while (S.stage < (d.stage || 0)) { tooLong(); tick(30); }
+      if (key === 'tower') return buildTower();
+      if (['office', 'waterworks', 'market', 'bigpower', 'highschool'].indexOf(key) >= 0) return buildMisc(key);
+      if (key === 'depot' || key === 'busstop') return putStrip('B1', key);
+      procure7(d.cost); return placeZone(key);
+    }
+    function infra7() {
+      infra();
+      Object.keys(WANT7).forEach(k => { while (count(k) < WANT7[k]) { build7(k); log.push(k + '@' + Math.round(st.tickSec)); } });
+    }
+    function run5000(opt) {
+      Object.assign(WANT7, (opt && opt.want) || {});   // 環境変数 WANT7（JSON）で、仕事場の数を変えて試せる
+      waitLimit = 600; PRODUCER.grass = ['bigfield', 'farm'];
+      let iter = 0, bikeAt = null;
+      while (!(S.stage >= 5 && S.pop >= 5000) && iter++ < 3000) {
+        tooLong();
+        infra7();
+        if (S.tools.axe < 3) ensureTool('axe', 3);
+        if (S.tools.pick < 3) ensureTool('pick', 3);   // 目標の「鉄の道具をそろえよう」。手でたたく回数もへる
+        if (!S.tools.bike) { ensureTool('bike', 1); MZ.ride(true); bikeAt = Math.round(st.tickSec); log.push('自転車@' + bikeAt); }
+        const I = Tn.info, G = 5000;
+        const lim = [['home', I.homeSum, 'tower'], ['water', I.water, 'waterworks'], ['food', I.food, 'market'], ['power', I.power, 'bigpower'], ['school', I.school, 'highschool'], ['shop', I.shop, 'office'], ['transit', I.transit, I.stopsAll >= I.depotCap ? 'depot' : 'busstop']];
+        let f = null; lim.forEach(x => { if (x[1] < G && (f === null || x[1] < f[1])) f = x; });
+        curKey = '人口待ち';
+        if (f === null) { tick(30); continue; }   // 全部の条件が 5000 になったら、人口が 5000 になるまで待つ。それまでは、人口を待たずに次を建てる（遊ぶ人も、人が来るのを待たずに建てつづける）
+        build7(f[2]);
+        if (iter % 20 === 0) log.push('iter' + iter + ' pop' + S.pop + ' st' + S.stage + ' t' + Math.round(st.tickSec) + ' hits' + st.hits + ' ' + f[0]);
+      }
+      /* 人口 5000 になっても、電気・学校・交通のどれかが 5000 ちょうどだと、来る上限に当たっていて目標が「～を建てよう」のまま。目標が最後（「ここまでが今の版です」）になるまで、当たっている物を 1 つずつ足す */
+      let extra = 0;
+      for (; extra < 6 && MZ.currentGoal() !== 'ここまでが今の版です'; extra++) {
+        const I = Tn.info, on = [[I.power, 'bigpower'], [I.school, 'highschool'], [I.transit, I.stopsAll >= I.depotCap ? 'depot' : 'busstop']].filter(x => x[0] === I.come);
+        if (!on.length) break;
+        on.forEach(x => build7(x[1]));
+        tick(30);
+      }
+      log.push('最後の足し ' + extra + ' 回 @' + Math.round(st.tickSec));
+      return { iter, bikeAt, extra };
+    }
+    window.PL = { st, log, tick, run200, run1000, run5000, wsCnt, wsState, tBy, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
   };
   const playInfo = () => {
     const S = MZ.state, Tn = MZ.town, types = {}; Tn.list().forEach(b => { types[b.t] = (types[b.t] || 0) + 1; });
@@ -3028,7 +3164,7 @@ const HELPERS = () => {
     const R = await ev(a.pg, iter => Object.assign({ iter, log: PL.log.slice(-12), expanded: PL.expanded, eastIron: PL.eastIron }, PL.snapshot()), iter);
     return Object.assign(R, await ev(a.pg, playInfo));
   };
-  if (want(5) || want(6)) {
+  if (want(5) || want(6) || want(7)) {
   {
     const a = await open2({});
     await begin2(a.pg);
@@ -3047,14 +3183,15 @@ const HELPERS = () => {
     ok('通しの試験：たたく回数（種類ごと）は ' + JSON.stringify(R.byK) + (over.length ? '（200 回をこえた種類：' + over.join('・') + '）' : '（200 回をこえた種類は無い）') + (big.length ? '（300 回以上：' + big.join('・') + '）' : ''), true);
     ok('通しの試験：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     }
-    if (want(6)) {
-    cur = 6;
+    if (want(6) || want(7)) {
+    cur = want(6) ? 6 : 7;   // 7 だけのときも、6 と同じ進め方で人口 1000 まで進めてから始める（結果は出さない）
     const R5 = R, t1 = Date.now();
     const iter = await ev(a.pg, () => PL.run1000());
     const R6 = await ev(a.pg, () => PL.snapshot()), I6 = await ev(a.pg, playInfo);
     const d = (x, y) => { const o = {}; Object.keys(x).forEach(k => { const v = x[k] - (y[k] || 0); if (v) o[k] = v; }); return o; };
     const dBy = d(R6.byK, R5.byK), dTypes = d(R6.byT, R5.byT);
     const types = I6.types;
+    if (want(6)) {
     console.log('  区切り 6 の始め（＝区切り 5 の終わり）：人口 ' + R5.pop + '・段階 ' + R5.stage + '・区画 ' + R5.land + '・建物 ' + R5.total + '・時間 ' + Math.round(R5.tickSec));
     console.log('  通しの試験（区切り 6）：' + JSON.stringify({ iter, stage: I6.stage, pop: I6.pop, tickSecAll: Math.round(R6.tickSec), tickSec6: Math.round(R6.tickSec - R5.tickSec), hits6: R6.hits - R5.hits, byK6: dBy, byKall: R6.byK, crafts6: d(R6.crafts, R5.crafts), craftCalls6: R6.craftCalls - R5.craftCalls, waits6: R6.waits - R5.waits, placed6: dTypes, typesAll: types, total: I6.total, land: I6.land, used6: d(R6.used, R5.used), info: I6.info, inv: I6.inv }));
     console.log('  通しの試験の実時間 ' + ((Date.now() - t1) / 1000).toFixed(0) + ' 秒');
@@ -3064,6 +3201,33 @@ const HELPERS = () => {
     ok('通しの試験（6）：ゲームの中の時間 ' + Math.round(sec6) + ' 秒（' + (sec6 / 3600).toFixed(2) + ' 時間。目安は 4 時間以内）', true);
     ok('通しの試験（6）：建てた物 ' + JSON.stringify(dTypes) + '・区画 ' + I6.land + '・材料の使った量 ' + JSON.stringify(d(R6.used, R5.used)), true);
     ok('通しの試験（6）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    }
+    }
+    if (want(7)) {
+    cur = 7;
+    const t7 = Date.now();
+    const R6 = await ev(a.pg, () => PL.snapshot()), I6 = await ev(a.pg, playInfo);
+    console.log('  区切り 7 の始め（＝区切り 6 の終わり）：人口 ' + I6.pop + '・段階 ' + I6.stage + '・区画 ' + I6.land + '・建物 ' + I6.total + '・時間 ' + Math.round(R6.tickSec));
+    const W6 = await ev(a.pg, () => JSON.parse(JSON.stringify({ c: PL.wsCnt, s: PL.wsState })));
+    const run7 = await ev(a.pg, w => PL.run5000({ want: w }), process.env.WANT7 ? JSON.parse(process.env.WANT7) : {});
+    const R7 = await ev(a.pg, () => PL.snapshot()), I7 = await ev(a.pg, playInfo);
+    const X = await ev(a.pg, () => ({ wsCnt: PL.wsCnt, wsState: PL.wsState, tBy: PL.tBy, log: PL.log.slice(-40), goal: MZ.currentGoal(), riding: !!MZ.player.riding, bike: MZ.state.tools.bike, tr: { transit: MZ.town.info.transit, stops: MZ.town.info.stops, stopsAll: MZ.town.info.stopsAll, depotCap: MZ.town.info.depotCap }, every: MZ.BUILDS.workshop.every }), null);
+    const d = (x, y) => { const o = {}; Object.keys(x).forEach(k => { const v = x[k] - (y[k] || 0); if (v) o[k] = v; }); return o; };
+    const dBy = d(R7.byK, R6.byK), dTypes = d(R7.byT, R6.byT), types = I7.types;
+    const sec7 = R7.tickSec - R6.tickSec, over = Object.keys(dBy).filter(k => dBy[k] > 200);
+    const wsCrafts = d(X.wsCnt, W6.c), wsStateSec = {}; Object.keys(X.wsState).forEach(k => { wsStateSec[k] = Math.round(X.wsState[k] - (W6.s[k] || 0)); });
+    console.log('  通しの試験（区切り 7）：' + JSON.stringify({ run7, stage: I7.stage, pop: I7.pop, tickSecAll: Math.round(R7.tickSec), tickSec7: Math.round(sec7), hits7: R7.hits - R6.hits, byK7: dBy, byKall: R7.byK, handCrafts7: d(R7.crafts, R6.crafts), craftCalls7: R7.craftCalls - R6.craftCalls, wsCrafts: wsCrafts, wsStateSec: wsStateSec, tBy: X.tBy, waits7: R7.waits - R6.waits, placed7: dTypes, typesAll: types, total: I7.total, land: I7.land, used7: d(R7.used, R6.used), info: I7.info, tr: X.tr, inv: I7.inv, goal: X.goal, riding: X.riding, bike: X.bike }));
+    console.log('  log：' + JSON.stringify(X.log));
+    console.log('  通しの試験の実時間 ' + ((Date.now() - t7) / 1000).toFixed(0) + ' 秒');
+    ok('通しの試験（7）：人口 1000 から 5000・大都市（段階 5）まで行ける（人口 ' + I7.pop + '・段階 ' + I7.stage + '）', I7.stage === 5 && I7.pop >= 5000, JSON.stringify([I7.stage, I7.pop, run7]));
+    ok('通しの試験（7）：目標が「ここまでが今の版です」になった', X.goal === 'ここまでが今の版です', X.goal);
+    ok('通しの試験（7）：手でたたく回数 ' + (R7.hits - R6.hits) + '・種類ごと ' + JSON.stringify(dBy) + (over.length ? '（200 回をこえた種類：' + over.join('・') + '）' : '（どの採れる物も 200 回以下）') + '（目安）', true);
+    ok('通しの試験（7）：ゲームの中の時間 ' + Math.round(sec7) + ' 秒（' + (sec7 / 3600).toFixed(2) + ' 時間。目安は 5 時間以内）', true);
+    ok('通しの試験（7）：工房 ' + (types.workshop || 0) + ' 軒・手でつくった回数 ' + JSON.stringify(d(R7.crafts, R6.crafts)) + '（呼び出し ' + (R7.craftCalls - R6.craftCalls) + '）・工房でつくった回数 ' + JSON.stringify(wsCrafts) + '・工房の秒（のべ。状態ごと）' + JSON.stringify(wsStateSec), true);
+    ok('通しの試験（7）：建てた物 ' + JSON.stringify(dTypes) + '・区画 ' + I7.land + '・材料の使った量 ' + JSON.stringify(d(R7.used, R6.used)), true);
+    ok('通しの試験（7）：終わりの 7 項目 ' + JSON.stringify(I7.info) + '・交通 ' + JSON.stringify(X.tr), I7.info.home >= 5000 && I7.info.water >= 5000 && I7.info.food >= 5000 && I7.info.shop >= 5000 && I7.info.power >= 5000 && I7.info.school >= 5000 && X.tr.transit >= 5000, '');
+    ok('通しの試験（7）：自転車を作って乗った（持っている ' + X.bike + '）', X.bike === 1, '');
+    ok('通しの試験（7）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     }
     await a.c.close();
   }

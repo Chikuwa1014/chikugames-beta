@@ -3,7 +3,7 @@
 (function () {
   const MZ = window.MZ = window.MZ || {};
   MZ.GAME = 'machizukuri';
-  MZ.VERSION = 'β0.4.0';
+  MZ.VERSION = 'β0.5.0';
   MZ.SAVE_KEY = 'machizukuri-save';
   MZ.SAVE_V = 4;
 
@@ -35,7 +35,8 @@
     busSpeed: 8,      // バスの速さ（m/s。見た目だけの乗り物）
     busStop: 5,       // バス停の前で止まる秒
     busGap: 6,        // 前（m）に主人公がいるとバスが止まる距離
-    busLane: 1.1,     // 車線（進む向きの右側。部品の中心からの m）
+    busLane: 1.0,     // 車線（進む向きの右側。部品の中心からの m。β0.5.0 区切り 6 で 1.1 から 1.0。バスの右端が大通りの歩道の縁（中心から 2.25m）に収まる）
+    busWidth: 2.5,    // バス（GLB）の幅の上限（m。これより広いときは横だけ縮める）
     townStage: 3,     // 「町」の段階の番号（HUD の電気・学校を出す・移住の間かくを変える）
     villageStage: 2,  // 「村」の段階の番号（STAGES の番号。HUD の「店」を出す・移住の間かくを変える）
     baseWater: 0, baseFood: 0, // 井戸・畑がなくてもまかなえる人数（0：井戸も畑もなければ人は来ない）
@@ -125,7 +126,7 @@
     bhouse: { name: 'れんがの家', w: 2, solid: true,  cost: { brick: 12, plank: 6, ingot: 2 }, home: 4, stage: 1, note: '4人が住める' },
     quarry: { name: '採石場',     w: 2, solid: true,  cost: { plank: 12, ingot: 4, rope: 4 }, stage: 2, jobs: 3, makes: { stone: 3 }, every: 30, note: '住民3人で石を自動でつくる' },
     claypit: { name: '粘土採り場', w: 2, solid: true, cost: { plank: 10, stone: 8, rope: 2 }, stage: 2, jobs: 2, makes: { clay: 2 }, every: 30, note: '住民2人で粘土を自動でつくる' },
-    workshop: { name: '工房',     w: 2, solid: true,  cost: { brick: 16, plank: 12, ingot: 4 }, stage: 2, jobs: 3, every: 25, smoke: true, smokeAt: [-1.48, 5.5, 0.3], craft: ['plank', 'brick', 'ingot', 'rope', 'concrete', 'steel', 'glass'], note: '住民3人で、えらんだ材料を自動でつくる' },
+    workshop: { name: '工房',     w: 2, solid: true,  cost: { brick: 16, plank: 12, ingot: 4 }, stage: 2, jobs: 3, every: 18, smoke: true, smokeAt: [-1.48, 5.5, 0.3], craft: ['plank', 'brick', 'ingot', 'rope', 'concrete', 'steel', 'glass'], note: '住民3人で、えらんだ材料を自動でつくる' },
     shop:   { name: '商店',       w: 2, solid: true,  cost: { brick: 20, plank: 16, ingot: 4 }, stage: 2, shop: 30, pavedShop: 60, staff: 2, note: '30人分の店。舗装道路に面すると 60 人分' },
     storehouse: { name: '倉庫',   w: 3, solid: true,  cost: { brick: 24, plank: 24, ingot: 6 }, stage: 2, store: 150, note: '自動でたまる上限が 150 ふえる' },
     /* β0.4.0 区切り 2：町の建物 6 種と鉱山（村）。見た目はコードの形（GLB は区切り 4） */

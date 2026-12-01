@@ -98,7 +98,7 @@
   /* 乗り物の GLB が届いた（画質を変えて片づけた）ときに、使う側（バス・自転車）へ知らせる */
   function vehChanged() { VH.ver = (VH.ver || 0) + 1; if (G.bus && G.bus.relook) G.bus.relook(); if (MZ.player && MZ.player.relookBike) MZ.player.relookBike(); }
   /* 乗り物の根（TransformNode）。level（'near'|'far'|'xfar'）が読めていなければ null。
-     根の metadata：parts（部品の節。車輪・crank・bar の名前 → TransformNode）、marks（根からの位置 seat・gripL/R・pedalL/R・crank・bar など。Vector3）、len（全長）、wheelR（車輪の半径）、glb（level） */
+     根の metadata：parts（部品の節。車輪・crank・bar の名前 → TransformNode）、marks（根からの位置 seat・gripL/R・pedalL/R・crank・bar など。Vector3）、len（全長）、width（幅。部品の x の範囲）、wheelR（車輪の半径）、glb（level） */
   function vehicle(key, level) {
     const d = G.VEHICLE_MODELS[key], g = VH[key], ms = g && g[level];
     if (!d || !ms || !ms.length) return null;
@@ -119,9 +119,9 @@
       if (level === 'near' && G.post) G.post.addCaster(c);
     });
     /* 長さ・車輪の半径（バス）：メッシュの範囲から */
-    let zmin = 1e9, zmax = -1e9, wr = 0;
-    ms.forEach(m => { const b = m.getBoundingInfo().boundingBox; zmin = Math.min(zmin, b.minimum.z); zmax = Math.max(zmax, b.maximum.z); if (inPart(m) && /^wheel/.test(inPart(m))) wr = Math.max(wr, (b.maximum.y - b.minimum.y) / 2); });
-    root.metadata = { parts, marks, len: zmax - zmin, wheelR: wr || 0.5, glb: level };
+    let zmin = 1e9, zmax = -1e9, xmin = 1e9, xmax = -1e9, wr = 0;
+    ms.forEach(m => { const b = m.getBoundingInfo().boundingBox; zmin = Math.min(zmin, b.minimum.z); zmax = Math.max(zmax, b.maximum.z); xmin = Math.min(xmin, b.minimum.x); xmax = Math.max(xmax, b.maximum.x); if (inPart(m) && /^wheel/.test(inPart(m))) wr = Math.max(wr, (b.maximum.y - b.minimum.y) / 2); });
+    root.metadata = { parts, marks, len: zmax - zmin, width: xmax - xmin, wheelR: wr || 0.5, glb: level };
     root.setEnabled(false);
     return root;
   }
