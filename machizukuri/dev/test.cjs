@@ -3220,6 +3220,11 @@ const HELPERS = () => {
     console.log('  log：' + JSON.stringify(X.log));
     console.log('  通しの試験の実時間 ' + ((Date.now() - t7) / 1000).toFixed(0) + ' 秒');
     ok('通しの試験（7）：人口 1000 から 5000・大都市（段階 5）まで行ける（人口 ' + I7.pop + '・段階 ' + I7.stage + '）', I7.stage === 5 && I7.pop >= 5000, JSON.stringify([I7.stage, I7.pop, run7]));
+    if (process.env.DUMP7) {   // 確認用の街（shiken/）に使う保存を書き出す（試験の数には入れない）
+      const sv = await ev(a.pg, () => JSON.stringify(CG.save.wrap(MZ.state, MZ.SAVE_V)), null);
+      require('fs').writeFileSync(process.env.DUMP7, sv);
+      console.log('  保存を書き出した：' + process.env.DUMP7 + '（' + sv.length + ' 文字）');
+    }
     ok('通しの試験（7）：目標が「ここまでが今の版です」になった', X.goal === 'ここまでが今の版です', X.goal);
     ok('通しの試験（7）：手でたたく回数 ' + (R7.hits - R6.hits) + '・種類ごと ' + JSON.stringify(dBy) + (over.length ? '（200 回をこえた種類：' + over.join('・') + '）' : '（どの採れる物も 200 回以下）') + '（目安）', true);
     ok('通しの試験（7）：ゲームの中の時間 ' + Math.round(sec7) + ' 秒（' + (sec7 / 3600).toFixed(2) + ' 時間。目安は 5 時間以内）', true);
