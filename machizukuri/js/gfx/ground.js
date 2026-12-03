@@ -41,6 +41,11 @@
      ビット：1＝東（+x）・2＝西・4＝北（+z）・8＝南。大通りは白い中央線（マスの中心から出る向き）、公園は小道。
      A の値：舗装道路 110・大通り 120〜135（120 ＋ ビット）・公園 20〜35（20 ＋ ビット）・石畳 255・無し 0 */
   const AV_A = 120, PK_A = 20;
+  /* 敷地の地面（β0.5.0 の直し。建物の表の lot）：建物のマスと、そのまわり LOT_R マスの空いたマスに敷く。A＝42 コンクリートの打ちっぱなし・44 アスファルト・46 玉砂利・48 芝生（公園の 20〜35 と舗装道路の 110 の間。写真の sampler は足さない） */
+  const LOT_R = 2;   // 建物のまわりに敷くマスの数（4m）
+  const LOT_A = { concrete: 42, asphalt: 44, gravel: 46, lawn: 48 };
+  const lotOfCell = (gx, gz) => { const ci = MZ.ci(gx, gz); if (ci < 0) return 0; const id = MZ.world.owner[ci]; if (!id) return 0; const b = MZ.town.byId[id], d = b && MZ.BUILDS[b.t]; return (d && d.lot && LOT_A[d.lot]) || 0; };
+  const lotAt = ci => { const a = mark.data[ci * 4 + 3]; return a >= 41 && a <= 50; };
   const wideAt = (gx, gz) => { const ci = MZ.ci(gx, gz); if (ci < 0) return false; const id = MZ.world.owner[ci]; if (!id) return false; const b = MZ.town.byId[id]; return !!(b && MZ.BUILDS[b.t].wide); };
   /* 建物 b（大通り・公園）の中のマス (gx,gz) の線のビット。大通りは、4 辺の中央のすぐ外のマスが大通りか（つながり）で決める：
      3 方向以上（交差点）は線なし、2 方向が一直線ならその向き、曲がり角は L 字、行き止まり（1 方向）はつながった向きの線、つながりなしは置いたときの向き r（偶数は南北、奇数は東西） */
@@ -79,11 +84,17 @@
       const bd = MZ.town.byId[MZ.world.owner[MZ.ci(gx, gz)]];
       mark.data[o + 3] = (k === 6 ? AV_A : PK_A) + lineBits(bd, gx, gz);
     }
+    if (k === 3) { const la = lotOfCell(gx, gz); if (la) mark.data[o + 3] = la; }
+    else if (k === 0 && MZ.landAt(gx, gz)) {   // 空いたマス：LOT_R マス以内の建物に敷地の地面があれば同じ物を敷く
+      let la = 0;
+      for (let dz = -LOT_R; dz <= LOT_R && !la; dz++) for (let dx = -LOT_R; dx <= LOT_R && !la; dx++) la = lotOfCell(gx + dx, gz + dz);
+      if (la) mark.data[o + 3] = la;
+    }
   }
   /* 建物 b（x,z は左上のマス、w マス四方）のまわりの表だけ書きかえる。呼ぶのは owner を直したあと */
   function markBuilding(b) {
     const w = MZ.BUILDS[b.t].w, g = MZ.town.gpos(b);
-    for (let gz = g[1] - 2; gz < g[1] + w + 2; gz++) for (let gx = g[0] - 2; gx < g[0] + w + 2; gx++) {
+    for (let gz = g[1] - 2 - LOT_R; gz < g[1] + w + 2 + LOT_R; gz++) for (let gx = g[0] - 2 - LOT_R; gx < g[0] + w + 2 + LOT_R; gx++) {
       if (MZ.inWorld(gx, gz)) writeCell(gx, gz);
     }
     /* 大通りは、となりの大通りの中央線がつながりで変わる（交差点・曲がり角・行き止まり）ので、となりの大通りの全部のマスも書き直す */
@@ -353,6 +364,52 @@
                   float pth = max(max(bE * step(-hw, lp.x), bW * step(lp.x, hw)) * az, max(bN * step(-hw, lp.y), bS * step(lp.y, hw)) * ax);
                   vec3 sand = vec3(0.34, 0.28, 0.19) * (0.85 + 0.3 * gN(wp * 11.0));
                   col = mix(col, sand, pth);
+                }
+                /* 敷地の地面：A が 42（コンクリートの打ちっぱなし）・44（アスファルト）・46（玉砂利）・48（芝生）。写真は舗装道路のアスファルトだけ使い回す */
+                if (a0 > 0.162 && a0 < 0.196) {
+                  vec2 lp = wp - cc;
+                  float code = floor(a0 * 255.0 + 0.5);
+                  float fine = gN(wp * 9.0) * 0.5 + gN(wp * 31.0) * 0.5;
+                  vec3 lc; bool soft = false;
+                  if (code < 43.0) {
+                    /* 打ちっぱなし：3m 目地・型枠の小さな穴・うすいしみ */
+                    vec2 jf = abs(fract(wp / 3.0) - 0.5);
+                    float joint = smoothstep(0.484, 0.5, max(jf.x, jf.y));
+                    vec2 hf = abs(fract(wp / 1.5) - 0.5);
+                    float hole = 1.0 - smoothstep(0.0, 0.025, length(hf - 0.25));
+                    lc = vec3(0.43, 0.425, 0.405) * (0.9 + 0.14 * fine) * (0.86 + 0.18 * gN(wp * 0.35)) * (1.0 - 0.3 * joint) * (1.0 - 0.25 * hole);
+                  } else if (code < 45.0) {
+                    lc = vec3(0.155, 0.16, 0.168) * (0.78 + 0.44 * fine) * (0.92 + 0.16 * gN(wp * 1.7));
+                    #ifdef GASPH
+                    float k = floor(gH(floor(wp / 2.0)) * 4.0);
+                    lc = toLinearSpace(texture2D(gAspSampler, gRot(lp, k) * 0.5 + 0.5).rgb) * (0.92 + 0.16 * gN(wp * 1.7));
+                    #endif
+                    /* 駐車の白い線（4m おき） */
+                    float pl = 1.0 - smoothstep(0.05, 0.08, abs(fract(wp.x / 4.0) - 0.5) * 4.0);
+                    lc = mix(lc, vec3(0.78, 0.77, 0.72), pl * 0.6 * step(0.5, fract(wp.y / 12.0)));
+                  } else if (code < 47.0) {
+                    /* 玉砂利：細かい粒の明暗 */
+                    float s1 = gN(wp * 23.0), s2 = gN(wp * 61.0 + 3.1), s3 = gN(wp * 140.0 + 7.3);
+                    lc = mix(vec3(0.30, 0.29, 0.27), vec3(0.55, 0.53, 0.49), smoothstep(0.3, 0.8, s1 * 0.4 + s2 * 0.35 + s3 * 0.25)) * (0.85 + 0.15 * gN(wp * 0.5));
+                    soft = true;
+                  } else {
+                    float g1 = gN(wp * 4.0) * 0.5 + gN(wp * 13.0) * 0.5;
+                    lc = vec3(0.115, 0.215, 0.07) * (0.8 + 0.5 * g1) * (0.92 + 0.16 * gN(wp * 0.9));
+                    soft = true;
+                  }
+                  /* 敷地でないとなりの側：コンクリート・アスファルトは縁 0.15m を少し暗く（縁石）、玉砂利・芝生は土との境をノイズでくずす */
+                  float inside = 1.0, ed = 0.0;
+                  vec2 nbr[4]; nbr[0] = vec2(2.0, 0.0); nbr[1] = vec2(-2.0, 0.0); nbr[2] = vec2(0.0, 2.0); nbr[3] = vec2(0.0, -2.0);
+                  for (int i = 0; i < 4; i++) {
+                    vec2 q = cc + nbr[i];
+                    vec4 nm = (abs(q.x) < ${MK_HALF} && abs(q.y) < ${MK_HALF}) ? texture2D(gMarkSampler, (q + ${MK_HALF}) / ${MK_SPAN}) : vec4(0.0);
+                    if (nm.a > 0.162 && nm.a < 0.196) continue;
+                    if (nm.a > 0.2 && nm.a < 0.7) continue;   // 舗装道路・大通りとの間は、道の側が縁石・歩道を描く
+                    float d = 1.0 - dot(lp, nbr[i]) * 0.5;
+                    if (soft) inside = min(inside, smoothstep(0.0, 0.35, d + (nb - 0.5) * 0.7));
+                    else ed = max(ed, 1.0 - smoothstep(0.0, 0.15, d));
+                  }
+                  col = mix(col, lc * mix(1.0, 0.72, ed), inside);
                 }
               }
               surfaceAlbedo = col;
@@ -632,5 +689,5 @@
     /* 柵の外の木・草のかたまりは、画質で数を変える（予算のため） */
     (G.ground.outskirts || []).forEach(m => { m.thinInstanceCount = Math.round(m.metadata.cap * q.outer); });
   }
-  G.ground = { init, mark: markBuilding, markAll, markChunk, setPhoto, apply, rebuild, hOut, hAt: () => 0, data: mark, rect: R, fenceCount: 0 };
+  G.ground = { init, mark: markBuilding, markAll, markChunk, setPhoto, apply, rebuild, hOut, hAt: () => 0, data: mark, rect: R, fenceCount: 0, lotAt };
 })();

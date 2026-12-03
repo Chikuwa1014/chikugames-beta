@@ -139,14 +139,14 @@
     mine: { name: '鉱山', w: 3, solid: true, cost: { plank: 30, brick: 20, ingot: 6, rope: 6 }, stage: 2, jobs: 5, makes: { ore: 4 }, every: 30, note: '住民 5 人で鉄鉱石を自動でつくる' },
     /* β0.5.0 区切り 2：都市の建物 10 種（段階 4＝都市）。見た目はコードの形（GLB は区切り 5）。staff は歩く姿と表示だけ（人口からは引かない） */
     avenue: { name: '大通り', w: 3, solid: false, cost: { stone: 8, concrete: 6 }, stage: 4, road: true, pave: 2, paved: true, wide: true, note: '幅 6m の広い道。土の道・石畳・舗装道路とつながる。面した家は 2 人多く住める。住宅ビル・商業ビル・バス停はこれに面す' },
-    tower: { name: '住宅ビル', w: 6, solid: true, cost: { concrete: 60, brick: 20, glass: 12, steel: 8 }, stage: 4, home: 120, needWide: true, note: '120 人が住める（10 階建て）。小屋までつながった大通りに面していないと人が来ない' },
-    office: { name: '商業ビル', w: 4, solid: true, cost: { concrete: 40, glass: 16, steel: 6 }, stage: 4, shop: 300, needWide: true, note: '300 人分の店。大通りに面していないと数えない' },
-    waterworks: { name: '浄水場', w: 4, solid: true, cost: { concrete: 50, stone: 30, steel: 6 }, stage: 4, water: 600, staff: 3, note: '600 人分の水' },
-    market: { name: '市場', w: 4, solid: true, cost: { plank: 30, concrete: 20, steel: 4 }, stage: 4, food: 500, staff: 3, note: '500 人分の食料' },
-    bigpower: { name: '大きな発電所', w: 4, solid: true, cost: { concrete: 60, brick: 30, steel: 20 }, stage: 4, power: 1000, staff: 4, smoke: true, smokeAt: [[-1.8, 27.3, 2.0], [1.8, 27.3, 2.0]], note: '1000 人分の電気。煙突 2 本から煙' },
-    highschool: { name: '高校', w: 4, solid: true, cost: { concrete: 40, brick: 30, plank: 20, glass: 12 }, stage: 4, school: 600, staff: 4, note: '600 人分の学校' },
-    busstop: { name: 'バス停', w: 1, solid: true, cost: { steel: 2, glass: 2 }, stage: 4, transit: 150, note: '大通りに面して置く。交通が 150 人分ふえる（バスの車庫 1 つにつき 12 こまで）' },
-    depot: { name: 'バスの車庫', w: 4, solid: true, cost: { concrete: 40, steel: 16 }, stage: 4, depot: 12, buses: 4, staff: 3, note: 'バスが出る所（4 台）。バス停を 12 こまで数える。大通りに面して置く' },
+    tower: { name: '住宅ビル', w: 6, solid: true, cost: { concrete: 60, brick: 20, glass: 12, steel: 8 }, lot: 'concrete', stage: 4, home: 120, needWide: true, note: '120 人が住める（10 階建て）。小屋までつながった大通りに面していないと人が来ない' },
+    office: { name: '商業ビル', w: 4, solid: true, cost: { concrete: 40, glass: 16, steel: 6 }, lot: 'concrete', stage: 4, shop: 300, needWide: true, note: '300 人分の店。大通りに面していないと数えない' },
+    waterworks: { name: '浄水場', w: 4, solid: true, cost: { concrete: 50, stone: 30, steel: 6 }, lot: 'gravel', stage: 4, water: 600, staff: 3, note: '600 人分の水' },
+    market: { name: '市場', w: 4, solid: true, cost: { plank: 30, concrete: 20, steel: 4 }, lot: 'concrete', stage: 4, food: 500, staff: 3, note: '500 人分の食料' },
+    bigpower: { name: '大きな発電所', w: 4, solid: true, cost: { concrete: 60, brick: 30, steel: 20 }, lot: 'concrete', stage: 4, power: 1000, staff: 4, smoke: true, smokeAt: [[-1.8, 27.3, 2.0], [1.8, 27.3, 2.0]], note: '1000 人分の電気。煙突 2 本から煙' },
+    highschool: { name: '高校', w: 4, solid: true, cost: { concrete: 40, brick: 30, plank: 20, glass: 12 }, lot: 'concrete', stage: 4, school: 600, staff: 4, note: '600 人分の学校' },
+    busstop: { name: 'バス停', w: 1, solid: true, cost: { steel: 2, glass: 2 }, lot: 'concrete', stage: 4, transit: 150, note: '大通りに面して置く。交通が 150 人分ふえる（バスの車庫 1 つにつき 12 こまで）' },
+    depot: { name: 'バスの車庫', w: 4, solid: true, cost: { concrete: 40, steel: 16 }, lot: 'asphalt', stage: 4, depot: 12, buses: 4, staff: 3, note: 'バスが出る所（4 台）。バス停を 12 こまで数える。大通りに面して置く' },
     park: { name: '公園', w: 3, solid: false, cost: { plank: 6, stone: 12, log: 4 }, stage: 4, park: 0.1, spot: 20, note: '面した家は、住める人数が 1 割（切り捨て）ふえる。道につながっていなくてよい' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',

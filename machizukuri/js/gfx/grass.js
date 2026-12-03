@@ -98,7 +98,7 @@
     const x = MZ.cellPos(gx), z = MZ.cellPos(gz), ci = MZ.ci(gx, gz);
     const d = fbm(x * 0.08 + 3, z * 0.08 + 1, 51, 2);
     S.dn[ci] = d;
-    S.dens[ci] = MZ.world.owner[ci] ? 0 : 0.12 + smooth(0.3, 0.62, d) * 0.88;
+    S.dens[ci] = (MZ.world.owner[ci] || (G.ground && G.ground.lotAt && G.ground.lotAt(ci))) ? 0 : 0.12 + smooth(0.3, 0.62, d) * 0.88;
   }
   /* 持っている区画のマスだけ回す（持っていない区画の密度は 0 のまま。全体の 129,600 マスは回さない） */
   function eachOwned(f) {
@@ -117,7 +117,7 @@
   function densOwner() {
     const o = MZ.world.owner;
     eachOwned((gx, gz) => {
-      const ci = MZ.ci(gx, gz), blocked = o[ci] !== 0;
+      const ci = MZ.ci(gx, gz), blocked = o[ci] !== 0 || !!(G.ground && G.ground.lotAt && G.ground.lotAt(ci));
       if (blocked) S.dens[ci] = 0;
       else if (S.dens[ci] === 0) cellDens(gx, gz);
     });
