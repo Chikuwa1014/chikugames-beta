@@ -151,6 +151,26 @@
     me.position.set(x, y, z); me.visibility = 0; me.metadata = meta; return me;
   }
 
+  /* GLB の置き物（Blender 製。assets/models/。読めないときは箱のまま）。正面は GLB の +Z → ここでは ry で向きを決める。
+     hide の箱は見えなくする（当たり・調べる用には残す）。 */
+  const GLB_RY = { locker: Math.PI / 2, safe: -Math.PI / 2 };   // 試験で向きを確かめる
+  function placeGLB(file, x, y, z, ry, hide = [], o = {}) {
+    if (!B.SceneLoader || !B.SceneLoader.ImportMeshAsync) return null;
+    const holder = new B.TransformNode('glb_' + file, scene);
+    holder.position.set(x, y, z); holder.rotation.y = ry; if (o.scale) holder.scaling.setAll(o.scale);
+    B.SceneLoader.ImportMeshAsync('', 'assets/models/', file, scene).then(r => {
+      const root = r.meshes[0]; root.parent = holder;
+      r.meshes.forEach(me => {
+        me.isPickable = false; me.receiveShadows = true;
+        if (me.material) { me.material.maxSimultaneousLights = 10; if (me.material.subMaterials) me.material.subMaterials.forEach(sm => { sm.maxSimultaneousLights = 10; }); }
+        if (typeof sg !== 'undefined' && sg) sg.addShadowCaster(me);
+      });
+      hide.forEach(h => { h.visibility = 0; casters.splice(casters.indexOf(h), 1); if (typeof sg !== 'undefined' && sg) sg.removeShadowCaster(h); });
+      if (o.onLoad) o.onLoad(r);
+    }).catch(e => console.warn('GLB を読めませんでした', file, e));
+    return holder;
+  }
+
   // 監禁部屋：ベッド・鎖・バケツ・カレンダー
   let p = at(1, 1, -.22, .5);
   const bedBase = box(1, .35, 2, metal, p.x, .2, p.z, { solid: true });
@@ -201,7 +221,7 @@
 
   // 倉庫：ロッカー・棚
   const lockers = [];
-  for (let i = 0; i < 5; i++) { p = at(1, 8, -.35, i * .32); lockers.push({ x: p.x, z: p.z }); box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: i === 4 ? 'lockerBack' : 'locker' }); }
+  for (let i = 0; i < 5; i++) { p = at(1, 8, -.35, i * .32); lockers.push({ x: p.x, z: p.z }); const lb = box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: i === 4 ? 'lockerBack' : 'locker' }); placeGLB('locker.glb', p.x, 0, p.z, GLB_RY.locker, [lb]); }
   for (const [col, row] of [[4, 8], [6, 10], [4, 10]]) {
     p = at(col, row);
     box(1.6, 1.8, .5, wood, p.x, .9, p.z, { solid: true, kind: 'shelf' });
@@ -226,13 +246,16 @@
   // 研究室：金庫
   p = at(13, 3, .08, 0);
   const safeM = mat('safeM', { color: hex('#3b4340'), spec: new C3(.3, .3, .3) });
-  box(.6, .9, .7, safeM, p.x, .45, p.z, { solid: true, kind: 'safe' });
-  box(.02, .5, .5, mat('safeF', { color: hex('#222826') }), p.x - .31, .55, p.z, { kind: 'safe', cast: false });
+  const safeBox = box(.7, .9, .6, safeM, p.x, .45, p.z, { solid: true, kind: 'safe' });
+  const safeFront = box(.02, .5, .5, mat('safeF', { color: hex('#222826') }), p.x - .36, .55, p.z, { kind: 'safe', cast: false });
+  let safeGlbLamp = null;
+  placeGLB('safe.glb', p.x, 0, p.z, GLB_RY.safe, [safeBox, safeFront], { onLoad: r => { safeGlbLamp = r.meshes.map(me => me.material).flatMap(mm => mm && mm.subMaterials ? mm.subMaterials : [mm]).find(mm => mm && mm.name === 'mat_lamp_red') || null; safeLamp.visibility = 0; } });
   const safeLamp = B.MeshBuilder.CreateSphere('safeLamp', { diameter: .05 }, scene);
-  safeLamp.position.set(p.x - .33, .72, p.z - .15); safeLamp.metadata = { kind: 'safe' }; targets.push(safeLamp);
+  safeLamp.position.set(p.x - .38, .72, p.z - .15); safeLamp.metadata = { kind: 'safe' }; targets.push(safeLamp);
   const lampRedM = mat('lampR', { color: C3.Black(), emissive: hex('#d23a2a') }), lampGreenM = mat('lampG', { color: C3.Black(), emissive: hex('#4dff7a') });
   lampRedM.disableLighting = lampGreenM.disableLighting = true;
   safeLamp.material = lampRedM;
+  const setSafeLamp = g => { safeLamp.material = g ? lampGreenM : lampRedM; if (safeGlbLamp) safeGlbLamp.emissiveColor = g ? hex('#4dff7a') : hex('#d23a2a'); };
   hitbox(1.1, 1.2, 1.2, p.x - .2, .6, p.z, { kind: 'safe' });
 
   // 廊下：配電盤（南の壁）
@@ -316,6 +339,8 @@
       m.material = mat('memoM', { color: hex('#e8e0c8'), emissive: hex('#2a2618') });
       m.position.set(q.x, pk.y + .002, q.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 3);
     }
+    const gf = SY.ITEMS[pk.item].kind === 'key' ? 'key_tank.glb' : SY.ITEMS[pk.item].kind === 'tool' ? 'fuse.glb' : null;
+    if (gf) { m.visibility = 0; const gh = placeGLB(gf, q.x, SY.ITEMS[pk.item].kind === 'tool' ? 0 : pk.y, q.z, Math.random() * 6.28, [], { scale: 1.5 }); m.onDisposeObservable.add(() => gh && gh.dispose()); }
     const pid = pk.char ? pk.item + '-' + pk.char : pk.item;   // char があるものは、そのモードだけ（SY.begin で、ほかのモードの物は消す）
     m.metadata = { kind: 'pickup', item: pk.item, pid }; m.char = pk.char;
     const hb = hitbox(.5, .3, .5, q.x, pk.y + .15, q.z, m.metadata);
@@ -832,7 +857,7 @@
       if (has('key-tank')) return say(SY.TEXTS.safeEmpty);
       if (G.char === 'chinko' && F.radio && !F.t_safe) { F.t_safe = 1; talk('safe'); }
       audio.hit(900, .08, .2); return openKeypad('金庫', SY.SAFE_CODE, () => {
-        safeLamp.material = lampGreenM; audio.hit(500, .3, .4); say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
+        setSafeLamp(true); audio.hit(500, .3, .4); say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
       }, SY.TEXTS.safeWrong);
     }
     if (k === 'panel') {
@@ -1506,7 +1531,7 @@
     if (G.flags.bypass) exitLamp.material = lampGreenM;
     if (G.flags.shelf && G.char === 'chinko') moveShelf();
     G.stats = calcStats();
-    if (G.inv.includes('key-tank')) safeLamp.material = lampGreenM;
+    if (G.inv.includes('key-tank')) setSafeLamp(true);
     if (G.flags.unlock && doors.F.led) doors.F.led.forEach(l => { l.material = lampGreenM; });
     if (G.flags.decon) mistM.alpha = 0;
     toFloor(s.floor || 1);
