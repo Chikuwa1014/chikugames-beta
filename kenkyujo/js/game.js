@@ -165,7 +165,7 @@
         if (me.material) { me.material.maxSimultaneousLights = 10; if (me.material.subMaterials) me.material.subMaterials.forEach(sm => { sm.maxSimultaneousLights = 10; }); }
         if (typeof sg !== 'undefined' && sg) sg.addShadowCaster(me);
       });
-      hide.forEach(h => { h.visibility = 0; casters.splice(casters.indexOf(h), 1); if (typeof sg !== 'undefined' && sg) sg.removeShadowCaster(h); });
+      hide.forEach(h => { h.visibility = 0; const ci = casters.indexOf(h); if (ci >= 0) casters.splice(ci, 1); if (typeof sg !== 'undefined' && sg) sg.removeShadowCaster(h); });
       if (o.onLoad) o.onLoad(r);
     }).catch(e => console.warn('GLB を読めませんでした', file, e));
     return holder;
@@ -174,15 +174,18 @@
   // 監禁部屋：ベッド・鎖・バケツ・カレンダー
   let p = at(1, 1, -.22, .5);
   const bedBase = box(1, .35, 2, metal, p.x, .2, p.z, { solid: true });
-  box(.9, .12, 1.9, cloth, p.x, .43, p.z, { kind: 'bed' });
+  const bedTop = box(.9, .12, 1.9, cloth, p.x, .43, p.z, { kind: 'bed' });
   platform('bed', p.x, p.z, 1, 2, .49, [bedBase]);
+  placeGLB('bed.glb', p.x, 0, p.z, 0, [bedBase, bedTop]);
   p = at(1, 3, -.45, 0);
-  box(.06, .3, .3, metal, p.x, .6, p.z, { kind: 'chain' });
+  const chainParts = [box(.06, .3, .3, metal, p.x, .6, p.z, { kind: 'chain' })];
   for (let i = 0; i < 5; i++) {
     const r = B.MeshBuilder.CreateTorus('chain', { diameter: .1, thickness: .025, tessellation: 10 }, scene);
     r.material = metal; r.position.set(p.x + .1 + i * .09, .45 - i * .09, p.z); r.rotation.z = Math.PI / 2 * (i % 2); r.rotation.x = Math.PI / 2;
-    r.metadata = { kind: 'chain' }; targets.push(r);
+    r.metadata = { kind: 'chain' }; targets.push(r); chainParts.push(r);
   }
+  placeGLB('chain.glb', p.x - .1, 0, p.z, Math.PI, chainParts);
+  hitbox(1.0, .8, .5, p.x + .35, .4, p.z, { kind: 'chain' });
   p = at(3, 3, .2, .2);
   const bucket = B.MeshBuilder.CreateCylinder('bucket', { height: .35, diameterTop: .36, diameterBottom: .28 }, scene);
   bucket.material = metal; bucket.position.set(p.x, .175, p.z); bucket.metadata = { kind: 'bucket' }; targets.push(bucket); casters.push(bucket);
@@ -209,8 +212,9 @@
   const glassG = mat('glassG', { color: hex('#2f6b3a'), emissive: hex('#1d5a28'), alpha: .85 });
   for (const [col, row] of [[7, 2], [10, 2], [12, 1]]) {
     p = at(col, row);
-    box(1.6, .06, .8, metal, p.x, .78, p.z, { kind: 'desk' });
-    for (const [x, z] of [[-.75, -.35], [.75, -.35], [-.75, .35], [.75, .35]]) box(.05, .78, .05, metal, p.x + x, .39, p.z + z);
+    const deskParts = [box(1.6, .06, .8, metal, p.x, .78, p.z, { kind: 'desk' })];
+    for (const [x, z] of [[-.75, -.35], [.75, -.35], [-.75, .35], [.75, .35]]) deskParts.push(box(.05, .78, .05, metal, p.x + x, .39, p.z + z));
+    placeGLB('desk_office.glb', p.x, 0, p.z, col % 2 ? Math.PI : 0, deskParts);
     platform('desk', p.x, p.z, 1.6, .8, .81, [solid(1.6, .85, .8, p.x, p.z)]);
     for (let i = 0; i < 3; i++) {
       const b = B.MeshBuilder.CreateCylinder('bottle', { height: rnd(.16, .26), diameter: .08 }, scene);
@@ -260,10 +264,11 @@
 
   // 廊下：配電盤（南の壁）
   p = at(9, 6, 0, .455);
-  box(.8, .9, .1, safeM, p.x, 1.4, p.z, { kind: 'panel', cast: false });
-  box(.62, .72, .02, mat('panelF', { color: hex('#262b28') }), p.x, 1.4, p.z + .0 - .06, { kind: 'panel', cast: false });
+  const panelBox = box(.8, .9, .1, safeM, p.x, 1.4, p.z, { kind: 'panel', cast: false });
+  const panelFace = box(.62, .72, .02, mat('panelF', { color: hex('#262b28') }), p.x, 1.4, p.z + .0 - .06, { kind: 'panel', cast: false });
+  placeGLB('panel.glb', p.x, .95, p.z - .05, 0, [panelBox, panelFace]);
   const panelLamp = B.MeshBuilder.CreateSphere('panelLamp', { diameter: .07 }, scene);
-  panelLamp.position.set(p.x + .22, 1.7, p.z + 0 - .09); panelLamp.material = lampRedM; panelLamp.metadata = { kind: 'panel' }; targets.push(panelLamp);
+  panelLamp.position.set(p.x - .22, 1.7, p.z + .075); panelLamp.material = lampRedM; panelLamp.metadata = { kind: 'panel' }; targets.push(panelLamp);
   hitbox(1.1, 1.3, .9, p.x, 1.4, p.z + .05, { kind: 'panel' });
 
   // 非常階段：床の奥が暗い下り口になっている
@@ -505,7 +510,8 @@
   box(.8, .7, 1.9, darkSteel, p.x, .35, p.z, { solid: true, kind: 'table' }); box(.85, .1, 2.0, mat('padM', { color: hex('#3a4a44') }), p.x, .75, p.z, { kind: 'table' });
   for (const dz of [-.5, .1, .6]) { const st = box(.9, .02, .08, mat('strapM', { color: hex('#1a1612') }), p.x, .81, p.z + dz, { kind: 'table', cast: false }); st.rotation.z = rnd(-.15, .15); }
   p = at(9, 23, .1, .15);
-  box(1.0, .06, .6, steel, p.x, .8, p.z, { kind: 'desk' }); box(.9, .77, .5, darkSteel, p.x, .385, p.z, { solid: true });
+  const labTop = box(1.0, .06, .6, steel, p.x, .8, p.z, { kind: 'desk' }), labBody = box(.9, .77, .5, darkSteel, p.x, .385, p.z, { solid: true });
+  placeGLB('desk_lab.glb', p.x, 0, p.z, 0, [labTop, labBody]);
 
   // 搬出口：冷凍コンテナ・ロッカー・エレベーターの中の明かり
   for (const [col, row, dx, dz] of [[11, 23, -.15, .15], [13, 21, .15, -.15]]) { const q = at(col, row, dx, dz); box(1.2, 1.0, 1.0, steel, q.x, .5, q.z, { solid: true, kind: 'crate' }); box(1.2, .06, 1.0, stripeM, q.x, 1.03, q.z, { kind: 'crate', cast: false }); }

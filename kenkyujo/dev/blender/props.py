@@ -284,4 +284,5 @@ def locker():
     cube('base', (W + .006, D + .006, .05), (0, 0, .025), m['dark'], bevel=.004)
     export('locker'); preview('locker', 5.0, (0, 0, 1.0), -35, 12)
 
-fuse(); key('key_rust', hexc('#6b3a1f'), False); key('key_lab', hexc('#b08a3c'), True); key('key_tank', hexc('#7a7e80'), True); safe(); locker()
+if __name__ == '__main__':
+  fuse(); key('key_rust', hexc('#6b3a1f'), False); key('key_lab', hexc('#b08a3c'), True); key('key_tank', hexc('#7a7e80'), True); safe(); locker()
