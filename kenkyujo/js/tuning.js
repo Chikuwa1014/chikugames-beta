@@ -2,7 +2,7 @@
    長さの単位はメートル。マップの 1 マスは T.cell メートル。 */
 const SY = window.SY = window.SY || {};
 
-SY.VERSION = 'β0.6.0';
+SY.VERSION = 'β0.7.0';
 SY.GAME = 'kenkyujo';
 
 SY.T = {
@@ -39,29 +39,52 @@ SY.CHARS = [
   { key: 'chinko', name: '雲紅亭珍光', sub: 'もうひとつのモード' }
 ];
 
-/* 基本の能力。装備で足し引きする（ステップ1では移動速度だけ使う） */
-SY.BASE = { speed: 2.2, hp: 100, def: 0, lives: 3 };
+/* 基本の能力。装備で足し引きする。…Mul で終わるものは倍率（1 から掛ける） */
+SY.BASE = { speed: 2.2, hp: 100, def: 0, lives: 3, speedMul: 1, hearMul: 1, sightMul: 1, batMul: 1, guard: 0 };
+
+/* 懐中電灯の電池（β0.7.0）。100 が満タン */
+SY.T.battery = {
+  drain: 1 / 6,       // 1 秒で減る量（ついているときだけ。6 秒で 1）
+  pick: 70,           // 電池を 1 つ拾うと増える量（100 まで）
+  low: 25, empty: 10, // これより少ないと暗く・ちらつく／とても暗くちらつく
+  deadK: 0.12,        // 0 のときの明るさ（ふつうの何倍か）
+  offSight: 0.55      // 明かりを消しているとき、ちくわ君に見つかる距離の倍率
+};
 
 /* 装備。slot は shoes（靴）・clothes（服）・acc（アクセサリー）・charm（お守り）。
-   add の値を BASE に足す。speed は倍率（mul）で持つ。はじめは全部ノーマル */
+   いちばん上がはじめの装備。add の値を BASE に足す（…Mul は掛ける）。
+   場所は world.js の SY.GEAR_AT */
 SY.EQUIP = {
-  shoes:   [{ key: 'normal', name: 'いつもの靴', add: {} }],
-  clothes: [{ key: 'normal', name: 'キャンプの服', add: {} }],
-  acc:     [{ key: 'none', name: 'なし', add: {} }],
-  charm:   [{ key: 'none', name: 'なし', add: {} }]
+  shoes: [
+    { key: 'normal', name: 'いつもの靴', desc: 'キャンプに履いてきたスニーカー。', add: {} },
+    { key: 'run', name: 'ランニングシューズ', desc: '足が軽い。歩く・走る速さ ×1.12。', add: { speedMul: 1.12 } },
+    { key: 'boots', name: 'ゴム底の長靴', desc: '足音が小さい。ちくわ君に聞こえる距離 ×0.6。', add: { hearMul: 0.6 } }
+  ],
+  clothes: [
+    { key: 'normal', name: 'キャンプの服', desc: '酒のにおいがしみついている。', add: {} },
+    { key: 'coat', name: '研究員の白衣', desc: '施設のにおいにまぎれる。見つかる距離 ×0.75。', add: { sightMul: 0.75 } }
+  ],
+  acc: [
+    { key: 'none', name: 'なし', desc: '', add: {} },
+    { key: 'lamp', name: 'ヘッドランプ', desc: '懐中電灯の電池が 1.5 倍長もちする。', add: { batMul: 1 / 1.5 } }
+  ],
+  charm: [
+    { key: 'none', name: 'なし', desc: '', add: {} },
+    { key: 'omamori', name: '横丁のお守り', desc: 'おでん横丁の古いお守り。1 度だけ、捕まったときに身代わりになる。', add: { guard: 1 } }
+  ]
 };
+SY.gear = key => { for (const slot in SY.EQUIP) { const it = SY.EQUIP[slot].find(x => x.key === key && x.key !== 'normal' && x.key !== 'none'); if (it) return Object.assign({ slot }, it); } return null; };
 
 /* 装備から能力を計算する（装備を増やしたら、ここは触らずに SY.EQUIP に足すだけ） */
 SY.stats = function (eq) {
   const s = Object.assign({}, SY.BASE);
-  let mul = 1;
   for (const slot in SY.EQUIP) {
     const it = SY.EQUIP[slot].find(x => x.key === (eq && eq[slot])) || SY.EQUIP[slot][0];
     for (const k in it.add) {
-      if (k === 'speedMul') mul *= it.add[k];
+      if (/Mul$/.test(k)) s[k] = (s[k] || 1) * it.add[k];
       else s[k] = (s[k] || 0) + it.add[k];
     }
   }
-  s.speed *= mul;
+  s.speed *= s.speedMul;
   return s;
 };

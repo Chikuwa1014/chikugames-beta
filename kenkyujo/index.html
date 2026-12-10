@@ -107,6 +107,18 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 #hideov{position:fixed;inset:0;z-index:3;pointer-events:none;background:linear-gradient(180deg,#000 0,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 62%,#000 100%),repeating-linear-gradient(90deg,rgba(0,0,0,.97) 0 46px,rgba(0,0,0,.05) 46px 54px)}
 #fade{position:fixed;inset:0;z-index:15;background:#000;opacity:0;pointer-events:none;transition:opacity .8s}
 #fade.on{opacity:1}
+#fade.flash{background:#fff;opacity:.85;transition:none}
+.hb.off{opacity:.45;filter:grayscale(1)}
+#bat{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:calc(62px + env(safe-area-inset-top,0px));width:54px;height:6px;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:rgba(0,0,0,.4)}
+#bat i{display:block;height:100%;width:100%;background:#d8d2a8}
+#bat.low i{background:#e0533a}
+.equip li{background:#1d1d1a;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.equip .sl{font-size:12px;color:var(--sub)}
+.equip .opts{display:flex;flex-wrap:wrap;gap:6px}
+.equip button{border:1px solid var(--line);background:#262622;color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
+.equip button.on{border-color:var(--accent);background:rgba(143,211,154,.18);font-weight:700}
+.equip .ed{font-size:12px;color:var(--sub);line-height:1.5}
+.stat{margin:0;font-size:12px;color:var(--sub)}
 #saved{position:fixed;right:max(12px,env(safe-area-inset-right,0px));top:calc(42px + env(safe-area-inset-top,0px));z-index:5;font-family:system-ui,sans-serif;font-size:11px;color:var(--sub);opacity:0;transition:opacity .4s;pointer-events:none;text-shadow:0 1px 3px #000}
 #saved.on{opacity:1}
 .starts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
@@ -126,12 +138,14 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <header>
   <a href="../">← ちくわゲームズ</a>
   <span id="who"></span>
+  <button class="hb" id="bLight" aria-label="懐中電灯" hidden>🔦</button>
   <button class="hb" id="bBag" aria-label="持ち物" hidden>🎒</button>
   <button class="hb" id="bSnd" aria-label="音">🔊</button>
 </header>
 
 <div id="hud" hidden>
   <div id="clock" hidden>00:00</div>
+  <div id="bat" hidden title="懐中電灯の電池"><i></i></div>
   <div id="dot"></div>
   <div id="room"></div>
   <div class="bottom">
@@ -188,7 +202,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <div class="chars" id="chars"></div>
   <div class="starts"><button class="go" id="bCont" hidden>つづきから</button><button class="go" id="bStart">はじめから</button></div>
   <p class="how" id="contNote" hidden>「はじめから」を選ぶと、前のセーブは消えます。</p>
-  <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーやポッドに隠れられる・部屋に入ると自動で保存・I で持ち物（ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）</p>
+  <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーやポッドに隠れられる・部屋に入ると自動で保存・L で懐中電灯をつける／消す（電池は減る。拾って足す）・I で持ち物（装備の付けかえ・ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）・上の 🔦 で懐中電灯・🎒 で持ち物と装備</p>
   <details class="movebox"><summary>💾 セーブの引っ越し</summary><div id="move"></div></details>
   <div class="ver" id="ver"></div>
 </section>
@@ -265,7 +279,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
     setTimeout(next, 500);
   });
 
-  $('#hint').textContent = matchMedia('(pointer:coarse)').matches ? '' : 'クリックでマウスを固定・Esc で解除・Space で乗り降り／押したまま歩くと走る';
+  $('#hint').textContent = matchMedia('(pointer:coarse)').matches ? '' : 'クリックでマウスを固定・Esc で解除・Space で乗り降り／押したまま歩くと走る・L で懐中電灯';
 })();
 </script>
 </body>

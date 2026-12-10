@@ -13,7 +13,8 @@
     yaw: Math.PI, pitch: .05, keys: {}, mv: [0, 0], bob: 0, step: 0, room: '監禁部屋',
     inv: [], flags: {}, paused: false, t: 0, ended: false, hintN: {}, floor: 1, picked: [],
     hidden: false, danger: 0, shake: 0, flick: 0, black: 0, amb: 18, seenRoom: {},
-    on: null, footY: 0, footVis: 0, actHeld: false, moving: false, run: false
+    on: null, footY: 0, footVis: 0, actHeld: false, moving: false, run: false,
+    owned: [], bat: 100, light: true, batWarn: 0
   };
   if (!SY.CHARS.find(c => c.key === G.char)) G.char = 'gatasu';
   G.stats = SY.stats(G.equip);
@@ -293,6 +294,39 @@
     pickups[pk.item] = m;
   });
 
+  /* ---------- 拾える物（装備・電池。β0.7.0） ---------- */
+  const gears = {};
+  SY.GEAR_AT.forEach(g => {
+    const q = SY.cellPos(g.col, g.row, g.dx, g.dz), y = g.y, id = g.gear ? 'g:' + g.gear : 'b:' + g.bat, parts = [];
+    const pm = (n, o) => mat(n, o);
+    const bx = (w, h, d, m, x, yy, z) => { const b = B.MeshBuilder.CreateBox('gear', { width: w, height: h, depth: d }, scene); b.material = m; b.position.set(q.x + x, y + yy, q.z + z); parts.push(b); return b; };
+    if (g.bat) {
+      const c = B.MeshBuilder.CreateCylinder('bat', { height: .11, diameter: .04 }, scene);
+      c.material = pm('batM', { color: hex('#3a8a4a'), emissive: hex('#103a18'), spec: new C3(.6, .6, .6) });
+      c.position.set(q.x, y + .02, q.z); c.rotation.set(Math.PI / 2, 0, Math.random() * 3); parts.push(c);
+      const c2 = c.clone('bat2'); c2.position.x += .05; parts.push(c2);
+    } else if (g.gear === 'run' || g.gear === 'boots') {
+      const m = g.gear === 'run' ? pm('runM', { color: hex('#2a4f88'), emissive: hex('#050a14') }) : pm('bootM', { color: hex('#1f2a22'), emissive: hex('#060a07') });
+      const h = g.gear === 'boots' ? .3 : .09;
+      [-.07, .07].forEach(x => { bx(.1, h, .27, m, x, h / 2, 0); });
+    } else if (g.gear === 'coat') {
+      bx(.45, .06, .35, pm('coatM', { color: hex('#e4e6e2'), emissive: hex('#2a2c2a') }), 0, .03, 0);
+      bx(.12, .015, .08, pm('tagM', { color: hex('#3a6a9a') }), .12, .065, -.08);
+    } else if (g.gear === 'lamp') {
+      const t = B.MeshBuilder.CreateTorus('lampBand', { diameter: .2, thickness: .025, tessellation: 16 }, scene);
+      t.material = pm('bandM', { color: hex('#222') }); t.position.set(q.x, y + .015, q.z); parts.push(t);
+      const l = B.MeshBuilder.CreateCylinder('lampHead', { height: .05, diameter: .06 }, scene);
+      l.material = pm('lampHM', { color: hex('#ddd'), emissive: hex('#556') }); l.position.set(q.x + .1, y + .03, q.z); l.rotation.z = Math.PI / 2; parts.push(l);
+    } else if (g.gear === 'omamori') {
+      bx(.06, .09, .015, pm('omaM', { color: hex('#b8222a'), emissive: hex('#4a0a0e') }), 0, .045, 0).rotation.x = -1.2;
+    }
+    parts.forEach(m => { m.isPickable = false; casters.push(m); });
+    const meta = g.bat ? { kind: 'battery', id } : { kind: 'gear', id, gear: g.gear };
+    const hb = hitbox(.5, .35, .5, q.x, y + .17, q.z, meta);
+    gears[id] = { parts, hb };
+  });
+  function dropGear(id) { const g = gears[id]; if (!g) return; g.parts.forEach(m => m.dispose()); g.hb.dispose(); delete gears[id]; }
+
 
   /* ---------- 地下2階の置き物 ---------- */
   const steel = mat('steel', { color: hex('#9aa3a8'), spec: new C3(.45, .45, .45) });
@@ -477,7 +511,8 @@
 
   /* ---------- 画面の効果（ざらつき・周辺の暗さ・色のにじみ・光るもの） ---------- */
   const glow = new B.GlowLayer('glow', scene); glow.intensity = .7;
-  glow.addExcludedMesh(ledMesh.r); signs.forEach(m => glow.addExcludedMesh(m));   // 点滅しない赤いランプは、にじませない（数えられるように）
+  glow.addExcludedMesh(ledMesh.r); signs.forEach(m => glow.addExcludedMesh(m));
+  for (const id in gears) gears[id].parts.forEach(m => glow.addExcludedMesh(m));   // 装備・電池は光らせない   // 点滅しない赤いランプは、にじませない（数えられるように）
   const fx = new B.DefaultRenderingPipeline('fx', true, scene, [camera]);
   fx.grainEnabled = true; fx.grain.intensity = 16; fx.grain.animated = true;
   fx.imageProcessingEnabled = true;
@@ -532,6 +567,7 @@
     G.keys[e.code] = true;
     if ((e.code === 'KeyE' || e.code === 'KeyF') && G.running && !G.paused && !e.repeat) interact();
     if (e.code === 'Space' && G.running && !G.paused && !e.repeat) actionDown();
+    if (e.code === 'KeyL' && G.running && !G.paused && !e.repeat) toggleLight();
     if (G.running && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
   });
   addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'Space') actionUp(); });
@@ -661,6 +697,7 @@
     if (a.kind === 'door') return SY.DOORS[a.door].name;
     if (a.kind === 'lockerBack') return has('key-lab') ? 'ロッカーに隠れる' : 'ロッカー';
     if (a.kind === 'pickup') return SY.ITEMS[a.item].kind === 'memo' ? 'メモ' : SY.ITEMS[a.item].name;
+    if (a.kind === 'gear') return SY.gear(a.gear).name;
     return SY.NAMES[a.kind] || '';
   }
   const has = id => G.inv.includes(id);
@@ -701,6 +738,19 @@
       const m = pickups[aim.item]; if (m) { m.dispose(); delete pickups[aim.item]; }
       if (!G.picked.includes(aim.item)) G.picked.push(aim.item);
       return give(aim.item);
+    }
+    if (k === 'gear' || k === 'battery') {
+      dropGear(aim.id); if (!G.picked.includes(aim.id)) G.picked.push(aim.id);
+      if (k === 'battery') {
+        G.bat = Math.min(100, G.bat + T.battery.pick); G.batWarn = 0; audio.hit(1600, .06, .25);
+        say(`電池を見つけた。懐中電灯に入れた。（残り ${Math.round(G.bat)}%）`); saveGame(); return;
+      }
+      const it = SY.gear(aim.gear); G.owned.push(aim.gear);
+      const cur = G.equip[it.slot], auto = cur === 'normal' || cur === 'none';
+      if (auto) setEquip(it.slot, it.key);
+      audio.tone(1300, 2000, .25, .1); $('#bBag').classList.add('new');
+      say(`「${it.name}」を手に入れた。${auto ? '身につけた。' : ''}${it.desc}（持ち物の画面で付けかえられる）`, 5.5);
+      saveGame(); return;
     }
     if (k === 'decon') {
       if (F.decon) return say(SY.TEXTS.deconDone);
@@ -802,6 +852,21 @@
       (n ? `<ul class="hints">${o.hints.slice(0, n).map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : '') +
       (n < o.hints.length ? `<button class="hintb" data-hint>${n ? 'もっと詳しいヒント' : 'ヒントを見る'}</button>` : '');
   }
+  const SLOT_N = { shoes: '靴', clothes: '服', acc: 'アクセサリー', charm: 'お守り' };
+  function equipHtml() {
+    let h = `<h3>装備</h3><ul class="equip">`;
+    for (const slot in SY.EQUIP) {
+      const opts = SY.EQUIP[slot].filter((x, i) => i === 0 || G.owned.includes(x.key));
+      const cur = SY.EQUIP[slot].find(x => x.key === G.equip[slot]) || SY.EQUIP[slot][0];
+      h += `<li><span class="sl">${SLOT_N[slot]}</span><div class="opts">` +
+        opts.map(o => `<button data-eq="${slot}:${o.key}"${o.key === cur.key ? ' class="on"' : ''}>${esc(o.name)}</button>`).join('') +
+        `</div>${cur.desc ? `<span class="ed">${esc(cur.desc)}</span>` : ''}</li>`;
+    }
+    const st = G.stats;
+    h += `</ul><p class="stat">速さ ${st.speed.toFixed(2)} m/秒 ・ 懐中電灯 ${Math.round(G.bat)}%${G.flags.charmUsed ? ' ・ お守りは砕けた' : ''}</p>`;
+    return h;
+  }
+  function setEquip(slot, key) { G.equip[slot] = key; G.stats = SY.stats(G.equip); }
   function openBag() {
     G.giveSure = false;
     pause(true); $('#bBag').classList.remove('new');
@@ -810,7 +875,7 @@
     $('#bagBody').innerHTML =
       `<h3>持ち物</h3>${keys.length ? `<ul class="items">${keys.map(li).join('')}</ul>` : '<p class="none">まだ何も持っていない。</p>'}` +
       `<h3>メモ</h3>${memos.length ? `<ul class="memos">${memos.map(id => `<li><button data-memo="${id}">${esc(SY.ITEMS[id].name)}</button></li>`).join('')}</ul>` : '<p class="none">まだ拾っていない。</p>'}` +
-      hintHtml() + `<div class="giveup"><button data-giveup>${G.giveSure ? 'ほんとうにあきらめる' : 'あきらめる'}</button></div>`;
+      equipHtml() + hintHtml() + `<div class="giveup"><button data-giveup>${G.giveSure ? 'ほんとうにあきらめる' : 'あきらめる'}</button></div>`;
     $('#bag').hidden = false;
   }
   function openMemo(id) {
@@ -822,6 +887,7 @@
   function closeAll() { $('#bag').hidden = true; $('#memo').hidden = true; if (!G.ended) pause(false); }
   $('#bBag').addEventListener('click', () => { if (G.running) openBag(); });
   $('#bagBody').addEventListener('click', e => {
+    const q = e.target.closest('[data-eq]'); if (q) { const [sl, k] = q.dataset.eq.split(':'); setEquip(sl, k); audio.hit(700, .06, .2); saveGame(); return openBag(); }
     const b = e.target.closest('[data-memo]'); if (b) { $('#bag').hidden = true; openMemo(b.dataset.memo); return; }
     if (e.target.closest('[data-hint]')) { const o = objective(); if (o) G.hintN[o.id] = Math.min(o.hints.length, (G.hintN[o.id] || 0) + 1); return openBag(); }
     if (e.target.closest('[data-giveup]')) { if (!G.giveSure) { G.giveSure = true; return openBag(); } $('#bag').hidden = true; endGame('giveup'); }
@@ -877,7 +943,7 @@
   function unhide() {
     if (!G.hidden) return;
     G.hidden = false; player.position.x = G.hid.ex; player.position.z = G.hid.ez;
-    flash.setEnabled(true); $('#hideov').hidden = true; audio.hit(400, .15, .3); E.near = 0;
+    flash.setEnabled(G.light); $('#hideov').hidden = true; audio.hit(400, .15, .3); E.near = 0;
   }
 
   /* ---------- 敵：サイレントキメラ ちくわ君（巡回 → 追う → 見失って探す） ---------- */
@@ -966,10 +1032,11 @@
     const ET = T.enemy, px = player.position.x, pz = player.position.z, hid = G.hidden;
     const d = E.dist = Math.hypot(px - E.x, pz - E.z), eC = [cc(E.x), cr(E.z)], pC = [cc(px), cr(pz)];
     // 見える・聞こえる
-    const sees = !hid && d < ET.sight && los(E.x, E.z, px, pz);
+    const sight = ET.sight * G.stats.sightMul * (G.light && G.bat > 0 ? 1 : T.battery.offSight);   // 明かりを消すと見つかりにくい
+    const sees = !hid && d < sight && los(E.x, E.z, px, pz);
     E.pathT -= dt;
     if (E.pathT <= 0) { const p = bfs(eC, pC); E.hearLen = p ? p.length * C : 99; E.pathT = .4; if (E.state === 'chase' || E.state === 'search') E.path = null; }
-    const noise = hid ? 0 : G.run ? ET.hearRun : G.moving ? ET.hearWalk : ET.hearStill;
+    const noise = hid ? 0 : (G.run ? ET.hearRun : G.moving ? ET.hearWalk : ET.hearStill) * (G.moving ? G.stats.hearMul : 1);
     const hears = !hid && E.hearLen <= noise;
     if (sees || hears) {
       if (E.state !== 'chase') {
@@ -1021,9 +1088,24 @@
   }
   function caught() {
     if (G.caught || G.ended) return;
+    if (G.equip.charm === 'omamori' && !G.flags.charmUsed) return charmSave();
     G.caught = true; audio.sting(); audio.hit(300, .6, .7); G.shake = 2; $('#redv').style.opacity = 1;
     say('――見つかった。', 2);
     setTimeout(() => endGame('caught'), 1100);
+  }
+
+  // 横丁のお守り：1 度だけ身代わりになり、ちくわ君をいちばん遠い巡回地点へ退かせる
+  function charmSave() {
+    G.flags.charmUsed = true; G.owned = G.owned.filter(k => k !== 'omamori'); setEquip('charm', 'none');
+    if (G.hidden) unhide();
+    const pc = [cc(player.position.x), cr(player.position.z)]; let best = null, bl = -1;
+    WPS.forEach((w, i) => { const p = bfs(pc, w); if (p && p.length > bl) { bl = p.length; best = i; } });
+    if (best !== null) { const q = SY.cellPos(...WPS[best]); E.x = q.x; E.z = q.z; E.wp = best; }
+    E.state = 'patrol'; E.path = null; E.lose = 0; E.near = 0; E.alarmT = 0;
+    $('#fade').classList.add('flash'); setTimeout(() => $('#fade').classList.remove('flash'), 120);
+    G.shake = 1.4; G.flick = 1.2; audio.sting(.8); audio.growl(); audio.hit(3000, .4, .6);
+    say('お守りが、音を立てて砕けた。……ちくわ君が、悲鳴をあげて闇に退いた。', 5);
+    saveGame();
   }
 
   /* ---------- こわさの演出（心音・うなり・ふいの物音・停電・画面の赤み・ゆれ） ---------- */
@@ -1088,8 +1170,57 @@
     () => { audio.whisper(); say('……耳もとで、誰かが何か言った。', 3.5); },
     () => { G.black = rnd(.9, 2); audio.hit(250, .5, .5); audio.tone(120, 50, 1.2, .12); },
     () => { G.flick = rnd(.8, 1.8); audio.hit(1800, .12, .3); },
-    () => { audio.whisper(); G.flick = 1; }
+    () => { audio.whisper(); G.flick = 1; },
+    () => { if (!glimpse()) { audio.scrape(); say('……すぐ近くで、何かが息をしている。', 3.5); } }
   ];
+  // ふいに、ちくわ君の姿が一瞬だけ見える（本物ではない。遠く離れているときだけ）
+  let ghost = null;
+  function glimpse() {
+    if (G.t < 60 || G.hidden || G.on) return false;
+    if (E.on && E.floor === G.floor && E.dist < 16) return false;
+    if (!E.node) { buildEnemy(); E.node.setEnabled(false); E.light.setEnabled(false); }
+    const px = player.position.x, pz = player.position.z, s = Math.sin(G.yaw), c = Math.cos(G.yaw);
+    for (const d of [10, 9, 8, 7, 6]) {
+      const x = px + s * d, z = pz + c * d, ch = chOf(cc(x), cr(z));
+      if (!ch || ch === '#' || BLOCK.has(cc(x) + ',' + cr(z)) || !los(px, pz, x, z)) continue;
+      if (!ghost) { ghost = E.node.clone('ghost'); ghost.getChildMeshes().forEach(m => { m.isPickable = false; }); }
+      ghost.position.set(x, 0, z); ghost.rotation.set(.15, G.yaw + Math.PI, 0); ghost.setEnabled(true);
+      audio.sting(.6); G.shake = .8;
+      setTimeout(() => { G.flick = .5; }, 200);
+      setTimeout(() => { ghost.setEnabled(false); }, 380);
+      setTimeout(() => say('……いま、通路の先に、何かが立っていた。', 3.5), 700);
+      return true;
+    }
+    return false;
+  }
+  // 懐中電灯：電池が減る・少ないと暗くちらつく・消せる
+  function toggleLight(on) {
+    G.light = on === undefined ? !G.light : on;
+    if (!G.hidden) flash.setEnabled(G.light);
+    audio.hit(G.light ? 2200 : 1700, .04, .25);
+    $('#bLight').classList.toggle('off', !G.light);
+    say(G.light ? '懐中電灯をつけた。' : '懐中電灯を消した。……暗闇なら、見つかりにくい。', 2.5);
+  }
+  $('#bLight').addEventListener('click', () => { if (G.running && !G.paused) toggleLight(); });
+  const batBar = $('#bat i');
+  function updateBattery(dt) {
+    const BT = T.battery;
+    if (G.light && !G.hidden && G.bat > 0) G.bat = Math.max(0, G.bat - BT.drain * G.stats.batMul * dt);
+    const w = Math.round(G.bat) + '%'; if (batBar.style.width !== w) { batBar.style.width = w; $('#bat').classList.toggle('low', G.bat < BT.low); }
+    const lv = G.bat <= 0 ? 3 : G.bat < BT.empty ? 2 : G.bat < BT.low ? 1 : 0;
+    if (lv > G.batWarn) {
+      G.batWarn = lv; audio.hit(1400, .05, .2);
+      say(['', '懐中電灯の光が、弱くなってきた。電池を探さないと。', '電池が、もうほとんどない……！', '……電池が切れた。光が、ほとんど届かない。'][lv], 4);
+      if (lv === 3) { G.flick = 1.2; audio.sting(.35); }
+    }
+  }
+  function batK() {
+    const BT = T.battery, b = G.bat;
+    if (b <= 0) return BT.deadK * (Math.random() < .04 ? .3 : 1);
+    if (b < BT.empty) return (.35 + .25 * b / BT.empty) * (Math.random() < .12 ? rnd(0, .3) : 1);
+    if (b < BT.low) return (.6 + .4 * (b - BT.empty) / (BT.low - BT.empty)) * (Math.random() < .03 ? rnd(.1, .5) : 1);
+    return 1;
+  }
   function updateHorror(dt) {
     const near = E.on && E.floor === G.floor;
     const target = near ? Math.max(0, 1 - E.dist / 13) * (E.state === 'chase' ? 1 : .5) : 0;
@@ -1108,7 +1239,7 @@
     fx.grain.intensity = 16 + dg * 22;
     scene.fogDensity = T.fog + dg * .05;
     G.shake = Math.max(0, G.shake - dt * 1.2);
-    const base = T.flash.intensity;
+    const base = T.flash.intensity * batK();
     if (G.flick > 0) { G.flick -= dt; flash.intensity = Math.random() < .55 ? base * rnd(0, .25) : base * .9; }
     else flash.intensity = G.black > 0 ? base * .15 : base * (1 - dg * .25 * Math.random());
   }
@@ -1177,7 +1308,7 @@
     const px = G.hidden ? G.hid.ex : player.position.x, pz = G.hidden ? G.hid.ez : player.position.z;
     CG.ls.setJSON(KEY_SAVE, {
       v: 1, char: G.char, floor: G.floor, inv: G.inv, flags: G.flags, hintN: G.hintN, t: Math.floor(G.t), seenRoom: G.seenRoom, room: G.room,
-      doors: Object.keys(doors).filter(k => doors[k].open), picked: G.picked, pos: [+px.toFixed(2), +pz.toFixed(2), +G.yaw.toFixed(2)],
+      doors: Object.keys(doors).filter(k => doors[k].open), picked: G.picked, equip: G.equip, owned: G.owned, bat: Math.round(G.bat), light: G.light, pos: [+px.toFixed(2), +pz.toFixed(2), +G.yaw.toFixed(2)],
       enemy: { on: E.on, floor: E.floor || 1, arriveT: Math.max(5, Math.round(E.arriveT || 0)) }
     });
     saveFlash = 1.6;
@@ -1185,7 +1316,11 @@
   function restore(s) {
     G.char = s.char || G.char; G.inv = s.inv || []; G.flags = s.flags || {}; G.hintN = s.hintN || {}; G.t = s.t || 0; G.seenRoom = s.seenRoom || {}; G.picked = s.picked || [];
     (s.doors || []).forEach(ch => openDoor(ch, true));
-    G.picked.forEach(id => { const m = pickups[id]; if (m) { m.dispose(); delete pickups[id]; } });
+    G.picked.forEach(id => { const m = pickups[id]; if (m) { m.dispose(); delete pickups[id]; } dropGear(id); });
+    G.owned = s.owned || []; G.bat = s.bat === undefined ? 100 : s.bat; G.batWarn = 0;   // β0.6.0 までのセーブには無い
+    if (s.equip) for (const sl in G.equip) if (s.equip[sl]) G.equip[sl] = s.equip[sl];
+    G.stats = SY.stats(G.equip);
+    if (s.light === false) { G.light = false; flash.setEnabled(false); $('#bLight').classList.add('off'); }
     if (G.flags.power) { panelLamp.material = lampGreenM; exitLamp.material = lampGreenM; }
     if (G.inv.includes('key-tank')) safeLamp.material = lampGreenM;
     if (G.flags.unlock && doors.F.led) doors.F.led.forEach(l => { l.material = lampGreenM; });
@@ -1252,7 +1387,7 @@
         if (SY.ROOM_MSG[rn] && !G.seenRoom[rn]) { G.seenRoom[rn] = 1; setTimeout(() => say(SY.ROOM_MSG[rn], 4.5), 900); }
         setRoom(rn); if (!(E.on && E.state === 'chase' && E.floor === G.floor)) saveGame();   // 部屋に入ったら自動で保存（追われている最中はしない）
       }
-      updateEnemy(dt); updateHorror(dt);
+      updateEnemy(dt); updateHorror(dt); updateBattery(dt);
     }
     G.footVis += (G.footY - G.footVis) * Math.min(1, dt * 12);
     const sh = G.danger * .01 + G.shake * .03;
@@ -1304,7 +1439,7 @@
     if (cont) { const sv = CG.ls.getJSON(KEY_SAVE); if (sv) restore(sv); }
     G.running = true;
     $('#hud').hidden = false; $('#clock').hidden = false;
-    $('#bBag').hidden = false; $('#bAct').hidden = false;
+    $('#bBag').hidden = false; $('#bAct').hidden = false; $('#bLight').hidden = false; $('#bat').hidden = false;
     $('#who').textContent = (SY.CHARS.find(c => c.key === G.char) || SY.CHARS[0]).name;
     setTimeout(() => say(cont ? '……まだ、悪夢の中にいる。' : '……ここは、どこだ。', 4), 600);
     if (!cont) CG.ls.del(KEY_SAVE);
@@ -1312,5 +1447,5 @@
   };
   toFloor(1);
   SY.setChar = k => { G.char = k; CG.ls.set(KEY_CHAR, k); };
-  SY.engine = engine; SY.scene = scene; SY.dbg = { E, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
+  SY.engine = engine; SY.scene = scene; SY.dbg = { E, glimpse, toggleLight, gears, setEquip, caught, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
 })();

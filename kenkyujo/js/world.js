@@ -134,6 +134,20 @@
     { item: 'memo-3', col: 10, row: 2, dx: .15, dz: -.05, y: .815 }
   ];
 
+  /* 装備と電池の置き場所（β0.7.0）。gear は SY.EQUIP の key、bat は電池の番号 */
+  SY.GEAR_AT = [
+    { gear: 'run', col: 2, row: 3, dx: .35, dz: -.1, y: 0 },        // 監禁部屋の床（はじめに付けかえを覚える）
+    { gear: 'omamori', col: 12, row: 1, dx: .3, dz: 0, y: .815 },   // 研究室の奥の机
+    { gear: 'boots', col: 6, row: 8, dx: 0, dz: .2, y: 0 },         // 倉庫
+    { gear: 'coat', col: 1, row: 16, dx: .2, dz: .2, y: 0 },        // 除染室
+    { gear: 'lamp', col: 10, row: 16, dx: .2, dz: .2, y: 0 },       // 制御室
+    { bat: 1, col: 9, row: 6, dx: .2, dz: .3, y: 0 },               // 廊下
+    { bat: 2, col: 2, row: 8, dx: 0, dz: .2, y: 0 },                // 倉庫
+    { bat: 3, col: 7, row: 16, dx: 0, dz: .2, y: 0 },               // 低温保管室
+    { bat: 4, col: 5, row: 21, dx: 0, dz: 0, y: 0 },                // サーバー室
+    { bat: 5, col: 12, row: 21, dx: 0, dz: 0, y: 0 }                // 搬出口
+  ];
+
   /* 乗れる物（アクションで乗り降り。背の高いロッカー・棚・培養槽は乗れない）
      中身は game.js が置くときに SY.CLIMB の名前で登録する */
   SY.CLIMB = { bed: 'ベッド', desk: '机' };
@@ -144,7 +158,7 @@
     safe: '金庫', panel: '配電盤',
     decon: '除染ボタン', pod: 'ポッド', podEmpty: 'ポッドに隠れる', terminal: '端末', rack: 'サーバーラック', jar: '標本槽',
     table: '拘束台', monitor: 'モニター', crate: 'コンテナ', console: '操作卓', nozzle: 'ノズル',
-    locker: 'ロッカーに隠れる', lockerBack: 'ロッカー', shelf: '棚', tank: '培養槽'
+    locker: 'ロッカーに隠れる', lockerBack: 'ロッカー', shelf: '棚', tank: '培養槽', battery: '電池'
   };
 
   /* 調べたときの文（kind ごと） */
