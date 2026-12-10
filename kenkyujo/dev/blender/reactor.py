@@ -11,8 +11,16 @@ from furniture import joinw
 
 GREEN = '#9db3a2'
 
-def lampmat(name, col, e=1.2):
+def lampmat(name, col, e=2.0):
     m = mat(name, hexc('#101010'), .3, 0, emit=hexc(col)); m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = e; return m
+
+def lens_mat(name='mat_lens_dirty', alpha=.58, col='#6e6a55'):
+    m = mat(name, hexc(col), .55)
+    b = m.node_tree.nodes['Principled BSDF']; b.inputs['Alpha'].default_value = alpha
+    try: m.surface_render_method = 'BLENDED'
+    except Exception: pass
+    m.blend_method = 'BLEND' if hasattr(m, 'blend_method') else None
+    return m
 
 def switches(x0, y0, z0, nx, ny, pitch, m, rnd, tilt=0):
     for j in range(ny):
@@ -43,6 +51,7 @@ def console(name, variant):
     m, parts = shell(W, D, H, sl)
     joinw(parts, 'mat_console', hexc(GREEN), 1024, k=1.4, hmax=1.0, less=.25, grime=('#1d1f1a', '#6a6a58'))
     red = lampmat('mat_pb_red', '#e02a1a'); grn = lampmat('mat_pb_green', '#2aff6a'); amb = lampmat('mat_pb_amber', '#ffb020'); wht = mat('mat_label', hexc('#d8d6c8'), .7)
+    lens = lens_mat('mat_lens_dirty', .6)
     yb = D / 2 - .17; zb = H + .045    # スロープ盤の面（傾き）
     ang = math.atan2(sl - .03, .34)
     def at_s(x, t):   # t: 0..1 手前→奥
@@ -53,7 +62,8 @@ def console(name, variant):
                 x = -W / 2 + .1 + i * .115; t = .2 + row * .28
                 c = [red, grn, amb, wht][(i + row * 2) % 4] if (i + row) % 3 else red
                 p = at_s(x, t)
-                cyl('pb', .017, .014, (p[0], p[1], p[2] + .007), c, rot=(ang, 0, 0), seg=12, bevel=0)
+                cyl('pb', .015, .012, (p[0], p[1], p[2] + .006), c, rot=(ang, 0, 0), seg=12, bevel=0)
+                cyl('lens', .021, .02, (p[0], p[1], p[2] + .01), lens, rot=(ang, 0, 0), seg=12, bevel=.004)
         for i in range(9):               # 指示計
             p = at_s(-W / 2 + .2 + i * .27, .9)
             cyl('gauge_rim', .042, .014, (p[0], p[1] - .01, p[2] + .012), m['steel'], rot=(ang, 0, 0), seg=20, bevel=.002)
@@ -70,10 +80,21 @@ def console(name, variant):
             cube('knob_pt', (.004, .018, .004), (p[0], p[1] - .004, p[2] + .038), wht, bevel=0)
         for i in range(24):
             p = at_s(-W / 2 + .12 + (i % 12) * .2, .2 + (i // 12) * .3)
-            cyl('pb', .014, .012, (p[0], p[1], p[2] + .006), [grn, amb, red][i % 3], rot=(ang, 0, 0), seg=10, bevel=0)
+            cyl('pb', .012, .011, (p[0], p[1], p[2] + .0055), [grn, amb, red][i % 3], rot=(ang, 0, 0), seg=10, bevel=0)
+            cyl('lens', .018, .018, (p[0], p[1], p[2] + .009), lens, rot=(ang, 0, 0), seg=10, bevel=.004)
         # 古い CRT モニター + キーボード + 紙の束
         cube('crt_body', (.5, .42, .38), (-.3, .02, H + .21), mat('mat_crt', hexc('#cbc7b4'), .6), bevel=.02)
         cube('crt_glass', (.38, .02, .28), (-.3, -.19, H + .22), mat('mat_crt_glass', hexc('#05100a'), .15, .4, emit=hexc('#1c8a45')), bevel=.01)
+        blood = mat('mat_blood', hexc('#4a0508'), .12)
+        import random as _r
+        _r.seed(5)
+        from furniture import lump as _lump
+        for i in range(7):   # ガラスの上に飛んだ血（平たいしずく）
+            bx = -.3 + _r.uniform(-.14, .14); bz = H + .22 + _r.uniform(-.1, .1); rr = _r.uniform(.012, .04)
+            lo = _lump('blood%d' % i, (bx, -.205, bz), rr, 1.0, .12, 1.0, 3 + i, .45, 2); lo.data.materials.append(blood)
+        for i in range(4):   # 垂れたすじ
+            bx = -.3 + _r.uniform(-.15, .15); L = _r.uniform(.04, .12)
+            cube('drip%d' % i, (.007, .006, L), (bx, -.2, H + .31 - L / 2 - _r.uniform(0, .05)), blood, bevel=0)
         cube('keyboard', (.46, .18, .03), (-.3, -.28, H + .02), mat('mat_kb', hexc('#c0bca8'), .6), bevel=.006)
         for i in range(3):
             cube('paper', (.3, .22, .004 + i * .004), (.6, -.05 + i * .01, H + .03 + i * .004), wht, bevel=0, rot=(0, 0, .15 * i))
@@ -86,14 +107,59 @@ def annunciator():
     m = M(); W, Hh, Dp = 2.4, .8, .12
     body = cube('body', (W, Dp, Hh), (0, -Dp / 2, Hh / 2), m['paint'], bevel=.008)
     joinw([body], 'mat_annunciator', hexc(GREEN), 1024, k=1.8, hmax=Hh, less=.2, grime=('#1d1f1a', '#6a6a58'))
-    cream = mat('mat_window', hexc('#d8d2b8'), .5); lit_a = lampmat('mat_win_amber', '#ffb020', 1.0); lit_r = lampmat('mat_win_red', '#e02a1a', 1.0)
+    cream = mat('mat_window', hexc('#d8d2b8'), .5); lit_a = lampmat('mat_win_amber', '#ffb020', 2.2); lit_r = lampmat('mat_win_red', '#e02a1a', 2.2)
+    covers = [lens_mat('mat_lens_dirty_%d' % i, a) for i, a in enumerate((.5, .62, .75))]
     nx, ny = 12, 5; ww, wh = .17, .11
     for j in range(ny):
         for i in range(nx):
             x = -W / 2 + .12 + i * (ww + .027); z = .1 + j * (wh + .04)
             c = lit_r if (i, j) in ((3, 1), (9, 3)) else lit_a if random.random() < .12 else cream
             cube('win', (ww, .012, wh), (x + ww / 2, -Dp - .004, z + wh / 2), c, bevel=.003)
+            cube('cover', (ww + .006, .008, wh + .006), (x + ww / 2, -Dp - .014, z + wh / 2), covers[(i * 3 + j) % 3], bevel=.003)
     export('annunciator'); preview('annunciator', 3.4, (0, 0, .4), -25, 12)
 
+def monitor_scope():
+    """壁のモニター（オシロスコープ風）。原点＝画面の中心・背面。前面 -Y。開口 .9×.56、外形 1.06×.79。"""
+    reset(); random.seed(11)
+    m = M(); BEIGE = '#b3ad98'
+    sw, sh, dp = .9, .56, .075
+    ow, ot, ob_ = .08, .07, .16
+    W = sw + 2 * ow; Hh = sh + ot + ob_; zc = (ot - ob_) / 2
+    parts = [cube('barL', (ow, dp, Hh), (-(sw / 2 + ow / 2), -dp / 2, zc), m['paint'], bevel=.006),
+             cube('barR', (ow, dp, Hh), ((sw / 2 + ow / 2), -dp / 2, zc), m['paint'], bevel=.006),
+             cube('barT', (sw, dp, ot), (0, -dp / 2, sh / 2 + ot / 2), m['paint'], bevel=.006),
+             cube('barB', (sw, dp + .02, ob_), (0, -(dp + .02) / 2, -sh / 2 - ob_ / 2), m['paint'], bevel=.006),
+             cube('back', (W, .01, Hh), (0, .005, zc), m['paint'], bevel=0)]
+    for sx in (-1, 1):   # ねじ（四隅）
+        for z in (sh / 2 + ot / 2, -sh / 2 + .0):
+            parts.append(cyl('screw', .008, .006, (sx * (sw / 2 + ow / 2), -dp - .001, z), m['dark'], rot=(math.pi / 2, 0, 0), seg=10, bevel=0))
+    joinw(parts, 'mat_scope_body', hexc(BEIGE), 1024, k=1.6, hmax=Hh, less=.25, grime=('#3a352a', '#8a846c'))
+    # 画面の奥のガラス枠（黒い目隠しの縁）
+    cube('bezel_in', (sw + .01, .004, sh + .01), (0, -.002, 0), mat('mat_scope_dark', hexc('#0b0b0b'), .4), bevel=0)
+    # 下のつまみの帯
+    by = -dp - .02
+    zb = -sh / 2 - ob_ / 2
+    knob = mat('mat_knob', hexc('#1c1c1c'), .45); red = mat('mat_knob_red', hexc('#8c1a14'), .5)
+    cap = mat('mat_knob_cap', hexc('#c9c4ae'), .5)
+    for i, x in enumerate((-.38, -.24, -.10, .04, .18, .32)):
+        cyl('kbase', .028, .006, (x, by - .003, zb + .005), cap, rot=(math.pi / 2, 0, 0), seg=20, bevel=0)
+        cyl('knob', .02, .03, (x, by - .02, zb + .005), red if i in (1, 4) else knob, rot=(math.pi / 2, 0, 0), seg=20, bevel=.002)
+        cube('mark', (.003, .003, .016), (x, by - .036, zb + .021), cap, bevel=0)
+    for i, x in enumerate((-.45, .42)):   # 小ボタン
+        cube('btn', (.04, .012, .022), (x, by - .008, zb + .035), knob, bevel=.002)
+        cube('btn2', (.04, .012, .022), (x, by - .008, zb - .02), knob, bevel=.002)
+    # 小さなランプ（汚れたレンズカバー付き）
+    cyl('lamp', .008, .008, (.46, by - .004, zb), lampmat('mat_scope_lamp', '#ff5a20', 2.0), rot=(math.pi / 2, 0, 0), seg=14, bevel=0)
+    cyl('lens', .013, .014, (.46, by - .008, zb), lens_mat('mat_lens_dirty_s', .6), rot=(math.pi / 2, 0, 0), seg=14, bevel=.002)
+    # 側面の目盛りの小窓と調整つまみ（上）
+    for x in (-.3, 0, .3):
+        cyl('tk', .014, .012, (x, -dp - .006, sh / 2 + ot / 2), knob, rot=(math.pi / 2, 0, 0), seg=14, bevel=0)
+    export('monitor_scope')
+    for o in bpy.context.scene.objects: o.location.z += .5
+    preview('monitor_scope', 2.2, (0, -.05, .5), -20, 8)
+
 if __name__ == '__main__':
-    console('console_a', 'a'); console('console_b', 'b'); annunciator()
+    import os
+    o = os.environ.get('ONLY')
+    if not o: console('console_a', 'a'); console('console_b', 'b'); annunciator(); monitor_scope()
+    elif o == 'scope': monitor_scope()

@@ -456,7 +456,27 @@
     const q = at(10.5 + i * 1.25, 14, 0, -.46);
     const m = mat('monM', { color: C3.Black(), emissive: new C3(1, 1, 1), tex: t }); m.emissiveTexture = t; m.disableLighting = true;
     const pl = B.MeshBuilder.CreatePlane('mon', { width: .9, height: .56 }, scene); pl.material = m; pl.position.set(q.x, 1.45, q.z); pl.metadata = { kind: 'monitor' }; targets.push(pl);
-    box(1.0, .66, .06, darkSteel, q.x, 1.45, q.z + .04, { cast: false });
+    // 枠はオシロスコープ風のモデル（Blender 製）。画面は枠の奥
+    placeGLB('monitor_scope.glb', q.x, 1.45, q.z, Math.PI, []);
+    // 画面に飛んだ血しぶき（透明な板）
+    let sd = 41 + i * 17; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    const bt = new B.DynamicTexture('monBloodT', { width: 512, height: 320 }, scene, true), bx = bt.getContext();
+    bx.clearRect(0, 0, 512, 320);
+    const splat = (cx, cy, R) => {
+      bx.fillStyle = 'rgba(70,4,8,.9)'; bx.beginPath();
+      for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283, r = R * (.6 + rr() * .7); bx[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+      bx.fill();
+      for (let k = 0; k < 9; k++) { const a = rr() * 6.283, d = R * (1.2 + rr() * 2.2), r = 1.5 + rr() * R * .18; bx.beginPath(); bx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, 0, 6.283); bx.fill(); }
+      if (rr() < .8) { const L = 30 + rr() * 90, w = 3 + rr() * 3; bx.fillStyle = 'rgba(60,3,6,.85)'; bx.fillRect(cx - w / 2, cy, w, L); bx.beginPath(); bx.arc(cx, cy + L, w * .8, 0, 6.283); bx.fill(); }
+      bx.fillStyle = 'rgba(160,30,30,.35)'; bx.beginPath(); bx.arc(cx - R * .25, cy - R * .25, R * .22, 0, 6.283); bx.fill();
+    };
+    const ns = 4 + Math.floor(rr() * 3);
+    for (let k = 0; k < ns; k++) splat(60 + rr() * 390, 40 + rr() * 150, 24 + rr() * 34);
+    bt.hasAlpha = true; bt.update();
+    const bm = new B.StandardMaterial('monBloodM', scene); bm.diffuseTexture = bt; bm.useAlphaFromDiffuseTexture = true; bm.diffuseTexture.hasAlpha = true;
+    bm.specularColor = new C3(.15, .1, .1); bm.specularPower = 30; bm.emissiveColor = new C3(.1, 0, 0);
+    const bp = B.MeshBuilder.CreatePlane('monBlood', { width: .9, height: .56 }, scene); bp.material = bm;
+    bp.position.set(q.x, 1.45, q.z - .004); bp.isPickable = false;
   });
   const noiseTex = mons[2];
   p = at(13, 16, .05, .05);
