@@ -222,6 +222,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <div class="chars" id="chars"></div>
   <p id="ends"></p>
   <div class="starts"><button class="go" id="bCont" hidden>つづきから</button><button class="go" id="bStart">はじめから</button></div>
+  <p class="how" id="padNote">🎮 コントローラー対応：左スティック＝歩く・右スティック＝見回す・A＝調べる・B＝乗る降りる／押したまま歩くと走る・X＝懐中電灯・Y か ＋＝持ち物（つないだら、ボタンを1つ押す）</p>
   <p class="how" id="contNote" hidden>「はじめから」を選ぶと、前のセーブは消えます。</p>
   <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーやポッドに隠れられる・部屋に入ると自動で保存・L で懐中電灯をつける／消す（電池は減る。拾って足す）・I で持ち物（装備の付けかえ・ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）・上の 🔦 で懐中電灯・🎒 で持ち物と装備</p>
   <details class="movebox"><summary>💾 セーブの引っ越し</summary><div id="move"></div></details>
@@ -240,12 +241,14 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <script src="../common/v1/share.js"></script>
 <script src="../common/v1/save.js"></script>
 <script src="../common/v1/move.js"></script>
+<script src="../common/v1/pad.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
 <script src="js/tuning.js"></script>
 <script src="js/world.js"></script>
 <script src="js/story.js"></script>
 <script src="js/game.js"></script>
+<script src="js/padplay.js"></script>
 <script src="js/gore.js"></script>
 <script src="js/surfaces.js"></script>
 <script>

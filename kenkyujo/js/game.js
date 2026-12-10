@@ -956,6 +956,7 @@
   let msgTimer = 0, aim = null;
   function say(t, sec = 3.5) { $('#msg').textContent = t; msgTimer = sec; }
   SY.say = say;
+  SY.input = { interact, actionDown, actionUp, toggleLight, turn, openBag, closeAll };   // コントローラー（js/padplay.js）から使う
   // 調べられる物（metadata を持つメッシュ）。小さい物は見えない当たり（visibility 0）を一回り大きく付けている
   let inter = null;
   const tmpV = new V3();
@@ -1846,12 +1847,13 @@
   /* ---------- メインループ ---------- */
   scene.registerBeforeRender(() => {
     const dt = Math.min(.05, engine.getDeltaTime() / 1000), now = performance.now(), K = G.keys;
+    if (SY.padFrame) SY.padFrame(dt);
     if (G.running && !G.paused) {
       let sx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + G.mv[0];
       let sz = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0) - G.mv[1];
       const l = G.hidden ? 0 : Math.hypot(sx, sz); if (l > 1) { sx /= l; sz /= l; }
       G.t += dt; const ck = fmt(G.t); if ($('#clock').textContent !== ck) $('#clock').textContent = ck;
-      G.moving = l > .1; G.run = G.moving && G.actHeld;
+      G.moving = l > .1; G.run = G.moving && (G.actHeld || G.padRun);
       const rm = G.run ? T.run : 1, sp = G.stats.speed * rm * dt, s = Math.sin(G.yaw), c = Math.cos(G.yaw);
       player.position.y = G.footY + .86;
       if (l > .05) player.computeWorldMatrix(true), player.moveWithCollisions(new V3((sz * s + sx * c) * sp, 0, (sz * c - sx * s) * sp));
