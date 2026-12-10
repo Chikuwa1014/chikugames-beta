@@ -32,7 +32,7 @@
 
   const camera = new B.FreeCamera('cam', new V3(0, T.eye, 0), scene);
   camera.minZ = .05; camera.maxZ = 80; camera.inputs.clear();
-  const setFov = () => { camera.fov = innerWidth < innerHeight ? 1.43 : 1.22; };
+  const setFov = () => { camera.fov = innerWidth < innerHeight ? 1.08 : 1.0; };   // 縦の視野。広すぎると、ななめに見回したとき画面が回って見える
   setFov();
   addEventListener('resize', () => { engine.resize(); setFov(); });
 
@@ -376,7 +376,7 @@
   });
   function turn(dx, dy, k) {
     G.yaw += dx * k; G.pitch += dy * k;
-    G.pitch = Math.max(-1.3, Math.min(1.3, G.pitch));
+    G.pitch = Math.max(-1.15, Math.min(1.15, G.pitch));
   }
   document.addEventListener('mousemove', e => { if (locked() && G.running && !G.paused) turn(e.movementX, e.movementY, T.lookPC); });
   canvas.addEventListener('pointermove', e => {
@@ -908,7 +908,7 @@
     G.footVis += (G.footY - G.footVis) * Math.min(1, dt * 12);
     const sh = G.danger * .01 + G.shake * .03;
     camera.position.set(player.position.x + (Math.random() - .5) * sh, G.footVis + T.eye + Math.sin(G.bob) * .03 * (G.run ? 1.6 : 1) + (Math.random() - .5) * sh, player.position.z + (Math.random() - .5) * sh);
-    camera.rotation.set(G.pitch, G.yaw, Math.sin(G.bob * .5) * .006 + (Math.random() - .5) * sh * .6);
+    camera.rotation.set(G.pitch, G.yaw, 0);   // 水平がくずれないよう、傾け（ロール）は付けない
 
     // 扉を開く
     for (const ch in doors) { const d = doors[ch]; if (d.open && d.t < 1) { d.t = Math.min(1, d.t + dt * .7); d.hinge.rotation.y = -1.55 * (1 - Math.pow(1 - d.t, 3)); } }
