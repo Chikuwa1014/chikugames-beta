@@ -441,7 +441,10 @@
 
   // 制御室：壁ぞいの操作卓とモニター・立った端末
   p = at(11.5, 14, 0, -.25);
-  box(7.2, .08, .8, darkSteel, p.x, .8, p.z, { kind: 'console' }); box(7.2, .76, .7, steel, p.x, .38, p.z - .02, { solid: true, kind: 'console' });
+  const conTop = box(7.2, .08, .8, darkSteel, p.x, .8, p.z, { kind: 'console' }), conBody = box(7.2, .76, .7, steel, p.x, .38, p.z - .02, { solid: true, kind: 'console' });
+  // 原子炉の中央制御室のテイスト：操作卓 3 台（Blender 製）と、壁の上の警報表示窓
+  [['console_a.glb', -2.4], ['console_b.glb', 0], ['console_a.glb', 2.4]].forEach(([f, dx], i) => placeGLB(f, p.x + dx, 0, p.z, Math.PI, i === 0 ? [conTop, conBody] : []));
+  [-2.4, 0, 2.4].forEach(dx => placeGLB('annunciator.glb', p.x + dx, 2.0, p.z + .5, Math.PI, []));
   function screenTex(draw) { const t = new B.DynamicTexture('scr', { width: 256, height: 160 }, scene, true); draw(t.getContext()); t.update(); return t; }
   const monLines = (title, lines, col) => x => { x.fillStyle = '#04100a'; x.fillRect(0, 0, 256, 160); x.fillStyle = col; x.font = 'bold 18px monospace,sans-serif'; x.fillText(title, 10, 26); x.font = '15px monospace,sans-serif'; lines.forEach((l, i) => x.fillText(l, 10, 54 + i * 22)); };
   const mons = [

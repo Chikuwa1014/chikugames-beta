@@ -192,5 +192,6 @@ def chain():
     export('chain'); preview('chain', 2.0, (.45, 0, .25), 55, 28)
 
 import os
-for _n in (os.environ.get('ONLY') or 'bed,desk_office,desk_lab,panel,chain').split(','):
+if __name__ == '__main__':
+  for _n in (os.environ.get('ONLY') or 'bed,desk_office,desk_lab,panel,chain').split(','):
     globals()[_n]()
