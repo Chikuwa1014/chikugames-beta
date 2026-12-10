@@ -11,7 +11,7 @@
     running: false, char: CG.ls.get(KEY_CHAR, 'gatasu'),
     equip: { shoes: 'normal', clothes: 'normal', acc: 'none', charm: 'none' },
     yaw: Math.PI, pitch: .05, keys: {}, mv: [0, 0], bob: 0, step: 0, room: '監禁部屋',
-    inv: [], flags: {}, paused: false, t: 0, ended: false, hintN: {},
+    inv: [], flags: {}, paused: false, t: 0, ended: false, hintN: {}, floor: 1, picked: [],
     hidden: false, danger: 0, shake: 0, flick: 0, black: 0, amb: 18, seenRoom: {},
     on: null, footY: 0, footVis: 0, actHeld: false, moving: false, run: false
   };
@@ -70,7 +70,7 @@
     if (o.emissive) m.emissiveColor = o.emissive;
     m.ambientColor = new C3(.02, .02, .025);
     if (o.alpha !== undefined) m.alpha = o.alpha;
-    m.maxSimultaneousLights = 10;
+    m.maxSimultaneousLights = 12;
     mats.push(m);
     return m;
   }
@@ -87,6 +87,29 @@
   const ceil = B.MeshBuilder.CreatePlane('ceil', { width: COLS * C, height: ROWS * C }, scene);
   ceil.position.set(COLS * C / 2, T.wallH, -ROWS * C / 2); ceil.rotation.x = -Math.PI / 2;
   ceil.material = mat('ceilM', { color: hex('#262624') });
+  // 地下2階：白い樹脂パネルの壁・継ぎ目のある床・明るい天井（SF ではなく、古い研究施設の無機質さ）
+  const wallTex2 = tex('wall2', x => {
+    x.fillStyle = '#a7adb0'; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 30; i++) { const gx = rnd(0, 256), gy = rnd(0, 256), g = x.createRadialGradient(gx, gy, 0, gx, gy, rnd(15, 60)); g.addColorStop(0, 'rgba(60,55,40,.22)'); g.addColorStop(1, 'rgba(60,55,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }
+    x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, 0, 256, 2); x.fillRect(127, 0, 2, 180); x.fillRect(0, 90, 256, 2);   // パネルの継ぎ目
+    x.fillStyle = '#4b5256'; x.fillRect(0, 180, 256, 76);                                                             // 腰から下の鋼板
+    for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#1a1a14' : '#b8952a'; x.beginPath(); x.moveTo(i * 20, 176); x.lineTo(i * 20 + 20, 176); x.lineTo(i * 20 + 10, 184); x.lineTo(i * 20 - 10, 184); x.fill(); }   // 注意の縞
+    for (let i = 0; i < 5; i++) { x.fillStyle = 'rgba(90,12,10,.45)'; x.fillRect(rnd(0, 256), rnd(0, 150), rnd(2, 3), rnd(20, 90)); }
+  }, 1, 1.5);
+  const floorTex2 = tex('floor2', x => {
+    x.fillStyle = '#3c4043'; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, 0, 256, 3); x.fillRect(0, 0, 3, 256);
+    for (let i = 0; i < 700; i++) { x.fillStyle = `rgba(255,255,255,${rnd(0, .05)})`; x.fillRect(rnd(0, 256), rnd(0, 256), rnd(1, 4), 1); }
+    for (let i = 0; i < 4; i++) { const gx = rnd(0, 256), gy = rnd(0, 256), g = x.createRadialGradient(gx, gy, 0, gx, gy, rnd(10, 30)); g.addColorStop(0, 'rgba(60,8,8,.5)'); g.addColorStop(1, 'rgba(60,8,8,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }
+  }, 1, 1);
+  const B2R = SY.B2_ROW, b2h = (ROWS - B2R) * C;
+  const ground2 = B.MeshBuilder.CreateGround('ground2', { width: COLS * C, height: b2h }, scene);
+  ground2.position.set(COLS * C / 2, .002, -(B2R * C + b2h / 2)); floorTex2.uScale = COLS; floorTex2.vScale = ROWS - B2R;
+  ground2.material = mat('floor2M', { tex: floorTex2, spec: new C3(.15, .15, .15) }); ground2.receiveShadows = true;
+  const ceil2 = B.MeshBuilder.CreatePlane('ceil2', { width: COLS * C, height: b2h }, scene);
+  ceil2.position.set(COLS * C / 2, T.wallH - .002, -(B2R * C + b2h / 2)); ceil2.rotation.x = -Math.PI / 2;
+  ceil2.material = mat('ceil2M', { color: hex('#55595b') });
+  const wallM2 = mat('wallM2', { tex: wallTex2 }), walls2 = [];
   const wallM = mat('wallM', { tex: wallTex }), walls = [];
   SY.MAP.forEach((line, row) => [...line].forEach((ch, col) => {
     if (ch !== '#') return;
@@ -95,10 +118,12 @@
     if (!open) return;
     const w = B.MeshBuilder.CreateBox('w', { size: C, height: T.wallH }, scene);
     const p = SY.cellPos(col, row); w.position.set(p.x, T.wallH / 2, p.z);
-    walls.push(w);
+    (row >= B2R ? walls2 : walls).push(w);
   }));
-  const wallMesh = B.Mesh.MergeMeshes(walls, true, true);
-  wallMesh.material = wallM; wallMesh.checkCollisions = true; wallMesh.receiveShadows = true;
+  for (const [ws, wm] of [[walls, wallM], [walls2, wallM2]]) {
+    const wallMesh = B.Mesh.MergeMeshes(ws, true, true);
+    wallMesh.material = wm; wallMesh.checkCollisions = true; wallMesh.receiveShadows = true;
+  }
 
   /* ---------- 置いてある物 ---------- */
   function box(w, h, d, m, x, y, z, o = {}) {
@@ -202,11 +227,12 @@
   panelLamp.position.set(p.x + .22, 1.7, p.z + 0 - .09); panelLamp.material = lampRedM; panelLamp.metadata = { kind: 'panel' }; targets.push(panelLamp);
   hitbox(1.1, 1.3, .9, p.x, 1.4, p.z + .05, { kind: 'panel' });
 
-  // 出口：扉のそとの白い光
-  p = at(12, 11, 0, 0.6);
-  const outM = mat('outM', { color: C3.Black(), emissive: hex('#dfe9ff') }); outM.disableLighting = true;
-  const outP = B.MeshBuilder.CreatePlane('out', { width: 3, height: 3.4, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
-  outP.material = outM; outP.position.set(p.x, 1.7, p.z); outP.isPickable = false;
+  // 非常階段：床の奥が暗い下り口になっている
+  p = at(12, 12, 0, .25);
+  const holeM = mat('holeM', { color: C3.Black() }); holeM.disableLighting = true;
+  const stairHole = B.MeshBuilder.CreatePlane('stairHole', { width: 1.7, height: 1.1 }, scene);
+  stairHole.material = holeM; stairHole.position.set(p.x, .006, p.z); stairHole.rotation.x = Math.PI / 2; stairHole.isPickable = false;
+  for (const sx of [-1, 1]) { const r = B.MeshBuilder.CreateCylinder('rail', { height: 1.2, diameter: .04 }, scene); r.material = metal; r.rotation.x = Math.PI / 2; r.position.set(p.x + sx * .85, .95, p.z); }
   const exitLamp = B.MeshBuilder.CreateSphere('exitLamp', { diameter: .1 }, scene);
   { const q = at(12, 11, 0, -.46); exitLamp.position.set(q.x + .9, 2.5, q.z); }
   exitLamp.material = lampRedM;
@@ -214,21 +240,33 @@
   /* ---------- 扉（マップの A〜Z。開くと蝶番を軸に回る） ---------- */
   const doorM = mat('doorM', { color: hex('#3d3a33'), spec: new C3(.2, .2, .2) });
   const knobM = mat('knobM', { color: hex('#9a8a6a'), spec: new C3(.6, .5, .3) });
+  const doorM2 = mat('doorM2', { color: hex('#8c9499'), spec: new C3(.4, .4, .4) });
+  const stripeTex = tex('stripe', x => { for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? '#1a1a14' : '#c9a12a'; x.beginPath(); x.moveTo(i * 32 - 64, 256); x.lineTo(i * 32, 256); x.lineTo(i * 32 + 64, 0); x.lineTo(i * 32, 0); x.fill(); } }, 2, 1);
+  const stripeM = mat('stripeM', { tex: stripeTex });
   const doors = {};
   SY.MAP.forEach((line, row) => [...line].forEach((ch, col) => {
     const d = SY.DOORS[ch]; if (!d) return;
-    const q = SY.cellPos(col, row);
+    const q = SY.cellPos(col, row), f2 = row >= SY.B2_ROW, wM = f2 ? wallM2 : wallM;
     // 扉の両わきと上の壁（通り道は幅 1.2m・高さ 2.2m）
-    for (const sx of [-1, 1]) { const w = box((C - 1.2) / 2, T.wallH, C, wallM, q.x + sx * (C + 1.2) / 4, T.wallH / 2, q.z, { solid: true, cast: false }); }
-    box(1.2, T.wallH - 2.2, C, wallM, q.x, 2.2 + (T.wallH - 2.2) / 2, q.z, { cast: false });
+    for (const sx of [-1, 1]) { const w = box((C - 1.2) / 2, T.wallH, C, wM, q.x + sx * (C + 1.2) / 4, T.wallH / 2, q.z, { solid: true, cast: false }); }
+    box(1.2, T.wallH - 2.2, C, f2 ? stripeM : wM, q.x, 2.2 + (T.wallH - 2.2) / 2, q.z, { cast: false });
     const hinge = new B.TransformNode('hinge', scene); hinge.position.set(q.x - .6, 0, q.z);
-    const panel = box(1.2, 2.2, .08, doorM, .6, 1.1, 0, { parent: hinge, solid: true });
+    const panel = box(1.2, 2.2, .08, f2 ? doorM2 : doorM, .6, 1.1, 0, { parent: hinge, solid: true });
+    // 地下2階の扉：カードリーダーのランプ（赤 → 開くと緑）を両側に
+    let led = null;
+    if (f2) {
+      led = [];
+      for (const sz of [-1, 1]) {
+        box(.14, .22, .04, metal, q.x + .82, 1.3, q.z + sz * (C / 2 + .02), { cast: false });
+        const l = B.MeshBuilder.CreateSphere('led', { diameter: .05 }, scene); l.material = lampRedM; l.position.set(q.x + .82, 1.36, q.z + sz * (C / 2 + .05)); led.push(l);
+      }
+    }
     const knob = B.MeshBuilder.CreateSphere('knob', { diameter: .09 }, scene); knob.parent = hinge; knob.position.set(1.05, 1.0, -.07); knob.material = knobM;
     const knob2 = knob.clone('knob2'); knob2.position.z = .07;
     // 札（扉の名前）
     const plate = box(.36, .12, .01, mat('plate', { color: hex('#b9b29a') }), .6, 1.75, -.05, { parent: hinge, cast: false });
     [panel, knob, knob2, plate].forEach(m => { m.metadata = { kind: 'door', door: ch }; });
-    doors[ch] = { hinge, panel, open: false, t: 0 };
+    doors[ch] = { hinge, panel, open: false, t: 0, led };
   }));
 
   /* ---------- 拾える物（メモ） ---------- */
@@ -236,7 +274,11 @@
   SY.PICKUPS.forEach(pk => {
     const q = SY.cellPos(pk.col, pk.row, pk.dx, pk.dz);
     let m;
-    if (SY.ITEMS[pk.item].kind === 'tool') {
+    if (SY.ITEMS[pk.item].kind === 'key') {
+      m = B.MeshBuilder.CreateBox('keyP', { width: .1, height: .02, depth: .035 }, scene);
+      m.material = mat('keyM', { color: hex('#d8b24a'), emissive: hex('#5a4210'), spec: new C3(.8, .7, .4) });
+      m.position.set(q.x, pk.y + .01, q.z); m.rotation.y = Math.random() * 3;
+    } else if (SY.ITEMS[pk.item].kind === 'tool') {
       m = B.MeshBuilder.CreateCylinder('tool', { height: .12, diameter: .035 }, scene);
       m.material = mat('toolM', { color: hex('#c9a24a'), emissive: hex('#4a3a10'), spec: new C3(.6, .6, .5) });
       m.position.set(q.x, pk.y, q.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 3);
@@ -250,6 +292,139 @@
     m.onDisposeObservable.add(() => hb.dispose());
     pickups[pk.item] = m;
   });
+
+
+  /* ---------- 地下2階の置き物 ---------- */
+  const steel = mat('steel', { color: hex('#9aa3a8'), spec: new C3(.45, .45, .45) });
+  const darkSteel = mat('darkSteel', { color: hex('#2c3135'), spec: new C3(.3, .3, .3) });
+  const glassB = mat('glassB', { color: hex('#a8d8ff'), emissive: hex('#0c2a40'), alpha: .22, spec: new C3(.9, .9, .9) });
+  const frostM = mat('frostM', { color: hex('#e4f4ff'), emissive: hex('#1c3446'), alpha: .5 });
+  const corpseM = mat('corpseM', { color: hex('#3a444c'), emissive: hex('#06090c'), spec: new C3(.5, .55, .6) });
+  const hides = lockers.map(l => ({ x: l.x, z: l.z, ex: l.x + 1, ez: l.z, yaw: Math.PI / 2, what: 'ロッカー' }));
+  function sign(text, x, y, z, ry, w = 1.6, h = .4, fg = '#e8ecef', bg = '#283036') {   // 研究施設の表示板
+    const t = new B.DynamicTexture('sign', { width: 512, height: 128 }, scene, true), c = t.getContext();
+    c.fillStyle = bg; c.fillRect(0, 0, 512, 128); c.fillStyle = fg; c.font = 'bold 56px "Hiragino Sans","Noto Sans JP",sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 256, 66); t.update();
+    const m = mat('signM', { tex: t, emissive: new C3(.25, .25, .25) });
+    const pl = B.MeshBuilder.CreatePlane('sign', { width: w, height: h }, scene); pl.material = m; pl.position.set(x, y, z); pl.rotation.y = ry; pl.isPickable = false;
+    signs.push(pl);
+  }
+  const signs = [];
+  // 非常階段の表示（緑）
+  p = at(12, 12, 0, .49); sign('非常階段 B2 ↓', p.x, 2.2, p.z, Math.PI, 1.4, .35, '#d8ffe0', '#0f5a2a');
+
+  // 除染室：天井のノズル・床の格子・除染ボタン・霧
+  for (const [dx, dz] of [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]]) { const q = at(2, 15, dx, dz); const n = B.MeshBuilder.CreateCylinder('nozzle', { height: .2, diameterTop: .06, diameterBottom: .14 }, scene); n.material = steel; n.position.set(q.x, T.wallH - .1, q.z); n.metadata = { kind: 'nozzle' }; targets.push(n); }
+  const grateT = tex('grate', x => { x.fillStyle = '#26292b'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#5a6064'; for (let i = 0; i < 16; i++) { x.fillRect(i * 16, 0, 4, 256); x.fillRect(0, i * 16, 256, 4); } }, 6, 6);
+  p = at(2, 15); const grate = B.MeshBuilder.CreateGround('grate', { width: 5.6, height: 5.6 }, scene); grate.position.set(p.x, .004, p.z); grate.material = mat('grateM', { tex: grateT }); grate.receiveShadows = true;
+  p = at(3, 16, 0, .47);
+  box(.55, .7, .08, mat('deconM', { color: hex('#c9cfd2') }), p.x, 1.35, p.z, { kind: 'decon', cast: false });
+  box(.6, .06, .09, stripeM, p.x, 1.74, p.z, { kind: 'decon', cast: false });
+  const deconBtn = B.MeshBuilder.CreateCylinder('deconBtn', { height: .06, diameter: .16 }, scene);
+  deconBtn.material = mat('deconBtnM', { color: hex('#8a1a14'), emissive: hex('#5a0a06') }); deconBtn.rotation.x = Math.PI / 2; deconBtn.position.set(p.x, 1.3, p.z + .07); deconBtn.metadata = { kind: 'decon' }; targets.push(deconBtn);
+  hitbox(1.0, 1.1, .8, p.x, 1.35, p.z + .2, { kind: 'decon' });
+  p = at(2, 15); const mistM = mat('mistM', { color: hex('#e8f2f4'), emissive: hex('#556066'), alpha: 0 });
+  const mist = B.MeshBuilder.CreateBox('mist', { width: 5.8, height: 2.9, depth: 5.8 }, scene); mist.material = mistM; mist.position.set(p.x, 1.45, p.z); mist.isPickable = false; mist.isVisible = false; mistM.backFaceCulling = false;
+
+  // 低温保管室：冷凍ポッド 4 つ（3 つ目に凍った研究員）・冷凍コンテナ
+  for (let i = 0; i < 4; i++) {
+    const q = at(5 + i, 14, 0, -.15), body = i === 2;
+    box(1.0, .2, 1.0, darkSteel, q.x, .1, q.z, { cast: false });
+    const g = B.MeshBuilder.CreateCylinder('pod', { height: 2.0, diameter: .9, tessellation: 20 }, scene);
+    g.material = body ? frostM : glassB; g.position.set(q.x, 1.2, q.z); g.metadata = { kind: body ? 'pod' : 'podEmpty' }; targets.push(g);
+    box(1.0, .25, 1.0, darkSteel, q.x, 2.32, q.z, { kind: body ? 'pod' : 'podEmpty' });
+    const ring = B.MeshBuilder.CreateTorus('podRing', { diameter: .92, thickness: .03, tessellation: 24 }, scene);
+    ring.material = mat('podRingM', { color: C3.Black(), emissive: hex(body ? '#5a9cff' : '#2a6aa8') }); ring.position.set(q.x, .24, q.z);
+    solid(.9, 2.4, .9, q.x, q.z);
+    if (body) {   // 立ったまま凍った研究員
+      const cy = (h, d, y, x = 0, rz = 0) => { const c = B.MeshBuilder.CreateCylinder('corpse', { height: h, diameter: d, tessellation: 10 }, scene); c.material = corpseM; c.position.set(q.x + x, y, q.z); c.rotation.z = rz; c.isPickable = false; casters.push(c); return c; };
+      cy(.72, .34, 1.25); cy(.8, .13, .6, -.09); cy(.8, .13, .6, .09); cy(.62, .09, 1.2, -.24, .12); cy(.62, .09, 1.2, .24, -.12);
+      const hd = B.MeshBuilder.CreateSphere('corpseH', { diameter: .25 }, scene); hd.material = corpseM; hd.position.set(q.x + .03, 1.75, q.z); hd.rotation.z = .35; hd.isPickable = false;
+      box(.09, .06, .01, mat('cardM', { color: hex('#e8e8e0'), emissive: hex('#222') }), q.x + .08, 1.38, q.z + .175, { cast: false });
+    } else hides.push({ x: q.x, z: q.z, ex: q.x, ez: q.z - 1.15, yaw: Math.PI, what: 'ポッド' });
+  }
+  p = at(5, 16, -.15, .2);
+  box(.9, .7, .7, steel, p.x, .35, p.z, { solid: true, kind: 'crate' }); box(.8, .6, .6, steel, p.x + .05, 1.0, p.z, { kind: 'crate' });
+
+  // 制御室：壁ぞいの操作卓とモニター・立った端末
+  p = at(11.5, 14, 0, -.25);
+  box(7.2, .08, .8, darkSteel, p.x, .8, p.z, { kind: 'console' }); box(7.2, .76, .7, steel, p.x, .38, p.z - .02, { solid: true, kind: 'console' });
+  function screenTex(draw) { const t = new B.DynamicTexture('scr', { width: 256, height: 160 }, scene, true); draw(t.getContext()); t.update(); return t; }
+  const monLines = (title, lines, col) => x => { x.fillStyle = '#04100a'; x.fillRect(0, 0, 256, 160); x.fillStyle = col; x.font = 'bold 18px monospace,sans-serif'; x.fillText(title, 10, 26); x.font = '15px monospace,sans-serif'; lines.forEach((l, i) => x.fillText(l, 10, 54 + i * 22)); };
+  const mons = [
+    screenTex(monLines('S-CHIMERA 観察ログ', ['S-07  隔離槽：損傷', '体温  -- 計測不能', '位置  不明', '>> 職員は退避せよ'], '#7dff9a')),
+    screenTex(monLines('B2 区画図', ['除染室   ■ 正常', '低温保管 ■ 正常', '隔離区画 ■ ロック', 'エレベーター ■ 停止'], '#9ad8ff')),
+    screenTex(x => { x.fillStyle = '#000'; x.fillRect(0, 0, 256, 160); })
+  ];
+  mons.forEach((t, i) => {
+    const q = at(10.5 + i * 1.25, 14, 0, -.46);
+    const m = mat('monM', { color: C3.Black(), emissive: new C3(1, 1, 1), tex: t }); m.emissiveTexture = t; m.disableLighting = true;
+    const pl = B.MeshBuilder.CreatePlane('mon', { width: .9, height: .56 }, scene); pl.material = m; pl.position.set(q.x, 1.45, q.z); pl.metadata = { kind: 'monitor' }; targets.push(pl);
+    box(1.0, .66, .06, darkSteel, q.x, 1.45, q.z + .04, { cast: false });
+  });
+  const noiseTex = mons[2];
+  p = at(13, 16, .05, .05);
+  box(.7, 1.1, .5, steel, p.x, .55, p.z, { solid: true, kind: 'terminal' });
+  const tScr = mat('tScrM', { color: C3.Black(), emissive: hex('#3aff7a') }); tScr.disableLighting = true;
+  const termScr = box(.5, .32, .02, tScr, p.x, 1.0, p.z + .26, { kind: 'terminal', cast: false }); termScr.rotation.x = -.5;
+  hitbox(1.1, 1.4, 1.1, p.x, .7, p.z + .2, { kind: 'terminal' });
+
+  // 中央通路：天井の配管・表示板
+  for (const dz of [-.35, -.42]) { p = at(7, 18, 0, dz); const pipe = B.MeshBuilder.CreateCylinder('pipe', { height: 26, diameter: .14 }, scene); pipe.material = darkSteel; pipe.rotation.z = Math.PI / 2; pipe.position.set(p.x, 2.75 + dz, p.z); }
+  p = at(7, 18, 0, -.49); sign('低温保管室', p.x, 2.45, p.z, 0);
+  p = at(11, 18, 0, -.49); sign('制御室', p.x, 2.45, p.z, 0);
+  p = at(2, 18, 0, -.49); sign('除染室', p.x, 2.45, p.z, 0);
+  p = at(3, 19, 0, .49); sign('サーバー室', p.x, 2.45, p.z, Math.PI);
+  p = at(8, 19, 0, .49); sign('隔離区画 関係者以外立入禁止', p.x, 2.45, p.z, Math.PI, 2.2, .4, '#fff2e0', '#6a1410');
+  p = at(12, 19, 0, .49); sign('搬出口', p.x, 2.45, p.z, Math.PI);
+
+  // サーバー室：ラック 4 つ（番号つき。点滅しない赤いランプが SY.RACK_RED の数）・ロッカー
+  const ledMs = { r: mat('ledR', { color: C3.Black(), emissive: hex('#ff2a1a') }), b1: mat('ledB1', { color: C3.Black(), emissive: hex('#3a8cff') }), b2: mat('ledB2', { color: C3.Black(), emissive: hex('#3a8cff') }), g1: mat('ledG1', { color: C3.Black(), emissive: hex('#3aff6a') }), g2: mat('ledG2', { color: C3.Black(), emissive: hex('#3aff6a') }) };
+  Object.values(ledMs).forEach(m => { m.disableLighting = true; });
+  const ledParts = { r: [], b1: [], b2: [], g1: [], g2: [] };
+  [[5, 1], [4, 2], [2, 3], [1, 4]].forEach(([col, n]) => {   // 入って左から 1・2・3・4（南の壁ぞい）
+    const q = at(col, 23, 0, .15), red = SY.RACK_RED[n - 1];
+    box(.8, 2.0, .7, darkSteel, q.x, 1.0, q.z, { solid: true });
+    const front = box(.8, 2.0, .02, mat('rackF', { color: hex('#15181a') }), q.x, 1.0, q.z + .36, { kind: 'rack', cast: false }); front.metadata.n = n;
+    hitbox(1.0, 2.0, .6, q.x, 1.0, q.z + .55, { kind: 'rack', n });
+    sign('ラック ' + n, q.x, 1.85, q.z + .375, Math.PI, .6, .15, '#f0f0f0', '#30363a');
+    const slots = []; for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) slots.push([c, r]);
+    slots.sort(() => Math.random() - .5);
+    slots.forEach(([c, r], i) => {
+      const kind = i < red ? 'r' : ['b1', 'b2', 'g1', 'g2'][Math.floor(Math.random() * 4)];
+      const l = B.MeshBuilder.CreateBox('led', { width: .045, height: .03, depth: .01 }, scene);
+      l.position.set(q.x + .24 - c * .16, .7 + r * .16, q.z + .375); ledParts[kind].push(l);
+    });
+  });
+  const ledMesh = {};
+  for (const k in ledParts) { const m = B.Mesh.MergeMeshes(ledParts[k], true, true); m.material = ledMs[k]; m.isPickable = false; ledMesh[k] = m; }
+  p = at(1, 21, -.35, 0); box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: 'locker' }); hides.push({ x: p.x, z: p.z, ex: p.x + 1, ez: p.z, yaw: Math.PI / 2, what: 'ロッカー' });
+
+  // 隔離区画：標本槽・拘束台・起動キーの机
+  const jarM = mat('jarM', { color: hex('#7fd08a'), emissive: hex('#1f6b2c'), alpha: .3, spec: new C3(.7, .7, .7) });
+  const specM = mat('specM', { color: hex('#a0703e'), emissive: hex('#2a1404') });
+  const specimens = [];
+  for (const [col, row, dx, dz] of [[7, 21, -.2, -.1], [7, 23, -.2, .1], [9, 21, .2, -.1]]) {
+    const q = at(col, row, dx, dz);
+    box(.9, .25, .9, darkSteel, q.x, .12, q.z, { cast: false }); box(.9, .2, .9, darkSteel, q.x, 2.15, q.z, { cast: false });
+    const j = B.MeshBuilder.CreateCylinder('jar', { height: 1.8, diameter: .8, tessellation: 20 }, scene); j.material = jarM; j.position.set(q.x, 1.15, q.z); j.metadata = { kind: 'jar' }; targets.push(j);
+    const sp = B.MeshBuilder.CreateCylinder('spec', { height: .6, diameter: .26, tessellation: 12 }, scene); sp.material = specM; sp.position.set(q.x, 1.1, q.z); sp.rotation.z = rnd(-.6, .6); sp.isPickable = false;
+    const hl = B.MeshBuilder.CreateDisc('specH', { radius: .08 }, scene); hl.material = mat('specHM', { color: hex('#1a0a04') }); hl.parent = sp; hl.position.y = .301; hl.rotation.x = Math.PI / 2; hl.isPickable = false;
+    specimens.push({ sp, y: 1.1, ph: rnd(0, 6) });
+    solid(.9, 2.3, .9, q.x, q.z);
+  }
+  p = at(8, 22);
+  box(.8, .7, 1.9, darkSteel, p.x, .35, p.z, { solid: true, kind: 'table' }); box(.85, .1, 2.0, mat('padM', { color: hex('#3a4a44') }), p.x, .75, p.z, { kind: 'table' });
+  for (const dz of [-.5, .1, .6]) { const st = box(.9, .02, .08, mat('strapM', { color: hex('#1a1612') }), p.x, .81, p.z + dz, { kind: 'table', cast: false }); st.rotation.z = rnd(-.15, .15); }
+  p = at(9, 23, .1, .15);
+  box(1.0, .06, .6, steel, p.x, .8, p.z, { kind: 'desk' }); box(.9, .77, .5, darkSteel, p.x, .385, p.z, { solid: true });
+
+  // 搬出口：冷凍コンテナ・ロッカー・エレベーターの中の明かり
+  for (const [col, row, dx, dz] of [[11, 23, -.15, .15], [13, 21, .15, -.15]]) { const q = at(col, row, dx, dz); box(1.2, 1.0, 1.0, steel, q.x, .5, q.z, { solid: true, kind: 'crate' }); box(1.2, .06, 1.0, stripeM, q.x, 1.03, q.z, { kind: 'crate', cast: false }); }
+  p = at(13, 22, .35, 0); box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: 'locker' }); hides.push({ x: p.x, z: p.z, ex: p.x - 1, ez: p.z, yaw: -Math.PI / 2, what: 'ロッカー' });
+  p = at(12, 23); sign('搬出用エレベーター', p.x, 2.6, -(24 * C) + .02, Math.PI, 1.2, .3, '#1a1a14', '#c9a12a');
+  { const q = at(12, 25, 0, .48); const em = mat('elevL', { color: C3.Black(), emissive: hex('#fff1d0') }); em.disableLighting = true;
+    const pl = B.MeshBuilder.CreatePlane('elevLight', { width: 1.6, height: 2.6 }, scene); pl.material = em; pl.position.set(q.x, 1.4, q.z); pl.rotation.y = Math.PI; pl.isPickable = false; }
 
   /* ---------- 血のあと・壁の文字（床と壁にはる絵） ---------- */
   function decal(w, h, draw, px, py, pz, rotY, rotX, pw, ph) {
@@ -272,7 +447,12 @@
   { let q = SY.cellPos(5, 10, 0, .48); decal(512, 256, wrote('たすけて', 90), q.x, 1.5, q.z, Math.PI, 0, 1.8, .9);
     q = SY.cellPos(3, 6, 0, .48); decal(512, 256, wrote('うしろ', 100), q.x, 1.6, q.z, Math.PI, 0, 1.8, .9);
     q = SY.cellPos(8, 1, 0, -.49); decal(512, 256, wrote('みている', 90), q.x, 1.7, q.z, 0, 0, 1.8, .9);
-    q = SY.cellPos(11, 10, 0, .48); decal(512, 256, wrote('にげろ', 100), q.x, 1.6, q.z, Math.PI, 0, 1.8, .9); }
+    q = SY.cellPos(11, 10, 0, .48); decal(512, 256, wrote('にげろ', 100), q.x, 1.6, q.z, Math.PI, 0, 1.8, .9);
+    q = SY.cellPos(5, 19, 0, .48); decal(512, 256, wrote('S-07 は 声をまねる', 62), q.x, 1.5, q.z, Math.PI, 0, 2.2, 1.1);
+    q = SY.cellPos(12, 21, 0, -.49); decal(512, 256, wrote('もどるな', 100), q.x + 1.4, 1.6, q.z, 0, 0, 1.8, .9); }
+  for (const [c, r, dx, dz, ry] of [[9, 18, 0, .2, 1.57], [8, 21, 0, 0, 0], [12, 22, 0, 0, .3], [6, 15, 0, .3, 1.2]]) {
+    const q = SY.cellPos(c, r, dx, dz); decal(128, 256, drag, q.x, .014, q.z, ry, Math.PI / 2, 1.1, 2.2);
+  }
 
   /* ---------- 光 ---------- */
   const amb = new B.HemisphericLight('amb', new V3(0, 1, 0), scene);
@@ -284,8 +464,10 @@
     const l = new B.PointLight('bulb', new V3(q.x, T.wallH - .3, q.z), scene);
     l.diffuse = hex(r.bulb); l.range = 7; l.intensity = .8;
     const m = mat('bulbM', { color: C3.Black(), emissive: hex(r.bulb) }); m.disableLighting = true;
-    const s = B.MeshBuilder.CreateSphere('bulbS', { diameter: .14 }, scene); s.position.set(q.x, T.wallH - .25, q.z); s.material = m;
-    bulbs.push({ l, m, base: hex(r.bulb), flicker: r.flicker, off: 0 });
+    const s = r.tube ? B.MeshBuilder.CreateBox('tube', { width: 1.3, height: .05, depth: .12 }, scene) : B.MeshBuilder.CreateSphere('bulbS', { diameter: .14 }, scene);
+    s.position.set(q.x, T.wallH - (r.tube ? .05 : .25), q.z); s.material = m; s.isPickable = false;
+    if (r.floor === 2) l.range = 8;
+    bulbs.push({ l, m, base: hex(r.bulb), flicker: r.flicker, off: 0, floor: r.floor || 1 });
   });
   const flash = new B.SpotLight('flash', new V3(.25, -.2, 0), new V3(0, -.1, 1), T.flash.angle, 2, scene);
   flash.parent = camera; flash.diffuse = hex('#fff2d6'); flash.intensity = T.flash.intensity; flash.range = T.flash.range;
@@ -295,6 +477,7 @@
 
   /* ---------- 画面の効果（ざらつき・周辺の暗さ・色のにじみ・光るもの） ---------- */
   const glow = new B.GlowLayer('glow', scene); glow.intensity = .7;
+  glow.addExcludedMesh(ledMesh.r); signs.forEach(m => glow.addExcludedMesh(m));   // 点滅しない赤いランプは、にじませない（数えられるように）
   const fx = new B.DefaultRenderingPipeline('fx', true, scene, [camera]);
   fx.grainEnabled = true; fx.grain.intensity = 16; fx.grain.animated = true;
   fx.imageProcessingEnabled = true;
@@ -490,11 +673,16 @@
     $('#bBag').classList.add('new');
     if (it.kind === 'memo') openMemo(id);
     if (id === 'key-lab' && !E.on) setTimeout(spawnEnemy, T.enemy.spawnDelay * 1000);
+    if (id === 'key-elev') setTimeout(alarm, 700);
+    saveGame();
   }
-  function openDoor(ch) {
+  function openDoor(ch, quiet) {
     const d = doors[ch]; if (!d || d.open) return;
     d.open = true; d.panel.checkCollisions = false;
+    if (d.led) d.led.forEach(l => { l.material = lampGreenM; });
+    if (quiet) { d.t = 1; d.hinge.rotation.y = -1.55; return; }
     audio.tone(140, 70, 1.4, .18); audio.hit(250, .9, .35);
+    saveGame();
   }
   function interact() {
     if (G.paused) return;
@@ -505,13 +693,39 @@
       const d = doors[aim.door], info = SY.DOORS[aim.door];
       if (d.open) return say(SY.TEXTS.doorOpen);
       if (info.power && !F.power) { audio.hit(300, .25, .5); return say(SY.TEXTS.exitNoPower); }
-      if (has(info.key)) { openDoor(aim.door); return say(`${SY.ITEMS[info.key].name}を使った。${info.name}が開いた。`); }
-      audio.hit(300, .25, .5);
-      return say(`${info.name}。鍵がかかっている。`);
+      if ((info.flag && !F[info.flag]) || (info.key && !has(info.key))) { audio.hit(300, .25, .5); return say(info.locked || `${info.name}。鍵がかかっている。`); }
+      openDoor(aim.door);
+      return say(info.use || (info.key ? `${SY.ITEMS[info.key].name}を使った。${info.name}が開いた。` : `${info.name}が開いた。`));
     }
     if (k === 'pickup') {
       const m = pickups[aim.item]; if (m) { m.dispose(); delete pickups[aim.item]; }
+      if (!G.picked.includes(aim.item)) G.picked.push(aim.item);
       return give(aim.item);
+    }
+    if (k === 'decon') {
+      if (F.decon) return say(SY.TEXTS.deconDone);
+      if (G.deconT > 0) return say(SY.TEXTS.deconBusy);
+      audio.hit(900, .1, .3); say(SY.TEXTS.deconRun, 4); G.deconT = 9; audio.mist(9);
+      return;
+    }
+    if (k === 'pod') {
+      F.pod = (F.pod || 0) + 1;
+      if (has('card-1')) return say(SY.TEXTS.pod3);
+      if (F.pod < 2) { audio.hit(900, .08, .2); return say(SY.TEXTS.pod1); }
+      say(SY.TEXTS.pod2); audio.hit(1800, .15, .5); audio.hit(400, .3, .3);
+      return setTimeout(() => { give('card-1'); setTimeout(() => { audio.sting(.45); G.flick = .8; say('――いま、凍った目が、こちらを見た。', 3); }, 2600); }, 1200);
+    }
+    if (k === 'podEmpty') return hide();
+    if (k === 'terminal') {
+      if (F.unlock) return say(SY.TEXTS.termDone);
+      audio.hit(1500, .05, .15); return openKeypad('端末：非常用暗証番号', SY.TERM_CODE, () => {
+        F.unlock = true; if (doors.F.led) doors.F.led.forEach(l => { l.material = lampGreenM; });
+        audio.tone(800, 1200, .3, .1); say(SY.TEXTS.termOk, 4); saveGame();
+      }, SY.TEXTS.termNg);
+    }
+    if (k === 'rack') {
+      audio.hit(900, .08, .2);
+      return say(`ラック ${aim.n}。点滅していない赤いランプを数えた。……${SY.RACK_RED[aim.n - 1]}つ。`, 4);
     }
     if (k === 'bucket') {
       F.bucket = (F.bucket || 0) + 1;
@@ -528,7 +742,9 @@
     if (k === 'locker') return hide();
     if (k === 'safe') {
       if (has('key-tank')) return say(SY.TEXTS.safeEmpty);
-      audio.hit(900, .08, .2); return openKeypad();
+      audio.hit(900, .08, .2); return openKeypad('金庫', SY.SAFE_CODE, () => {
+        safeLamp.material = lampGreenM; audio.hit(500, .3, .4); say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
+      }, SY.TEXTS.safeWrong);
     }
     if (k === 'panel') {
       if (F.power) return say(SY.TEXTS.panelOn);
@@ -536,16 +752,16 @@
       G.inv = G.inv.filter(i => i !== 'fuse'); F.power = true;
       panelLamp.material = lampGreenM; exitLamp.material = lampGreenM;
       audio.tone(60, 120, 1.6, .2); audio.hit(300, .5, .4);
-      return say(SY.TEXTS.panelFuse);
+      saveGame(); return say(SY.TEXTS.panelFuse);
     }
     audio.hit(900, .08, .2);
     say(SY.TEXTS[k] || '……');
   }
 
-  /* ---------- 金庫のダイヤル（4 桁） ---------- */
-  let code = '';
+  /* ---------- 4 桁の番号を押す画面（金庫・端末） ---------- */
+  let code = '', kp = null;
   const showCode = () => { $('#kpShow').textContent = (code + '＿＿＿＿').slice(0, 4).split('').join(' '); };
-  function openKeypad() { pause(true); code = ''; showCode(); $('#kpMsg').textContent = ''; $('#keypad').hidden = false; }
+  function openKeypad(title, answer, ok, ng) { kp = { answer, ok, ng }; $('#kpTitle').textContent = title; pause(true); code = ''; showCode(); $('#kpMsg').textContent = ''; $('#keypad').hidden = false; }
   function closeKeypad() { $('#keypad').hidden = true; pause(false); }
   function kpPress(d) {
     audio.hit(1200, .05, .15);
@@ -554,10 +770,8 @@
   }
   function kpEnter() {
     if (code.length < 4) return;
-    if (code === SY.SAFE_CODE) {
-      safeLamp.material = lampGreenM; closeKeypad(); audio.tone(500, 900, .3, .1); audio.hit(500, .3, .4);
-      say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
-    } else { audio.hit(300, .3, .4); $('#kpMsg').textContent = SY.TEXTS.safeWrong; code = ''; showCode(); }
+    if (code === kp.answer) { closeKeypad(); audio.tone(500, 900, .3, .1); kp.ok(); }
+    else { audio.hit(300, .3, .4); $('#kpMsg').textContent = kp.ng; code = ''; showCode(); }
   }
   $('#kpPad').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) kpPress(b.dataset.k); });
   $('#kpOk').addEventListener('click', kpEnter);
@@ -577,7 +791,8 @@
     if (on && document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
   }
   const doneOf = {
-    cell: () => doors.A.open, lab: () => doors.B.open, safe: () => has('key-tank'), power: () => !!G.flags.power, exit: () => false
+    cell: () => doors.A.open, lab: () => doors.B.open, safe: () => has('key-tank'), power: () => !!G.flags.power, down: () => G.floor === 2,
+    decon: () => doors.D.open, card: () => doors.E.open, code: () => !!G.flags.unlock, key: () => has('key-elev'), escape: () => false
   };
   const objective = () => SY.OBJECTIVES.find(o => !doneOf[o.id]());
   function hintHtml() {
@@ -623,8 +838,10 @@
   const fmt = t => { t = Math.floor(t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
   function endGame(type) {
     if (G.ended) return;
-    G.ended = true; pause(true);
+    G.ended = true; pause(true); audio.siren(false);
     const tm = fmt(G.t), clear = type === 'clear', caught = type === 'caught';
+    if (!caught) CG.ls.del(KEY_SAVE);   // 脱出・あきらめたら、セーブは消す（捕まったときは残して、やり直せるように）
+    $('#endRetry').hidden = !(caught && CG.ls.getJSON(KEY_SAVE));
     G.hidden = false; $('#hideov').hidden = true; $('#redv').style.opacity = 0; if (audio.dr) audio.dr.gain.value = 0;
     let bestTxt = '';
     if (clear) {
@@ -633,7 +850,7 @@
       else bestTxt = 'ベスト ' + fmt(best);
     }
     $('#endTitle').textContent = clear ? '脱出' : caught ? '捕まった……' : 'まだ、地下にいる……';
-    $('#endSub').textContent = clear ? '重い扉の向こうに、夜明けの光が見えた。' : caught ? '暗闇の中で、ちくわ君は、静かに笑っていた。' : '出口は、見つからないままだ。';
+    $('#endSub').textContent = clear ? 'エレベーターの扉が開くと、夜明けの光が差しこんだ。' : caught ? '暗闇の中で、ちくわ君は、静かに笑っていた。' : '出口は、見つからないままだ。';
     $('#endTime').textContent = (clear ? 'クリアタイム ' : '生き延びた時間 ') + tm;
     $('#endAgain').textContent = caught ? 'もう一度、はじめから' : 'もう一度はじめから';
     $('#endBest').textContent = bestTxt;
@@ -642,18 +859,20 @@
     $('#end').hidden = false; $('#hud').hidden = true;
     if (!caught) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
   }
-  $('#endAgain').addEventListener('click', () => location.reload());
+  $('#endAgain').addEventListener('click', () => { CG.ls.del(KEY_SAVE); location.reload(); });
+  // 捕まったら、保存した所からやり直す（広告での復活は、広告を出すと決まってからここに入れる）
+  $('#endRetry').addEventListener('click', () => { try { sessionStorage.setItem('kenkyujo-retry', '1'); } catch (_) { } location.reload(); });
 
 
   /* ---------- 隠れる（ロッカー） ---------- */
   function hide() {
-    let b = lockers[0], bd = 1e9;
-    for (const l of lockers) { const d = Math.hypot(l.x - player.position.x, l.z - player.position.z); if (d < bd) { bd = d; b = l; } }
-    G.hid = { ex: b.x + 1.0, ez: b.z };
+    let b = hides[0], bd = 1e9;
+    for (const l of hides) { const d = Math.hypot(l.x - player.position.x, l.z - player.position.z); if (d < bd) { bd = d; b = l; } }
+    G.hid = { ex: b.ex, ez: b.ez };
     G.hidden = true; G.on = null; G.footY = 0; G.actHeld = false;
-    player.position.x = b.x; player.position.z = b.z; G.yaw = G.hy = Math.PI / 2; G.pitch = 0;
+    player.position.x = b.x; player.position.z = b.z; G.yaw = G.hy = b.yaw; G.pitch = 0;
     flash.setEnabled(false); $('#hideov').hidden = false;
-    audio.hit(500, .2, .35); say('ロッカーの中で、息をひそめた。', 3);
+    audio.hit(500, .2, .35); say(`${b.what}の中で、息をひそめた。`, 3);
   }
   function unhide() {
     if (!G.hidden) return;
@@ -663,9 +882,10 @@
 
   /* ---------- 敵：サイレントキメラ ちくわ君（巡回 → 追う → 見失って探す） ---------- */
   const E = { on: false, node: null, state: 'patrol', x: 0, z: 0, path: null, pt: 0, wp: 0, lastSeen: null, timer: 0, lose: 0, near: 0, dist: 99, yaw: 0, anim: 0, pathT: 0, hearLen: 99, spotted: false, stepT: 0, arms: [] };
-  const BLOCK = new Set(['11,9', '4,8', '6,10', '4,10', '1,8', '1,9', '7,2', '10,2', '12,1', '13,3']);   // 置いてある物のマス（敵はよける）
+  const BLOCK = new Set(['11,9', '4,8', '6,10', '4,10', '1,8', '1,9', '7,2', '10,2', '12,1', '13,3',
+    '5,14', '6,14', '7,14', '8,14', '5,16', '13,16', '1,23', '2,23', '4,23', '5,23', '1,21', '7,21', '7,23', '9,21', '8,22', '9,23', '11,23', '13,21', '13,22']);   // 置いてある物のマス（敵はよける）
   const chOf = (c, r) => (SY.MAP[r] || '')[c];
-  const passE = (c, r) => { const ch = chOf(c, r); if (!ch || ch === '#' || ch === 'C' || BLOCK.has(c + ',' + r)) return false; return doors[ch] ? doors[ch].open : true; };
+  const passE = (c, r) => { const ch = chOf(c, r); if (!ch || ch === '#' || ch === 'C' || ch === 'G' || ch === 's' || ch === 'e' || BLOCK.has(c + ',' + r)) return false; return doors[ch] ? doors[ch].open : true; };
   const opaque = (c, r) => { const ch = chOf(c, r); return !ch || ch === '#' || (doors[ch] && !doors[ch].open); };
   const cc = x => Math.floor(x / C), cr = z => Math.floor(-z / C);
   function bfs(a, b) {
@@ -715,13 +935,34 @@
   function spawnEnemy() {
     if (E.on || G.ended) return;
     if (!E.node) buildEnemy();
-    const q = SY.cellPos(12, 9); E.x = q.x; E.z = q.z; E.on = true; E.state = 'patrol'; E.path = null; E.wp = 0;
-    E.node.setEnabled(true); G.shake = .5; audio.bang(); audio.growl();
+    const q = SY.cellPos(12, 9); E.x = q.x; E.z = q.z; E.on = true; E.state = 'patrol'; E.path = null; E.wp = 0; E.floor = 1;
+    if (G.floor !== 1) { E.arriveT = 30; E.node.setEnabled(false); E.light.setEnabled(false); return; }
+    E.node.setEnabled(true); E.light.setEnabled(true); G.shake = .5; audio.bang(); audio.growl();
     say('……どこかで、重いものを引きずる音がした。', 4.5);
   }
-  const WPS = [[11, 6], [11, 8], [13, 10], [9, 10], [11, 8], [6, 6], [6, 8], [2, 10], [5, 9], [6, 9], [3, 5], [12, 5], [9, 3], [2, 2]];
+  const WPS1 = [[11, 6], [11, 8], [13, 10], [9, 10], [11, 8], [6, 6], [6, 8], [2, 10], [5, 9], [6, 9], [3, 5], [12, 5], [9, 3], [2, 2]];
+  const WPS2 = [[2, 18], [7, 18], [12, 19], [7, 16], [6, 15], [3, 22], [2, 21], [5, 22], [12, 22], [11, 21], [8, 21], [11, 15], [12, 14], [2, 15]];
+  let WPS = WPS1;
+  // 階をまたいで追ってくる：ちがう階にいるあいだは arriveT を数え、0 になったら降りてきた場所に現れる
+  function arrive() {
+    const q = SY.cellPos(...findCh('T')); E.x = q.x; E.z = q.z; E.floor = G.floor; E.state = G.flags.alarm ? 'chase' : 'patrol';
+    E.path = null; E.wp = 0; E.lose = 0; E.lastSeen = [player.position.x, player.position.z];
+    E.node.setEnabled(true); E.light.setEnabled(true);
+    audio.bang(); audio.growl(); G.shake = .6; say('……上の階から、何かが降りてきた。', 4);
+  }
   function updateEnemy(dt) {
     if (!E.on) return;
+    if (E.floor !== G.floor) {
+      E.dist = 99;
+      if ((E.arriveT -= dt) <= 0) {
+        const q = SY.cellPos(...findCh('T'));
+        if (Math.hypot(player.position.x - q.x, player.position.z - q.z) < 5) { E.arriveT = 8; if (!E.warned) { E.warned = true; audio.scrape(); say('……階段の上で、何かが待っている。', 4); } }   // 降りてくる所の目の前には出ない
+        else arrive();
+      }
+      return;
+    }
+    WPS = G.floor === 2 ? WPS2 : WPS1;
+    if (E.alarmT > 0) E.alarmT -= dt;
     const ET = T.enemy, px = player.position.x, pz = player.position.z, hid = G.hidden;
     const d = E.dist = Math.hypot(px - E.x, pz - E.z), eC = [cc(E.x), cr(E.z)], pC = [cc(px), cr(pz)];
     // 見える・聞こえる
@@ -736,7 +977,7 @@
         if (!E.spotted) { E.spotted = true; audio.sting(); G.shake = 1; G.flick = 1.4; say('……見つかった！', 2.5); } else { audio.sting(.5); G.shake = .6; }
       }
       E.lose = 0; if (sees) E.lastSeen = [px, pz]; else E.lastSeen = E.lastSeen || [px, pz];
-    } else if (E.state === 'chase') {
+    } else if (E.state === 'chase' && !(E.alarmT > 0 && !hid)) {
       E.lose += dt;
       if (E.lose > ET.loseTime) { E.state = 'search'; E.timer = ET.searchTime; E.path = null; }
     }
@@ -745,7 +986,7 @@
     if (E.state === 'chase') {
       sp = sees ? ET.chase : ET.chaseHear;
       if (sees && los(E.x, E.z, px, pz) && d < 4) { tx = px; tz = pz; }
-      else { const t = sees || hears ? [px, pz] : E.lastSeen; E.tgt = [cc(t[0]), cr(t[1])]; }
+      else { const t = sees || hears || (E.alarmT > 0 && !hid) ? [px, pz] : E.lastSeen; E.tgt = [cc(t[0]), cr(t[1])]; }
     } else if (E.state === 'search') {
       sp = ET.search; E.tgt = [cc(E.lastSeen[0]), cr(E.lastSeen[1])];
       if (eC[0] === E.tgt[0] && eC[1] === E.tgt[1]) { E.timer -= dt; if (E.timer <= 0) { E.state = 'patrol'; E.path = null; } }
@@ -850,7 +1091,8 @@
     () => { audio.whisper(); G.flick = 1; }
   ];
   function updateHorror(dt) {
-    const target = E.on ? Math.max(0, 1 - E.dist / 13) * (E.state === 'chase' ? 1 : .5) : 0;
+    const near = E.on && E.floor === G.floor;
+    const target = near ? Math.max(0, 1 - E.dist / 13) * (E.state === 'chase' ? 1 : .5) : 0;
     G.danger += (target - G.danger) * Math.min(1, dt * 2.5);
     const dg = G.danger;
     audio.drone(); if (audio.dr) audio.dr.gain.setTargetAtTime(dg * .16 + (E.on ? .03 : 0), audio.ac.currentTime, .3);
@@ -870,6 +1112,103 @@
     if (G.flick > 0) { G.flick -= dt; flash.intensity = Math.random() < .55 ? base * rnd(0, .25) : base * .9; }
     else flash.intensity = G.black > 0 ? base * .15 : base * (1 - dg * .25 * Math.random());
   }
+
+
+  /* ---------- 地下2階のしかけ：除染の霧・警報・サイレン ---------- */
+  Object.assign(audio, {
+    mist(sec) {
+      const ac = this.ac; if (!ac) return;
+      const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      s.buffer = this.noise; s.loop = true; f.type = 'highpass'; f.frequency.value = 2500;
+      g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.12, t + .6); g.gain.setValueAtTime(.12, t + sec - 1); g.gain.linearRampToValueAtTime(.001, t + sec);
+      s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + sec + .1);
+    },
+    siren(on) {
+      const ac = this.ac; if (!ac) return;
+      if (!on) { if (this.sr) { this.sr.g.gain.value = 0; this.sr = null; } return; }
+      if (this.sr) return;
+      const o = ac.createOscillator(), lf = ac.createOscillator(), lg = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'square'; o.frequency.value = 700; lf.frequency.value = .9; lg.gain.value = 220; lf.connect(lg).connect(o.frequency);
+      f.type = 'lowpass'; f.frequency.value = 1600; g.gain.value = .045; o.connect(f).connect(g).connect(this.out); o.start(); lf.start();
+      this.sr = { g };
+    }
+  });
+  const ALARM_C = hex('#ff2a18');
+  function alarm(quiet) {
+    if (G.flags.alarm && !quiet) return;
+    G.flags.alarm = true; audio.siren(true);
+    bulbs.forEach(b => { if (b.floor === 2) { b.l.diffuse = ALARM_C; b.base = ALARM_C; } });
+    if (quiet) return;
+    G.shake = 1; G.flick = 1.2; audio.sting(.7); say(SY.TEXTS.alarm, 4.5);
+    if (E.on) { if (E.floor === G.floor) { E.state = 'chase'; E.alarmT = 9; E.lose = 0; E.path = null; E.lastSeen = [player.position.x, player.position.z]; } else E.arriveT = Math.min(E.arriveT, 3); }
+    saveGame();
+  }
+
+  /* ---------- 階の切りかえ（非常階段を降りる） ---------- */
+  function findCh(ch) { let r = null; SY.MAP.forEach((l, row) => { const c = l.indexOf(ch); if (c >= 0) r = [c, row]; }); return r; }
+  function toFloor(n) {
+    G.floor = n;
+    bulbs.forEach(b => b.l.setEnabled(b.floor === n)); tankLight.setEnabled(n === 1);
+    scene.fogColor = n === 2 ? new C3(.012, .016, .022) : new C3(.01, .01, .014);
+    WPS = n === 2 ? WPS2 : WPS1;
+    if (E.on && E.floor !== n) { E.node.setEnabled(false); E.light.setEnabled(false); }
+  }
+  function setRoom(rn) { G.room = rn; $('#room').textContent = rn; $('#room').classList.remove('show'); void $('#room').offsetWidth; $('#room').classList.add('show'); }
+  function descend() {
+    if (G.trans) return;
+    G.trans = true; pause(true); $('#fade').classList.add('on');
+    for (let i = 0; i < 8; i++) setTimeout(() => audio.hit(rnd(300, 420), .14, .25 - i * .02, rnd(-.2, .2)), 300 + i * 190);
+    setTimeout(() => {
+      toFloor(2);
+      const q = SY.cellPos(...findCh('T')); player.position.x = q.x; player.position.z = q.z; G.yaw = Math.PI; G.pitch = 0;
+      if (E.on) E.arriveT = 40;
+      setRoom('除染室'); G.seenRoom['除染室'] = 1;
+      $('#fade').classList.remove('on'); G.trans = false; pause(false);
+      say('……地下2階。空気が、凍るように冷たい。', 4.5);
+      saveGame();
+    }, 2000);
+  }
+
+  /* ---------- セーブ（自動）と、つづきから ---------- */
+  const KEY_SAVE = 'kenkyujo-save-v1';
+  let saveFlash = 0;
+  function saveGame() {
+    if (!G.running || G.ended || G.caught || G.trans) return;
+    const px = G.hidden ? G.hid.ex : player.position.x, pz = G.hidden ? G.hid.ez : player.position.z;
+    CG.ls.setJSON(KEY_SAVE, {
+      v: 1, char: G.char, floor: G.floor, inv: G.inv, flags: G.flags, hintN: G.hintN, t: Math.floor(G.t), seenRoom: G.seenRoom, room: G.room,
+      doors: Object.keys(doors).filter(k => doors[k].open), picked: G.picked, pos: [+px.toFixed(2), +pz.toFixed(2), +G.yaw.toFixed(2)],
+      enemy: { on: E.on, floor: E.floor || 1, arriveT: Math.max(5, Math.round(E.arriveT || 0)) }
+    });
+    saveFlash = 1.6;
+  }
+  function restore(s) {
+    G.char = s.char || G.char; G.inv = s.inv || []; G.flags = s.flags || {}; G.hintN = s.hintN || {}; G.t = s.t || 0; G.seenRoom = s.seenRoom || {}; G.picked = s.picked || [];
+    (s.doors || []).forEach(ch => openDoor(ch, true));
+    G.picked.forEach(id => { const m = pickups[id]; if (m) { m.dispose(); delete pickups[id]; } });
+    if (G.flags.power) { panelLamp.material = lampGreenM; exitLamp.material = lampGreenM; }
+    if (G.inv.includes('key-tank')) safeLamp.material = lampGreenM;
+    if (G.flags.unlock && doors.F.led) doors.F.led.forEach(l => { l.material = lampGreenM; });
+    if (G.flags.decon) mistM.alpha = 0;
+    toFloor(s.floor || 1);
+    player.position.x = s.pos[0]; player.position.z = s.pos[1]; G.yaw = s.pos[2]; G.pitch = 0;
+    G.room = s.room || SY.roomAt(cc(s.pos[0]), cr(s.pos[1])) || G.room;
+    if (G.flags.alarm) alarm(true);
+    // 敵は、いまの階でいちばん遠い巡回地点から（すぐ捕まらないように）
+    const en = s.enemy || {};
+    if (en.on || G.inv.includes('key-lab')) {
+      if (!E.node) buildEnemy();
+      E.on = true; E.floor = en.floor || 1; E.state = 'patrol'; E.path = null; E.arriveT = en.arriveT || 30;
+      if (E.floor === G.floor) {
+        const pc = [cc(player.position.x), cr(player.position.z)]; let best = null, bl = -1;
+        (G.floor === 2 ? WPS2 : WPS1).forEach((w, i) => { const pth = bfs(pc, w); if (pth && pth.length > bl) { bl = pth.length; best = i; } });
+        if (best === null) { E.floor = 0; E.arriveT = 30; E.node.setEnabled(false); E.light.setEnabled(false); }
+        else { const q = SY.cellPos(...(G.floor === 2 ? WPS2 : WPS1)[best]); E.x = q.x; E.z = q.z; E.wp = best; E.node.setEnabled(true); E.light.setEnabled(true); }
+      } else { E.node.setEnabled(false); E.light.setEnabled(false); }
+    }
+  }
+  SY.hasSave = () => !!CG.ls.getJSON(KEY_SAVE);
+  SY.clearSave = () => CG.ls.del(KEY_SAVE);
 
   /* ---------- メインループ ---------- */
   scene.registerBeforeRender(() => {
@@ -898,11 +1237,21 @@
         if (G.step > T.stepEvery) { G.step = 0; audio.hit(rnd(420, 560), .12, G.run ? .34 : .22, rnd(-.2, .2)); }
       }
       if (G.hidden) G.yaw = Math.max(G.hy - .7, Math.min(G.hy + .7, G.yaw));
-      if (doors.C.open && player.position.z < -(11 * C + C / 2 + .4)) endGame('clear');
+      if (G.floor === 1 && doors.C.open && player.position.z < -(12 * C + .9)) descend();
+      if (G.floor === 2 && doors.G.open && player.position.z < -(25 * C + .3)) endGame('clear');
+      // 除染：霧が満ちて、晴れたら扉が開く
+      if (G.deconT > 0) {
+        G.deconT -= dt; const t = 9 - G.deconT; mistM.alpha = Math.min(.55, t * .25, Math.max(0, G.deconT * .2)); mist.isVisible = mistM.alpha > .01;
+        if (t > 3.5 && t < 3.6) { G.black = 1.4; audio.hit(250, .5, .5); }
+        if (G.deconT <= 0) { G.flags.decon = true; mistM.alpha = 0; mist.isVisible = false; openDoor('D'); say(SY.TEXTS.deconDone, 4); }
+      }
       // いまいる部屋の名前
       const col = Math.floor(player.position.x / C), row = Math.floor(-player.position.z / C);
       const rn = SY.roomAt(col, row);
-      if (rn && rn !== G.room) { G.room = rn; if (SY.ROOM_MSG[rn] && !G.seenRoom[rn]) { G.seenRoom[rn] = 1; setTimeout(() => say(SY.ROOM_MSG[rn], 4.5), 900); } $('#room').textContent = rn; $('#room').classList.remove('show'); void $('#room').offsetWidth; $('#room').classList.add('show'); }
+      if (rn && rn !== G.room && rn !== '非常階段' && rn !== 'エレベーター') {
+        if (SY.ROOM_MSG[rn] && !G.seenRoom[rn]) { G.seenRoom[rn] = 1; setTimeout(() => say(SY.ROOM_MSG[rn], 4.5), 900); }
+        setRoom(rn); if (!(E.on && E.state === 'chase' && E.floor === G.floor)) saveGame();   // 部屋に入ったら自動で保存（追われている最中はしない）
+      }
       updateEnemy(dt); updateHorror(dt);
     }
     G.footVis += (G.footY - G.footVis) * Math.min(1, dt * 12);
@@ -916,9 +1265,23 @@
     // 電球のちらつき
     bulbs.forEach(b => {
       if (b.off > 0) b.off -= dt; else if (Math.random() < (b.flicker + G.danger * .3) * dt * 10) b.off = rnd(.04, .25);
-      const k = b.off > 0 || G.black > 0 ? .03 : .85 + Math.sin(now * .011 + b.base.r * 9) * .08;
+      let k = b.off > 0 || G.black > 0 ? .03 : .85 + Math.sin(now * .011 + b.base.r * 9) * .08;
+      if (G.flags.alarm && b.floor === 2) k = Math.sin(now * .009) > 0 ? .95 : .08;   // 警報：赤く点滅
       b.l.intensity = k; b.m.emissiveColor = b.base.scale(Math.min(1, k + .1));
     });
+    // 地下2階：ランプの点滅・標本が揺れる・モニターの砂嵐・セーブの印
+    if (G.floor === 2) {
+      const bl = Math.floor(now / 300);
+      ledMs.b1.emissiveColor.set(.23, .55, 1).scaleInPlace(bl % 2 ? 1 : .15); ledMs.b2.emissiveColor.set(.23, .55, 1).scaleInPlace(bl % 3 ? .15 : 1);
+      ledMs.g1.emissiveColor.set(.23, 1, .42).scaleInPlace((bl + 1) % 2 ? 1 : .15); ledMs.g2.emissiveColor.set(.23, 1, .42).scaleInPlace(bl % 5 < 2 ? 1 : .15);
+      specimens.forEach(o => { o.sp.position.y = o.y + Math.sin(now * .0012 + o.ph) * .08; o.sp.rotation.y += dt * .2; });
+      if ((G.noiseT = (G.noiseT || 0) - dt) <= 0) {
+        G.noiseT = .15; const x = noiseTex.getContext();
+        for (let i = 0; i < 300; i++) { const v = Math.random() * 120 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(Math.random() * 256, Math.random() * 160, 8, 3); }
+        x.fillStyle = '#ff3a2a'; x.font = 'bold 16px monospace'; x.fillText('CAM 07  NO SIGNAL', 12, 150); noiseTex.update();
+      }
+    }
+    if (saveFlash > 0) { saveFlash -= dt; $('#saved').classList.toggle('on', saveFlash > 0); }
     // 培養槽の光がゆっくり脈打つ
     const pulse = .55 + Math.sin(now * .0016) * .2;
     tankLight.intensity = pulse; tankM.emissiveColor = hex('#1f6b2c').scale(.6 + pulse);
@@ -937,14 +1300,17 @@
   engine.runRenderLoop(() => scene.render());
 
   /* ---------- 画面の切りかえ（タイトル → プロローグ → 地下） ---------- */
-  SY.begin = function () {
+  SY.begin = function (cont) {
+    if (cont) { const sv = CG.ls.getJSON(KEY_SAVE); if (sv) restore(sv); }
     G.running = true;
     $('#hud').hidden = false; $('#clock').hidden = false;
     $('#bBag').hidden = false; $('#bAct').hidden = false;
     $('#who').textContent = (SY.CHARS.find(c => c.key === G.char) || SY.CHARS[0]).name;
-    setTimeout(() => say('……ここは、どこだ。', 4), 600);
+    setTimeout(() => say(cont ? '……まだ、悪夢の中にいる。' : '……ここは、どこだ。', 4), 600);
+    if (!cont) CG.ls.del(KEY_SAVE);
     $('#room').textContent = G.room; $('#room').classList.add('show');
   };
+  toFloor(1);
   SY.setChar = k => { G.char = k; CG.ls.set(KEY_CHAR, k); };
-  SY.engine = engine; SY.scene = scene; SY.dbg = { E, spawnEnemy, hide, unhide, lockers };
+  SY.engine = engine; SY.scene = scene; SY.dbg = { E, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
 })();
