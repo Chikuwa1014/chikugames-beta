@@ -53,7 +53,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 #prologue .skip{font-family:system-ui,sans-serif;font-size:11px;color:var(--sub);position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 
 /* 遊んでいる間 */
-#hud{position:fixed;inset:0;pointer-events:none;font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+#hud{position:fixed;inset:0;z-index:4;pointer-events:none;font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
 #dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--ink);opacity:.5}
 #dot.hot{background:var(--accent);opacity:1;transform:scale(1.6)}
 #room{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:22px;letter-spacing:.3em;opacity:0;white-space:nowrap;text-shadow:0 0 10px #000}
@@ -103,11 +103,15 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .endbox p{margin:0;font-size:14px;color:var(--sub)}
 .endbox .time{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
 .endbox .best{color:var(--accent)}
+#redv{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(120,0,0,0) 35%,rgba(150,0,0,.55) 75%,rgba(90,0,0,.9) 100%)}
+#hideov{position:fixed;inset:0;z-index:3;pointer-events:none;background:linear-gradient(180deg,#000 0,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 62%,#000 100%),repeating-linear-gradient(90deg,rgba(0,0,0,.97) 0 46px,rgba(0,0,0,.05) 46px 54px)}
 @media (prefers-reduced-motion:reduce){#prologue p{transition:none}#room.show{animation-duration:.01s}}
 </style>
 </head>
 <body>
 <canvas id="cv" aria-label="研究施設の地下"></canvas>
+<div id="redv"></div>
+<div id="hideov" hidden></div>
 <header>
   <a href="../">← ちくわゲームズ</a>
   <span id="who"></span>
@@ -171,7 +175,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <h1>サイレント夜<small>SILENT NIGHT（仮）</small></h1>
   <div class="chars" id="chars"></div>
   <button class="go" id="bStart">はじめる</button>
-  <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・I で持ち物（ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）</p>
+  <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーに隠れられる・I で持ち物（ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）</p>
   <div class="ver" id="ver"></div>
 </section>
 

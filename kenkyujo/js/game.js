@@ -12,6 +12,7 @@
     equip: { shoes: 'normal', clothes: 'normal', acc: 'none', charm: 'none' },
     yaw: Math.PI, pitch: .05, keys: {}, mv: [0, 0], bob: 0, step: 0, room: '監禁部屋',
     inv: [], flags: {}, paused: false, t: 0, ended: false, hintN: {},
+    hidden: false, danger: 0, shake: 0, flick: 0, black: 0, amb: 18, seenRoom: {},
     on: null, footY: 0, footVis: 0, actHeld: false, moving: false, run: false
   };
   if (!SY.CHARS.find(c => c.key === G.char)) G.char = 'gatasu';
@@ -46,6 +47,7 @@
     x.fillStyle = '#45433d'; x.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.fillStyle = `hsl(80,5%,${rnd(20, 28)}%)`; x.fillRect(i * 64 + 2, j * 64 + 2, 60, 60); }
     for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(0,0,0,${rnd(0, .25)})`; x.fillRect(rnd(0, 256), rnd(0, 256), rnd(1, 6), rnd(1, 6)); }
+    for (let i = 0; i < 7; i++) { const gx = rnd(0, 256), gy = rnd(0, 256), g = x.createRadialGradient(gx, gy, 0, gx, gy, rnd(8, 26)); g.addColorStop(0, 'rgba(70,6,6,.7)'); g.addColorStop(1, 'rgba(70,6,6,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }   // 乾いた血
   }, 1, 1);
   const wallTex = tex('wall', x => {
     x.fillStyle = '#6a6a60'; x.fillRect(0, 0, 256, 256);
@@ -56,6 +58,7 @@
     x.fillStyle = 'rgba(30,50,40,.45)'; x.fillRect(0, 190, 256, 66);   // 腰から下の緑のペンキ
     x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, 188, 256, 3);
     for (let i = 0; i < 6; i++) { x.fillStyle = 'rgba(20,10,5,.35)'; x.fillRect(rnd(0, 256), rnd(0, 190), 2, rnd(30, 120)); }
+    for (let i = 0; i < 9; i++) { const bx = rnd(0, 256), by = rnd(0, 120), bl = rnd(30, 150); x.fillStyle = 'rgba(95,8,8,.55)'; x.fillRect(bx, by, rnd(2, 4), bl); x.beginPath(); x.arc(bx + 1, by + bl, rnd(2, 4), 0, 7); x.fill(); }   // 血の垂れた跡
   }, 1, 1.5);
 
   const mats = [];
@@ -156,7 +159,8 @@
   }
 
   // 倉庫：ロッカー・棚
-  for (let i = 0; i < 5; i++) { p = at(1, 8, -.35, i * .32); box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: i === 4 ? 'lockerBack' : 'locker' }); }
+  const lockers = [];
+  for (let i = 0; i < 5; i++) { p = at(1, 8, -.35, i * .32); lockers.push({ x: p.x, z: p.z }); box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: i === 4 ? 'lockerBack' : 'locker' }); }
   for (const [col, row] of [[4, 8], [6, 10], [4, 10]]) {
     p = at(col, row);
     box(1.6, 1.8, .5, wood, p.x, .9, p.z, { solid: true, kind: 'shelf' });
@@ -246,6 +250,29 @@
     m.onDisposeObservable.add(() => hb.dispose());
     pickups[pk.item] = m;
   });
+
+  /* ---------- 血のあと・壁の文字（床と壁にはる絵） ---------- */
+  function decal(w, h, draw, px, py, pz, rotY, rotX, pw, ph) {
+    const t = new B.DynamicTexture('dec', { width: w, height: h }, scene, true); t.hasAlpha = true;
+    draw(t.getContext()); t.update();
+    const m = mat('decM', { tex: t, emissive: new C3(.06, 0, 0) }); m.useAlphaFromDiffuseTexture = true; m.backFaceCulling = false;
+    const pl = B.MeshBuilder.CreatePlane('decal', { width: pw, height: ph }, scene);
+    pl.material = m; pl.position.set(px, py, pz); pl.rotation.set(rotX, rotY, 0); pl.isPickable = false;
+  }
+  const drag = x => {   // 引きずった跡
+    x.strokeStyle = 'rgba(80,6,6,.75)'; x.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { x.lineWidth = rnd(8, 16); x.beginPath(); x.moveTo(rnd(20, 100), 4); x.bezierCurveTo(rnd(0, 200), 80, rnd(0, 200), 150, rnd(20, 100), 252); x.stroke(); }
+    for (let i = 0; i < 14; i++) { x.fillStyle = 'rgba(80,6,6,.7)'; x.beginPath(); x.arc(rnd(10, 110), rnd(10, 245), rnd(2, 7), 0, 7); x.fill(); }
+  };
+  for (const [c, r, dx, dz, ry] of [[2, 8.2, .2, 0, 0], [3, 9, 0, 0, 1.4], [5, 8, 0, 0, 0.3], [6, 6, 0, .1, 1.57], [9, 8, 0, 0, .1], [12, 9, 0, 0, 1.2]]) {
+    const q = SY.cellPos(c, r, dx, dz); decal(128, 256, drag, q.x, .014, q.z, ry, Math.PI / 2, 1.1, 2.2);
+  }
+  const wrote = (t, size) => x => { x.fillStyle = '#7a0b0b'; x.font = `bold ${size}px "Hiragino Mincho ProN","Yu Mincho",serif`; x.textAlign = 'center'; x.fillText(t, 256, 120);
+    for (let i = 0; i < 16; i++) { const dx = 256 + (rnd(-1, 1)) * t.length * size * .45; x.fillRect(dx, 124, rnd(2, 4), rnd(20, 90)); } };
+  { let q = SY.cellPos(5, 10, 0, .48); decal(512, 256, wrote('たすけて', 90), q.x, 1.5, q.z, Math.PI, 0, 1.8, .9);
+    q = SY.cellPos(3, 6, 0, .48); decal(512, 256, wrote('うしろ', 100), q.x, 1.6, q.z, Math.PI, 0, 1.8, .9);
+    q = SY.cellPos(8, 1, 0, -.49); decal(512, 256, wrote('みている', 90), q.x, 1.7, q.z, 0, 0, 1.8, .9);
+    q = SY.cellPos(11, 10, 0, .48); decal(512, 256, wrote('にげろ', 100), q.x, 1.6, q.z, Math.PI, 0, 1.8, .9); }
 
   /* ---------- 光 ---------- */
   const amb = new B.HemisphericLight('amb', new V3(0, 1, 0), scene);
@@ -416,7 +443,7 @@
     if (G.on) return dismount();
     const pl = findMount(); if (pl) mount(pl);
   }
-  function actionDown() { G.actHeld = true; if (!G.moving) doAction(); }   // 止まっているときは乗り降り。歩いているときは押している間 走る
+  function actionDown() { if (G.hidden) return unhide(); G.actHeld = true; if (!G.moving) doAction(); }   // 止まっているときは乗り降り。歩いているときは押している間 走る
   function actionUp() { G.actHeld = false; }
 
   /* ---------- 調べる（画面の真ん中に何があるか） ---------- */
@@ -449,6 +476,7 @@
   function aimName(a) {
     if (!a) return '';
     if (a.kind === 'door') return SY.DOORS[a.door].name;
+    if (a.kind === 'lockerBack') return has('key-lab') ? 'ロッカーに隠れる' : 'ロッカー';
     if (a.kind === 'pickup') return SY.ITEMS[a.item].kind === 'memo' ? 'メモ' : SY.ITEMS[a.item].name;
     return SY.NAMES[a.kind] || '';
   }
@@ -461,6 +489,7 @@
     say(`「${it.name}」を手に入れた。`);
     $('#bBag').classList.add('new');
     if (it.kind === 'memo') openMemo(id);
+    if (id === 'key-lab' && !E.on) setTimeout(spawnEnemy, T.enemy.spawnDelay * 1000);
   }
   function openDoor(ch) {
     const d = doors[ch]; if (!d || d.open) return;
@@ -468,7 +497,9 @@
     audio.tone(140, 70, 1.4, .18); audio.hit(250, .9, .35);
   }
   function interact() {
-    if (!aim || G.paused) return;
+    if (G.paused) return;
+    if (G.hidden) return unhide();
+    if (!aim) return;
     const k = aim.kind, F = G.flags;
     if (k === 'door') {
       const d = doors[aim.door], info = SY.DOORS[aim.door];
@@ -490,10 +521,11 @@
       return setTimeout(() => give('key-cell'), 1200);
     }
     if (k === 'lockerBack') {
-      if (has('key-lab')) return say(SY.TEXTS.lockerEmpty);
+      if (has('key-lab')) return hide();
       audio.hit(700, .4, .3); say(SY.TEXTS.lockerBack);
       return setTimeout(() => give('key-lab'), 1200);
     }
+    if (k === 'locker') return hide();
     if (k === 'safe') {
       if (has('key-tank')) return say(SY.TEXTS.safeEmpty);
       audio.hit(900, .08, .2); return openKeypad();
@@ -592,23 +624,252 @@
   function endGame(type) {
     if (G.ended) return;
     G.ended = true; pause(true);
-    const tm = fmt(G.t), clear = type === 'clear';
+    const tm = fmt(G.t), clear = type === 'clear', caught = type === 'caught';
+    G.hidden = false; $('#hideov').hidden = true; $('#redv').style.opacity = 0; if (audio.dr) audio.dr.gain.value = 0;
     let bestTxt = '';
     if (clear) {
       const best = +CG.ls.get(KEY_BEST, 0) || 0;
       if (!best || G.t < best) { CG.ls.set(KEY_BEST, String(Math.floor(G.t))); bestTxt = best ? 'ベストタイム更新！' : 'はじめての脱出！'; }
       else bestTxt = 'ベスト ' + fmt(best);
     }
-    $('#endTitle').textContent = clear ? '脱出' : 'まだ、地下にいる……';
-    $('#endSub').textContent = clear ? '重い扉の向こうに、夜明けの光が見えた。' : '出口は、見つからないままだ。';
+    $('#endTitle').textContent = clear ? '脱出' : caught ? '捕まった……' : 'まだ、地下にいる……';
+    $('#endSub').textContent = clear ? '重い扉の向こうに、夜明けの光が見えた。' : caught ? '暗闇の中で、ちくわ君は、静かに笑っていた。' : '出口は、見つからないままだ。';
     $('#endTime').textContent = (clear ? 'クリアタイム ' : '生き延びた時間 ') + tm;
+    $('#endAgain').textContent = caught ? 'もう一度、はじめから' : 'もう一度はじめから';
     $('#endBest').textContent = bestTxt;
-    const msg = clear ? `サイレント夜（仮）の研究施設から ${tm} で脱出した……！` : `サイレント夜（仮）の地下で ${tm} 生き延びた……`;
+    const msg = clear ? `サイレント夜（仮）の研究施設から ${tm} で脱出した……！` : caught ? `サイレント夜（仮）の地下で ${tm} 生き延びたけど、ちくわ君に捕まった……` : `サイレント夜（仮）の地下で ${tm} 生き延びた……`;
     $('#endShare').onclick = () => CG.share.open({ msg, tags: ['サイレント夜'], url: CG.pageUrl() });
     $('#end').hidden = false; $('#hud').hidden = true;
-    audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
+    if (!caught) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
   }
   $('#endAgain').addEventListener('click', () => location.reload());
+
+
+  /* ---------- 隠れる（ロッカー） ---------- */
+  function hide() {
+    let b = lockers[0], bd = 1e9;
+    for (const l of lockers) { const d = Math.hypot(l.x - player.position.x, l.z - player.position.z); if (d < bd) { bd = d; b = l; } }
+    G.hid = { ex: b.x + 1.0, ez: b.z };
+    G.hidden = true; G.on = null; G.footY = 0; G.actHeld = false;
+    player.position.x = b.x; player.position.z = b.z; G.yaw = G.hy = Math.PI / 2; G.pitch = 0;
+    flash.setEnabled(false); $('#hideov').hidden = false;
+    audio.hit(500, .2, .35); say('ロッカーの中で、息をひそめた。', 3);
+  }
+  function unhide() {
+    if (!G.hidden) return;
+    G.hidden = false; player.position.x = G.hid.ex; player.position.z = G.hid.ez;
+    flash.setEnabled(true); $('#hideov').hidden = true; audio.hit(400, .15, .3); E.near = 0;
+  }
+
+  /* ---------- 敵：サイレントキメラ ちくわ君（巡回 → 追う → 見失って探す） ---------- */
+  const E = { on: false, node: null, state: 'patrol', x: 0, z: 0, path: null, pt: 0, wp: 0, lastSeen: null, timer: 0, lose: 0, near: 0, dist: 99, yaw: 0, anim: 0, pathT: 0, hearLen: 99, spotted: false, stepT: 0, arms: [] };
+  const BLOCK = new Set(['11,9', '4,8', '6,10', '4,10', '1,8', '1,9', '7,2', '10,2', '12,1', '13,3']);   // 置いてある物のマス（敵はよける）
+  const chOf = (c, r) => (SY.MAP[r] || '')[c];
+  const passE = (c, r) => { const ch = chOf(c, r); if (!ch || ch === '#' || ch === 'C' || BLOCK.has(c + ',' + r)) return false; return doors[ch] ? doors[ch].open : true; };
+  const opaque = (c, r) => { const ch = chOf(c, r); return !ch || ch === '#' || (doors[ch] && !doors[ch].open); };
+  const cc = x => Math.floor(x / C), cr = z => Math.floor(-z / C);
+  function bfs(a, b) {
+    if (a[0] === b[0] && a[1] === b[1]) return [];
+    if (!passE(b[0], b[1])) return null;
+    const key = (c, r) => c + ',' + r, prev = { [key(a[0], a[1])]: null }, q = [a];
+    while (q.length) {
+      const [c, r] = q.shift();
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = [c + dc, r + dr], k = key(n[0], n[1]);
+        if (k in prev || !passE(n[0], n[1])) continue;
+        prev[k] = [c, r];
+        if (n[0] === b[0] && n[1] === b[1]) { const out = []; let cur = n; while (cur && !(cur[0] === a[0] && cur[1] === a[1])) { out.unshift(cur); cur = prev[key(cur[0], cur[1])]; } return out; }
+        q.push(n);
+      }
+    }
+    return null;
+  }
+  function los(ax, az, bx, bz) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / .25);
+    for (let i = 1; i < n; i++) { const t = i / n; if (opaque(cc(ax + (bx - ax) * t), cr(az + (bz - az) * t))) return false; }
+    return true;
+  }
+  function buildEnemy() {
+    const n = new B.TransformNode('enemy', scene), meshes = [];
+    const skin = mat('eSkin', { color: hex('#b8895f'), emissive: hex('#2c1709'), spec: new C3(.12, .12, .12) });
+    const dark = mat('eDark', { color: hex('#0a0505') });
+    const red = mat('eRed', { color: C3.Black(), emissive: hex('#ff2014') }); red.disableLighting = true;
+    const add = (m, parent, x, y, z) => { m.parent = parent; m.position.set(x, y, z); m.isPickable = false; meshes.push(m); return m; };
+    const cyl = (h, d, m) => { const c = B.MeshBuilder.CreateCylinder('e', { height: h, diameter: d, tessellation: 14 }, scene); c.material = m; return c; };
+    add(cyl(1.4, .58, skin), n, 0, 1.15, 0);
+    const neck = add(cyl(.5, .3, skin), n, 0, 1.95, .08); neck.rotation.x = .25;
+    const head = cyl(.62, .5, skin); head.rotation.x = Math.PI / 2; add(head, n, 0, 2.2, .26);
+    const hole = B.MeshBuilder.CreateDisc('hole', { radius: .2, tessellation: 20 }, scene); hole.material = dark; hole.rotation.y = Math.PI; add(hole, n, 0, 2.2, .58);
+    for (const sx of [-1, 1]) { const e = B.MeshBuilder.CreateSphere('eye', { diameter: .07 }, scene); e.material = red; add(e, n, sx * .17, 2.36, .55); }
+    E.arms = [];
+    for (const sx of [-1, 1]) {
+      const sh = new B.TransformNode('sh', scene); sh.parent = n; sh.position.set(sx * .42, 1.75, 0);
+      const arm = cyl(1.7, .1, skin); add(arm, sh, 0, -.85, 0); const hand = cyl(.3, .07, dark); add(hand, sh, 0, -1.75, 0);
+      E.arms.push(sh);
+      add(cyl(1.0, .17, skin), n, sx * .17, .5, 0);
+    }
+    const l = new B.PointLight('eLight', new V3(0, 2.2, .5), scene); l.parent = n; l.diffuse = hex('#ff2a1a'); l.range = 5; l.intensity = .55;
+    meshes.forEach(m => sg.addShadowCaster(m));
+    E.node = n; E.light = l;
+  }
+  function spawnEnemy() {
+    if (E.on || G.ended) return;
+    if (!E.node) buildEnemy();
+    const q = SY.cellPos(12, 9); E.x = q.x; E.z = q.z; E.on = true; E.state = 'patrol'; E.path = null; E.wp = 0;
+    E.node.setEnabled(true); G.shake = .5; audio.bang(); audio.growl();
+    say('……どこかで、重いものを引きずる音がした。', 4.5);
+  }
+  const WPS = [[11, 6], [11, 8], [13, 10], [9, 10], [11, 8], [6, 6], [6, 8], [2, 10], [5, 9], [6, 9], [3, 5], [12, 5], [9, 3], [2, 2]];
+  function updateEnemy(dt) {
+    if (!E.on) return;
+    const ET = T.enemy, px = player.position.x, pz = player.position.z, hid = G.hidden;
+    const d = E.dist = Math.hypot(px - E.x, pz - E.z), eC = [cc(E.x), cr(E.z)], pC = [cc(px), cr(pz)];
+    // 見える・聞こえる
+    const sees = !hid && d < ET.sight && los(E.x, E.z, px, pz);
+    E.pathT -= dt;
+    if (E.pathT <= 0) { const p = bfs(eC, pC); E.hearLen = p ? p.length * C : 99; E.pathT = .4; if (E.state === 'chase' || E.state === 'search') E.path = null; }
+    const noise = hid ? 0 : G.run ? ET.hearRun : G.moving ? ET.hearWalk : ET.hearStill;
+    const hears = !hid && E.hearLen <= noise;
+    if (sees || hears) {
+      if (E.state !== 'chase') {
+        E.state = 'chase'; E.path = null; audio.growl();
+        if (!E.spotted) { E.spotted = true; audio.sting(); G.shake = 1; G.flick = 1.4; say('……見つかった！', 2.5); } else { audio.sting(.5); G.shake = .6; }
+      }
+      E.lose = 0; if (sees) E.lastSeen = [px, pz]; else E.lastSeen = E.lastSeen || [px, pz];
+    } else if (E.state === 'chase') {
+      E.lose += dt;
+      if (E.lose > ET.loseTime) { E.state = 'search'; E.timer = ET.searchTime; E.path = null; }
+    }
+    // 行き先
+    let tx = null, tz = null, sp = ET.patrol;
+    if (E.state === 'chase') {
+      sp = sees ? ET.chase : ET.chaseHear;
+      if (sees && los(E.x, E.z, px, pz) && d < 4) { tx = px; tz = pz; }
+      else { const t = sees || hears ? [px, pz] : E.lastSeen; E.tgt = [cc(t[0]), cr(t[1])]; }
+    } else if (E.state === 'search') {
+      sp = ET.search; E.tgt = [cc(E.lastSeen[0]), cr(E.lastSeen[1])];
+      if (eC[0] === E.tgt[0] && eC[1] === E.tgt[1]) { E.timer -= dt; if (E.timer <= 0) { E.state = 'patrol'; E.path = null; } }
+    } else {
+      E.tgt = WPS[E.wp % WPS.length];
+      if (eC[0] === E.tgt[0] && eC[1] === E.tgt[1]) { E.wp = (E.wp + 1 + Math.floor(Math.random() * 3)) % WPS.length; E.path = null; }
+    }
+    if (tx === null && E.tgt && !(eC[0] === E.tgt[0] && eC[1] === E.tgt[1] && E.state !== 'patrol' && E.state !== 'chase')) {
+      if (!E.path || E.pt >= E.path.length) { E.path = bfs(eC, E.tgt); E.pt = 0; if (!E.path) { E.wp++; E.path = null; } }
+      if (E.path && E.path[E.pt]) { const n = E.path[E.pt], q = SY.cellPos(n[0], n[1]); tx = q.x; tz = q.z; }
+    } else if (tx === null && E.state === 'chase' && E.lastSeen) { tx = E.lastSeen[0]; tz = E.lastSeen[1]; }
+    let moving = false;
+    if (tx !== null) {
+      const dx = tx - E.x, dz = tz - E.z, l = Math.hypot(dx, dz), st = sp * dt;
+      if (l <= st) { E.x = tx; E.z = tz; if (E.path) E.pt++; } else { E.x += dx / l * st; E.z += dz / l * st; moving = true; }
+      if (l > .05) { let da = Math.atan2(dx, dz) - E.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); E.yaw += da * Math.min(1, dt * 6); }
+    }
+    E.anim += dt * (moving ? sp * 2.2 : .8);
+    const n = E.node; n.position.set(E.x, 0, E.z); n.rotation.y = E.yaw;
+    n.rotation.z = Math.sin(E.anim * .5) * .06; n.rotation.x = .08 + (E.state === 'chase' ? .12 : 0);
+    E.arms.forEach((a, i) => { a.rotation.x = Math.sin(E.anim + i * Math.PI) * (moving ? .6 : .12); a.rotation.z = (i ? -1 : 1) * (.06 + Math.sin(E.anim * .7) * .05); });
+    // 重い足音（近いほど大きく。左右の向きも）
+    if (moving && d < 16) {
+      E.stepT -= dt * sp; if (E.stepT <= 0) {
+        E.stepT = 1.0; const rx = (E.x - px) * Math.cos(G.yaw) - (E.z - pz) * Math.sin(G.yaw);
+        audio.hit(140, .22, Math.max(.05, .55 * (1 - d / 16)), Math.max(-1, Math.min(1, rx / Math.max(d, .5))));
+      }
+    }
+    // 捕まる・ロッカーの前で粘られて見つかる
+    if (!hid && d < ET.catch && (E.state === 'chase' || E.state === 'search')) return caught();
+    if (hid && d < 2.2 && E.state !== 'patrol') { E.near += dt; if (E.near > ET.hideFind) return caught(); } else E.near = Math.max(0, E.near - dt * .6);
+  }
+  function caught() {
+    if (G.caught || G.ended) return;
+    G.caught = true; audio.sting(); audio.hit(300, .6, .7); G.shake = 2; $('#redv').style.opacity = 1;
+    say('――見つかった。', 2);
+    setTimeout(() => endGame('caught'), 1100);
+  }
+
+  /* ---------- こわさの演出（心音・うなり・ふいの物音・停電・画面の赤み・ゆれ） ---------- */
+  Object.assign(audio, {
+    thump(v) {
+      const ac = this.ac; if (!ac) return;
+      [[0, 1], [.2, .7]].forEach(([dl, k]) => {
+        const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + dl;
+        o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(34, t + .16);
+        g.gain.setValueAtTime(v * k, t); g.gain.exponentialRampToValueAtTime(.001, t + .2);
+        o.connect(g).connect(this.out); o.start(t); o.stop(t + .22);
+      });
+    },
+    sting(k = 1) {
+      const ac = this.ac; if (!ac) return;
+      const t = ac.currentTime, f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; f.connect(this.out);
+      [190, 201, 283, 449].forEach(fr => {
+        const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(fr * 1.6, t); o.frequency.exponentialRampToValueAtTime(fr * .6, t + 1.4);
+        g.gain.setValueAtTime(.11 * k, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.5);
+        o.connect(g).connect(f); o.start(t); o.stop(t + 1.6);
+      });
+      this.hit(2400, .5, .7 * k);
+    },
+    growl() {
+      const ac = this.ac; if (!ac) return;
+      const t = ac.currentTime, o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(78, t); o.frequency.exponentialRampToValueAtTime(44, t + 1.2);
+      f.type = 'lowpass'; f.frequency.value = 320; lf.frequency.value = 22; lg.gain.value = .07; lf.connect(lg).connect(g.gain);
+      g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.2, t + .15); g.gain.exponentialRampToValueAtTime(.001, t + 1.4);
+      o.connect(f).connect(g).connect(this.out); o.start(t); lf.start(t); o.stop(t + 1.5); lf.stop(t + 1.5);
+    },
+    bang() { this.hit(170, .7, .75, rnd(-.9, .9)); this.tone(95, 38, .6, .16); },
+    scrape() {
+      const ac = this.ac; if (!ac) return;
+      const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(380, t); f.frequency.exponentialRampToValueAtTime(1500, t + 1.6);
+      g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.26, t + .5); g.gain.linearRampToValueAtTime(.001, t + 1.7);
+      s.connect(f).connect(g); if (pn) { pn.pan.value = rnd(-.9, .9); g.connect(pn).connect(this.out); } else g.connect(this.out); s.start(t, rnd(0, .4)); s.stop(t + 1.8);
+    },
+    whisper() {
+      const ac = this.ac; if (!ac) return;
+      const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 7; f.frequency.value = rnd(1400, 2300);
+      lf.frequency.value = rnd(5, 8); lg.gain.value = .03; lf.connect(lg).connect(g.gain);
+      g.gain.setValueAtTime(.0, t); g.gain.linearRampToValueAtTime(.06, t + .7); g.gain.linearRampToValueAtTime(0, t + 2.6);
+      s.connect(f).connect(g); if (pn) { pn.pan.value = rnd(-1, 1); g.connect(pn).connect(this.out); } else g.connect(this.out);
+      s.start(t); lf.start(t); s.stop(t + 2.7); lf.stop(t + 2.7);
+    },
+    drone() {
+      const ac = this.ac; if (!ac || this.dr) return;
+      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.value = 37; f.type = 'lowpass'; f.frequency.value = 150; g.gain.value = 0;
+      o.connect(f).connect(g).connect(this.out); o.start(); this.dr = g;
+    }
+  });
+  let hbT = 0;
+  const redv = $('#redv');
+  const AMB = [
+    () => { audio.bang(); say('……いまの音は、なんだ。', 3); },
+    () => { audio.scrape(); say('壁の向こうで、何かが引っかいている。', 3.5); },
+    () => { audio.whisper(); say('……耳もとで、誰かが何か言った。', 3.5); },
+    () => { G.black = rnd(.9, 2); audio.hit(250, .5, .5); audio.tone(120, 50, 1.2, .12); },
+    () => { G.flick = rnd(.8, 1.8); audio.hit(1800, .12, .3); },
+    () => { audio.whisper(); G.flick = 1; }
+  ];
+  function updateHorror(dt) {
+    const target = E.on ? Math.max(0, 1 - E.dist / 13) * (E.state === 'chase' ? 1 : .5) : 0;
+    G.danger += (target - G.danger) * Math.min(1, dt * 2.5);
+    const dg = G.danger;
+    audio.drone(); if (audio.dr) audio.dr.gain.setTargetAtTime(dg * .16 + (E.on ? .03 : 0), audio.ac.currentTime, .3);
+    if (E.on && dg > .05) { hbT -= dt * (.9 + dg * 2.4); if (hbT <= 0) { hbT = 1; audio.thump(.12 + dg * .5); G.shake = Math.max(G.shake, dg * .3); } }
+    G.amb -= dt;
+    if (G.amb <= 0) { G.amb = rnd(14, 30) * (E.on ? .7 : 1); if (!G.hidden) AMB[Math.floor(Math.random() * AMB.length)](); }
+    if (G.black > 0) G.black -= dt;
+    // 画面：赤み・色のにじみ・周辺の暗さ・ざらつき・霧
+    const pulse = .5 + .5 * Math.sin(performance.now() * (.004 + dg * .008));
+    redv.style.opacity = G.caught ? 1 : Math.min(.9, dg * (.55 + .25 * pulse));
+    fx.chromaticAberration.aberrationAmount = 10 + dg * 60 + G.shake * 40;
+    fx.imageProcessing.vignetteWeight = 4 + dg * 7;
+    fx.grain.intensity = 16 + dg * 22;
+    scene.fogDensity = T.fog + dg * .05;
+    G.shake = Math.max(0, G.shake - dt * 1.2);
+    const base = T.flash.intensity;
+    if (G.flick > 0) { G.flick -= dt; flash.intensity = Math.random() < .55 ? base * rnd(0, .25) : base * .9; }
+    else flash.intensity = G.black > 0 ? base * .15 : base * (1 - dg * .25 * Math.random());
+  }
 
   /* ---------- メインループ ---------- */
   scene.registerBeforeRender(() => {
@@ -616,7 +877,7 @@
     if (G.running && !G.paused) {
       let sx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + G.mv[0];
       let sz = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0) - G.mv[1];
-      const l = Math.hypot(sx, sz); if (l > 1) { sx /= l; sz /= l; }
+      const l = G.hidden ? 0 : Math.hypot(sx, sz); if (l > 1) { sx /= l; sz /= l; }
       G.t += dt; const ck = fmt(G.t); if ($('#clock').textContent !== ck) $('#clock').textContent = ck;
       G.moving = l > .1; G.run = G.moving && G.actHeld;
       const rm = G.run ? T.run : 1, sp = G.stats.speed * rm * dt, s = Math.sin(G.yaw), c = Math.cos(G.yaw);
@@ -636,34 +897,37 @@
         G.bob += dt * 9 * rm * Math.min(1, l); G.step += dt * rm * (G.run ? T.runStep / T.run : 1) * Math.min(1, l);
         if (G.step > T.stepEvery) { G.step = 0; audio.hit(rnd(420, 560), .12, G.run ? .34 : .22, rnd(-.2, .2)); }
       }
+      if (G.hidden) G.yaw = Math.max(G.hy - .7, Math.min(G.hy + .7, G.yaw));
       if (doors.C.open && player.position.z < -(11 * C + C / 2 + .4)) endGame('clear');
       // いまいる部屋の名前
       const col = Math.floor(player.position.x / C), row = Math.floor(-player.position.z / C);
       const rn = SY.roomAt(col, row);
-      if (rn && rn !== G.room) { G.room = rn; $('#room').textContent = rn; $('#room').classList.remove('show'); void $('#room').offsetWidth; $('#room').classList.add('show'); }
+      if (rn && rn !== G.room) { G.room = rn; if (SY.ROOM_MSG[rn] && !G.seenRoom[rn]) { G.seenRoom[rn] = 1; setTimeout(() => say(SY.ROOM_MSG[rn], 4.5), 900); } $('#room').textContent = rn; $('#room').classList.remove('show'); void $('#room').offsetWidth; $('#room').classList.add('show'); }
+      updateEnemy(dt); updateHorror(dt);
     }
     G.footVis += (G.footY - G.footVis) * Math.min(1, dt * 12);
-    camera.position.set(player.position.x, G.footVis + T.eye + Math.sin(G.bob) * .03 * (G.run ? 1.6 : 1), player.position.z);
-    camera.rotation.set(G.pitch, G.yaw, Math.sin(G.bob * .5) * .006);
+    const sh = G.danger * .01 + G.shake * .03;
+    camera.position.set(player.position.x + (Math.random() - .5) * sh, G.footVis + T.eye + Math.sin(G.bob) * .03 * (G.run ? 1.6 : 1) + (Math.random() - .5) * sh, player.position.z + (Math.random() - .5) * sh);
+    camera.rotation.set(G.pitch, G.yaw, Math.sin(G.bob * .5) * .006 + (Math.random() - .5) * sh * .6);
 
     // 扉を開く
     for (const ch in doors) { const d = doors[ch]; if (d.open && d.t < 1) { d.t = Math.min(1, d.t + dt * .7); d.hinge.rotation.y = -1.55 * (1 - Math.pow(1 - d.t, 3)); } }
 
     // 電球のちらつき
     bulbs.forEach(b => {
-      if (b.off > 0) b.off -= dt; else if (Math.random() < b.flicker * dt * 10) b.off = rnd(.04, .25);
-      const k = b.off > 0 ? .05 : .85 + Math.sin(now * .011 + b.base.r * 9) * .08;
+      if (b.off > 0) b.off -= dt; else if (Math.random() < (b.flicker + G.danger * .3) * dt * 10) b.off = rnd(.04, .25);
+      const k = b.off > 0 || G.black > 0 ? .03 : .85 + Math.sin(now * .011 + b.base.r * 9) * .08;
       b.l.intensity = k; b.m.emissiveColor = b.base.scale(Math.min(1, k + .1));
     });
     // 培養槽の光がゆっくり脈打つ
     const pulse = .55 + Math.sin(now * .0016) * .2;
     tankLight.intensity = pulse; tankM.emissiveColor = hex('#1f6b2c').scale(.6 + pulse);
 
-    aim = G.running && !G.paused ? findAim() : null;
+    aim = G.running && !G.paused && !G.hidden ? findAim() : null;
     $('#dot').classList.toggle('hot', !!aim);
-    $('#act').disabled = !aim;
-    const nm = aimName(aim) + (PC ? '（E）' : '');
-    if ($('#act').dataset.nm !== nm) { $('#act').dataset.nm = nm; $('#act').textContent = aim ? '調べる：' + aimName(aim) + (PC ? '（E）' : '') : '調べる' + (PC ? '（E）' : ''); }
+    $('#act').disabled = !aim && !G.hidden;
+    const nm = (G.hidden ? '出る' : aimName(aim)) + (PC ? '（E）' : '');
+    if ($('#act').dataset.nm !== nm) { $('#act').dataset.nm = nm; $('#act').textContent = G.hidden ? '出る' + (PC ? '（E）' : '') : aim ? '調べる：' + aimName(aim) + (PC ? '（E）' : '') : '調べる' + (PC ? '（E）' : ''); }
     const mp = G.running && !G.paused && !G.on ? findMount() : null;
     const al = G.on ? '降りる' : mp ? '乗る：' + SY.CLIMB[mp.key] : 'アクション';
     if (bAct.dataset.l !== al) { bAct.dataset.l = al; bAct.textContent = al; }
@@ -682,5 +946,5 @@
     $('#room').textContent = G.room; $('#room').classList.add('show');
   };
   SY.setChar = k => { G.char = k; CG.ls.set(KEY_CHAR, k); };
-  SY.engine = engine; SY.scene = scene;
+  SY.engine = engine; SY.scene = scene; SY.dbg = { E, spawnEnemy, hide, unhide, lockers };
 })();
