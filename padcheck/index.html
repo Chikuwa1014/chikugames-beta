@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>コントローラー確認ツール｜ちくわゲームズβ</title>
+<meta name="robots" content="noindex">
+<style>
+/* 開発用：ゲームパッド（Gamepad API）のボタン・スティックの番号と配置を調べるページ。どこからもリンクしない。
+   結果の文字（下の「レポート」）をコピーして会話に貼ってもらう。 */
+:root{
+  --bg:#FBF4E2; --panel:#FFFBF0; --line:#E3D2A8; --ink:#3A2412; --muted:#8A6A48;
+  --accent:#C9772E; --ok:#3FBF62; --on:#E0473C;
+  --font:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  --mono:ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#211812; --panel:#2E2219; --line:#4E3A29; --ink:#FFF1DC; --muted:#C9A987; color-scheme:dark; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.55;
+  padding-block:max(16px,env(safe-area-inset-top)) 32px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+main{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-size:20px;margin:0}
+h2{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.note{color:var(--muted);font-size:13px}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+button{font:inherit;font-weight:800;border:0;border-radius:12px;padding:10px 14px;cursor:pointer;background:var(--accent);color:#fff}
+button.sub{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);max-width:100%}
+#info{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all}
+#big{font-size:20px;font-weight:900;text-align:center;min-height:1.6em}
+.btns{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.b{border:1.5px solid var(--line);border-radius:10px;padding:4px 6px;font-size:12px;position:relative;overflow:hidden;background:var(--bg)}
+.b b{display:block;font-size:14px}
+.b small{display:block;color:var(--muted);font-size:11px;min-height:1.3em}
+.b i{position:absolute;left:0;bottom:0;height:4px;background:var(--on);width:0}
+.b.on{border-color:var(--on);background:color-mix(in srgb,var(--on) 18%,var(--bg))}
+.sticks{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.stick{width:130px;text-align:center;font-size:12px}
+.pad{position:relative;width:110px;height:110px;margin:0 auto 4px;border:1.5px solid var(--line);border-radius:50%;background:var(--bg)}
+.pad:before,.pad:after{content:"";position:absolute;background:var(--line)}
+.pad:before{left:50%;top:0;bottom:0;width:1px}.pad:after{top:50%;left:0;right:0;height:1px}
+.pad i{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--accent);left:50%;top:50%}
+.pad .z{position:absolute;left:50%;top:50%;border:1.5px dashed var(--muted);border-radius:50%;transform:translate(-50%,-50%)}
+.axes{font-family:var(--mono);font-size:12px;white-space:pre}
+.step{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.step.cur{color:var(--accent);font-weight:800}
+.step:last-child{border-bottom:0}
+textarea{width:100%;height:170px;font-family:var(--mono);font-size:11px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:8px}
+#log{font-family:var(--mono);font-size:12px;max-height:120px;overflow:auto;white-space:pre}
+</style>
+</head>
+<body>
+<main>
+<h1>🎮 コントローラー確認ツール</h1>
+<p class="note">iPhone などにつないだコントローラーのボタン番号・スティックの動きを確かめます。つないだあと、<b>いずれかのボタンを押す</b>とここに出ます（押すまでブラウザには見えません）。</p>
+
+<div class="card">
+  <div class="row"><select id="sel" aria-label="コントローラー"><option value="">（未検出）ボタンを押してください</option></select></div>
+  <div id="info" style="margin-top:8px">未接続</div>
+</div>
+
+<div class="card">
+  <h2>いま押しているもの</h2>
+  <div id="big">—</div>
+</div>
+
+<div class="card">
+  <h2>スティック</h2>
+  <div class="sticks" id="sticks"></div>
+  <p class="axes" id="axes" style="margin-top:8px"></p>
+  <div class="row" style="margin-top:8px">
+    <label class="note">デッドゾーン <input type="range" id="dz" min="0" max="0.5" step="0.01" value="0.15"> <span id="dzv">0.15</span></label>
+  </div>
+  <p class="note">破線の円の内側は「動いていない」とみなす範囲の目安です。手を離しても中心に戻らずずれるなら、その値を教えてください。</p>
+</div>
+
+<div class="card">
+  <h2>ボタン</h2>
+  <div class="btns" id="btns"></div>
+</div>
+
+<div class="card">
+  <h2>キー割り当てテスト</h2>
+  <p class="note">ゲームで使いたい操作を順番に聞きます。表示された操作に当たるボタンを押してください（スキップもできます）。</p>
+  <div id="steps" style="margin:8px 0"></div>
+  <div class="row">
+    <button id="start">テスト開始</button>
+    <button class="sub" id="skip" disabled>スキップ</button>
+    <button class="sub" id="reset">やり直し</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>レポート（コピーして会話に貼ってください）</h2>
+  <textarea id="rep" readonly></textarea>
+  <div class="row" style="margin-top:8px"><button id="copy">コピー</button><span class="note" id="cmsg"></span></div>
+</div>
+
+<div class="card">
+  <h2>ログ</h2>
+  <div id="log"></div>
+</div>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const STD = ['A/下','B/右','X/左','Y/上','L1','R1','L2','R2','セレクト','スタート','L3','R3','十字↑','十字↓','十字←','十字→','ホーム'];
+/* 標準配置（mapping="standard"）のときの、Nintendo 系のボタンの刻印。位置は同じで刻印だけ違う */
+const NIN = ['B','A','Y','X','L','R','ZL','ZR','−','＋','L押し込み','R押し込み','十字↑','十字↓','十字←','十字→','HOME'];
+const ACTIONS = [
+  ['決定・調べる（下のボタン）'], ['戻る・キャンセル（右のボタン）'], ['ダッシュ・使う（左のボタン）'], ['懐中電灯（上のボタン）'],
+  ['L1（左の肩）'], ['R1（右の肩）'], ['L2（左のトリガー）'], ['R2（右のトリガー）'],
+  ['スタート（メニュー）'], ['セレクト'], ['十字キー 上'], ['十字キー 下'], ['十字キー 左'], ['十字キー 右'],
+];
+let cur = null;          // 選んでいるパッドの index
+let test = null;         // { i, got: [] }
+const prev = new Map();  // index -> 前回のボタン状態
+const seen = new Set();
+const assigned = {};     // 操作名 -> ボタン番号
+const logEl = $('#log');
+const log = t => { logEl.textContent = (new Date().toLocaleTimeString('ja-JP') + ' ' + t + '\n' + logEl.textContent).slice(0, 4000); };
+
+function parseId(id) {
+  const m = id.match(/Vendor:\s*([0-9a-f]{4}).*Product:\s*([0-9a-f]{4})/i) || id.match(/\(.*?(?:Vendor|STANDARD GAMEPAD).*?([0-9a-f]{4})-([0-9a-f]{4})\)/i) || id.match(/([0-9a-f]{4})-([0-9a-f]{4})/i);
+  return m ? { v: m[1].toLowerCase(), p: m[2].toLowerCase() } : null;
+}
+function brand(id, ids) {
+  const s = id.toLowerCase();
+  if (ids && ids.v === '057e' || /nintendo|joy-?con|pro controller|switch/.test(s)) return 'Nintendo';
+  if (ids && ids.v === '054c' || /dualsense|dualshock|playstation|wireless controller/.test(s)) return 'PlayStation';
+  if (ids && ids.v === '045e' || /xbox/.test(s)) return 'Xbox';
+  return '不明';
+}
+const pads = () => Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
+
+function buildSelect() {
+  const ps = pads(), sel = $('#sel'), want = ps.map(p => p.index).join(',');
+  if (sel.dataset.sig === want) return;
+  sel.dataset.sig = want;
+  sel.innerHTML = '';
+  if (!ps.length) { sel.innerHTML = '<option value="">（未検出）ボタンを押してください</option>'; cur = null; return; }
+  for (const p of ps) { const o = document.createElement('option'); o.value = p.index; o.textContent = p.index + ': ' + p.id.slice(0, 60); sel.append(o); }
+  if (cur === null || !ps.some(p => p.index === cur)) cur = ps[0].index;
+  sel.value = cur;
+}
+$('#sel').onchange = e => { cur = +e.target.value; $('#btns').innerHTML = ''; $('#btns').dataset.n = ''; };
+
+function ensureButtons(p) {
+  const box = $('#btns');
+  if (box.dataset.n === String(p.buttons.length)) return;
+  box.dataset.n = p.buttons.length; box.innerHTML = '';
+  p.buttons.forEach((_, i) => {
+    const d = document.createElement('div'); d.className = 'b';
+    const std = p.mapping === 'standard' && i < 17;
+    d.innerHTML = '<b>' + i + '</b><small>' + (std ? STD[i] : '') + '</small><span class="v note">0.00</span><i></i>';
+    box.append(d);
+  });
+}
+function ensureSticks(p) {
+  const box = $('#sticks'), n = Math.max(2, Math.ceil(p.axes.length / 2));
+  if (box.dataset.n === String(n)) return;
+  box.dataset.n = n; box.innerHTML = '';
+  for (let k = 0; k < n; k++) {
+    const d = document.createElement('div'); d.className = 'stick';
+    d.innerHTML = '<div class="pad"><b class="z"></b><i></i></div><span>軸 ' + (2 * k) + ' / ' + (2 * k + 1) + (p.mapping === 'standard' ? (k === 0 ? '（左スティック）' : k === 1 ? '（右スティック）' : '') : '') + '</span>';
+    box.append(d);
+  }
+}
+
+function pressedList(p) { const r = []; p.buttons.forEach((b, i) => { if (b.pressed || b.value > 0.5) r.push(i); }); return r; }
+
+function onPress(p, i) {
+  const std = p.mapping === 'standard' && i < 17;
+  log('ボタン ' + i + (std ? '（' + STD[i] + '）' : '') + ' を押した');
+  if (test && test.i < ACTIONS.length) {
+    assigned[ACTIONS[test.i][0]] = i;
+    test.i++; if (test.i >= ACTIONS.length) { test = null; $('#skip').disabled = true; $('#start').disabled = false; log('割り当てテスト終了'); }
+    renderSteps();
+  }
+}
+
+function renderSteps() {
+  $('#steps').innerHTML = ACTIONS.map(([n], k) => {
+    const c = test && test.i === k;
+    return '<div class="step' + (c ? ' cur' : '') + '"><span>' + (c ? '▶ ' : '') + n + '</span><span>' + (n in assigned ? 'ボタン ' + assigned[n] : '—') + '</span></div>';
+  }).join('');
+}
+
+function report(p) {
+  if (!p) return 'コントローラー未検出';
+  const ids = parseId(p.id), L = [];
+  L.push('id: ' + p.id);
+  L.push('mapping: ' + (p.mapping || '(空)') + ' / ブランド推定: ' + brand(p.id, ids) + (ids ? ' (vendor ' + ids.v + ', product ' + ids.p + ')' : ''));
+  L.push('ボタン数: ' + p.buttons.length + ' / 軸数: ' + p.axes.length);
+  L.push('UA: ' + navigator.userAgent);
+  L.push('振動: ' + (p.vibrationActuator ? 'あり' : 'なし'));
+  const a = Object.entries(assigned);
+  if (a.length) { L.push('--- 割り当てテスト ---'); a.forEach(([k, v]) => L.push(k + ' = ボタン ' + v)); }
+  L.push('--- 観測 ---');
+  L.push('押したことがあるボタン: ' + ([...seen].filter(k => k.startsWith('b')).map(k => k.slice(1)).sort((x, y) => x - y).join(',') || 'なし'));
+  L.push('動いた軸: ' + ([...seen].filter(k => k.startsWith('a')).map(k => k.slice(1)).sort((x, y) => x - y).join(',') || 'なし'));
+  L.push('いまの軸: ' + Array.from(p.axes, v => v.toFixed(2)).join(' '));
+  return L.join('\n');
+}
+
+function frame() {
+  buildSelect();
+  const p = pads().find(q => q.index === cur) || null;
+  if (!p) { $('#info').textContent = '未接続（ボタンを押してください）'; $('#rep').value = report(null); requestAnimationFrame(frame); return; }
+  ensureButtons(p); ensureSticks(p);
+  const ids = parseId(p.id), dz = +$('#dz').value;
+  $('#info').textContent = p.id + '\nmapping: ' + (p.mapping || '(空＝標準配置ではない)') + '　ブランド: ' + brand(p.id, ids) + '\nボタン ' + p.buttons.length + ' 個 / 軸 ' + p.axes.length + ' 本' + (p.mapping === 'standard' ? '' : '\n⚠ 標準配置ではないため、ボタン番号の意味は機種ごとに違います');
+
+  const names = brand(p.id, ids) === 'Nintendo' ? NIN : STD;
+  const now = pressedList(p), old = prev.get(p.index) || [];
+  for (const i of now) if (!old.includes(i)) onPress(p, i);
+  prev.set(p.index, now);
+  now.forEach(i => seen.add('b' + i));
+  $('#big').textContent = now.length ? now.map(i => (i < 17 && p.mapping === 'standard' ? names[i] + '(' + i + ')' : 'ボタン' + i)).join(' + ') : '—';
+
+  [...$('#btns').children].forEach((d, i) => {
+    const b = p.buttons[i], on = b.pressed || b.value > 0.5;
+    d.classList.toggle('on', on);
+    d.querySelector('.v').textContent = b.value.toFixed(2);
+    d.querySelector('i').style.width = Math.round(b.value * 100) + '%';
+    if (p.mapping === 'standard' && i < 17) d.querySelector('small').textContent = names[i];
+  });
+
+  [...$('#sticks').children].forEach((d, k) => {
+    const x = p.axes[2 * k] || 0, y = p.axes[2 * k + 1] || 0;
+    const pad = d.querySelector('.pad');
+    pad.querySelector('i').style.transform = 'translate(' + (x * 47) + 'px,' + (y * 47) + 'px)';
+    const z = pad.querySelector('.z'); z.style.width = z.style.height = (dz * 94) + 'px';
+  });
+  p.axes.forEach((v, i) => { if (Math.abs(v) > 0.5) seen.add('a' + i); });
+  $('#axes').textContent = Array.from(p.axes, (v, i) => '軸' + i + ': ' + (v >= 0 ? ' ' : '') + v.toFixed(2) + (Math.abs(v) < +$('#dz').value && Math.abs(v) > 0.005 ? '  ←ずれ' : '')).join('\n');
+  $('#dzv').textContent = dz.toFixed(2);
+
+  $('#rep').value = report(p);
+  requestAnimationFrame(frame);
+}
+
+addEventListener('gamepadconnected', e => { log('接続: ' + e.gamepad.id); cur = e.gamepad.index; $('#sel').dataset.sig = ''; });
+addEventListener('gamepaddisconnected', e => { log('切断: ' + e.gamepad.id); $('#sel').dataset.sig = ''; $('#btns').dataset.n = ''; });
+
+$('#start').onclick = () => { for (const k in assigned) delete assigned[k]; test = { i: 0 }; $('#skip').disabled = false; $('#start').disabled = true; renderSteps(); };
+$('#skip').onclick = () => { if (!test) return; test.i++; if (test.i >= ACTIONS.length) { test = null; $('#skip').disabled = true; $('#start').disabled = false; } renderSteps(); };
+$('#reset').onclick = () => { test = null; for (const k in assigned) delete assigned[k]; seen.clear(); $('#skip').disabled = true; $('#start').disabled = false; renderSteps(); };
+$('#copy').onclick = async () => {
+  const t = $('#rep').value;
+  try { await navigator.clipboard.writeText(t); $('#cmsg').textContent = 'コピーしました'; }
+  catch (_) { $('#rep').select(); $('#cmsg').textContent = '選択しました。手動でコピーしてください'; }
+};
+
+if (!navigator.getGamepads) $('#info').textContent = 'このブラウザは Gamepad API に対応していません。';
+renderSteps();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
