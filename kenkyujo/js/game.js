@@ -308,8 +308,9 @@
     if (f2) {
       led = [];
       for (const sz of [-1, 1]) {
-        box(.14, .22, .04, metal, q.x + .82, 1.3, q.z + sz * (C / 2 + .02), { cast: false });
-        const l = B.MeshBuilder.CreateSphere('led', { diameter: .05 }, scene); l.material = lampRedM; l.position.set(q.x + .82, 1.36, q.z + sz * (C / 2 + .05)); led.push(l);
+        const rb = box(.14, .22, .04, metal, q.x + .82, 1.3, q.z + sz * (C / 2 + .02), { cast: false });
+        placeGLB('card_reader.glb', q.x + .82, 1.3, q.z + sz * C / 2, sz > 0 ? 0 : Math.PI, [rb]);
+        const l = B.MeshBuilder.CreateSphere('led', { diameter: .03 }, scene); l.material = lampRedM; l.position.set(q.x + .82, 1.4, q.z + sz * (C / 2 + .052)); led.push(l);
       }
     }
     const knob = B.MeshBuilder.CreateSphere('knob', { diameter: .09 }, scene); knob.parent = hinge; knob.position.set(1.05, 1.0, -.07); knob.material = knobM;
@@ -411,10 +412,12 @@
   const grateT = tex('grate', x => { x.fillStyle = '#26292b'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#5a6064'; for (let i = 0; i < 16; i++) { x.fillRect(i * 16, 0, 4, 256); x.fillRect(0, i * 16, 256, 4); } }, 6, 6);
   p = at(2, 15); const grate = B.MeshBuilder.CreateGround('grate', { width: 5.6, height: 5.6 }, scene); grate.position.set(p.x, .004, p.z); grate.material = mat('grateM', { tex: grateT }); grate.receiveShadows = true;
   p = at(3, 16, 0, .47);
-  box(.55, .7, .08, mat('deconM', { color: hex('#c9cfd2') }), p.x, 1.35, p.z, { kind: 'decon', cast: false });
-  box(.6, .06, .09, stripeM, p.x, 1.74, p.z, { kind: 'decon', cast: false });
+  const deconBody = box(.55, .7, .08, mat('deconM', { color: hex('#c9cfd2') }), p.x, 1.35, p.z, { kind: 'decon', cast: false });
+  const deconBand = box(.6, .06, .09, stripeM, p.x, 1.74, p.z, { kind: 'decon', cast: false });
   const deconBtn = B.MeshBuilder.CreateCylinder('deconBtn', { height: .06, diameter: .16 }, scene);
   deconBtn.material = mat('deconBtnM', { color: hex('#8a1a14'), emissive: hex('#5a0a06') }); deconBtn.rotation.x = Math.PI / 2; deconBtn.position.set(p.x, 1.3, p.z + .07); deconBtn.metadata = { kind: 'decon' }; targets.push(deconBtn);
+  deconBtn.visibility = 0; deconBody.visibility = 0; deconBand.visibility = 0;   // 見た目は Blender 製のパネル。当たり判定だけ残す
+  placeGLB('decon_panel.glb', p.x, 1.35, p.z - .04, 0, []);
   hitbox(1.0, 1.1, .8, p.x, 1.35, p.z + .2, { kind: 'decon' });
   p = at(2, 15); const mistM = mat('mistM', { color: hex('#e8f2f4'), emissive: hex('#556066'), alpha: 0 });
   const mist = B.MeshBuilder.CreateBox('mist', { width: 5.8, height: 2.9, depth: 5.8 }, scene); mist.material = mistM; mist.position.set(p.x, 1.45, p.z); mist.isPickable = false; mist.isVisible = false; mistM.backFaceCulling = false;
@@ -582,6 +585,10 @@
     const m = mat('bulbM', { color: C3.Black(), emissive: hex(r.bulb) }); m.disableLighting = true;
     const s = r.tube ? B.MeshBuilder.CreateBox('tube', { width: 1.3, height: .05, depth: .12 }, scene) : B.MeshBuilder.CreateSphere('bulbS', { diameter: .14 }, scene);
     s.position.set(q.x, T.wallH - (r.tube ? .05 : .25), q.z); s.material = m; s.isPickable = false;
+    if (r.name === '除染室') {   // 金網つきの蛍光灯（Blender 製）。光る部分は同じ材質にして、ちらつきを効かせる
+      s.visibility = 0;
+      placeGLB('lamp_tube.glb', q.x, T.wallH, q.z, 0, [], { onLoad: res => res.meshes.forEach(me => { if (me.material && me.material.name === 'mat_tube_glow') me.material = m; }) });
+    }
     if (r.floor === 2) l.range = 8;
     bulbs.push({ l, m, base: hex(r.bulb), flicker: r.flicker, off: 0, floor: r.floor || 1 });
   });
