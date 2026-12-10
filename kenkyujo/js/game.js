@@ -17,7 +17,8 @@
     owned: [], bat: 100, light: true, batWarn: 0
   };
   if (!SY.CHARS.find(c => c.key === G.char)) G.char = 'gatasu';
-  G.stats = SY.stats(G.equip);
+  const calcStats = () => { const st = SY.stats(G.equip, G.char); if (G.flags.bonusBat) st.batMul *= .8; return st; };
+  G.stats = calcStats();
 
   /* ---------- 描画の準備 ---------- */
   const canvas = $('#cv');
@@ -170,6 +171,20 @@
   const cal = B.MeshBuilder.CreatePlane('cal', { width: .4, height: .55, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
   cal.material = paper; cal.position.set(p.x, 1.7, p.z); cal.metadata = { kind: 'calendar' }; targets.push(cal);
 
+  // 第2監禁室（β0.8.0）：マットレス・鎖・空き缶。倉庫の倒れた棚（珍光のときだけ。SY.begin で決める）
+  p = at(17, 8, .1, -.1);
+  box(.9, .15, 1.9, cloth, p.x, .08, p.z - .4, { kind: 'bed' });
+  p = at(17, 10, .45, 0);
+  box(.06, .3, .3, metal, p.x, .6, p.z, { kind: 'chain' });
+  for (let i = 0; i < 4; i++) {
+    const r = B.MeshBuilder.CreateTorus('chain', { diameter: .1, thickness: .025, tessellation: 10 }, scene);
+    r.material = metal; r.position.set(p.x - .1 - i * .09, .45 - i * .09, p.z); r.rotation.z = Math.PI / 2 * (i % 2); r.rotation.x = Math.PI / 2;
+    r.metadata = { kind: 'chain' }; targets.push(r);
+  }
+  p = at(2, 10, .1, .05);
+  const heavy = box(1.7, .35, .6, metal, p.x, .2, p.z, { kind: 'heavy' }); heavy.rotation.z = .12;
+  const heavyHb = hitbox(1.8, .8, .9, p.x, .4, p.z, { kind: 'heavy' });
+
   // 研究室：机・びん
   const glassG = mat('glassG', { color: hex('#2f6b3a'), emissive: hex('#1d5a28'), alpha: .85 });
   for (const [col, row] of [[7, 2], [10, 2], [12, 1]]) {
@@ -248,10 +263,17 @@
   SY.MAP.forEach((line, row) => [...line].forEach((ch, col) => {
     const d = SY.DOORS[ch]; if (!d) return;
     const q = SY.cellPos(col, row), f2 = row >= SY.B2_ROW, wM = f2 ? wallM2 : wallM;
+    const vert = (line[col - 1] || '#') !== '#' && (line[col + 1] || '#') !== '#';   // 左右が部屋＝縦の壁の扉（β0.8.0 の H）
     // 扉の両わきと上の壁（通り道は幅 1.2m・高さ 2.2m）
-    for (const sx of [-1, 1]) { const w = box((C - 1.2) / 2, T.wallH, C, wM, q.x + sx * (C + 1.2) / 4, T.wallH / 2, q.z, { solid: true, cast: false }); }
-    box(1.2, T.wallH - 2.2, C, f2 ? stripeM : wM, q.x, 2.2 + (T.wallH - 2.2) / 2, q.z, { cast: false });
-    const hinge = new B.TransformNode('hinge', scene); hinge.position.set(q.x - .6, 0, q.z);
+    for (const sx of [-1, 1]) {
+      if (vert) box(C, T.wallH, (C - 1.2) / 2, wM, q.x, T.wallH / 2, q.z + sx * (C + 1.2) / 4, { solid: true, cast: false });
+      else box((C - 1.2) / 2, T.wallH, C, wM, q.x + sx * (C + 1.2) / 4, T.wallH / 2, q.z, { solid: true, cast: false });
+    }
+    if (vert) box(C, T.wallH - 2.2, 1.2, wM, q.x, 2.2 + (T.wallH - 2.2) / 2, q.z, { cast: false });
+    else box(1.2, T.wallH - 2.2, C, f2 ? stripeM : wM, q.x, 2.2 + (T.wallH - 2.2) / 2, q.z, { cast: false });
+    const hinge = new B.TransformNode('hinge', scene), base = vert ? Math.PI / 2 : 0;
+    if (vert) hinge.position.set(q.x, 0, q.z + .6); else hinge.position.set(q.x - .6, 0, q.z);
+    hinge.rotation.y = base;
     const panel = box(1.2, 2.2, .08, f2 ? doorM2 : doorM, .6, 1.1, 0, { parent: hinge, solid: true });
     // 地下2階の扉：カードリーダーのランプ（赤 → 開くと緑）を両側に
     let led = null;
@@ -267,7 +289,7 @@
     // 札（扉の名前）
     const plate = box(.36, .12, .01, mat('plate', { color: hex('#b9b29a') }), .6, 1.75, -.05, { parent: hinge, cast: false });
     [panel, knob, knob2, plate].forEach(m => { m.metadata = { kind: 'door', door: ch }; });
-    doors[ch] = { hinge, panel, open: false, t: 0, led };
+    doors[ch] = { hinge, panel, open: false, t: 0, led, base, col, row };
   }));
 
   /* ---------- 拾える物（メモ） ---------- */
@@ -279,6 +301,12 @@
       m = B.MeshBuilder.CreateBox('keyP', { width: .1, height: .02, depth: .035 }, scene);
       m.material = mat('keyM', { color: hex('#d8b24a'), emissive: hex('#5a4210'), spec: new C3(.8, .7, .4) });
       m.position.set(q.x, pk.y + .01, q.z); m.rotation.y = Math.random() * 3;
+    } else if (pk.item === 'radio') {
+      m = B.MeshBuilder.CreateBox('radio', { width: .07, height: .03, depth: .16 }, scene);
+      m.material = mat('radioM', { color: hex('#2b2e2a'), emissive: hex('#0a0c0a'), spec: new C3(.4, .4, .4) });
+      m.position.set(q.x, pk.y + .015, q.z); m.rotation.y = .6;
+      const ant = B.MeshBuilder.CreateCylinder('ant', { height: .1, diameter: .012 }, scene); ant.material = m.material; ant.parent = m; ant.position.set(.02, .0, -.1); ant.rotation.x = Math.PI / 2;
+      const led = B.MeshBuilder.CreateSphere('rled', { diameter: .015 }, scene); led.material = lampRedM; led.parent = m; led.position.set(-.02, .016, .05);
     } else if (SY.ITEMS[pk.item].kind === 'tool') {
       m = B.MeshBuilder.CreateCylinder('tool', { height: .12, diameter: .035 }, scene);
       m.material = mat('toolM', { color: hex('#c9a24a'), emissive: hex('#4a3a10'), spec: new C3(.6, .6, .5) });
@@ -288,10 +316,11 @@
       m.material = mat('memoM', { color: hex('#e8e0c8'), emissive: hex('#2a2618') });
       m.position.set(q.x, pk.y + .002, q.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 3);
     }
-    m.metadata = { kind: 'pickup', item: pk.item };
+    const pid = pk.char ? pk.item + '-' + pk.char : pk.item;   // char があるものは、そのモードだけ（SY.begin で、ほかのモードの物は消す）
+    m.metadata = { kind: 'pickup', item: pk.item, pid }; m.char = pk.char;
     const hb = hitbox(.5, .3, .5, q.x, pk.y + .15, q.z, m.metadata);
-    m.onDisposeObservable.add(() => hb.dispose());
-    pickups[pk.item] = m;
+    m.onDisposeObservable.add(() => hb.dispose()); m.hb = hb;
+    pickups[pid] = m;
   });
 
   /* ---------- 拾える物（装備・電池。β0.7.0） ---------- */
@@ -528,6 +557,7 @@
   const start = (() => { let s = null; SY.MAP.forEach((l, r) => { const c = l.indexOf('S'); if (c >= 0) s = SY.cellPos(c, r); }); return s; })();
   player.position.set(start.x, .86, start.z);
 
+
   /* ---------- 音（Web Audio で合成。音源ファイルなし） ---------- */
   const audio = SY.audio = {
     ac: null, out: null, muted: CG.ls.get(KEY_MUTE, '0') === '1',
@@ -673,7 +703,7 @@
   let inter = null;
   const tmpV = new V3();
   function findAim() {
-    const hit = scene.pick(engine.getRenderWidth() / 2, engine.getRenderHeight() / 2, m => m.isPickable && m.isVisible && m !== player);
+    const hit = scene.pick(engine.getRenderWidth() / 2, engine.getRenderHeight() / 2, m => m.isPickable && m.isVisible && m.isEnabled() && m !== player);
     if (hit && hit.hit && hit.distance <= T.reach + .6 && hit.pickedMesh.metadata) return hit.pickedMesh.metadata;
     // 真ん中から少しずれていても、近くて見えている物を選ぶ（いちばん真ん中に近いもの）
     if (!inter) inter = scene.meshes.filter(m => m.metadata && m.metadata.kind);
@@ -686,7 +716,7 @@
       const a = Math.acos(Math.max(-1, Math.min(1, V3.Dot(fwd, tmpV.scale(1 / d)))));
       if (a >= bestA) continue;
       // 間に壁などがないか
-      const r = scene.pickWithRay(new B.Ray(eye, tmpV.clone().normalize(), d), x => x.isPickable && x.isVisible && x !== player);
+      const r = scene.pickWithRay(new B.Ray(eye, tmpV.clone().normalize(), d), x => x.isPickable && x.isVisible && x.isEnabled() && x !== player);
       if (r && r.hit && r.pickedMesh !== m && r.distance < d - .35 && !(r.pickedMesh.metadata && r.pickedMesh.metadata.kind === m.metadata.kind)) continue;
       best = m.metadata; bestA = a;
     }
@@ -710,14 +740,15 @@
     $('#bBag').classList.add('new');
     if (it.kind === 'memo') openMemo(id);
     if (id === 'key-lab' && !E.on) setTimeout(spawnEnemy, T.enemy.spawnDelay * 1000);
-    if (id === 'key-elev') setTimeout(alarm, 700);
+    if (id === 'radio') { G.flags.radio = true; setTimeout(() => talk('start'), 1200); }
+    if (id === 'fuse' && G.flags.radio) setTimeout(() => talk('fuse'), 900);
     saveGame();
   }
   function openDoor(ch, quiet) {
     const d = doors[ch]; if (!d || d.open) return;
     d.open = true; d.panel.checkCollisions = false;
     if (d.led) d.led.forEach(l => { l.material = lampGreenM; });
-    if (quiet) { d.t = 1; d.hinge.rotation.y = -1.55; return; }
+    if (quiet) { d.t = 1; d.hinge.rotation.y = d.base - 1.55; return; }
     audio.tone(140, 70, 1.4, .18); audio.hit(250, .9, .35);
     saveGame();
   }
@@ -729,14 +760,21 @@
     if (k === 'door') {
       const d = doors[aim.door], info = SY.DOORS[aim.door];
       if (d.open) return say(SY.TEXTS.doorOpen);
-      if (info.power && !F.power) { audio.hit(300, .25, .5); return say(SY.TEXTS.exitNoPower); }
+      const ck = G.char === 'chinko';
+      // 2人のモードで変わる扉（β0.8.0）：珍光は古い扉に体当たり。相棒の部屋の扉は電子ロック
+      if (aim.door === 'H' && ck) return bash('H');
+      if (aim.door === 'B' && ck) return bash('B');
+      if (aim.door === 'A' && ck) { audio.hit(300, .25, .5); return say('監禁部屋の扉。電子ロックだ。……中から、がたすのくしゃみが聞こえる。'); }
+      if (aim.door === 'C' && ck && F.gaveFuse && !F.power) { if (!has('key-tank')) { audio.hit(300, .25, .5); return say('非常階段の扉。鍵がかかっている。'); } return bash('C'); }
+      if (info.power && !F.power && !F.bypass) { audio.hit(300, .25, .5); return say(SY.TEXTS.exitNoPower); }
       if ((info.flag && !F[info.flag]) || (info.key && !has(info.key))) { audio.hit(300, .25, .5); return say(info.locked || `${info.name}。鍵がかかっている。`); }
       openDoor(aim.door);
       return say(info.use || (info.key ? `${SY.ITEMS[info.key].name}を使った。${info.name}が開いた。` : `${info.name}が開いた。`));
     }
     if (k === 'pickup') {
-      const m = pickups[aim.item]; if (m) { m.dispose(); delete pickups[aim.item]; }
-      if (!G.picked.includes(aim.item)) G.picked.push(aim.item);
+      const m = pickups[aim.pid]; if (m) { m.dispose(); delete pickups[aim.pid]; }
+      if (!G.picked.includes(aim.pid)) G.picked.push(aim.pid);
+      if (aim.item === 'key-elev') return takeElevKey();
       return give(aim.item);
     }
     if (k === 'gear' || k === 'battery') {
@@ -792,17 +830,32 @@
     if (k === 'locker') return hide();
     if (k === 'safe') {
       if (has('key-tank')) return say(SY.TEXTS.safeEmpty);
+      if (G.char === 'chinko' && F.radio && !F.t_safe) { F.t_safe = 1; talk('safe'); }
       audio.hit(900, .08, .2); return openKeypad('金庫', SY.SAFE_CODE, () => {
         safeLamp.material = lampGreenM; audio.hit(500, .3, .4); say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
       }, SY.TEXTS.safeWrong);
     }
     if (k === 'panel') {
-      if (F.power) return say(SY.TEXTS.panelOn);
+      if (F.power || F.bypass) return say(SY.TEXTS.panelOn);
+      if (F.gaveFuse) {
+        if (G.char === 'chinko') return say(SY.TEXTS.panelGave);
+        if (G.bat < T.batBypass) { audio.hit(900, .08, .2); return say(SY.TEXTS.panelBatLow); }
+        G.bat -= T.batBypass; F.bypass = true; exitLamp.material = lampGreenM; audio.tone(60, 120, 1.2, .18); audio.hit(1200, .1, .3);
+        saveGame(); return say(SY.TEXTS.panelBat, 4.5);
+      }
       if (!has('fuse')) { audio.hit(900, .08, .2); return say(SY.TEXTS.panel); }
-      G.inv = G.inv.filter(i => i !== 'fuse'); F.power = true;
-      panelLamp.material = lampGreenM; exitLamp.material = lampGreenM;
-      audio.tone(60, 120, 1.6, .2); audio.hit(300, .5, .4);
-      saveGame(); return say(SY.TEXTS.panelFuse);
+      const pn = partner();
+      return choose('fuse', ok => {
+        G.inv = G.inv.filter(i => i !== 'fuse'); panelLamp.material = lampGreenM; audio.tone(60, 120, 1.6, .2); audio.hit(300, .5, .4);
+        if (!ok) { F.power = true; exitLamp.material = lampGreenM; say(SY.TEXTS.panelFuse); talk('kept', 1500); }
+        else { F.gaveFuse = true; openDoor(G.char === 'chinko' ? 'A' : 'H', true); say(`ヒューズをはめて、${pn}の部屋のほうへ電気を回した。遠くで、扉の開く音がした。`, 4); talk('gave', 2500); }
+        saveGame();
+      });
+    }
+    if (k === 'heavy') {
+      if (F.shelf) return;
+      F.shelf = true; audio.hit(160, .6, .6); audio.tone(90, 50, .8, .15); G.shake = .6; makeNoise();
+      moveShelf(); say(SY.TEXTS.heavyPush); saveGame(); return;
     }
     audio.hit(900, .08, .2);
     say(SY.TEXTS[k] || '……');
@@ -841,13 +894,14 @@
     if (on && document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
   }
   const doneOf = {
-    cell: () => doors.A.open, lab: () => doors.B.open, safe: () => has('key-tank'), power: () => !!G.flags.power, down: () => G.floor === 2,
+    cell: () => doors.A.open, lab: () => doors.B.open, safe: () => has('key-tank'), power: () => !!(G.flags.power || G.flags.bypass), down: () => G.floor === 2,
+    cell2: () => doors.H.open, lab2: () => doors.B.open, safe2: () => has('key-tank'), power2: () => !!(G.flags.power || G.flags.gaveFuse),
     decon: () => doors.D.open, card: () => doors.E.open, code: () => !!G.flags.unlock, key: () => has('key-elev'), escape: () => false
   };
-  const objective = () => SY.OBJECTIVES.find(o => !doneOf[o.id]());
+  const objective = () => SY.OBJECTIVES.find(o => (!o.char || o.char === G.char) && !doneOf[o.id]());
   function hintHtml() {
     const o = objective(); if (!o) return '';
-    const n = G.hintN[o.id] || 0;
+    const n = Math.max(G.hintN[o.id] || 0, G.hintStart || 0);   // がたすは賢いので、1 つめがはじめから見える
     return `<h3>いまの目的</h3><p class="goal">${esc(o.goal)}</p>` +
       (n ? `<ul class="hints">${o.hints.slice(0, n).map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : '') +
       (n < o.hints.length ? `<button class="hintb" data-hint>${n ? 'もっと詳しいヒント' : 'ヒントを見る'}</button>` : '');
@@ -866,7 +920,7 @@
     h += `</ul><p class="stat">速さ ${st.speed.toFixed(2)} m/秒 ・ 懐中電灯 ${Math.round(G.bat)}%${G.flags.charmUsed ? ' ・ お守りは砕けた' : ''}</p>`;
     return h;
   }
-  function setEquip(slot, key) { G.equip[slot] = key; G.stats = SY.stats(G.equip); }
+  function setEquip(slot, key) { G.equip[slot] = key; G.stats = calcStats(); }
   function openBag() {
     G.giveSure = false;
     pause(true); $('#bBag').classList.remove('new');
@@ -889,7 +943,7 @@
   $('#bagBody').addEventListener('click', e => {
     const q = e.target.closest('[data-eq]'); if (q) { const [sl, k] = q.dataset.eq.split(':'); setEquip(sl, k); audio.hit(700, .06, .2); saveGame(); return openBag(); }
     const b = e.target.closest('[data-memo]'); if (b) { $('#bag').hidden = true; openMemo(b.dataset.memo); return; }
-    if (e.target.closest('[data-hint]')) { const o = objective(); if (o) G.hintN[o.id] = Math.min(o.hints.length, (G.hintN[o.id] || 0) + 1); return openBag(); }
+    if (e.target.closest('[data-hint]')) { const o = objective(); if (o) G.hintN[o.id] = Math.min(o.hints.length, Math.max(G.hintN[o.id] || 0, G.hintStart || 0) + 1); return openBag(); }
     if (e.target.closest('[data-giveup]')) { if (!G.giveSure) { G.giveSure = true; return openBag(); } $('#bag').hidden = true; endGame('giveup'); }
   });
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeAll));
@@ -902,7 +956,7 @@
   /* ---------- 終わりの画面（脱出・あきらめる）と共有 ---------- */
   const KEY_BEST = 'kenkyujo-best';
   const fmt = t => { t = Math.floor(t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
-  function endGame(type) {
+  function endGame(type, ed) {
     if (G.ended) return;
     G.ended = true; pause(true); audio.siren(false);
     const tm = fmt(G.t), clear = type === 'clear', caught = type === 'caught';
@@ -920,7 +974,16 @@
     $('#endTime').textContent = (clear ? 'クリアタイム ' : '生き延びた時間 ') + tm;
     $('#endAgain').textContent = caught ? 'もう一度、はじめから' : 'もう一度はじめから';
     $('#endBest').textContent = bestTxt;
-    const msg = clear ? `サイレント夜（仮）の研究施設から ${tm} で脱出した……！` : caught ? `サイレント夜（仮）の地下で ${tm} 生き延びたけど、ちくわ君に捕まった……` : `サイレント夜（仮）の地下で ${tm} 生き延びた……`;
+    // エンディング（β0.8.0）
+    const en = ed && SY.ENDINGS[G.char] && SY.ENDINGS[G.char][ed.key];
+    $('#endStory').hidden = $('#endEnds').hidden = !en;
+    if (en) {
+      $('#endTitle').textContent = `END ${ed.key}`;
+      $('#endSub').textContent = '「' + en.title + '」';
+      $('#endStory').textContent = en.text + (ed.trueEnd ? '\n\n――――\n' + SY.ENDINGS.TRUE.title + '\n\n' + SY.ENDINGS.TRUE.text : '');
+      $('#endEnds').textContent = `このモードで見たエンディング：${['A', 'B', 'C', 'D'].map(k => ed.seen.includes(k) ? k : '・').join(' ')}（${ed.seen.length}/4）` + (ed.trueEnd ? '　真エンド ✓' : '');
+    }
+    const msg = clear ? `サイレント夜（仮）の研究施設から ${tm} で脱出した……！${en ? `（END ${ed.key}「${en.title}」）` : ''}` : caught ? `サイレント夜（仮）の地下で ${tm} 生き延びたけど、ちくわ君に捕まった……` : `サイレント夜（仮）の地下で ${tm} 生き延びた……`;
     $('#endShare').onclick = () => CG.share.open({ msg, tags: ['サイレント夜'], url: CG.pageUrl() });
     $('#end').hidden = false; $('#hud').hidden = true;
     if (!caught) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
@@ -1089,12 +1152,23 @@
   function caught() {
     if (G.caught || G.ended) return;
     if (G.equip.charm === 'omamori' && !G.flags.charmUsed) return charmSave();
+    if (G.char === 'chinko' && !G.flags.shook) return shakeOff();
     G.caught = true; audio.sting(); audio.hit(300, .6, .7); G.shake = 2; $('#redv').style.opacity = 1;
     say('――見つかった。', 2);
     setTimeout(() => endGame('caught'), 1100);
   }
 
   // 横丁のお守り：1 度だけ身代わりになり、ちくわ君をいちばん遠い巡回地点へ退かせる
+  // 珍光：1 度だけ振りほどく（格闘技の経験）
+  function shakeOff() { G.flags.shook = true; repel(SY.LINES.shake); audio.hit(120, .6, .9); }
+  function repel(msg) {
+    if (G.hidden) unhide();
+    const pc = [cc(player.position.x), cr(player.position.z)]; let best = null, bl = -1;
+    WPS.forEach((w, i) => { const p = bfs(pc, w); if (p && p.length > bl) { bl = p.length; best = i; } });
+    if (best !== null) { const q = SY.cellPos(...WPS[best]); E.x = q.x; E.z = q.z; E.wp = best; }
+    E.state = 'patrol'; E.path = null; E.lose = 0; E.near = 0; E.alarmT = 0;
+    G.shake = 1.4; G.flick = 1.2; audio.sting(.8); audio.growl(); say(msg, 5); saveGame();
+  }
   function charmSave() {
     G.flags.charmUsed = true; G.owned = G.owned.filter(k => k !== 'omamori'); setEquip('charm', 'none');
     if (G.hidden) unhide();
@@ -1171,6 +1245,7 @@
     () => { G.black = rnd(.9, 2); audio.hit(250, .5, .5); audio.tone(120, 50, 1.2, .12); },
     () => { G.flick = rnd(.8, 1.8); audio.hit(1800, .12, .3); },
     () => { audio.whisper(); G.flick = 1; },
+    () => { if (G.flags.radio && G.danger < .1) { G.flags.t_chat = 0; talk('chat'); } else { audio.bang(); } },
     () => { if (!glimpse()) { audio.scrape(); say('……すぐ近くで、何かが息をしている。', 3.5); } }
   ];
   // ふいに、ちくわ君の姿が一瞬だけ見える（本物ではない。遠く離れているときだけ）
@@ -1292,12 +1367,117 @@
     setTimeout(() => {
       toFloor(2);
       const q = SY.cellPos(...findCh('T')); player.position.x = q.x; player.position.z = q.z; G.yaw = Math.PI; G.pitch = 0;
-      if (E.on) E.arriveT = 40;
+      if (E.on) E.arriveT = G.flags.bonusDecoy ? 60 : 40;
       setRoom('除染室'); G.seenRoom['除染室'] = 1;
       $('#fade').classList.remove('on'); G.trans = false; pause(false);
       say('……地下2階。空気が、凍るように冷たい。', 4.5);
+      talk('b2', 5000);
       saveGame();
     }, 2000);
+  }
+
+  /* ---------- 2人の話（β0.8.0）：無線・分かれ道・体当たり・エレベーターで待つ・エンディング ---------- */
+  const partner = () => G.char === 'chinko' ? 'がたす' : 'ちんこう';
+  // 無線のやりとり。字幕（#radio）に 1 行ずつ出す。ゲームは止めない
+  const radioQ = []; let radioT = 0;
+  function talk(key, delay) {
+    const set = SY.RADIO[G.char]; let lines = set && set[key];
+    if (!lines || !G.flags.radio && key !== 'start') return;
+    if (G.flags['t_' + key] && key !== 'chat' && key !== 'safe') return;
+    G.flags['t_' + key] = 1;
+    if (key === 'chat') { if (radioQ.length || radioT > 0) return; lines = lines[Math.floor(Math.random() * lines.length)]; }
+    // 出来事への返事は、話の途中でも割りこむ（前の話の残りは捨てる）
+    const cut = /^(bash|gave|kept|key|decoy|silent|elev|wait|go)/.test(key);
+    const go = () => { if (cut) { radioQ.length = 0; radioT = .01; } lines.forEach(l => radioQ.push(l)); if (radioT <= 0) radioT = .01; audio.hit(2600, .05, .12); };
+    delay ? setTimeout(go, delay) : go();
+  }
+  function updateRadio(dt) {
+    if (radioT <= 0) return;
+    if ((radioT -= dt) > 0) return;
+    const el = $('#radio'), l = radioQ.shift();
+    if (!l) { el.classList.remove('on'); radioT = 0; return; }
+    el.innerHTML = (l[0] ? `<b>📻 ${esc(l[0])}</b>` : '') + esc(l[1]); el.classList.add('on');
+    el.classList.toggle('me', l[0] === (G.char === 'chinko' ? '珍光' : 'がたす'));
+    radioT = Math.max(2.4, l[1].length * .085);
+  }
+  // 分かれ道：2 つから選ぶ（ok＝b を選んだ＝相棒を助ける）
+  function choose(key, cb) {
+    const ch = SY.CHOICES[key], pn = partner(), f = t => t.replace(/\{p\}/g, pn);
+    pause(true); G.choosing = true;
+    $('#chTitle').textContent = f(ch.title); $('#chA').textContent = f(ch.a); $('#chB').textContent = f(ch.b);
+    $('#choice').hidden = false;
+    const done = v => { $('#choice').hidden = true; G.choosing = false; $('#chA').onclick = $('#chB').onclick = null; pause(false); audio.hit(800, .08, .25); cb(v); };
+    $('#chA').onclick = () => done(false); $('#chB').onclick = () => done(true);
+  }
+  // 大きな音：ちくわ君が同じ階にいれば、その場所を探しに来る
+  function makeNoise() {
+    if (!E.on || E.floor !== G.floor) return;
+    E.lastSeen = [player.position.x, player.position.z]; if (E.state === 'patrol') { E.state = 'search'; E.timer = T.enemy.searchTime; E.path = null; }
+  }
+  // 珍光の体当たり（3 回で開く。そのたびに大きな音）
+  function bash(ch) {
+    const F = G.flags, k = 'bash' + ch; F[k] = (F[k] || 0) + 1;
+    audio.hit(140, .5, .8); audio.tone(80, 40, .5, .2); G.shake = 1.1; makeNoise();
+    if (F[k] < T.bash) { say(SY.TEXTS['bash' + ch][F[k] - 1], 3); if (F[k] === 2) talk('bash' + ch, 600); return; }
+    openDoor(ch); audio.hit(90, 1, .9);
+    if (ch === 'H') say('扉が、ふっとんだ。……自由だ。寒いけど。', 3.5);
+    if (ch === 'B') { say('研究室の扉が、ちょうつがいごと倒れた。……奥で、何かが目をさました気がする。', 4); if (!E.on) setTimeout(spawnEnemy, T.enemy.spawnDelay * 1000); }
+    if (ch === 'C') { say('扉が、ねじ曲がって開いた。施設じゅうに、音がひびきわたった。', 4); if (E.on && E.floor === G.floor) { E.state = 'chase'; E.alarmT = 5; E.lose = 0; E.path = null; } }
+  }
+  function moveShelf() { heavy.position.x += .9; heavy.rotation.z = .4; heavyHb.dispose(); const f = pickups.fuse; if (f) { f.setEnabled(true); f.hb.setEnabled(true); } }
+  // 起動キー：静かに持ち出すか、警報で引きつけるか
+  function takeElevKey() {
+    const go = () => choose('key', ok => {
+      if (ok) { G.flags.decoy = true; give('key-elev'); setTimeout(alarm, 700); talk('decoy', 3000); }
+      else { G.flags.silent = true; give('key-elev'); say('そっと、台の重さをごまかした。……警報は、鳴らなかった。', 4); talk('silent', 2500); }
+    });
+    if (G.flags.radio) { talk('key'); setTimeout(go, 5500); } else go();
+  }
+  // エレベーターに乗ったら：先に行く／待つ（待つと 15 秒、ちくわ君がやって来る）
+  function elevator() {
+    if (G.elevAsked) return;
+    G.elevAsked = true; talk('elev');
+    setTimeout(() => choose('elev', ok => {
+      if (!ok) { G.flags.went = true; talk('go'); setTimeout(() => finish(), 1800); return; }
+      G.flags.waited = true; G.waitT = T.waitSec; talk('wait');
+      if (E.on && E.node) { if (E.floor !== G.floor) E.arriveT = 0; else { E.state = 'chase'; E.alarmT = T.waitSec; E.lose = 0; E.path = null; } }
+    }), G.flags.radio ? 3500 : 300);
+  }
+  function updateWait(dt) {
+    if (!(G.waitT > 0)) return;
+    const inEl = player.position.z < -(25 * C - .2);
+    if (inEl) G.waitT -= dt;
+    $('#msg').textContent = inEl ? `${partner()}を待っている……あと ${Math.ceil(G.waitT)} 秒` : 'エレベーターの中で待とう。'; msgTimer = .3;
+    if (G.waitT <= 0) { G.waitT = 0; audio.hit(400, .4, .6); finish(); }
+  }
+  // エンディングを決めて、終わりの画面へ
+  const KEY_ENDS = 'kenkyujo-ends';
+  function finish() {
+    const F = G.flags, h = (F.gaveFuse ? 1 : 0) + (F.decoy ? 1 : 0);
+    const e = F.waited ? (h === 2 ? 'A' : 'B') : (h >= 1 ? 'C' : 'D');
+    const rec = CG.ls.getJSON(KEY_ENDS) || {}, mine = rec[G.char] || { seen: [] };
+    if (!mine.seen.includes(e)) mine.seen.push(e);
+    mine.last = { gaveFuse: !!F.gaveFuse, decoy: !!F.decoy, end: e };
+    rec[G.char] = mine; CG.ls.setJSON(KEY_ENDS, rec);
+    const other = rec[G.char === 'chinko' ? 'gatasu' : 'chinko'];
+    const trueEnd = e === 'A' && other && other.seen.includes('A');
+    endGame('clear', { key: e, trueEnd, seen: mine.seen });
+  }
+  // モードに合わせて世界を整える（はじめから・つづきからの両方で、restore の前に呼ぶ）
+  function applyChar(fresh) {
+    const ck = G.char === 'chinko';
+    for (const id in pickups) { const m = pickups[id]; if (m.char && m.char !== G.char) { m.dispose(); delete pickups[id]; } }
+    if (!ck) { heavy.dispose(); heavyHb.dispose(); }
+    else if (pickups.fuse) { pickups.fuse.setEnabled(false); pickups.fuse.hb.setEnabled(false); }
+    G.hintStart = (SY.CHARS.find(c => c.key === G.char) || {}).hintStart || 0;
+    if (fresh) {
+      if (ck) { const q = SY.cellPos(16, 9); player.position.x = q.x + .3; player.position.z = q.z; G.yaw = -Math.PI / 2; G.room = '第2監禁室'; G.seenRoom['第2監禁室'] = 1; }
+      // 相棒のモードで選んだことが、こちらに少しだけ効く
+      const rec = CG.ls.getJSON(KEY_ENDS) || {}, o = rec[ck ? 'gatasu' : 'chinko'];
+      if (o && o.last && o.last.gaveFuse) { G.flags.bonusBat = true; setTimeout(() => say(SY.LINES.bonusFuse, 4.5), 5200); }
+      if (o && o.last && o.last.decoy) { G.flags.bonusDecoy = true; setTimeout(() => say(SY.LINES.bonusDecoy, 4.5), 10500); }
+    }
+    G.stats = calcStats();
   }
 
   /* ---------- セーブ（自動）と、つづきから ---------- */
@@ -1314,14 +1494,18 @@
     saveFlash = 1.6;
   }
   function restore(s) {
-    G.char = s.char || G.char; G.inv = s.inv || []; G.flags = s.flags || {}; G.hintN = s.hintN || {}; G.t = s.t || 0; G.seenRoom = s.seenRoom || {}; G.picked = s.picked || [];
+    G.char = s.char || G.char; applyChar(false); G.inv = s.inv || []; G.flags = s.flags || {}; G.hintN = s.hintN || {}; G.t = s.t || 0; G.seenRoom = s.seenRoom || {}; G.picked = s.picked || [];
     (s.doors || []).forEach(ch => openDoor(ch, true));
     G.picked.forEach(id => { const m = pickups[id]; if (m) { m.dispose(); delete pickups[id]; } dropGear(id); });
     G.owned = s.owned || []; G.bat = s.bat === undefined ? 100 : s.bat; G.batWarn = 0;   // β0.6.0 までのセーブには無い
     if (s.equip) for (const sl in G.equip) if (s.equip[sl]) G.equip[sl] = s.equip[sl];
-    G.stats = SY.stats(G.equip);
+    G.stats = calcStats();
     if (s.light === false) { G.light = false; flash.setEnabled(false); $('#bLight').classList.add('off'); }
     if (G.flags.power) { panelLamp.material = lampGreenM; exitLamp.material = lampGreenM; }
+    if (G.flags.gaveFuse) panelLamp.material = lampGreenM;
+    if (G.flags.bypass) exitLamp.material = lampGreenM;
+    if (G.flags.shelf && G.char === 'chinko') moveShelf();
+    G.stats = calcStats();
     if (G.inv.includes('key-tank')) safeLamp.material = lampGreenM;
     if (G.flags.unlock && doors.F.led) doors.F.led.forEach(l => { l.material = lampGreenM; });
     if (G.flags.decon) mistM.alpha = 0;
@@ -1331,7 +1515,7 @@
     if (G.flags.alarm) alarm(true);
     // 敵は、いまの階でいちばん遠い巡回地点から（すぐ捕まらないように）
     const en = s.enemy || {};
-    if (en.on || G.inv.includes('key-lab')) {
+    if (en.on || G.inv.includes('key-lab') || (G.char === 'chinko' && doors.B.open)) {
       if (!E.node) buildEnemy();
       E.on = true; E.floor = en.floor || 1; E.state = 'patrol'; E.path = null; E.arriveT = en.arriveT || 30;
       if (E.floor === G.floor) {
@@ -1373,7 +1557,8 @@
       }
       if (G.hidden) G.yaw = Math.max(G.hy - .7, Math.min(G.hy + .7, G.yaw));
       if (G.floor === 1 && doors.C.open && player.position.z < -(12 * C + .9)) descend();
-      if (G.floor === 2 && doors.G.open && player.position.z < -(25 * C + .3)) endGame('clear');
+      if (G.floor === 2 && doors.G.open && player.position.z < -(25 * C + .3)) elevator();
+      updateWait(dt); updateRadio(dt);
       // 除染：霧が満ちて、晴れたら扉が開く
       if (G.deconT > 0) {
         G.deconT -= dt; const t = 9 - G.deconT; mistM.alpha = Math.min(.55, t * .25, Math.max(0, G.deconT * .2)); mist.isVisible = mistM.alpha > .01;
@@ -1395,7 +1580,7 @@
     camera.rotation.set(G.pitch, G.yaw, 0);   // 水平がくずれないよう、傾け（ロール）は付けない
 
     // 扉を開く
-    for (const ch in doors) { const d = doors[ch]; if (d.open && d.t < 1) { d.t = Math.min(1, d.t + dt * .7); d.hinge.rotation.y = -1.55 * (1 - Math.pow(1 - d.t, 3)); } }
+    for (const ch in doors) { const d = doors[ch]; if (d.open && d.t < 1) { d.t = Math.min(1, d.t + dt * .7); d.hinge.rotation.y = d.base - 1.55 * (1 - Math.pow(1 - d.t, 3)); } }
 
     // 電球のちらつき
     bulbs.forEach(b => {
@@ -1436,7 +1621,8 @@
 
   /* ---------- 画面の切りかえ（タイトル → プロローグ → 地下） ---------- */
   SY.begin = function (cont) {
-    if (cont) { const sv = CG.ls.getJSON(KEY_SAVE); if (sv) restore(sv); }
+    const sv = cont && CG.ls.getJSON(KEY_SAVE);
+    if (sv) restore(sv); else applyChar(true);
     G.running = true;
     $('#hud').hidden = false; $('#clock').hidden = false;
     $('#bBag').hidden = false; $('#bAct').hidden = false; $('#bLight').hidden = false; $('#bat').hidden = false;
@@ -1447,5 +1633,5 @@
   };
   toFloor(1);
   SY.setChar = k => { G.char = k; CG.ls.set(KEY_CHAR, k); };
-  SY.engine = engine; SY.scene = scene; SY.dbg = { E, glimpse, toggleLight, gears, setEquip, caught, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
+  SY.engine = engine; SY.scene = scene; SY.dbg = { E, talk, choose, finish, bash, elevator, glimpse, toggleLight, gears, setEquip, caught, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
 })();

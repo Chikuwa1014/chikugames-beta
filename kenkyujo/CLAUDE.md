@@ -5,7 +5,7 @@
 ## 1. 概要
 
 一人称の3D脱出ホラー（サバイバルホラー×脱出ゲーム）。クリスマスの夜、キャンプで飲みすぎたがたすと雲紅亭珍光が、山の中の古い研究施設の地下で目をさます。戦わずに逃げる・隠れるだけ（あとで戦う要素を足せる作りにする）。
-現在 β0.7.0（2026-12-10）。地下1階・地下2階の2フロア、敵・隠れる・自動セーブ・装備・懐中電灯の電池まで。
+現在 β0.8.0（2026-12-10）。地下1階・地下2階の2フロア、敵・隠れる・自動セーブ・装備・懐中電灯の電池、がたす／雲紅亭珍光の 2 モードとマルチエンディングまで。
 
 企画とロードマップの正本は Claude Docs の「3D脱出ホラーゲーム 作り方ロードマップ」（決まったことの表）。
 
@@ -20,6 +20,7 @@
 |---|---|
 | `index.html` | 画面（タイトル・プレイする人の選択・プロローグ・HUD）、拡大・縮小の止め方、はじめる流れ |
 | `js/tuning.js` | 調整用の数値 `SY.T`、プレイする人 `SY.CHARS`、基本の能力 `SY.BASE`、装備 `SY.EQUIP`、能力の計算 `SY.stats(装備)` |
+| `js/story.js` | 2人の話（β0.8.0）：無線のやりとり `SY.RADIO[モード][場面]`（`[話す人, 文]` の並び）、ひとこと `SY.LINES`、分かれ道の文 `SY.CHOICES`、エンディング `SY.ENDINGS`（A〜D と `TRUE`） |
 | `js/world.js` | マップ（文字）`SY.MAP`、マスの座標 `SY.cellPos`、部屋 `SY.ROOMS`・`SY.roomAt`、扉 `SY.DOORS`（マップの A〜Z と、開ける鍵）、持ち物 `SY.ITEMS`（鍵・メモの文）、拾える物の場所 `SY.PICKUPS`、調べたときの文 `SY.TEXTS` |
 | `js/game.js` | Babylon の場面づくり（床・壁・扉・置いてある物・拾える物・光・影・画面の効果）、操作（キー・マウス固定・スティック）、音 `SY.audio`、調べる `interact()`（扉・拾う・バケツ・ロッカーの分かれ道）、持ち物 `give()`・`openBag()`・`openMemo()`、メインループ、`SY.begin` |
 | `../common/lib/babylon/7.54.3/babylon.js` | Babylon.js 本体（`common/lib/README.md`） |
@@ -45,6 +46,11 @@
 - 装備（β0.7.0）：`SY.EQUIP`（tuning.js）。置き場所は `SY.GEAR_AT`（world.js。`gear`＝装備の key、`bat`＝電池）。game.js の `gears`（見た目と当たり）、調べると `interact()` の gear／battery。拾った装備は `G.owned`、付けているのは `G.equip`、能力は `G.stats = SY.stats(G.equip)`（`setEquip()`）。空いている枠なら拾ったときに自動で付ける。付けかえは持ち物の画面の「装備」（`equipHtml()`）。効き目：`speedMul`（速さ）・`hearMul`（歩く・走る音が聞こえる距離）・`sightMul`（見つかる距離）・`batMul`（電池の減り）・`guard`（お守り：捕まったとき 1 度だけ `charmSave()` で身代わり。敵はいちばん遠い巡回地点へ。`G.flags.charmUsed`）。
 - 懐中電灯（β0.7.0）：`G.bat`（0〜100）は、ついている間 `T.battery.drain` ずつ減る（`updateBattery()`）。少ないと `batK()` で暗く・ちらつく。電池を拾うと `T.battery.pick` 足す。🔦（`#bLight`）と L で `toggleLight()`。消している（または電池切れ）と、見つかる距離が `T.battery.offSight` 倍。HUD の `#bat` が残り。
 - ちくわ君が一瞬見える：`AMB` の 1 つ `glimpse()`。敵が 16m より遠いか別の階のとき、正面 6〜10m の見える所に敵の複製（`ghost`）を 0.38 秒だけ出す。
+- 2人のモード（β0.8.0、game.js の「2人の話」の節）：`G.char`（`gatasu`・`chinko`）。能力は `SY.CHARS` の `add`（`SY.stats(装備, モード)` に入る）と `hintStart`・`power`。モードで変わる準備は `applyChar()`（`SY.begin` と `restore` の前）：ほかのモードの物（`SY.PICKUPS` の `char`）を消す、珍光の始まりの場所（第2監禁室、マップ右の 15〜17 列・扉 H は縦の壁の扉）、倉庫の倒れた棚 `heavy`（珍光だけ。押すと `moveShelf()` でヒューズが出る）。
+- 珍光の力：`bash(扉)`（`T.bash` 回で開く。毎回 `makeNoise()` で敵が探しに来る）。H（第2監禁室）・B（研究室。開くと敵が現れる）・C（ヒューズをがたすに回したときだけ。鍵はいる）。捕まると 1 度だけ `shakeOff()`（`G.flags.shook`）。がたすの部屋の扉 A は開けられない。
+- 無線：トランシーバー（`radio`）を拾うと `G.flags.radio`。`talk(場面)` が `#radio` の字幕に 1 行ずつ出す（`updateRadio`）。1 回だけの場面は `G.flags.t_場面`。出来事への返事（bash・gave・key など）は前の話に割りこむ。雑談 `chat` は `AMB` からときどき。
+- 分かれ道 `choose(場面, cb)`（`#choice`。b＝相棒を助ける）：①配電盤でヒューズ（`gaveFuse`：相棒の部屋の扉 H／A が開く。がたすは配電盤に電池 `T.batBypass`% を直結して `bypass`、珍光は扉 C に体当たり）②起動キー `takeElevKey()`（`decoy`＝警報／`silent`）③エレベーター `elevator()`（`waited`＝`T.waitSec` 秒待つ。中にいる間だけ数える。敵は追ってくる／`went`）。
+- エンディング `finish()`：助けた数 h＝gaveFuse＋decoy。待った：h＝2 で A、それ以外 B。先に行った：h≧1 で C、0 で D。`kenkyujo-ends` に見たものと最後の選択を残す。両方のモードで A を見ると、A のあとに真エンド（`SY.ENDINGS.TRUE`）。相棒のモードの最後の選択が、はじめからのときに効く：gaveFuse→電池の減り ×0.8（`bonusBat`）、decoy→地下2階に敵が来るまで 60 秒（`bonusDecoy`）。
 - 終わりの画面 `#end`：時間（`G.t`、止まっている間は進まない）、ベスト（`kenkyujo-best`）、共有（`CG.share.open`、タグ「サイレント夜」）。脱出・あきらめる・捕まった（`caught`）の 3 種。
 - 持ち物とメモの画面を開いているあいだは `G.paused`（動かない・調べられない）。マウスの固定も外す。
 
@@ -55,9 +61,10 @@
 | `kenkyujo-char` | 最後にえらんだプレイする人（`gatasu`・`chinko`） |
 | `kenkyujo-mute` | 音を消しているか（`'1'`） |
 | `kenkyujo-best` | 脱出のベストタイム（秒） |
+| `kenkyujo-ends` | 見たエンディング（β0.8.0）：`{ gatasu: { seen: ['A',…], last: { gaveFuse, decoy, end } }, chinko: {…} }` |
 | `kenkyujo-save-v1` | 進み具合（`v:1`。中身は 3 章の「セーブ」。β0.7.0 で `equip`・`owned`・`bat`・`light` を足した。無いときは初期値）。形を変えたらキーの版を上げる |
 
-タイトルの「💾 セーブの引っ越し」（`move.js`）で `kenkyujo-save-v1`・`kenkyujo-best`・`kenkyujo-char` を運べる。
+タイトルの「💾 セーブの引っ越し」（`move.js`）で `kenkyujo-save-v1`・`kenkyujo-best`・`kenkyujo-char`・`kenkyujo-ends` を運べる。
 
 ## 5. 調整用の数値
 
@@ -78,4 +85,4 @@
 
 ## 8. 残りのタスク
 
-`claude/未実装タスク.md`。いちばん優先：雲紅亭珍光モードとマルチエンディング（【許可済み】）。広告での復活は、広告を出すと決まってから。
+`claude/未実装タスク.md`。いちばん優先：開発者の感想しだい（2 モードの手ごたえ・やりとりの笑い）。広告での復活は、広告を出すと決まってから。

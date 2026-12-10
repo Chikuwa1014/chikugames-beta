@@ -107,6 +107,16 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 #hideov{position:fixed;inset:0;z-index:3;pointer-events:none;background:linear-gradient(180deg,#000 0,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 62%,#000 100%),repeating-linear-gradient(90deg,rgba(0,0,0,.97) 0 46px,rgba(0,0,0,.05) 46px 54px)}
 #fade{position:fixed;inset:0;z-index:15;background:#000;opacity:0;pointer-events:none;transition:opacity .8s}
 #fade.on{opacity:1}
+#radio{position:fixed;left:50%;bottom:calc(196px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(92vw,520px);z-index:4;pointer-events:none;
+  font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;font-size:14px;line-height:1.6;background:rgba(8,14,10,.72);border-left:3px solid #8fd39a;border-radius:8px;padding:6px 10px;opacity:0;transition:opacity .25s}
+#radio.on{opacity:1}#radio.me{border-left-color:#e9a55b}
+#radio b{display:block;font-size:11px;color:#8fd39a;letter-spacing:.1em}#radio.me b{color:#e9a55b}
+#choice .mbox{gap:12px}#choice h3{font-size:15px;letter-spacing:.05em;color:var(--ink)}
+#choice button{border:1px solid var(--line);background:#20201c;color:var(--ink);border-radius:10px;padding:12px;font-size:14px;line-height:1.5;text-align:left;cursor:pointer}
+#choice #chB{border-color:#e9a55b}
+#endStory{white-space:pre-line;font-size:14px;line-height:1.9;margin:0;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+#endEnds{font-size:12px;color:var(--sub);margin:0}
+#ends{font-size:11px;color:var(--sub);margin:-4px 0 0;text-align:center}
 #fade.flash{background:#fff;opacity:.85;transition:none}
 .hb.off{opacity:.45;filter:grayscale(1)}
 #bat{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:calc(62px + env(safe-area-inset-top,0px));width:54px;height:6px;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:rgba(0,0,0,.4)}
@@ -133,6 +143,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <canvas id="cv" aria-label="研究施設の地下"></canvas>
 <div id="redv"></div>
 <div id="fade"></div>
+<div id="radio"></div>
 <div id="saved">💾 保存しました</div>
 <div id="hideov" hidden></div>
 <header>
@@ -185,10 +196,19 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
     <button class="close" id="kpClose">やめる</button>
   </div>
 </section>
+<section class="modal" id="choice" hidden>
+  <div class="mbox">
+    <h3 id="chTitle"></h3>
+    <button id="chA"></button>
+    <button id="chB"></button>
+  </div>
+</section>
 <section class="modal" id="end" hidden>
   <div class="mbox endbox">
     <h2 id="endTitle"></h2>
     <p id="endSub"></p>
+    <p id="endStory" hidden></p>
+    <p id="endEnds" hidden></p>
     <p class="time" id="endTime"></p>
     <p class="best" id="endBest"></p>
     <button class="go" id="endShare">結果を共有する</button>
@@ -200,6 +220,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <section class="scr" id="title">
   <h1>サイレント夜<small>SILENT NIGHT（仮）</small></h1>
   <div class="chars" id="chars"></div>
+  <p id="ends"></p>
   <div class="starts"><button class="go" id="bCont" hidden>つづきから</button><button class="go" id="bStart">はじめから</button></div>
   <p class="how" id="contNote" hidden>「はじめから」を選ぶと、前のセーブは消えます。</p>
   <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーやポッドに隠れられる・部屋に入ると自動で保存・L で懐中電灯をつける／消す（電池は減る。拾って足す）・I で持ち物（装備の付けかえ・ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）・上の 🔦 で懐中電灯・🎒 で持ち物と装備</p>
@@ -222,6 +243,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="js/tuning.js"></script>
 <script src="js/world.js"></script>
+<script src="js/story.js"></script>
 <script src="js/game.js"></script>
 <script>
 (function () {
@@ -253,6 +275,10 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
     });
   };
   draw();
+  // 見たエンディングの数（モードごと。4 つ＋真エンド）
+  const er = CG.ls.getJSON('kenkyujo-ends') || {};
+  const cnt = k => ((er[k] && er[k].seen) || []).length;
+  if (cnt('gatasu') || cnt('chinko')) $('#ends').textContent = `見たエンディング　がたす ${cnt('gatasu')}/4 ・ 珍光 ${cnt('chinko')}/4` + ((er.gatasu && er.gatasu.seen.includes('A') && er.chinko && er.chinko.seen.includes('A')) ? ' ・ 真エンド ✓' : '');
 
   /* はじめる → プロローグ → 地下 */
   /* つづきから（セーブがあるとき）・捕まって「やり直す」を選んだときは、そのまま続きへ */
@@ -262,7 +288,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   $('#bCont').addEventListener('click', cont);
   let retry = false; try { retry = sessionStorage.getItem('kenkyujo-retry') === '1'; sessionStorage.removeItem('kenkyujo-retry'); } catch (_) { }
   if (retry && hasSave) cont();
-  if (CG.move) CG.move.mount($('#move'), { keys: ['kenkyujo-save-v1', 'kenkyujo-best', 'kenkyujo-char'] });
+  if (CG.move) CG.move.mount($('#move'), { keys: ['kenkyujo-save-v1', 'kenkyujo-best', 'kenkyujo-char', 'kenkyujo-ends'] });
 
   $('#bStart').addEventListener('click', () => {
     SY.audio.start();
