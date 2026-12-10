@@ -2,7 +2,7 @@
    長さの単位はメートル。マップの 1 マスは T.cell メートル。 */
 const SY = window.SY = window.SY || {};
 
-SY.VERSION = 'β0.7.0';
+SY.VERSION = 'β0.9.0';
 SY.GAME = 'kenkyujo';
 
 SY.T = {
@@ -33,11 +33,16 @@ SY.T = {
   }
 };
 
-/* プレイする人。中身（能力のちがい・話の分かれ方）はこれから足す */
+/* プレイする人（β0.8.0）。add は装備と同じように能力へ足す（…Mul は掛ける）
+   がたす：物音を立てない・賢い（ヒントの 1 つめがはじめから見える）
+   珍光：物音を立てやすい・力（古い扉に体当たり・倒れた棚を押しのける・捕まっても 1 度だけ振りほどく） */
 SY.CHARS = [
-  { key: 'gatasu', name: 'がたす', sub: '基本のモード' },
-  { key: 'chinko', name: '雲紅亭珍光', sub: 'もうひとつのモード' }
+  { key: 'gatasu', name: 'がたす', sub: '足音が小さい・ヒントが早い', add: { hearMul: 0.8 }, hintStart: 1 },
+  { key: 'chinko', name: '雲紅亭珍光', sub: '足音が大きい・力ずくで進む', add: { hearMul: 1.35 }, hintStart: 0, power: true }
 ];
+SY.T.bash = 3;          // 体当たりで扉が開くまでの回数
+SY.T.waitSec = 15;      // エレベーターで相棒を待つ秒数
+SY.T.batBypass = 40;    // ヒューズを相棒に回したとき、配電盤に直結する電池の量（%）
 
 /* 基本の能力。装備で足し引きする。…Mul で終わるものは倍率（1 から掛ける） */
 SY.BASE = { speed: 2.2, hp: 100, def: 0, lives: 3, speedMul: 1, hearMul: 1, sightMul: 1, batMul: 1, guard: 0 };
@@ -76,10 +81,12 @@ SY.EQUIP = {
 SY.gear = key => { for (const slot in SY.EQUIP) { const it = SY.EQUIP[slot].find(x => x.key === key && x.key !== 'normal' && x.key !== 'none'); if (it) return Object.assign({ slot }, it); } return null; };
 
 /* 装備から能力を計算する（装備を増やしたら、ここは触らずに SY.EQUIP に足すだけ） */
-SY.stats = function (eq) {
+SY.stats = function (eq, char) {
   const s = Object.assign({}, SY.BASE);
-  for (const slot in SY.EQUIP) {
-    const it = SY.EQUIP[slot].find(x => x.key === (eq && eq[slot])) || SY.EQUIP[slot][0];
+  const ch = SY.CHARS.find(x => x.key === char);
+  const list = Object.keys(SY.EQUIP).map(slot => SY.EQUIP[slot].find(x => x.key === (eq && eq[slot])) || SY.EQUIP[slot][0]);
+  if (ch && ch.add) list.push(ch);
+  for (const it of list) {
     for (const k in it.add) {
       if (/Mul$/.test(k)) s[k] = (s[k] || 1) * it.add[k];
       else s[k] = (s[k] || 0) + it.add[k];
