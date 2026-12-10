@@ -456,8 +456,7 @@
     const q = at(10.5 + i * 1.25, 14, 0, -.46);
     const m = mat('monM', { color: C3.Black(), emissive: new C3(1, 1, 1), tex: t }); m.emissiveTexture = t; m.disableLighting = true;
     const pl = B.MeshBuilder.CreatePlane('mon', { width: .9, height: .56 }, scene); pl.material = m; pl.position.set(q.x, 1.45, q.z); pl.metadata = { kind: 'monitor' }; targets.push(pl);
-    // 枠はオシロスコープ風のモデル（Blender 製）。画面は枠の奥
-    placeGLB('monitor_scope.glb', q.x, 1.45, q.z, Math.PI, []);
+    box(1.0, .66, .06, darkSteel, q.x, 1.45, q.z + .04, { cast: false });
     // 画面に飛んだ血しぶき（透明な板）
     let sd = 41 + i * 17; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
     const bt = new B.DynamicTexture('monBloodT', { width: 512, height: 320 }, scene, true), bx = bt.getContext();

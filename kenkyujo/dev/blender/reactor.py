@@ -83,19 +83,30 @@ def console(name, variant):
             cyl('pb', .012, .011, (p[0], p[1], p[2] + .0055), [grn, amb, red][i % 3], rot=(ang, 0, 0), seg=10, bevel=0)
             cyl('lens', .018, .018, (p[0], p[1], p[2] + .009), lens, rot=(ang, 0, 0), seg=10, bevel=.004)
         # 古い CRT モニター + キーボード + 紙の束
-        cube('crt_body', (.5, .42, .38), (-.3, .02, H + .21), mat('mat_crt', hexc('#cbc7b4'), .6), bevel=.02)
-        cube('crt_glass', (.38, .02, .28), (-.3, -.19, H + .22), mat('mat_crt_glass', hexc('#05100a'), .15, .4, emit=hexc('#1c8a45')), bevel=.01)
+        # オシロスコープ風の測定器（ベージュの箱・四角いくぼんだ画面・下につまみの帯・上に持ち手）
+        bz = H + .19; fy = -.19
+        beige = mat('mat_crt', hexc('#b3ad98'), .6)
+        cube('crt_body', (.56, .42, .36), (-.3, .02, bz), beige, bevel=.012)
+        cube('crt_glass', (.38, .012, .24), (-.3, fy + .002, bz + .05), mat('mat_crt_glass', hexc('#05100a'), .15, .4, emit=hexc('#1c8a45')), bevel=.004)
+        for sx, sz, w, h in ((0, .135, .44, .03), (0, -.035, .44, .03), (-.205, .05, .03, .2), (.205, .05, .03, .2)):
+            cube('bz', (w, .02, h), (-.3 + sx, fy - .004, bz + sz), beige, bevel=.004)
+        cube('strip', (.5, .015, .08), (-.3, fy - .004, bz - .1), beige, bevel=.004)
+        kn = mat('mat_knob', hexc('#1c1c1c'), .45); kr = mat('mat_knob_red', hexc('#8c1a14'), .5)
+        for i in range(5):
+            cyl('knob', .016, .02, (-.3 - .2 + i * .1, fy - .02, bz - .1), kr if i in (1, 3) else kn, rot=(math.pi / 2, 0, 0), seg=16, bevel=.002)
+        cube('handle', (.3, .03, .02), (-.3, .02 - .21, bz + .19), kn, bevel=.004)
+        cube('handle2', (.3, .03, .02), (-.3, .02 - .21, bz + .19), kn, bevel=.004) if False else None
         blood = mat('mat_blood', hexc('#4a0508'), .12)
         import random as _r
         _r.seed(5)
         from furniture import lump as _lump
         for i in range(7):   # ガラスの上に飛んだ血（平たいしずく）
-            bx = -.3 + _r.uniform(-.14, .14); bz = H + .22 + _r.uniform(-.1, .1); rr = _r.uniform(.012, .04)
-            lo = _lump('blood%d' % i, (bx, -.205, bz), rr, 1.0, .12, 1.0, 3 + i, .45, 2); lo.data.materials.append(blood)
+            bx = -.3 + _r.uniform(-.14, .14); bzz = bz + .05 + _r.uniform(-.09, .09); rr = _r.uniform(.012, .04)
+            lo = _lump('blood%d' % i, (bx, fy - .004, bzz), rr, 1.0, .12, 1.0, 3 + i, .45, 2); lo.data.materials.append(blood)
         for i in range(4):   # 垂れたすじ
-            bx = -.3 + _r.uniform(-.15, .15); L = _r.uniform(.04, .12)
-            cube('drip%d' % i, (.007, .006, L), (bx, -.2, H + .31 - L / 2 - _r.uniform(0, .05)), blood, bevel=0)
-        cube('keyboard', (.46, .18, .03), (-.3, -.28, H + .02), mat('mat_kb', hexc('#c0bca8'), .6), bevel=.006)
+            bx = -.3 + _r.uniform(-.15, .15); L = _r.uniform(.04, .1)
+            cube('drip%d' % i, (.007, .006, L), (bx, fy - .004, bz + .15 - L / 2 - _r.uniform(0, .03)), blood, bevel=0)
+        cube('keyboard', (.46, .18, .03), (-.3, -.33, H + .02), mat('mat_kb', hexc('#c0bca8'), .6), bevel=.006)
         for i in range(3):
             cube('paper', (.3, .22, .004 + i * .004), (.6, -.05 + i * .01, H + .03 + i * .004), wht, bevel=0, rot=(0, 0, .15 * i))
         cube('binder', (.06, .26, .22), (.95, .15, H + .12), mat('mat_binder_blue', hexc('#2a4a8a'), .5), bevel=.004)
