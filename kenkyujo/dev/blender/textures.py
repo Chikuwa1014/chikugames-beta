@@ -48,8 +48,10 @@ def wall(name, seed, top, low, mold, under):
     paint = mix(hexrgb(top)[None, None, :] * np.ones((N, N, 1)), hexrgb(low)[None, None, :] * np.ones((N, N, 1)), smooth(v, boundary - .004, boundary + .004))
     col = paint * (.82 + .3 * big[..., None]) * (.94 + .12 * fine[..., None])
     # 塗装のはがれ：しきい値の斑点。中は下地のしっくい、ふちは明るい
-    peel = smooth(mid * .55 + big * .75 + (v * .06), .9, .92)
-    edge = smooth(mid * .55 + big * .75 + (v * .06), .885, .905) - peel
+    F = mid * .55 + big * .75 + (v * .06)
+    c0 = (F > .91).mean(); th = np.quantile(F, 1 - c0 * .75)        # はがれの面積を 25% へらす（2026-12-10 の指示）
+    peel = smooth(F, th - .01, th + .01)
+    edge = smooth(F, th - .025, th - .005) - peel
     ucol = hexrgb(under)[None, None, :] * (.7 + .5 * fine[..., None])
     col = mix(col, ucol, peel)
     col = col + (edge[..., None] * .12)
@@ -81,8 +83,8 @@ def floor(name, seed, base, seam, grime):
     h = .15 * fine + .3 * mid - .5 * line + .1 * scuff
     save(name, col, normal_from_height(h * 3, 3))
 
-wall('wall_a', 11, '#a9a698', '#5f7c72', '#2b4a45', '#4a463c')
-wall('wall_b', 23, '#a8adaf', '#47525a', '#294648', '#3c4044')
+wall('wall_a', 11, '#7d8274', '#46594b', '#26362b', '#3e3b32')
+wall('wall_b', 23, '#80877c', '#3a463e', '#242f27', '#363a35')
 floor('floor_a', 31, '#8d9091', '#2a2b2b', '#3a2a1c')
 floor('floor_b', 41, '#6f7476', '#1f2224', '#40281a')
 print('ok')
