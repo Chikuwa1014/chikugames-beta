@@ -620,7 +620,8 @@
   }
   function lockerAt(col, row, side, what) {   // side：-1＝西の壁ぎわ（東を向く）・1＝東の壁ぎわ
     const q = at(col, row, side * .32, 0);
-    box(.6, 2, .6, o_lockM, q.x, 1, q.z, { solid: true, kind: 'locker' });
+    const lbx = box(.6, 2, .6, o_lockM, q.x, 1, q.z, { solid: true, kind: 'locker' });
+    placeGLB('locker_white.glb', q.x, 0, q.z, side > 0 ? -GLB_RY.locker : GLB_RY.locker, [lbx]);
     hides.push({ x: q.x, z: q.z, ex: q.x - side, ez: q.z, yaw: -side * Math.PI / 2, what });
     EXTRA_BLOCK.push(col + ',' + row);
   }
@@ -629,7 +630,7 @@
 
   // --- 地下1階：エレベーターホール ---
   p = at(3, 27, 0, -.49);
-  for (const sx of [-1, 1]) box(.6, 2.2, .04, steel, p.x + sx * .31, 1.1, p.z - .02, { cast: false });
+  { const dh = [-1, 1].map(sx => box(.6, 2.2, .04, steel, p.x + sx * .31, 1.1, p.z - .02, { cast: false })); placeGLB('elev_door.glb', p.x, 0, p.z, Math.PI, dh); }   // 扉・枠・呼び出しボタン（Blender 製。b1.py）
   sign('B1　先進科学研究フロア', p.x, 2.5, p.z - .03, 0, 1.8, .36, '#1d2a36', '#e8f0f8');
   // 展示ロビー：会社のロゴ（南の壁）・展示パネル 4 枚（北の壁）・模型
   poster([['NERITECH', 64, '#2a7bd6'], ['未来を、練り上げる。', 34]], 13, 1.7, -67.95, Math.PI, 2.8, 1.1, { kind: 'logo' }, { glow: .45 });
@@ -639,22 +640,31 @@
     });
   });
   p = at(9, 32);
-  box(.8, .9, .8, whiteM, p.x, .45, p.z, { solid: true, kind: 'model' });
+  const modelBox = box(.8, .9, .8, whiteM, p.x, .45, p.z, { solid: true, kind: 'model' });
   const chik = B.MeshBuilder.CreateCylinder('chikModel', { height: .6, diameter: .22, tessellation: 18 }, scene);
   chik.material = mat('chikM', { color: hex('#d8a060'), emissive: hex('#2a1808') }); chik.rotation.z = Math.PI / 2; chik.position.set(p.x, 1.05, p.z); chik.metadata = { kind: 'model' }; targets.push(chik);
+  placeGLB('chikuwa_model.glb', p.x, 0, p.z, 0, [modelBox, chik]);   // 台座とちくわの模型（ガラスのふた cover はゲーム側）
   const cover = B.MeshBuilder.CreateBox('cover', { width: .7, height: .5, depth: .7 }, scene); cover.material = glassB; cover.position.set(p.x, 1.15, p.z); cover.isPickable = false;
   blk(9, 32);
   // 会議室：長い机・椅子・ホワイトボード
   p = at(9, 28);
-  box(3.4, .06, 1.0, whiteM, p.x, .74, p.z, { kind: 'ctable' }); solid(3.4, .76, 1.0, p.x, p.z);
-  for (const x of [-1.2, 0, 1.2]) for (const sz of [-1, 1]) { const ch = box(.45, .45, .45, blueM, p.x + x, .23, p.z + sz * .8); if (x === 1.2 && sz === 1) { ch.rotation.z = 1.4; ch.position.y = .2; } }
+  const ctTop = box(3.4, .06, 1.0, whiteM, p.x, .74, p.z, { kind: 'ctable' }); solid(3.4, .76, 1.0, p.x, p.z);
+  placeGLB('ctable.glb', p.x, 0, p.z, 0, [ctTop]);
+  for (const x of [-1.2, 0, 1.2]) for (const sz of [-1, 1]) {
+    const ch = box(.45, .45, .45, blueM, p.x + x, .23, p.z + sz * .8); const tip = x === 1.2 && sz === 1;
+    if (tip) { ch.rotation.z = 1.4; ch.position.y = .2; }
+    const ho = placeGLB('chair.glb', p.x + x, 0, p.z + sz * .8, sz > 0 ? Math.PI : 0, [ch]);
+    if (tip && ho) { ho.rotation.z = 1.4; ho.position.x += .25; ho.position.y = .03; }   // 倒れたいす
+  }
   blk(8, 28); blk(9, 28); blk(10, 28);
+  placeGLB('whiteboard.glb', p.x, 0, at(9, 27, 0, -.49).z - .03, Math.PI, []);   // 枠・キャスター付きの台（文字の板は下のポスター）
   poster([['クリーンルーム 暗証番号 変更しました', 30, '#c22'], ['→ あの子が生まれた年', 40, '#1d2a36'], ['（ロビーのパネル参照）', 26, '#555']], p.x, 1.6, at(9, 27, 0, -.49).z - .03, 0, 2.6, 1.2, { kind: 'whiteboard' },
     { bg: '#fbfcfd', draw: (c, H) => { c.strokeStyle = '#2a7bd6'; c.lineWidth = 4; c.beginPath(); c.ellipse(380, H * .78, 90, 30, 0, 0, 7); c.stroke(); } });
   // クリーンルーム：作業台（アームの起動キー）・クリーンスーツのロッカー
   p = at(16, 27, 0, -.1);
-  box(1.6, .06, .6, steel, p.x, .87, p.z, { kind: 'desk' }); solid(1.6, .9, .6, p.x, p.z);
-  for (const x of [-.7, .7]) box(.05, .87, .5, steel, p.x + x, .43, p.z);
+  const cdh = [box(1.6, .06, .6, steel, p.x, .87, p.z, { kind: 'desk' })]; solid(1.6, .9, .6, p.x, p.z);
+  for (const x of [-.7, .7]) cdh.push(box(.05, .87, .5, steel, p.x + x, .43, p.z));
+  placeGLB('desk_clean.glb', p.x, 0, p.z, 0, cdh);
   blk(16, 27);
   lockerAt(17, 29, 1, 'クリーンスーツのロッカー');
   // 工房：ロボットアーム・展示ケース・操作盤・ロッカー
@@ -663,28 +673,35 @@
   armBase.metadata = { kind: 'arm' }; targets.push(armBase); casters.push(armBase);
   const armJ = new B.TransformNode('armJ', scene); armJ.position.set(p.x, .5, p.z);
   const a1 = box(.22, 1.3, .22, armBase.material, 0, .65, 0, { parent: armJ, kind: 'arm' });
+  placeGLB('arm_base.glb', p.x, 0, p.z, 0, [armBase]);
+  { const h = placeGLB('arm_j.glb', 0, 0, 0, 0, [a1]); if (h) h.parent = armJ; }   // 関節 1（armJ の回転がそのまま効く）
   const armJ2 = new B.TransformNode('armJ2', scene); armJ2.parent = armJ; armJ2.position.set(0, 1.3, 0); armJ2.rotation.x = 1.9;
-  box(.18, 1.0, .18, armBase.material, 0, .5, 0, { parent: armJ2, kind: 'arm' });
+  const a2 = box(.18, 1.0, .18, armBase.material, 0, .5, 0, { parent: armJ2, kind: 'arm' });
+  { const h = placeGLB('arm_j2.glb', 0, 0, 0, 0, [a2]); if (h) h.parent = armJ2; }   // 関節 2（先にハンマーの頭）
   solid(.8, 1.5, .8, p.x, p.z);
   p = at(2, 37);
-  box(.9, .85, .6, whiteM, p.x, .42, p.z, { solid: true, kind: 'acase' });
+  const acBox = box(.9, .85, .6, whiteM, p.x, .42, p.z, { solid: true, kind: 'acase' });
+  placeGLB('acase.glb', p.x, 0, p.z, 0, [acBox]);   // 台とガラスの枠の柱（ガラス caseG はゲーム側）
   const caseG = B.MeshBuilder.CreateBox('caseGlass', { width: .8, height: .5, depth: .5 }, scene); caseG.material = glassB; caseG.position.set(p.x, 1.1, p.z); caseG.metadata = { kind: 'acase' }; targets.push(caseG);
   blk(2, 36); blk(2, 37);
   p = at(4, 35, 0, -.35);
-  box(.6, 1.1, .4, darkSteel, p.x, .55, p.z, { solid: true, kind: 'armCtl' });
+  const ctlBox = box(.6, 1.1, .4, darkSteel, p.x, .55, p.z, { solid: true, kind: 'armCtl' });
+  placeGLB('arm_ctl.glb', p.x, 0, p.z, Math.PI, [ctlBox]);
   const armLamp = B.MeshBuilder.CreateSphere('armLamp', { diameter: .07 }, scene); armLamp.material = lampRedM; armLamp.position.set(p.x, 1.14, p.z);
   blk(4, 35);
   lockerAt(5, 37, 1, 'ロッカー');
   // データ室：データ棚・机とパソコン・掃除用具入れ
-  for (const r of [35, 36, 37]) { p = at(7, r, -.3, 0); box(.5, 2, 1.8, darkSteel, p.x, 1, p.z, { solid: true, kind: 'cabinet' }); blk(7, r); }
+  for (const r of [35, 36, 37]) { p = at(7, r, -.3, 0); const cbx = box(.5, 2, 1.8, darkSteel, p.x, 1, p.z, { solid: true, kind: 'cabinet' }); placeGLB('cabinet.glb', p.x, 0, p.z, Math.PI / 2, [cbx]); blk(7, r); }
   p = at(10, 36);
-  box(1.4, .05, .7, whiteM, p.x, .76, p.z, { kind: 'desk' }); solid(1.4, .78, .7, p.x, p.z);
+  const dpTop = box(1.4, .05, .7, whiteM, p.x, .76, p.z, { kind: 'desk' }); solid(1.4, .78, .7, p.x, p.z);
+  placeGLB('desk_pc.glb', p.x, 0, p.z, Math.PI, [dpTop]);   // 机・キーボード・画面のふち（画面の板 mon はゲーム側）
   const mon = box(.6, .38, .04, screenM, p.x, 1.0, p.z + .25, { kind: 'pc' }); mon.rotation.y = 0;
   blk(10, 36);
   lockerAt(11, 37, 1, '掃除用具入れ');
   // セキュリティゲートの表示と、地上への階段
   p = at(14, 33, 0, .49); sign('地上 1F ↑　GATE', p.x, 2.55, p.z + .03, Math.PI, 1.4, .3, '#e8f0f8', '#2a7bd6');
-  for (let i = 0; i < 7; i++) { const q = at(14, 35, 0, -.45 + i * .14); box(1.6, .12 + i * .18, .28, whiteM, q.x, (.12 + i * .18) / 2, q.z, { cast: false }); }
+  { const stH = []; for (let i = 0; i < 7; i++) { const q = at(14, 35, 0, -.45 + i * .14); stH.push(box(1.6, .12 + i * .18, .28, whiteM, q.x, (.12 + i * .18) / 2, q.z, { cast: false })); }
+    const q0 = at(14, 35, 0, -.45); placeGLB('stairs.glb', q0.x, 0, q0.z, 0, stH); }   // 階段 7 段（青いふち・手すり）
 
   // --- 地上1階：受付ロビー ---
   poster([['NERITECH', 70, '#6b4526'], ['株式会社ネリテック', 30, '#3a2a1a']], 19, 1.9, -86.06, 0, 3, 1.1, { kind: 'logo' }, { bg: '#f3ece0', glow: .35 });
