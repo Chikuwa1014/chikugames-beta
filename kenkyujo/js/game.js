@@ -457,9 +457,10 @@
   p = at(12, 12, 0, .49); sign('非常階段 B2 ↓', p.x, 2.2, p.z, Math.PI, 1.4, .35, '#d8ffe0', '#0f5a2a');
 
   // 除染室：天井のノズル・床の格子・除染ボタン・霧
-  for (const [dx, dz] of [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]]) { const q = at(2, 15, dx, dz); const n = B.MeshBuilder.CreateCylinder('nozzle', { height: .2, diameterTop: .06, diameterBottom: .14 }, scene); n.material = steel; n.position.set(q.x, T.wallH - .1, q.z); n.metadata = { kind: 'nozzle' }; targets.push(n); }
+  for (const [dx, dz] of [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]]) { const q = at(2, 15, dx, dz); const n = B.MeshBuilder.CreateCylinder('nozzle', { height: .2, diameterTop: .06, diameterBottom: .14 }, scene); n.material = steel; n.position.set(q.x, T.wallH - .1, q.z); n.metadata = { kind: 'nozzle' }; targets.push(n); n.visibility = 0; placeGLB('nozzle.glb', q.x, 0, q.z, 0, []); }
   const grateT = tex('grate', x => { x.fillStyle = '#26292b'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#5a6064'; for (let i = 0; i < 16; i++) { x.fillRect(i * 16, 0, 4, 256); x.fillRect(0, i * 16, 256, 4); } }, 6, 6);
   p = at(2, 15); const grate = B.MeshBuilder.CreateGround('grate', { width: 5.6, height: 5.6 }, scene); grate.position.set(p.x, .004, p.z); grate.material = mat('grateM', { tex: grateT }); grate.receiveShadows = true;
+  placeGLB('decon_floor.glb', p.x, 0, p.z, 0, []);   // 中央の排水口・ふちの枠（Blender 製）
   p = at(3, 16, 0, .47);
   const deconBody = box(.55, .7, .08, mat('deconM', { color: hex('#c9cfd2') }), p.x, 1.35, p.z, { kind: 'decon', cast: false });
   const deconBand = box(.6, .06, .09, stripeM, p.x, 1.74, p.z, { kind: 'decon', cast: false });
@@ -474,22 +475,24 @@
   // 低温保管室：冷凍ポッド 4 つ（3 つ目に凍った研究員）・冷凍コンテナ
   for (let i = 0; i < 4; i++) {
     const q = at(5 + i, 14, 0, -.15), body = i === 2;
-    box(1.0, .2, 1.0, darkSteel, q.x, .1, q.z, { cast: false });
+    const podHide = [];
+    podHide.push(box(1.0, .2, 1.0, darkSteel, q.x, .1, q.z, { cast: false }));
     const g = B.MeshBuilder.CreateCylinder('pod', { height: 2.0, diameter: .9, tessellation: 20 }, scene);
-    g.material = body ? frostM : glassB; g.position.set(q.x, 1.2, q.z); g.metadata = { kind: body ? 'pod' : 'podEmpty' }; targets.push(g);
-    box(1.0, .25, 1.0, darkSteel, q.x, 2.32, q.z, { kind: body ? 'pod' : 'podEmpty' });
+    g.material = body ? frostM : glassB; g.position.set(q.x, 1.2, q.z); g.metadata = { kind: body ? 'pod' : 'podEmpty' }; targets.push(g); podHide.push(g);
+    podHide.push(box(1.0, .25, 1.0, darkSteel, q.x, 2.32, q.z, { kind: body ? 'pod' : 'podEmpty' }));
     const ring = B.MeshBuilder.CreateTorus('podRing', { diameter: .92, thickness: .03, tessellation: 24 }, scene);
     ring.material = mat('podRingM', { color: C3.Black(), emissive: hex(body ? '#5a9cff' : '#2a6aa8') }); ring.position.set(q.x, .24, q.z);
+    placeGLB(body ? 'pod_full.glb' : 'pod_empty.glb', q.x, 0, q.z, Math.PI, podHide);   // 前（ガラスの戸）は南（−Z）向き
     solid(.9, 2.4, .9, q.x, q.z);
     if (body) {   // 立ったまま凍った研究員
       const cy = (h, d, y, x = 0, rz = 0) => { const c = B.MeshBuilder.CreateCylinder('corpse', { height: h, diameter: d, tessellation: 10 }, scene); c.material = corpseM; c.position.set(q.x + x, y, q.z); c.rotation.z = rz; c.isPickable = false; casters.push(c); return c; };
-      cy(.72, .34, 1.25); cy(.8, .13, .6, -.09); cy(.8, .13, .6, .09); cy(.62, .09, 1.2, -.24, .12); cy(.62, .09, 1.2, .24, -.12);
-      const hd = B.MeshBuilder.CreateSphere('corpseH', { diameter: .25 }, scene); hd.material = corpseM; hd.position.set(q.x + .03, 1.75, q.z); hd.rotation.z = .35; hd.isPickable = false;
-      box(.09, .06, .01, mat('cardM', { color: hex('#e8e8e0'), emissive: hex('#222') }), q.x + .08, 1.38, q.z + .175, { cast: false });
+      // 凍った研究員は pod_full.glb（見た目）。IDカードの板だけ胸に残す
+      box(.09, .06, .01, mat('cardM', { color: hex('#e8e8e0'), emissive: hex('#222') }), q.x + .08, 1.38, q.z - .125, { cast: false });
     } else hides.push({ x: q.x, z: q.z, ex: q.x, ez: q.z - 1.15, yaw: Math.PI, what: 'ポッド' });
   }
   p = at(5, 16, -.15, .2);
-  box(.9, .7, .7, steel, p.x, .35, p.z, { solid: true, kind: 'crate' }); box(.8, .6, .6, steel, p.x + .05, 1.0, p.z, { kind: 'crate' });
+  { const cb1 = box(.9, .7, .7, steel, p.x, .35, p.z, { solid: true, kind: 'crate' }), cb2 = box(.8, .6, .6, steel, p.x + .05, 1.0, p.z, { kind: 'crate' });
+    placeGLB('crate_metal.glb', p.x, 0, p.z, 0, [cb1]); placeGLB('crate_wood.glb', p.x + .05, .7, p.z, .12, [cb2]); }
 
   // 制御室：壁ぞいの操作卓とモニター・立った端末
   p = at(11.5, 14, 0, -.25);
@@ -531,13 +534,15 @@
   });
   const noiseTex = mons[2];
   p = at(13, 16, .05, .05);
-  box(.7, 1.1, .5, steel, p.x, .55, p.z, { solid: true, kind: 'terminal' });
+  const termBody = box(.7, 1.1, .5, steel, p.x, .55, p.z, { solid: true, kind: 'terminal' });
+  placeGLB('terminal.glb', p.x, 0, p.z, 0, [termBody]);   // 画面の板（下の termScr）はゲーム側
   const tScr = mat('tScrM', { color: C3.Black(), emissive: hex('#3aff7a') }); tScr.disableLighting = true;
   const termScr = box(.5, .32, .02, tScr, p.x, 1.0, p.z + .26, { kind: 'terminal', cast: false }); termScr.rotation.x = -.5;
   hitbox(1.1, 1.4, 1.1, p.x, .7, p.z + .2, { kind: 'terminal' });
 
   // 中央通路：天井の配管・表示板
-  for (const dz of [-.35, -.42]) { p = at(7, 18, 0, dz); const pipe = B.MeshBuilder.CreateCylinder('pipe', { height: 26, diameter: .14 }, scene); pipe.material = darkSteel; pipe.rotation.z = Math.PI / 2; pipe.position.set(p.x, 2.75 + dz, p.z); }
+  for (const dz of [-.35, -.42]) { p = at(7, 18, 0, dz); const pipe = B.MeshBuilder.CreateCylinder('pipe', { height: 26, diameter: .14 }, scene); pipe.material = darkSteel; pipe.rotation.z = Math.PI / 2; pipe.position.set(p.x, 2.75 + dz, p.z); pipe.visibility = 0; pipe.isPickable = false; }
+  p = at(7, 18, 0, -.35); for (let k = 0; k < 8; k++) placeGLB('pipe_seg.glb', p.x - 13 + 1.625 + k * 3.25, 0, p.z, 0, []);   // 2 本の配管 1 区間（Blender 製）を 8 つ並べる
   p = at(7, 18, 0, -.49); sign('低温保管室', p.x, 2.45, p.z, 0);
   p = at(11, 18, 0, -.49); sign('制御室', p.x, 2.45, p.z, 0);
   p = at(2, 18, 0, -.49); sign('除染室', p.x, 2.45, p.z, 0);
@@ -551,8 +556,9 @@
   const ledParts = { r: [], b1: [], b2: [], g1: [], g2: [] };
   [[5, 1], [4, 2], [2, 3], [1, 4]].forEach(([col, n]) => {   // 入って左から 1・2・3・4（南の壁ぞい）
     const q = at(col, 23, 0, .15), red = SY.RACK_RED[n - 1];
-    box(.8, 2.0, .7, darkSteel, q.x, 1.0, q.z, { solid: true });
+    const rackBody = box(.8, 2.0, .7, darkSteel, q.x, 1.0, q.z, { solid: true });
     const front = box(.8, 2.0, .02, mat('rackF', { color: hex('#15181a') }), q.x, 1.0, q.z + .36, { kind: 'rack', cast: false }); front.metadata.n = n;
+    placeGLB('rack.glb', q.x, 0, q.z, 0, [rackBody, front]);
     hitbox(1.0, 2.0, .6, q.x, 1.0, q.z + .55, { kind: 'rack', n });
     sign('ラック ' + n, q.x, 1.85, q.z + .375, Math.PI, .6, .15, '#f0f0f0', '#30363a');
     const slots = []; for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) slots.push([c, r]);
@@ -565,7 +571,7 @@
   });
   const ledMesh = {};
   for (const k in ledParts) { const m = B.Mesh.MergeMeshes(ledParts[k], true, true); m.material = ledMs[k]; m.isPickable = false; ledMesh[k] = m; }
-  p = at(1, 21, -.35, 0); box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: 'locker' }); hides.push({ x: p.x, z: p.z, ex: p.x + 1, ez: p.z, yaw: Math.PI / 2, what: 'ロッカー' });
+  p = at(1, 21, -.35, 0); { const lb = box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: 'locker' }); placeGLB('locker.glb', p.x, 0, p.z, GLB_RY.locker, [lb]); } hides.push({ x: p.x, z: p.z, ex: p.x + 1, ez: p.z, yaw: Math.PI / 2, what: 'ロッカー' });
 
   // 隔離区画：標本槽・拘束台・起動キーの机
   const jarM = mat('jarM', { color: hex('#7fd08a'), emissive: hex('#1f6b2c'), alpha: .3, spec: new C3(.7, .7, .7) });
@@ -573,7 +579,7 @@
   const specimens = [];
   for (const [col, row, dx, dz] of [[7, 21, -.2, -.1], [7, 23, -.2, .1], [9, 21, .2, -.1]]) {
     const q = at(col, row, dx, dz);
-    box(.9, .25, .9, darkSteel, q.x, .12, q.z, { cast: false }); box(.9, .2, .9, darkSteel, q.x, 2.15, q.z, { cast: false });
+    placeGLB('tank_frame.glb', q.x, 0, q.z, 0, [box(.9, .25, .9, darkSteel, q.x, .12, q.z, { cast: false }), box(.9, .2, .9, darkSteel, q.x, 2.15, q.z, { cast: false })]);
     const j = B.MeshBuilder.CreateCylinder('jar', { height: 1.8, diameter: .8, tessellation: 20 }, scene); j.material = jarM; j.position.set(q.x, 1.15, q.z); j.metadata = { kind: 'jar' }; targets.push(j);
     const sp = B.MeshBuilder.CreateCylinder('spec', { height: .6, diameter: .26, tessellation: 12 }, scene); sp.material = specM; sp.position.set(q.x, 1.1, q.z); sp.rotation.z = rnd(-.6, .6); sp.isPickable = false;
     const hl = B.MeshBuilder.CreateDisc('specH', { radius: .08 }, scene); hl.material = mat('specHM', { color: hex('#1a0a04') }); hl.parent = sp; hl.position.y = .301; hl.rotation.x = Math.PI / 2; hl.isPickable = false;
@@ -581,15 +587,16 @@
     solid(.9, 2.3, .9, q.x, q.z);
   }
   p = at(8, 22);
-  box(.8, .7, 1.9, darkSteel, p.x, .35, p.z, { solid: true, kind: 'table' }); box(.85, .1, 2.0, mat('padM', { color: hex('#3a4a44') }), p.x, .75, p.z, { kind: 'table' });
-  for (const dz of [-.5, .1, .6]) { const st = box(.9, .02, .08, mat('strapM', { color: hex('#1a1612') }), p.x, .81, p.z + dz, { kind: 'table', cast: false }); st.rotation.z = rnd(-.15, .15); }
+  const tblHide = [box(.8, .7, 1.9, darkSteel, p.x, .35, p.z, { solid: true, kind: 'table' }), box(.85, .1, 2.0, mat('padM', { color: hex('#3a4a44') }), p.x, .75, p.z, { kind: 'table' })];
+  for (const dz of [-.5, .1, .6]) { const st = box(.9, .02, .08, mat('strapM', { color: hex('#1a1612') }), p.x, .81, p.z + dz, { kind: 'table', cast: false }); st.rotation.z = rnd(-.15, .15); tblHide.push(st); }
+  placeGLB('restraint_table.glb', p.x, 0, p.z, 0, tblHide);
   p = at(9, 23, .1, .15);
   const labTop = box(1.0, .06, .6, steel, p.x, .8, p.z, { kind: 'desk' }), labBody = box(.9, .77, .5, darkSteel, p.x, .385, p.z, { solid: true });
   placeGLB('desk_lab.glb', p.x, 0, p.z, 0, [labTop, labBody]);
 
   // 搬出口：冷凍コンテナ・ロッカー・エレベーターの中の明かり
-  for (const [col, row, dx, dz] of [[11, 23, -.15, .15], [13, 21, .15, -.15]]) { const q = at(col, row, dx, dz); box(1.2, 1.0, 1.0, steel, q.x, .5, q.z, { solid: true, kind: 'crate' }); box(1.2, .06, 1.0, stripeM, q.x, 1.03, q.z, { kind: 'crate', cast: false }); }
-  p = at(13, 22, .35, 0); box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: 'locker' }); hides.push({ x: p.x, z: p.z, ex: p.x - 1, ez: p.z, yaw: -Math.PI / 2, what: 'ロッカー' });
+  for (const [col, row, dx, dz] of [[11, 23, -.15, .15], [13, 21, .15, -.15]]) { const q = at(col, row, dx, dz); const c1 = box(1.2, 1.0, 1.0, steel, q.x, .5, q.z, { solid: true, kind: 'crate' }), c2 = box(1.2, .06, 1.0, stripeM, q.x, 1.03, q.z, { kind: 'crate', cast: false }); placeGLB('freezer_container.glb', q.x, 0, q.z, col === 13 ? -Math.PI / 2 : 0, [c1, c2]); }
+  p = at(13, 22, .35, 0); { const lb = box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: 'locker' }); placeGLB('locker.glb', p.x, 0, p.z, -GLB_RY.locker, [lb]); } hides.push({ x: p.x, z: p.z, ex: p.x - 1, ez: p.z, yaw: -Math.PI / 2, what: 'ロッカー' });
   p = at(12, 23); sign('搬出用エレベーター', p.x, 2.6, -(24 * C) + .02, Math.PI, 1.2, .3, '#1a1a14', '#c9a12a');
   { const q = at(12, 25, 0, .48); const em = mat('elevL', { color: C3.Black(), emissive: hex('#fff1d0') }); em.disableLighting = true;
     const pl = B.MeshBuilder.CreatePlane('elevLight', { width: 1.6, height: 2.6 }, scene); pl.material = em; pl.position.set(q.x, 1.4, q.z); pl.rotation.y = Math.PI; pl.isPickable = false; }
