@@ -199,6 +199,7 @@
 
   /* GLB の置き物（Blender 製。assets/models/。読めないときは箱のまま）。正面は GLB の +Z → ここでは ry で向きを決める。
      hide の箱は見えなくする（当たり・調べる用には残す）。 */
+  const DOOR_RY = Math.PI;   // 扉の GLB の向き（Blender の +X が hinge の +X になるように。試験で確かめる）
   const GLB_RY = { locker: Math.PI / 2, safe: -Math.PI / 2 };   // 試験で向きを確かめる
   function placeGLB(file, x, y, z, ry, hide = [], o = {}) {
     if (!B.SceneLoader || !B.SceneLoader.ImportMeshAsync) return null;
@@ -213,6 +214,29 @@
       });
       hide.forEach(h => { h.visibility = 0; const ci = casters.indexOf(h); if (ci >= 0) casters.splice(ci, 1); if (typeof sg !== 'undefined' && sg) sg.removeShadowCaster(h); });
       if (o.onLoad) o.onLoad(r);
+    }).catch(e => console.warn('GLB を読めませんでした', file, e));
+    return holder;
+  }
+
+  /* 同じ GLB をたくさん置く（扉・扉の枠）。1 回だけ読んで、instantiateModelsToScene で複製する。parent を付けると、その子（扉の hinge など）になる。 */
+  const glbBox = {};
+  function instGLB(file, x, y, z, ry, hide = [], o = {}) {
+    if (!B.SceneLoader || !B.SceneLoader.LoadAssetContainerAsync) return null;
+    const holder = new B.TransformNode('glbi_' + file, scene);
+    if (o.parent) holder.parent = o.parent;
+    holder.position.set(x, y, z); holder.rotation.y = ry;
+    if (!glbBox[file]) glbBox[file] = B.SceneLoader.LoadAssetContainerAsync('assets/models/', file, scene).then(c => {
+      c.meshes.forEach(me => { if (me.material) { me.material.maxSimultaneousLights = 10; if (me.material.subMaterials) me.material.subMaterials.forEach(sm => { sm.maxSimultaneousLights = 10; }); } });
+      return c;
+    });
+    glbBox[file].then(c => {
+      const inst = c.instantiateModelsToScene(n => n, false);
+      inst.rootNodes.forEach(rn => { rn.parent = holder; rn.getChildMeshes().forEach(me => {
+        me.isPickable = false; me.receiveShadows = true;
+        if (o.shadow !== false && typeof sg !== 'undefined' && sg) sg.addShadowCaster(me);   // 枠などは影を落とさない（重さの手当て）
+      }); });
+      hide.forEach(h => { h.visibility = 0; const ci = casters.indexOf(h); if (ci >= 0) casters.splice(ci, 1); if (typeof sg !== 'undefined' && sg) sg.removeShadowCaster(h); });
+      if (o.onLoad) o.onLoad(inst);
     }).catch(e => console.warn('GLB を読めませんでした', file, e));
     return holder;
   }
@@ -322,7 +346,9 @@
   const holeM = mat('holeM', { color: C3.Black() }); holeM.disableLighting = true;
   const stairHole = B.MeshBuilder.CreatePlane('stairHole', { width: 1.7, height: 1.1 }, scene);
   stairHole.material = holeM; stairHole.position.set(p.x, .006, p.z); stairHole.rotation.x = Math.PI / 2; stairHole.isPickable = false;
-  for (const sx of [-1, 1]) { const r = B.MeshBuilder.CreateCylinder('rail', { height: 1.2, diameter: .04 }, scene); r.material = metal; r.rotation.x = Math.PI / 2; r.position.set(p.x + sx * .85, .95, p.z); }
+  const stairRails = [];
+  for (const sx of [-1, 1]) { const r = B.MeshBuilder.CreateCylinder('rail', { height: 1.2, diameter: .04 }, scene); r.material = metal; r.rotation.x = Math.PI / 2; r.position.set(p.x + sx * .85, .95, p.z); stairRails.push(r); }
+  placeGLB('stairs_b3.glb', p.x, 0, p.z, 0, [stairHole, ...stairRails]);   // 非常階段の下り口（Blender 製。doors.py。下りは南。手すりが斜めに沈む）
   const exitLamp = B.MeshBuilder.CreateSphere('exitLamp', { diameter: .1 }, scene);
   { const q = at(12, 11, 0, -.46); exitLamp.position.set(q.x + .9, 2.5, q.z); }
   exitLamp.material = lampRedM;
@@ -367,6 +393,11 @@
     [panel, knob, knob2, plate].forEach(m => { m.metadata = { kind: 'door', door: ch }; });
     if (ch === 'I') panel.material = glassW;
     doors[ch] = { hinge, panel, open: false, t: 0, led, base, col, row };
+    // Blender 製の扉（階ごとに 1 つ。dev/blender/doors.py）。ちょうつがい側の端が原点なので hinge の子にして、開閉・体当たり・復元で一緒に回る。
+    // 当たり判定と「調べる」の対象は元の panel などのまま。見た目だけ隠す（読めなかったら箱のまま）。扉 I（ガラス）は panel を残す。
+    const dglb = ch === 'G' ? 'door_b2_cargo.glb' : ch === 'I' ? 'door_b1_glass.glb' : ch === 'Q' ? 'door_f1_exit.glb' : ['door_b3.glb', 'door_b2.glb', 'door_b1.glb', 'door_f1.glb'][fl - 1];
+    instGLB(dglb, 0, 0, 0, DOOR_RY, ch === 'I' ? [knob, knob2, plate] : [panel, knob, knob2, plate], { parent: hinge });
+    instGLB(['frame_b3.glb', 'frame_b2.glb', 'frame_b1.glb', 'frame_f1.glb'][fl - 1], q.x, 0, q.z, vert ? Math.PI / 2 : 0, [], { shadow: false });
   }));
   for (const ch in SY.DOORS) if (SY.DOORS[ch].open) openDoor(ch, true);   // はじめから開いている扉（会議室・応接室・事務室）
 
@@ -600,6 +631,7 @@
   p = at(12, 23); sign('搬出用エレベーター', p.x, 2.6, -(24 * C) + .02, Math.PI, 1.2, .3, '#1a1a14', '#c9a12a');
   { const q = at(12, 25, 0, .48); const em = mat('elevL', { color: C3.Black(), emissive: hex('#fff1d0') }); em.disableLighting = true;
     const pl = B.MeshBuilder.CreatePlane('elevLight', { width: 1.6, height: 2.6 }, scene); pl.material = em; pl.position.set(q.x, 1.4, q.z); pl.rotation.y = Math.PI; pl.isPickable = false; }
+  { const q = at(12, 25); placeGLB('elev_b2.glb', q.x, 0, q.z, 0, []); }   // エレベーターの中（壁・床・天井・手すり・操作盤。奥の光る板は上のまま。Blender 製。doors.py）
 
   /* ---------- 地下1階・地上1階の置き物（β0.9.0） ---------- */
   const EXTRA_BLOCK = [];   // 敵がよけるマス（敵の節の BLOCK に足す）
