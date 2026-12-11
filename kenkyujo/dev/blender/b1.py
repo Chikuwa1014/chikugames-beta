@@ -42,7 +42,7 @@ def joinp(parts):
     return parts[0]
 
 def clean_bake(parts, name, base=WHITE, res=512, k=1.0, dust=1.0, blood=1.0, seed=0., hmax=1.0,
-               dustcol='#c9c1ad', up=True, rough=.4, metal=0., bumpk=1.0):
+               dustcol='#c9c1ad', up=True, rough=.4, metal=0., bumpk=1.0, colfn=None, bumpsc=70, bloodcols=('#4a0b0b', '#7d1212')):
     """白い塗装＋ほこり＋小さな血のあとを、ノイズで作って UV 展開し、画像（色・法線）に焼く"""
     ob = joinp(parts) if len(parts) > 1 else parts[0]
     bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = ob; ob.select_set(True)
@@ -97,7 +97,7 @@ def clean_bake(parts, name, base=WHITE, res=512, k=1.0, dust=1.0, blood=1.0, see
     em = N.new('ShaderNodeMapRange'); em.inputs['From Min'].default_value = .99; em.inputs['From Max'].default_value = .9; em.inputs['To Min'].default_value = 0; em.inputs['To Max'].default_value = 1
     L.new(dt.outputs['Value'], em.inputs['Value'])
     ef = mul(mul(em.outputs['Result'], ramp(noise(40, 3).outputs['Fac'], .35, .6).outputs['Color']), .5 * dust)
-    c = (*hexc(base), 1)
+    c = colfn(dict(N=N, L=L, tc=tc, noise=noise, ramp=ramp, mix=mix, mul=mul)) if colfn else (*hexc(base), 1)   # colfn：木目・大理石などの下地の色（f1.py）
     c = mix(df, c, (*hexc(dustcol), 1))
     c = mix(ef, c, (*hexc('#9a9484'), 1))
     # 小さな血のあと：まだらの場所（大きなノイズ）の中だけ、細かい点。少しだけ縦にたれる
@@ -110,12 +110,12 @@ def clean_bake(parts, name, base=WHITE, res=512, k=1.0, dust=1.0, blood=1.0, see
         bf = mul(zone, N.new('ShaderNodeMath').outputs[0]) if False else None
         mx = N.new('ShaderNodeMath'); mx.operation = 'MAXIMUM'; L.new(pts, mx.inputs[0]); L.new(drip, mx.inputs[1])
         bfac = mul(mul(zone, mx.outputs[0]), min(1.0, blood))
-        bcol = ramp(noise(30, 2).outputs['Fac'], .3, .7, '#4a0b0b', '#7d1212').outputs['Color']
+        bcol = ramp(noise(30, 2).outputs['Fac'], .3, .7, *bloodcols).outputs['Color']
         c = mix(bfac, c, bcol)
     L.new(c, bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value = rough; bsdf.inputs['Metallic'].default_value = metal
     # 法線の凹凸（ごく控えめ）
-    bn = noise(70, 4, .6)
+    bn = noise(bumpsc, 4, .6)
     bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = .12 * bumpk; bump.inputs['Distance'].default_value = .004
     L.new(bn.outputs['Fac'], bump.inputs['Height']); L.new(bump.outputs[0], bsdf.inputs['Normal'])
     ob.data.materials.clear(); ob.data.materials.append(m)
