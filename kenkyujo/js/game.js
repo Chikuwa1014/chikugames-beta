@@ -1518,6 +1518,14 @@
     const l = new B.PointLight('eLight', new V3(0, 2.2, .5), scene); l.parent = n; l.diffuse = hex('#ff2a1a'); l.range = 5; l.intensity = .55;
     meshes.forEach(m => sg.addShadowCaster(m));
     E.node = n; E.light = l;
+    // 見た目は開発者が作ったモデル（β0.14.0。Meshy で作って dev/blender/chikuwa_kun.py で軽くした）。読めたら上の仮の形を隠す。腕は動かす相手がいなくなるだけ
+    const body = E.body = new B.TransformNode('eBody', scene); body.parent = n; body.scaling.setAll(1.25);
+    if (B.SceneLoader && B.SceneLoader.ImportMeshAsync) B.SceneLoader.ImportMeshAsync('', 'assets/models/', 'chikuwa_kun.glb', scene).then(r => {
+      r.meshes[0].parent = body;
+      r.meshes.forEach(me => { me.isPickable = false; me.receiveShadows = true; if (me.material) me.material.maxSimultaneousLights = 10; if (me.getTotalVertices() > 0) sg.addShadowCaster(me); });
+      meshes.forEach(m => { m.visibility = 0; sg.removeShadowCaster(m); });
+      if (ghost) { ghost.dispose(); ghost = null; }   // 一瞬見える複製も、新しい見た目で作り直す
+    }).catch(e => console.warn('ちくわ君のモデルを読めませんでした', e));
   }
   function spawnEnemy() {
     if (E.on || G.ended) return;
@@ -1599,6 +1607,7 @@
     E.anim += dt * (moving ? sp * 2.2 : .8);
     const n = E.node; n.position.set(E.x, 0, E.z); n.rotation.y = E.yaw;
     n.rotation.z = Math.sin(E.anim * .5) * .06; n.rotation.x = .08 + (E.state === 'chase' ? .12 : 0);
+    if (E.body) { const bb = Math.sin(E.anim * 2); E.body.position.y = Math.abs(bb) * (moving ? .06 : .015); E.body.scaling.set(1.25 + bb * .012, 1.25 - Math.abs(bb) * .02, 1.25 + bb * .012); E.body.rotation.y = Math.sin(E.anim) * (moving ? .08 : .03); }   // 腕のない体なので、上下のはずみ・ふくらみ・左右のよじれで動かす
     E.arms.forEach((a, i) => { a.rotation.x = Math.sin(E.anim + i * Math.PI) * (moving ? .6 : .12); a.rotation.z = (i ? -1 : 1) * (.06 + Math.sin(E.anim * .7) * .05); });
     // 重い足音（近いほど大きく。左右の向きも）
     if (moving && d < 16) {
