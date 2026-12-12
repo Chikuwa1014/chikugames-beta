@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#BEE6F5">
+<title>ローポリ猫パラダイス β0.1.1</title>
+<link rel="stylesheet" href="style.css?v=0.1.1">
+</head>
+<body>
+<canvas id="game" touch-action="none"></canvas>
+
+<!-- 上：にぼし・図鑑・メニュー（小さく） -->
+<a id="backLink" href="../">← ちくわゲームズ</a>
+<div id="hudL">
+  <span class="chip"><svg viewBox="0 0 24 24" class="ic"><path d="M3 12c3-4 8-5 12-3l4-3v12l-4-3c-4 2-9 1-12-3z" fill="#9FB7C9"/><circle cx="7.5" cy="11" r="1.2" fill="#333"/></svg><b id="niboshi">0</b></span>
+  <span class="ver" id="verTag"></span>
+</div>
+<div id="hudR">
+  <button id="btnPhoto" class="hbtn dim" aria-label="写真"><svg viewBox="0 0 24 24" class="ic"><path d="M4 8h3l2-2h6l2 2h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  <button id="btnBook" class="hbtn dim" aria-label="図鑑">図鑑</button>
+  <button id="btnMenu" class="hbtn" aria-label="メニュー"><svg viewBox="0 0 24 24" class="ic"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+</div>
+<div id="fps"></div>
+
+<!-- PC の操作説明 -->
+<div id="help" class="pc-only">
+  <b>WASD/矢印</b> 移動　<b>Shift</b> 走る　<b>Space</b> ジャンプ・登る　<b>ドラッグ</b> カメラ　<b>ホイール</b> 寄る/引く<br>
+  爪あとの印がある木やツタは、跳んでしがみつき → 前を押し続けると登れる（後ろで手をはなす）
+</div>
+
+<!-- スマホ（横）の操作 -->
+<div id="stick" class="touch-only"><div id="stickKnob"></div></div>
+<button id="btnJump" class="touch-only" aria-label="ジャンプ・登る"><svg viewBox="0 0 24 24"><path d="M12 5l-6 7h4v6h4v-6h4z" fill="currentColor"/></svg></button>
+<button id="btnAction" class="touch-only dim" aria-label="猫の行動"><svg viewBox="0 0 24 24"><circle cx="12" cy="15" r="4" fill="currentColor"/><circle cx="7" cy="9" r="1.8" fill="currentColor"/><circle cx="10.5" cy="6.5" r="1.8" fill="currentColor"/><circle cx="14" cy="6.5" r="1.8" fill="currentColor"/><circle cx="17.3" cy="9" r="1.8" fill="currentColor"/></svg></button>
+
+<div id="toast"></div>
+<div id="fade"></div>
+
+<div id="menuPanel" class="modal">
+  <div class="box mbox">
+    <h2>メニュー <small>ローポリ猫パラダイス β0.1.1</small></h2>
+    <table class="keys">
+      <tr><th>移動</th><td>WASD / 矢印</td><td>左下のスティック</td></tr>
+      <tr><th>走る</th><td>Shift</td><td>スティックを大きく倒す</td></tr>
+      <tr><th>ジャンプ・登る</th><td>Space</td><td>右下の大きいボタン</td></tr>
+      <tr><th>猫の行動</th><td>E</td><td>右下の小さいボタン（β0.2.0から）</td></tr>
+      <tr><th>カメラ</th><td>マウスのドラッグ</td><td>画面右半分のドラッグ</td></tr>
+      <tr><th>写真</th><td>F</td><td>右上のカメラ（β0.3.0から）</td></tr>
+    </table>
+    <p class="note">爪あとの印がある木の幹やツタの格子は、跳んでしがみつくと登れます。登るあいだは前に倒す（またはジャンプを押し続ける）と上へ、後ろに倒すと手をはなします。海に落ちても少し前の場所に戻ります。</p>
+    <div class="opts">
+      <label><input type="checkbox" id="optDebug"> 当たり判定を表示（B）</label>
+      <label><input type="checkbox" id="optFps"> FPSを表示</label>
+      <button id="optReset">広場に戻る</button>
+      <button id="optFull">全画面</button>
+    </div>
+    <h3>更新履歴</h3>
+    <ul class="hist">
+      <li><b>β0.1.1</b>（2026-12-12）猫を作り直した。頭が大きく、脚は短く太く、しっぽは長い、丸い大きな目のローポリの茶トラ。ひげも付いた。</li>
+      <li><b>β0.1.0</b>（2026-12-12）最初の版。小さな島を猫で歩く・走る・跳ぶ・木やツタを登る。箱を組んだ仮の猫。カメラはドラッグで回す。スマホは横向き。</li>
+    </ul>
+    <button id="menuClose" class="close">とじる</button>
+  </div>
+</div>
+
+<div id="rotate"><div><svg viewBox="0 0 48 48" width="64" height="64"><rect x="14" y="6" width="20" height="36" rx="3" fill="none" stroke="#fff" stroke-width="3"/><path d="M38 30a14 14 0 0 1-10 10" fill="none" stroke="#fff" stroke-width="3"/><path d="M26 37l2 3-3 2" fill="none" stroke="#fff" stroke-width="3"/></svg><p>横にしてください</p></div></div>
+
+<script src="../common/lib/babylon/7.54.3/babylon.js"></script>
+<script src="js/physics.js?v=0.1.1"></script>
+<script src="js/level.js?v=0.1.1"></script>
+<script src="js/render.js?v=0.1.1"></script>
+<script src="js/cat.js?v=0.1.1"></script>
+<script src="js/input.js?v=0.1.1"></script>
+<script src="js/main.js?v=0.1.1"></script>
+</body>
+</html>

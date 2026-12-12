@@ -245,7 +245,7 @@ add({
   order: 111,
   kicker: '3D脱出ホラー', title: 'サイレント夜（仮）', sub: '研究施設の地下から脱出せよ',
   desc: 'クリスマスの夜、キャンプで飲みすぎたがたすと雲紅亭珍光は、山の中の古い研究施設の地下で目をさます。懐中電灯ひとつで、暗い施設を逃げて、隠れて、脱出をめざす一人称ホラー。',
-  tags: ['ホラー', '3D', 'ひとりで遊ぶ'], version: 'β0.10.0', updated: '2026-12-10',
+  tags: ['ホラー', '3D', 'ひとりで遊ぶ'], version: 'β0.10.0', updated: '2026-12-12',
   /* 限定公開（鍵付き）：パスワードが合うまでぼかす。パスワードは会話の中でだけ共有する（2026-12-10） */
   href: 'https://beta-games.chikuwa-hookah.com/kenkyujo/',
   lock: '5514d713092aa08478de4a1760309768086f31152106ae80b5d2b6ba62701dcc',
@@ -300,6 +300,32 @@ add({
     // 道の上を行き来する人
     const u = Math.abs(((t * 0.12) % 2) - 1), py = 66 + Math.round(u * 20), px = 30 + (py - 60) * 3.4 + 4;
     r(Math.round(px), py - 6, 3, 3, '#4E6A8E'); r(Math.round(px), py - 3, 3, 4, '#3E3A30'); r(Math.round(px), py - 8, 3, 2, '#E2B896');
+  }
+});
+
+add({
+  order: 113,
+  kicker: '3D猫さんぽ', title: 'ローポリ猫パラダイス', sub: 'デュエット版',
+  desc: '小さな島を猫になって歩こう。走って、跳んで、木やツタをよじ登って、屋根の上や見晴らし台へ。海に落ちても大丈夫。',
+  tags: ['3D', 'ひとりで遊ぶ'], version: 'β0.1.1', updated: '2026-12-12',
+  /* 開発に公開：ぼかして「開発中」。URL は会話の中でだけ共有する（2026-12-12） */
+  dev: true,
+  /* 160×90 のサムネイル。t は秒 */
+  draw(c, t) {
+    /* 海に浮かぶ島と、木の上へ跳ぶ茶トラ */
+    const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+    const g = c.createLinearGradient(0, 0, 0, 50); g.addColorStop(0, '#8FD3F0'); g.addColorStop(1, '#D9F1FA');
+    c.fillStyle = g; c.fillRect(0, 0, 160, 50);
+    r(0, 50, 160, 40, '#2A7CA8');
+    for (let k = 0; k < 6; k++) r(((k * 31 + t * 12) % 180) - 10, 56 + (k % 3) * 9, 10, 1, '#5FA9C4');
+    c.fillStyle = '#E8D7A6'; c.beginPath(); c.moveTo(14, 62); c.lineTo(40, 44); c.lineTo(122, 44); c.lineTo(148, 62); c.closePath(); c.fill();
+    c.fillStyle = '#7CC36A'; c.beginPath(); c.moveTo(24, 58); c.lineTo(44, 46); c.lineTo(118, 46); c.lineTo(138, 58); c.closePath(); c.fill();
+    r(100, 28, 4, 22, '#8A5A36');
+    c.fillStyle = '#4FA35B'; c.beginPath(); c.moveTo(102, 8); c.lineTo(116, 30); c.lineTo(88, 30); c.closePath(); c.fill();
+    r(56, 34, 18, 14, '#F3E7D3'); c.fillStyle = '#C9574A'; c.beginPath(); c.moveTo(53, 35); c.lineTo(65, 25); c.lineTo(77, 35); c.closePath(); c.fill();
+    const ph = (t * 0.7) % 1, jx = 70 + ph * 26, jy = 46 - Math.sin(ph * Math.PI) * 16 - ph * 6;
+    r(jx, jy - 5, 9, 5, '#E58A3A'); r(jx + 7, jy - 8, 5, 5, '#E58A3A'); r(jx + 7, jy - 10, 2, 2, '#E58A3A'); r(jx + 10, jy - 10, 2, 2, '#E58A3A');
+    r(jx + 2, jy - 4, 2, 1, '#B85E22'); r(jx + 5, jy - 4, 2, 1, '#B85E22'); r(jx - 3, jy - 7, 3, 2, '#E58A3A');
   }
 });
 

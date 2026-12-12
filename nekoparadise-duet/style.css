@@ -1,0 +1,65 @@
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #BEE6F5;
+  font-family: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+/* 画面の拡大・縮小を止める（号口 CLAUDE.md 19 章）。ゲームの操作面（canvas・スティック・ボタン）は none のまま */
+html { -webkit-text-size-adjust: 100%; touch-action: pan-x pan-y; }
+body { touch-action: pan-x pan-y; }
+button, .modal { touch-action: pan-x pan-y; }
+.mbox, .mbox * { touch-action: pan-y; }
+input, textarea, select { font-size: 16px !important; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+button { font-family: inherit; }
+.touch-only { display: none; }
+body.touch .touch-only { display: flex; }
+body.touch .pc-only { display: none; }
+
+/* 上の表示（小さく） */
+#backLink { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); z-index: 5; font-size: 13px; color: #3a2e24; text-decoration: none; background: rgba(255,255,255,0.72); border-radius: 999px; padding: 3px 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.12); touch-action: pan-x pan-y; }
+#hudL { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 32px); left: max(12px, env(safe-area-inset-left)); display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,0.75); border-radius: 999px; padding: 3px 10px 3px 6px; font-size: 14px; color: #4a3a2a; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+.ic { width: 20px; height: 20px; }
+.ver { font-size: 11px; color: rgba(40,60,80,0.7); background: rgba(255,255,255,0.5); border-radius: 6px; padding: 2px 6px; }
+#hudR { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+.hbtn { height: 34px; min-width: 38px; border: 0; border-radius: 10px; background: rgba(255,255,255,0.75); color: #4a3a2a; font-size: 13px; font-weight: bold; display: flex; align-items: center; justify-content: center; padding: 0 9px; box-shadow: 0 1px 3px rgba(0,0,0,0.12); cursor: pointer; }
+.hbtn.dim, #btnAction.dim { opacity: 0.55; }
+#fps { position: fixed; top: 48px; left: 12px; font: 12px/1.3 monospace; color: #123; background: rgba(255,255,255,0.7); padding: 2px 6px; border-radius: 4px; display: none; pointer-events: none; }
+
+#help { position: fixed; left: 14px; bottom: 12px; font-size: 13px; line-height: 1.6; color: #2b3b4a; background: rgba(255,255,255,0.72); padding: 6px 12px; border-radius: 10px; pointer-events: none; transition: opacity 1.2s; }
+#help.fade { opacity: 0; }
+
+/* スマホ：左下スティック */
+#stick { position: fixed; left: max(28px, calc(env(safe-area-inset-left) + 18px)); bottom: 26px; width: 132px; height: 132px; border-radius: 50%; background: rgba(255,255,255,0.22); border: 2px solid rgba(255,255,255,0.55); align-items: center; justify-content: center; pointer-events: none; transition: background 0.15s; }
+#stick.on { background: rgba(255,255,255,0.32); }
+#stick.run { border-color: rgba(255,214,120,0.95); }
+#stickKnob { width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,0.85); box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+/* 右下：大きいボタン（ジャンプ・登る）と小さいボタン（猫の行動） */
+#btnJump { position: fixed; right: max(28px, calc(env(safe-area-inset-right) + 18px)); bottom: 30px; width: 96px; height: 96px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.8); color: #e07b39; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(0,0,0,0.2); touch-action: none; }
+#btnJump svg { width: 52px; height: 52px; }
+#btnJump.down, #btnAction.down { transform: scale(0.92); background: rgba(255,236,210,0.95); }
+#btnAction { position: fixed; right: max(140px, calc(env(safe-area-inset-right) + 130px)); bottom: 22px; width: 60px; height: 60px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.7); color: #8a6a4a; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.18); touch-action: none; }
+#btnAction svg { width: 30px; height: 30px; }
+#btnAction.glow { opacity: 1; box-shadow: 0 0 0 4px rgba(255,214,120,0.9); }
+
+#toast { position: fixed; left: 50%; top: 56px; transform: translateX(-50%) translateY(-8px); background: rgba(40,50,60,0.82); color: #fff; padding: 7px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; white-space: nowrap; }
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#fade { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+#fade.on { opacity: 0.6; transition: none; }
+
+#menuPanel { position: fixed; inset: 0; background: rgba(20,30,40,0.45); display: none; align-items: center; justify-content: center; z-index: 10; }
+#menuPanel.open { display: flex; }
+#menuPanel .box { background: #fffaf2; border-radius: 16px; padding: 14px 18px; max-width: 640px; width: 90%; max-height: 86vh; overflow: auto; color: #3a2e24; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+#menuPanel h2 { margin: 0 0 8px; font-size: 18px; }
+#menuPanel h2 small { font-size: 12px; color: #8a7a6a; font-weight: normal; margin-left: 6px; }
+.keys { border-collapse: collapse; width: 100%; font-size: 13px; }
+.keys th, .keys td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #eee2d0; }
+.keys th { white-space: nowrap; color: #7a5a3a; }
+.note { font-size: 12.5px; line-height: 1.6; color: #5a4a3a; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
+.opts button, .close { border: 0; border-radius: 10px; background: #f1dfc6; padding: 7px 14px; font-size: 13px; color: #4a3a2a; cursor: pointer; }
+.close { margin-top: 10px; background: #e9a15a; color: #fff; float: right; }
+
+#menuPanel h3 { margin: 12px 0 4px; font-size: 14px; color: #7a5a3a; }
+.hist { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: #5a4a3a; }
+
+#rotate { position: fixed; inset: 0; background: #3f6f8a; color: #fff; display: none; align-items: center; justify-content: center; text-align: center; z-index: 20; font-size: 18px; }
+#rotate.show { display: flex; }
