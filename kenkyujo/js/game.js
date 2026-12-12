@@ -1915,6 +1915,7 @@
   SY.clearSave = () => CG.ls.del(KEY_SAVE);
 
   /* ---------- メインループ ---------- */
+  let lowSolids = null;   // 低い当たりの物（最初のフレームで集める）
   scene.registerBeforeRender(() => {
     const dt = Math.min(.05, engine.getDeltaTime() / 1000), now = performance.now(), K = G.keys;
     if (G.running && !G.paused) {
@@ -1935,6 +1936,18 @@
         if (softOff.has(pl) || G.footY > 0 || px <= pl.x0 + .02 || px >= pl.x1 - .02 || pz <= pl.z0 + .02 || pz >= pl.z1 - .02) continue;
         const d = [px - pl.x0, pl.x1 - px, pz - pl.z0, pl.z1 - pz], m = Math.min(...d), i = d.indexOf(m), o = r + .05;
         if (i === 0) player.position.x = pl.x0 - o; else if (i === 1) player.position.x = pl.x1 + o; else if (i === 2) player.position.z = pl.z0 - o; else player.position.z = pl.z1 + o;
+      }
+      // 低い物（ソファ・低い机・鉢など）：当たりの丸みで上へすべって体がめりこむと動けなくなるので、外へ押し出す（β0.9.6）
+      if (!lowSolids) {
+        const platM = new Set(plats.flatMap(pl => pl.meshes));
+        lowSolids = scene.meshes.filter(m => m.checkCollisions && m !== player && !platM.has(m)).map(m => { m.computeWorldMatrix(true); const bb = m.getBoundingInfo().boundingBox; return { m, x0: bb.minimumWorld.x, x1: bb.maximumWorld.x, z0: bb.minimumWorld.z, z1: bb.maximumWorld.z, top: bb.maximumWorld.y }; }).filter(o => o.top < 1.0 && o.x1 - o.x0 < 6 && o.z1 - o.z0 < 6);
+      }
+      if (!G.on && !G.hidden) for (const o of lowSolids) {
+        if (!o.m.checkCollisions || !o.m.isEnabled()) continue;
+        const qx = player.position.x, qz = player.position.z, d = [qx - (o.x0 - r), o.x1 + r - qx, qz - (o.z0 - r), o.z1 + r - qz], m = Math.min(...d);
+        if (m <= .03) continue;
+        const i = d.indexOf(m), e = r + .05;
+        if (i === 0) player.position.x = o.x0 - e; else if (i === 1) player.position.x = o.x1 + e; else if (i === 2) player.position.z = o.z0 - e; else player.position.z = o.z1 + e;
       }
       if (G.moving) {
         G.bob += dt * 9 * rm * Math.min(1, l); G.step += dt * rm * (G.run ? T.runStep / T.run : 1) * Math.min(1, l);
