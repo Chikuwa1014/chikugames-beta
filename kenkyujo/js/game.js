@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const hex = h => C3.FromHexString(h);
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const KEY_MUTE = 'kenkyujo-mute', KEY_CHAR = 'kenkyujo-char';
+  const KEY_MUTE = 'kenkyujo-mute', KEY_CHAR = 'kenkyujo-char', KEY_VOL = 'kenkyujo-vol';
 
   const G = SY.G = {
     running: false, char: CG.ls.get(KEY_CHAR, 'gatasu'),
@@ -888,18 +888,33 @@
 
   /* ---------- 音（Web Audio で合成。音源ファイルなし） ---------- */
   const audio = SY.audio = {
-    ac: null, out: null, muted: CG.ls.get(KEY_MUTE, '0') === '1',
+    // 音の流れ：効果音 out・BGM bus.bgm・声 bus.voice・うなり bus.hum → 全体 master → スピーカー（β0.11.1。大きさは設定の画面で変える）
+    ac: null, out: null, master: null, bus: {}, muted: CG.ls.get(KEY_MUTE, '0') === '1',
+    vol: Object.assign({}, T.vol, CG.ls.getJSON(KEY_VOL) || {}),
+    setVol(k, v) {
+      this.vol[k] = Math.max(0, Math.min(1, Math.round(v * 10) / 10)); CG.ls.setJSON(KEY_VOL, this.vol); this.applyVol();
+    },
+    applyVol() {
+      if (!this.ac) return;
+      const t = this.ac.currentTime, V = this.vol;
+      this.master.gain.setTargetAtTime(this.muted ? 0 : .8 * V.all, t, .03);
+      this.out.gain.setTargetAtTime(V.sfx, t, .03);
+      ['bgm', 'voice', 'hum'].forEach(k => this.bus[k].gain.setTargetAtTime(V[k], t, .03));
+    },
     start() {
       if (this.ac) { if (this.ac.state === 'suspended') this.ac.resume(); return; }
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       const ac = this.ac = new AC();
-      this.out = ac.createGain(); this.out.gain.value = this.muted ? 0 : .8; this.out.connect(ac.destination);
+      this.master = ac.createGain(); this.master.connect(ac.destination);
+      this.out = ac.createGain(); this.out.connect(this.master);
+      ['bgm', 'voice', 'hum'].forEach(k => { const g = this.bus[k] = ac.createGain(); g.connect(this.master); });
+      this.applyVol();
       this.noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       // 施設の低いうなり（ずっと鳴る）
-      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = 46; g.gain.value = .06;
-      const o2 = ac.createOscillator(), g2 = ac.createGain(); o2.type = 'sine'; o2.frequency.value = 92.7; g2.gain.value = .015;
-      o.connect(g).connect(this.out); o2.connect(g2).connect(this.out); o.start(); o2.start();
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = 46; g.gain.value = .025;
+      const o2 = ac.createOscillator(), g2 = ac.createGain(); o2.type = 'sine'; o2.frequency.value = 92.7; g2.gain.value = .006;
+      o.connect(g).connect(this.bus.hum); o2.connect(g2).connect(this.bus.hum); o.start(); o2.start();
     },
     // 無線の声（β0.11.0）：吹き込んだ声を、こもった音・ひずみ・ザーッという雑音・プツッで無線らしくする
     vbuf: {}, vload(id) {
@@ -917,13 +932,13 @@
       const ws = ac.createWaveShaper(), cv = new Float32Array(1024);
       for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(x * 2.4) / Math.tanh(2.4); }
       ws.curve = cv; const g = ac.createGain(); g.gain.value = 1.15;
-      s.connect(hp).connect(lp).connect(pk).connect(ws).connect(g).connect(this.out); s.start(t);
+      s.connect(hp).connect(lp).connect(pk).connect(ws).connect(g).connect(this.bus.voice); s.start(t);
       // 話しているあいだの雑音
       const n = ac.createBufferSource(); n.buffer = this.noise; n.loop = true;
       const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2200; nf.Q.value = .7;
       const ng = ac.createGain(), end = t + buf.duration;
       ng.gain.setValueAtTime(0, t - .05); ng.gain.linearRampToValueAtTime(.05, t); ng.gain.setValueAtTime(.05, end); ng.gain.linearRampToValueAtTime(0, end + .12);
-      n.connect(nf).connect(ng).connect(this.out); n.start(t - .05); n.stop(end + .15);
+      n.connect(nf).connect(ng).connect(this.bus.voice); n.start(t - .05); n.stop(end + .15);
       this.bgmDuck(buf.duration + .2);
       this.hit(2600, .05, .14); setTimeout(() => this.hit(1800, .06, .16), (buf.duration + .1) * 1000);   // プツッ（始め・終わり）
       return buf.duration + .1;
@@ -953,7 +968,7 @@
       else if (mode === 'chase') { s.loop = true; s.loopStart = B.chase[0]; s.loopEnd = B.chase[1]; at = B.chase[0]; fadeIn = .4; }
       else at = B.over;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(B.vol, t + fadeIn);
-      s.connect(g).connect(this.out); s.start(t, at);
+      s.connect(g).connect(this.bus.bgm); s.start(t, at);
       this.bgmCur = { s, g };
     },
     bgmDuck(sec) {   // 無線の声のあいだ、BGM を少し下げる
@@ -962,7 +977,7 @@
       c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(c.g.gain.value, t);
       c.g.gain.linearRampToValueAtTime(v * T.bgm.duck, t + .3); c.g.gain.setValueAtTime(v * T.bgm.duck, t + sec); c.g.gain.linearRampToValueAtTime(v, t + sec + .8);
     },
-    mute(m) { this.muted = m; CG.ls.set(KEY_MUTE, m ? '1' : '0'); if (this.out) this.out.gain.value = m ? 0 : .8; },
+    mute(m) { this.muted = m; CG.ls.set(KEY_MUTE, m ? '1' : '0'); this.applyVol(); },
     hit(freq, dur, vol, pan = 0) {
       const ac = this.ac; if (!ac) return;
       const s = ac.createBufferSource(); s.buffer = this.noise;
@@ -1355,7 +1370,9 @@
     $('#memoText').textContent = SY.ITEMS[id].text;
     $('#memo').hidden = false;
   }
-  function closeAll() { $('#bag').hidden = true; $('#memo').hidden = true; if (!G.ended) pause(false); }
+  // 音の設定の画面（index.html）を開いているあいだは止める。とじたら、ほかの画面が開いていなければ動かす
+  SY.sndPause = on => { if (!G.running || G.ended) return; if (on) pause(true); else if ($('#bag').hidden && $('#memo').hidden && $('#choice').hidden && $('#keypad').hidden) pause(false); };
+  function closeAll() { $('#bag').hidden = true; $('#memo').hidden = true; $('#snd').hidden = true; if (!G.ended) pause(false); }
   $('#bBag').addEventListener('click', () => { if (G.running) openBag(); });
   $('#bagBody').addEventListener('click', e => {
     const q = e.target.closest('[data-eq]'); if (q) { const [sl, k] = q.dataset.eq.split(':'); setEquip(sl, k); audio.hit(700, .06, .2); saveGame(); return openBag(); }
@@ -1655,7 +1672,7 @@
       const ac = this.ac; if (!ac || this.dr) return;
       const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
       o.type = 'sawtooth'; o.frequency.value = 37; f.type = 'lowpass'; f.frequency.value = 150; g.gain.value = 0;
-      o.connect(f).connect(g).connect(this.out); o.start(); this.dr = g;
+      o.connect(f).connect(g).connect(this.bus.hum); o.start(); this.dr = g;
     }
   });
   let hbT = 0;
@@ -1725,7 +1742,7 @@
     const dg = G.danger;
     // BGM：見つかって追われている（chase）・探されている（search）あいだは盛り上がり、巡回にもどったら落ち着いた所へ
     if (!G.ended && !G.caught) audio.bgm(near && (E.state === 'chase' || E.state === 'search') ? 'chase' : 'calm');
-    audio.drone(); if (audio.dr) audio.dr.gain.setTargetAtTime(dg * .16 + (E.on ? .03 : 0), audio.ac.currentTime, .3);
+    audio.drone(); if (audio.dr) audio.dr.gain.setTargetAtTime(dg * .09 + (E.on ? .012 : 0), audio.ac.currentTime, .3);
     if (E.on && dg > .05) { hbT -= dt * (.9 + dg * 2.4); if (hbT <= 0) { hbT = 1; audio.thump(.12 + dg * .5); G.shake = Math.max(G.shake, dg * .3); } }
     G.amb -= dt;
     if (G.amb <= 0) { G.amb = rnd(14, 30) * (E.on ? .7 : 1); if (!G.hidden) AMB[Math.floor(Math.random() * AMB.length)](); }

@@ -23,7 +23,7 @@
 
   /* 画面のボタンをえらべる場面（上にあるものから）。戻るときに押す要素も返す */
   function overlay() {
-    for (const [id, back] of [['end', null], ['keypad', '#kpClose'], ['choice', null], ['memo', '[data-close]'], ['bag', '[data-close]'], ['title', null]]) {
+    for (const [id, back] of [['end', null], ['snd', '#sndClose'], ['keypad', '#kpClose'], ['choice', null], ['memo', '[data-close]'], ['bag', '[data-close]'], ['title', null]]) {
       const el = $('#' + id);
       if (el && !el.hidden) return { el, back, id };
     }

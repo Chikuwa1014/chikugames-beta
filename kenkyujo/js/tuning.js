@@ -2,7 +2,7 @@
    長さの単位はメートル。マップの 1 マスは T.cell メートル。 */
 const SY = window.SY = window.SY || {};
 
-SY.VERSION = 'β0.11.0';
+SY.VERSION = 'β0.11.1';
 SY.GAME = 'kenkyujo';
 
 SY.T = {
@@ -46,6 +46,9 @@ SY.T.batBypass = 40;    // ヒューズを相棒に回したとき、配電盤�
 
 /* 基本の能力。装備で足し引きする。…Mul で終わるものは倍率（1 から掛ける） */
 SY.BASE = { speed: 2.2, hp: 100, def: 0, lives: 3, speedMul: 1, hearMul: 1, sightMul: 1, batMul: 1, guard: 0 };
+
+/* 音の大きさのはじめの値（β0.11.1。0〜1。設定の画面で変えると kenkyujo-vol に残る） */
+SY.T.vol = { all: 1, bgm: 1, sfx: 1, voice: 1, hum: 0.6 };
 
 /* BGM（β0.11.0）。曲は 13.333 秒（72BPM の 4 小節）で区切れる。秒は曲の中の位置 */
 SY.T.bgm = {

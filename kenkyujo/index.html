@@ -83,6 +83,14 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .memos button{width:100%;text-align:left;border:1px solid var(--line);background:#1d1d1a;color:var(--ink);border-radius:10px;padding:10px 12px;font-size:14px;cursor:pointer}
 .none{margin:0;font-size:13px;color:var(--sub)}
 .close{align-self:center;margin-top:6px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:9px 28px;font-size:14px;cursor:pointer}
+#snd{z-index:30}
+#bSndT{align-self:center;margin:0}
+.smute{align-self:flex-start;border:1px solid var(--line);background:#1d1d1a;color:var(--ink);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer;margin-bottom:6px}
+.vrow{display:grid;grid-template-columns:1fr 36px 90px 30px 36px;align-items:center;gap:6px;padding:6px 0;font-size:14px}
+.vrow button{border:1px solid var(--line);background:#1d1d1a;color:var(--ink);border-radius:8px;height:34px;font-size:16px;cursor:pointer}
+.vrow i{height:8px;background:#2a2a26;border-radius:4px;overflow:hidden}.vrow b{display:block;height:100%;background:var(--accent)}
+.vrow em{font-style:normal;font-size:12px;color:var(--sub);text-align:right;font-variant-numeric:tabular-nums}
+.smute:focus-visible,.vrow button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .paper{background:#d9d0b6;color:#2a2418;border:0;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
 .paper h3{color:#5a4c32;letter-spacing:.1em;font-size:15px}
 .paper p{margin:0;white-space:pre-wrap;font-size:16px;line-height:1.9}
@@ -174,6 +182,13 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
     <button class="close" data-close>とじる</button>
   </div>
 </section>
+<section class="modal" id="snd" hidden>
+  <div class="mbox">
+    <h3>音の設定</h3>
+    <div id="sndBody"></div>
+    <button class="close" id="sndClose">とじる</button>
+  </div>
+</section>
 <section class="modal" id="memo" hidden>
   <div class="mbox paper">
     <h3 id="memoTitle"></h3>
@@ -225,6 +240,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <p class="how" id="padNote">🎮 コントローラー対応：左スティック＝歩く・右スティック＝見回す・A＝調べる・B＝乗る降りる／押したまま歩くと走る・X＝懐中電灯・Y か ＋＝持ち物（つないだら、ボタンを1つ押す）</p>
   <p class="how" id="contNote" hidden>「はじめから」を選ぶと、前のセーブは消えます。</p>
   <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーやポッドに隠れられる・部屋に入ると自動で保存・L で懐中電灯をつける／消す（電池は減る。拾って足す）・I で持ち物（装備の付けかえ・ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）・上の 🔦 で懐中電灯・🎒 で持ち物と装備</p>
+  <button class="smute" id="bSndT">🔊 音の設定</button>
   <details class="movebox"><summary>💾 セーブの引っ越し</summary><div id="move"></div></details>
   <div class="ver" id="ver"></div>
 </section>
@@ -267,7 +283,25 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   /* 音のボタン */
   const snd = () => { $('#bSnd').textContent = SY.audio.muted ? '🔇' : '🔊'; };
   snd();
-  $('#bSnd').addEventListener('click', () => { SY.audio.start(); SY.audio.mute(!SY.audio.muted); snd(); });
+  /* 音の設定（β0.11.1）：🔊 で開く。消す・全体・BGM・効果音・声・うなり の大きさ。－／＋で 10% ずつ（コントローラーでも押せる） */
+  const VOLS = [['all', '全体'], ['bgm', 'BGM'], ['sfx', '効果音'], ['voice', '無線の声'], ['hum', 'うなり（ブーン）']];
+  const sndDraw = () => {
+    const a = SY.audio;
+    $('#sndBody').innerHTML = `<button class="smute" data-mute>${a.muted ? '🔇 音を出す' : '🔊 音を消す'}</button>` +
+      VOLS.map(([k, n]) => `<div class="vrow"><span>${n}</span><button data-k="${k}" data-d="-1" aria-label="${n}を小さく">－</button>` +
+        `<i><b style="width:${a.vol[k] * 100}%"></b></i><em>${Math.round(a.vol[k] * 100)}</em><button data-k="${k}" data-d="1" aria-label="${n}を大きく">＋</button></div>`).join('');
+    snd();
+  };
+  const sndOpen = () => { SY.audio.start(); sndDraw(); $('#snd').hidden = false; SY.sndPause(true); };
+  $('#bSnd').addEventListener('click', sndOpen); $('#bSndT').addEventListener('click', sndOpen);
+  $('#sndBody').addEventListener('click', e => {
+    const a = SY.audio, b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.mute !== undefined) a.mute(!a.muted);
+    else { a.setVol(b.dataset.k, a.vol[b.dataset.k] + .1 * b.dataset.d); a.tone(660, 640, .12, .12); }
+    const f = document.activeElement && document.activeElement.getAttribute('aria-label');
+    sndDraw(); if (f) { const n = $('#sndBody').querySelector(`[aria-label="${f}"]`); if (n) n.focus(); }
+  });
+  $('#sndClose').addEventListener('click', () => { $('#snd').hidden = true; SY.sndPause(false); });
 
   /* プレイする人をえらぶ */
   const box = $('#chars');
