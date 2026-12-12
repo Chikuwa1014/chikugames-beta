@@ -1,0 +1,2 @@
+# アフレコの声変換に使う ElevenLabs の voice_id。名前|voice_id（がたす・珍光）。決まったら書く。
+# 例：がたす|xxxxxxxxxxxxxxxxxxxx
