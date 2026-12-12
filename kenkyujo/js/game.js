@@ -886,7 +886,13 @@
   player.position.set(start.x, .86, start.z);
 
 
-  /* ---------- 音（Web Audio で合成。音源ファイルなし） ---------- */
+  /* ---------- 音（効果音のファイル＋Web Audio の合成。BGM・無線の声はファイル） ---------- */
+  const SE_NAMES = ['step1', 'step2', 'step3', 'estep', 'door', 'locked', 'pickup', 'bang', 'scrape', 'whisper', 'growl', 'sting', 'heart', 'siren', 'mist',
+    'power', 'blackout', 'flicker', 'click', 'locker', 'bash', 'burst', 'glass', 'elevator', 'stairs', 'caught', 'shatter', 'shelf', 'safe', 'bucket', 'creak', 'ice', 'drawer'];
+  // それぞれの基本の大きさ（ファイルは同じ大きさにそろえてあるので、ここで場面に合わせる）
+  const SE_VOL = { step1: .28, step2: .28, step3: .28, estep: .7, door: .55, locked: .5, pickup: .45, bang: .7, scrape: .55, whisper: .5, growl: .75, sting: .6,
+    heart: .7, siren: .22, mist: .35, power: .55, blackout: .6, flicker: .4, click: .4, locker: .5, bash: .75, burst: .8, glass: .7, elevator: .5,
+    stairs: .5, caught: .8, shatter: .6, shelf: .6, safe: .55, bucket: .5, creak: .45, ice: .55, drawer: .5 };
   const audio = SY.audio = {
     // 音の流れ：効果音 out・BGM bus.bgm・声 bus.voice・うなり bus.hum → 全体 master → スピーカー（β0.11.1。大きさは設定の画面で変える）
     ac: null, out: null, master: null, bus: {}, muted: CG.ls.get(KEY_MUTE, '0') === '1',
@@ -908,13 +914,28 @@
       this.master = ac.createGain(); this.master.connect(ac.destination);
       this.out = ac.createGain(); this.out.connect(this.master);
       ['bgm', 'voice', 'hum'].forEach(k => { const g = this.bus[k] = ac.createGain(); g.connect(this.master); });
-      this.applyVol();
+      this.applyVol(); this.seLoad();
       this.noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       // 施設の低いうなり（ずっと鳴る）
       const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = 46; g.gain.value = .025;
       const o2 = ac.createOscillator(), g2 = ac.createGain(); o2.type = 'sine'; o2.frequency.value = 92.7; g2.gain.value = .006;
       o.connect(g).connect(this.bus.hum); o2.connect(g2).connect(this.bus.hum); o.start(); o2.start();
+    },
+    // 効果音（β0.12.0。ElevenLabs の効果音生成で作った assets/se/<名前>.mp3。作り方は dev/se.sh・dev/se-list.txt）
+    // 読みこめていない間・失敗したときは、前からの合成の音で鳴らす（呼ぶ側で se() が false なら合成）
+    seBuf: {},
+    seLoad() {
+      SE_NAMES.forEach(n => fetch('assets/se/' + n + '.mp3?v=' + SY.VERSION).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(b => new Promise((ok, ng) => this.ac.decodeAudioData(b, ok, ng))).then(buf => { this.seBuf[n] = buf; }).catch(() => { }));
+    },
+    se(name, vol = 1, pan = 0, rate = 1, loop = false) {
+      const ac = this.ac, buf = this.seBuf[name]; if (!ac || !buf) return null;
+      const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; s.playbackRate.value = rate; s.loop = loop;
+      g.gain.value = vol * (SE_VOL[name] || .5);
+      s.connect(g);
+      if (pan && ac.createStereoPanner) { const pn = ac.createStereoPanner(); pn.pan.value = pan; g.connect(pn).connect(this.out); } else g.connect(this.out);
+      s.start(); return { s, g };
     },
     // 無線の声（β0.11.0）：吹き込んだ声を、こもった音・ひずみ・ザーッという雑音・プツッで無線らしくする
     vbuf: {}, vload(id) {
@@ -1074,7 +1095,7 @@
     player.position.x = pl.x1 - pl.x0 > 2 * r ? Math.min(Math.max(player.position.x, pl.x0 + r), pl.x1 - r) : (pl.x0 + pl.x1) / 2;
     player.position.z = pl.z1 - pl.z0 > 2 * r ? Math.min(Math.max(player.position.z, pl.z0 + r), pl.z1 - r) : (pl.z0 + pl.z1) / 2;
     setSolid(pl, false); G.on = pl; G.footY = pl.top;
-    audio.hit(500, .15, .3); audio.tone(220, 330, .15, .06);
+    if (!audio.se('creak')) { audio.hit(500, .15, .3); audio.tone(220, 330, .15, .06); }
   }
   const freeAt = (x, z) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => {
     const ch = (SY.MAP[Math.floor(-(z + b * T.radius) / C)] || '')[Math.floor((x + a * T.radius) / C)];
@@ -1088,7 +1109,7 @@
       for (let i = 0; i < 40 && x > pl.x0 - r && x < pl.x1 + r && z > pl.z0 - r && z < pl.z1 + r; i++) { x += fx * .1; z += fz * .1; }
       if (!freeAt(x, z)) continue;
       player.position.x = x; player.position.z = z;
-      G.on = null; G.footY = 0; audio.hit(400, .15, .3);
+      G.on = null; G.footY = 0; if (!audio.se('creak', .7, 0, 1.15)) audio.hit(400, .15, .3);
       return;
     }
   }
@@ -1140,7 +1161,7 @@
     if (has(id)) return;
     G.inv.push(id);
     const it = SY.ITEMS[id];
-    audio.tone(1300, 2000, .25, .1);
+    audio.tone(1300, 2000, .25, .1); audio.se('pickup');
     say(`「${it.name}」を手に入れた。`);
     $('#bBag').classList.add('new');
     if (it.kind === 'memo') openMemo(id);
@@ -1154,9 +1175,10 @@
     d.open = true; d.panel.checkCollisions = false;
     if (d.led) d.led.forEach(l => { l.material = lampGreenM; });
     if (quiet) { d.t = 1; d.hinge.rotation.y = d.base - 1.55; return; }
-    audio.tone(140, 70, 1.4, .18); audio.hit(250, .9, .35);
+    if (!audio.se('door')) { audio.tone(140, 70, 1.4, .18); audio.hit(250, .9, .35); }
     saveGame();
   }
+  function seLocked() { if (!audio.se('locked')) audio.hit(300, .25, .5); }
   function interact() {
     if (G.paused) return;
     if (G.hidden) return unhide();
@@ -1170,10 +1192,10 @@
       if (info.code === 'clean') { audio.hit(1500, .05, .15); return openKeypad('クリーンルーム：暗証番号', SY.CLEAN_CODE, () => { openDoor('J'); say('ピッ――「認証しました」。クリーンルームの扉が開いた。'); }, 'ブー。「暗証番号がちがいます」'); }
       if (aim.door === 'H' && ck) return bash('H');
       if (aim.door === 'B' && ck) return bash('B');
-      if (aim.door === 'A' && ck) { audio.hit(300, .25, .5); return say('監禁部屋の扉。電子ロックだ。……中から、がたすのくしゃみが聞こえる。'); }
-      if (aim.door === 'C' && ck && F.gaveFuse && !F.power) { if (!has('key-tank')) { audio.hit(300, .25, .5); return say('非常階段の扉。鍵がかかっている。'); } return bash('C'); }
-      if (info.power && !F.power && !F.bypass) { audio.hit(300, .25, .5); return say(SY.TEXTS.exitNoPower); }
-      if ((info.flag && !F[info.flag]) || (info.key && !has(info.key))) { audio.hit(300, .25, .5); return say(info.locked || `${info.name}。鍵がかかっている。`); }
+      if (aim.door === 'A' && ck) { seLocked(); return say('監禁部屋の扉。電子ロックだ。……中から、がたすのくしゃみが聞こえる。'); }
+      if (aim.door === 'C' && ck && F.gaveFuse && !F.power) { if (!has('key-tank')) { seLocked(); return say('非常階段の扉。鍵がかかっている。'); } return bash('C'); }
+      if (info.power && !F.power && !F.bypass) { seLocked(); return say(SY.TEXTS.exitNoPower); }
+      if ((info.flag && !F[info.flag]) || (info.key && !has(info.key))) { seLocked(); return say(info.locked || `${info.name}。鍵がかかっている。`); }
       openDoor(aim.door);
       return say(info.use || (info.key ? `${SY.ITEMS[info.key].name}を使った。${info.name}が開いた。` : `${info.name}が開いた。`));
     }
@@ -1186,13 +1208,13 @@
     if (k === 'gear' || k === 'battery') {
       dropGear(aim.id); if (!G.picked.includes(aim.id)) G.picked.push(aim.id);
       if (k === 'battery') {
-        G.bat = Math.min(100, G.bat + T.battery.pick); G.batWarn = 0; audio.hit(1600, .06, .25);
+        G.bat = Math.min(100, G.bat + T.battery.pick); G.batWarn = 0; if (!audio.se('pickup')) audio.hit(1600, .06, .25);
         say(`電池を見つけた。懐中電灯に入れた。（残り ${Math.round(G.bat)}%）`); saveGame(); return;
       }
       const it = SY.gear(aim.gear); G.owned.push(aim.gear);
       const cur = G.equip[it.slot], auto = cur === 'normal' || cur === 'none';
       if (auto) setEquip(it.slot, it.key);
-      audio.tone(1300, 2000, .25, .1); $('#bBag').classList.add('new');
+      audio.tone(1300, 2000, .25, .1); audio.se('pickup'); $('#bBag').classList.add('new');
       say(`「${it.name}」を手に入れた。${auto ? '身につけた。' : ''}${it.desc}（持ち物の画面で付けかえられる）`, 5.5);
       saveGame(); return;
     }
@@ -1206,7 +1228,7 @@
       F.pod = (F.pod || 0) + 1;
       if (has('card-1')) return say(SY.TEXTS.pod3);
       if (F.pod < 2) { audio.hit(900, .08, .2); return say(SY.TEXTS.pod1); }
-      say(SY.TEXTS.pod2); audio.hit(1800, .15, .5); audio.hit(400, .3, .3);
+      say(SY.TEXTS.pod2); if (!audio.se('ice')) { audio.hit(1800, .15, .5); audio.hit(400, .3, .3); }
       return setTimeout(() => { give('card-1'); setTimeout(() => { audio.sting(.45); G.flick = .8; say('――いま、凍った目が、こちらを見た。', 3); }, 2600); }, 1200);
     }
     if (k === 'podEmpty') return hide();
@@ -1225,12 +1247,12 @@
       F.bucket = (F.bucket || 0) + 1;
       if (has('key-cell')) return say(SY.TEXTS.bucketEmpty);
       if (F.bucket < 2) { audio.hit(900, .08, .2); return say(SY.TEXTS.bucket); }
-      say(SY.TEXTS.bucket2); audio.hit(600, .5, .3);
+      say(SY.TEXTS.bucket2); if (!audio.se('bucket')) audio.hit(600, .5, .3);
       return setTimeout(() => give('key-cell'), 1200);
     }
     if (k === 'lockerBack') {
       if (has('key-lab')) return hide();
-      audio.hit(700, .4, .3); say(SY.TEXTS.lockerBack);
+      if (!audio.se('locker', .8)) audio.hit(700, .4, .3); say(SY.TEXTS.lockerBack);
       return setTimeout(() => give('key-lab'), 1200);
     }
     if (k === 'locker') return hide();
@@ -1238,7 +1260,7 @@
       if (has('key-tank')) return say(SY.TEXTS.safeEmpty);
       if (G.char === 'chinko' && F.radio && !F.t_safe) { F.t_safe = 1; talk('safe'); }
       audio.hit(900, .08, .2); return openKeypad('金庫', SY.SAFE_CODE, () => {
-        setSafeLamp(true); audio.hit(500, .3, .4); say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
+        setSafeLamp(true); if (!audio.se('safe')) audio.hit(500, .3, .4); say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
       }, SY.TEXTS.safeWrong);
     }
     if (k === 'panel') {
@@ -1246,13 +1268,13 @@
       if (F.gaveFuse) {
         if (G.char === 'chinko') return say(SY.TEXTS.panelGave);
         if (G.bat < T.batBypass) { audio.hit(900, .08, .2); return say(SY.TEXTS.panelBatLow); }
-        G.bat -= T.batBypass; F.bypass = true; exitLamp.material = lampGreenM; audio.tone(60, 120, 1.2, .18); audio.hit(1200, .1, .3);
+        G.bat -= T.batBypass; F.bypass = true; exitLamp.material = lampGreenM; if (!audio.se('power')) { audio.tone(60, 120, 1.2, .18); audio.hit(1200, .1, .3); }
         saveGame(); return say(SY.TEXTS.panelBat, 4.5);
       }
       if (!has('fuse')) { audio.hit(900, .08, .2); return say(SY.TEXTS.panel); }
       const pn = partner();
       return choose('fuse', ok => {
-        G.inv = G.inv.filter(i => i !== 'fuse'); panelLamp.material = lampGreenM; audio.tone(60, 120, 1.6, .2); audio.hit(300, .5, .4);
+        G.inv = G.inv.filter(i => i !== 'fuse'); panelLamp.material = lampGreenM; if (!audio.se('power')) { audio.tone(60, 120, 1.6, .2); audio.hit(300, .5, .4); }
         if (!ok) { F.power = true; exitLamp.material = lampGreenM; say(SY.TEXTS.panelFuse); talk('kept', 1500); }
         else { F.gaveFuse = true; openDoor(G.char === 'chinko' ? 'A' : 'H', true); say(`ヒューズをはめて、${pn}の部屋のほうへ電気を回した。遠くで、扉の開く音がした。`, 4); talk('gave', 2500); }
         saveGame();
@@ -1268,24 +1290,24 @@
     if (k === 'acase') return say(F.armDone ? SY.TEXTS.acaseBroken : SY.TEXTS.acase);
     if (k === 'reception') {
       if (F.recDone) return say(SY.TEXTS.receptionEmpty);
-      F.recDone = true; audio.hit(700, .2, .3); say(SY.TEXTS.reception); return setTimeout(() => give('key-desk'), 900);
+      F.recDone = true; if (!audio.se('drawer')) audio.hit(700, .2, .3); say(SY.TEXTS.reception); return setTimeout(() => give('key-desk'), 900);
     }
     if (k === 'gdesk') {
       if (has('card-sec')) return say(SY.TEXTS.gdeskEmpty);
-      if (!has('key-desk')) { audio.hit(300, .2, .4); return say(SY.TEXTS.gdesk); }
-      audio.hit(700, .2, .3); say(SY.TEXTS.gdeskOpen); return setTimeout(() => give('card-sec'), 900);
+      if (!has('key-desk')) { seLocked(); return say(SY.TEXTS.gdesk); }
+      if (!audio.se('drawer')) audio.hit(700, .2, .3); say(SY.TEXTS.gdeskOpen); return setTimeout(() => give('card-sec'), 900);
     }
     if (k === 'secpanel') {
       if (F.exitOpen) return say(SY.TEXTS.secpanelDone);
       F.exitOpen = true; secLamp.material = lampGreenM; openDoor('Q');
       // 最後の山場：明かりが消え、ちくわ君が地上まで上がってくる
-      G.black = 4; G.flick = 1.5; G.shake = 1; audio.hit(250, .6, .6); audio.sting(.8); say(SY.TEXTS.secpanelGo, 4.5);
+      G.black = 4; G.flick = 1.5; G.shake = 1; if (!audio.se('blackout')) audio.hit(250, .6, .6); audio.sting(.8); say(SY.TEXTS.secpanelGo, 4.5);
       if (E.on && E.node) { if (E.floor !== G.floor) E.arriveT = Math.min(E.arriveT, 4); else { E.state = 'chase'; E.alarmT = 6; E.lose = 0; E.path = null; E.lastSeen = [player.position.x, player.position.z]; } }
       saveGame(); return;
     }
     if (k === 'heavy') {
       if (F.shelf) return;
-      F.shelf = true; audio.hit(160, .6, .6); audio.tone(90, 50, .8, .15); G.shake = .6; makeNoise();
+      F.shelf = true; if (!audio.se('shelf')) { audio.hit(160, .6, .6); audio.tone(90, 50, .8, .15); } G.shake = .6; makeNoise();
       moveShelf(); say(SY.TEXTS.heavyPush); saveGame(); return;
     }
     audio.hit(900, .08, .2);
@@ -1435,12 +1457,12 @@
     G.hidden = true; G.on = null; G.footY = 0; G.actHeld = false;
     player.position.x = b.x; player.position.z = b.z; G.yaw = G.hy = b.yaw; G.pitch = 0;
     flash.setEnabled(false); $('#hideov').hidden = false;
-    audio.hit(500, .2, .35); say(`${b.what}の中で、息をひそめた。`, 3);
+    if (!audio.se('locker')) audio.hit(500, .2, .35); say(`${b.what}の中で、息をひそめた。`, 3);
   }
   function unhide() {
     if (!G.hidden) return;
     G.hidden = false; player.position.x = G.hid.ex; player.position.z = G.hid.ez;
-    flash.setEnabled(G.light); $('#hideov').hidden = true; audio.hit(400, .15, .3); E.near = 0;
+    flash.setEnabled(G.light); $('#hideov').hidden = true; if (!audio.se('locker', .7, 0, 1.15)) audio.hit(400, .15, .3); E.near = 0;
   }
 
   /* ---------- 敵：サイレントキメラ ちくわ君（巡回 → 追う → 見失って探す） ---------- */
@@ -1581,7 +1603,7 @@
     if (moving && d < 16) {
       E.stepT -= dt * sp; if (E.stepT <= 0) {
         E.stepT = 1.0; const rx = (E.x - px) * Math.cos(G.yaw) - (E.z - pz) * Math.sin(G.yaw);
-        audio.hit(140, .22, Math.max(.05, .55 * (1 - d / 16)), Math.max(-1, Math.min(1, rx / Math.max(d, .5))));
+        { const v = Math.max(.05, .55 * (1 - d / 16)), pn = Math.max(-1, Math.min(1, rx / Math.max(d, .5))); if (!audio.se('estep', v / .55, pn, rnd(.9, 1.08))) audio.hit(140, .22, v, pn); }
       }
     }
     // 捕まる・ロッカーの前で粘られて見つかる
@@ -1592,14 +1614,14 @@
     if (G.caught || G.ended) return;
     if (G.equip.charm === 'omamori' && !G.flags.charmUsed) return charmSave();
     if (G.char === 'chinko' && !G.flags.shook) return shakeOff();
-    G.caught = true; audio.sting(); audio.hit(300, .6, .7); G.shake = 2; $('#redv').style.opacity = 1;
+    G.caught = true; audio.sting(); if (!audio.se('caught')) audio.hit(300, .6, .7); G.shake = 2; $('#redv').style.opacity = 1;
     say('――見つかった。', 2);
     setTimeout(() => endGame('caught'), 1100);
   }
 
   // 横丁のお守り：1 度だけ身代わりになり、ちくわ君をいちばん遠い巡回地点へ退かせる
   // 珍光：1 度だけ振りほどく（格闘技の経験）
-  function shakeOff() { G.flags.shook = true; repel(SY.LINES.shake); audio.hit(120, .6, .9); }
+  function shakeOff() { G.flags.shook = true; repel(SY.LINES.shake); if (!audio.se('bash', .9, 0, .8)) audio.hit(120, .6, .9); }
   function repel(msg) {
     if (G.hidden) unhide();
     const pc = [cc(player.position.x), cr(player.position.z)]; let best = null, bl = -1;
@@ -1616,7 +1638,7 @@
     if (best !== null) { const q = SY.cellPos(...WPS[best]); E.x = q.x; E.z = q.z; E.wp = best; }
     E.state = 'patrol'; E.path = null; E.lose = 0; E.near = 0; E.alarmT = 0;
     $('#fade').classList.add('flash'); setTimeout(() => $('#fade').classList.remove('flash'), 120);
-    G.shake = 1.4; G.flick = 1.2; audio.sting(.8); audio.growl(); audio.hit(3000, .4, .6);
+    G.shake = 1.4; G.flick = 1.2; audio.sting(.8); audio.growl(); if (!audio.se('shatter')) audio.hit(3000, .4, .6);
     say('お守りが、音を立てて砕けた。……ちくわ君が、悲鳴をあげて闇に退いた。', 5);
     saveGame();
   }
@@ -1625,6 +1647,7 @@
   Object.assign(audio, {
     thump(v) {
       const ac = this.ac; if (!ac) return;
+      if (this.se('heart', v / .5)) return;
       [[0, 1], [.2, .7]].forEach(([dl, k]) => {
         const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + dl;
         o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(34, t + .16);
@@ -1634,6 +1657,7 @@
     },
     sting(k = 1) {
       const ac = this.ac; if (!ac) return;
+      if (this.se('sting', k)) return;
       const t = ac.currentTime, f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; f.connect(this.out);
       [190, 201, 283, 449].forEach(fr => {
         const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth';
@@ -1645,15 +1669,17 @@
     },
     growl() {
       const ac = this.ac; if (!ac) return;
+      if (this.se('growl', 1, 0, rnd(.9, 1.05))) return;
       const t = ac.currentTime, o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(78, t); o.frequency.exponentialRampToValueAtTime(44, t + 1.2);
       f.type = 'lowpass'; f.frequency.value = 320; lf.frequency.value = 22; lg.gain.value = .07; lf.connect(lg).connect(g.gain);
       g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.2, t + .15); g.gain.exponentialRampToValueAtTime(.001, t + 1.4);
       o.connect(f).connect(g).connect(this.out); o.start(t); lf.start(t); o.stop(t + 1.5); lf.stop(t + 1.5);
     },
-    bang() { this.hit(170, .7, .75, rnd(-.9, .9)); this.tone(95, 38, .6, .16); },
+    bang() { if (this.se('bang', 1, rnd(-.9, .9), rnd(.85, 1.1))) return; this.hit(170, .7, .75, rnd(-.9, .9)); this.tone(95, 38, .6, .16); },
     scrape() {
       const ac = this.ac; if (!ac) return;
+      if (this.se('scrape', 1, rnd(-.9, .9))) return;
       const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
       s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(380, t); f.frequency.exponentialRampToValueAtTime(1500, t + 1.6);
       g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.26, t + .5); g.gain.linearRampToValueAtTime(.001, t + 1.7);
@@ -1661,6 +1687,7 @@
     },
     whisper() {
       const ac = this.ac; if (!ac) return;
+      if (this.se('whisper', 1, rnd(-1, 1))) return;
       const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
       s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 7; f.frequency.value = rnd(1400, 2300);
       lf.frequency.value = rnd(5, 8); lg.gain.value = .03; lf.connect(lg).connect(g.gain);
@@ -1681,8 +1708,8 @@
     () => { audio.bang(); say('……いまの音は、なんだ。', 3); },
     () => { audio.scrape(); say('壁の向こうで、何かが引っかいている。', 3.5); },
     () => { audio.whisper(); say('……耳もとで、誰かが何か言った。', 3.5); },
-    () => { G.black = rnd(.9, 2); audio.hit(250, .5, .5); audio.tone(120, 50, 1.2, .12); },
-    () => { G.flick = rnd(.8, 1.8); audio.hit(1800, .12, .3); },
+    () => { G.black = rnd(.9, 2); if (!audio.se('blackout')) { audio.hit(250, .5, .5); audio.tone(120, 50, 1.2, .12); } },
+    () => { G.flick = rnd(.8, 1.8); if (!audio.se('flicker')) audio.hit(1800, .12, .3); },
     () => { audio.whisper(); G.flick = 1; },
     () => { if (G.flags.radio && G.danger < .1) { G.flags.t_chat = 0; talk('chat'); } else { audio.bang(); } },
     () => { if (!glimpse()) { audio.scrape(); say('……すぐ近くで、何かが息をしている。', 3.5); } }
@@ -1711,7 +1738,7 @@
   function toggleLight(on) {
     G.light = on === undefined ? !G.light : on;
     if (!G.hidden) flash.setEnabled(G.light);
-    audio.hit(G.light ? 2200 : 1700, .04, .25);
+    if (!audio.se('click', 1, 0, G.light ? 1.1 : .9)) audio.hit(G.light ? 2200 : 1700, .04, .25);
     $('#bLight').classList.toggle('off', !G.light);
     say(G.light ? '懐中電灯をつけた。' : '懐中電灯を消した。……暗闇なら、見つかりにくい。', 2.5);
   }
@@ -1766,6 +1793,8 @@
   Object.assign(audio, {
     mist(sec) {
       const ac = this.ac; if (!ac) return;
+      const m = this.se('mist', 1, 0, 1, true);
+      if (m) { const t = ac.currentTime, v = m.g.gain.value; m.g.gain.setValueAtTime(0, t); m.g.gain.linearRampToValueAtTime(v, t + .5); m.g.gain.setValueAtTime(v, t + sec - 1); m.g.gain.linearRampToValueAtTime(0, t + sec); m.s.stop(t + sec + .1); return; }
       const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
       s.buffer = this.noise; s.loop = true; f.type = 'highpass'; f.frequency.value = 2500;
       g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.12, t + .6); g.gain.setValueAtTime(.12, t + sec - 1); g.gain.linearRampToValueAtTime(.001, t + sec);
@@ -1773,8 +1802,9 @@
     },
     siren(on) {
       const ac = this.ac; if (!ac) return;
-      if (!on) { if (this.sr) { this.sr.g.gain.value = 0; this.sr = null; } return; }
+      if (!on) { if (this.sr) { this.sr.g.gain.value = 0; if (this.sr.s) this.sr.s.stop(); this.sr = null; } return; }
       if (this.sr) return;
+      const sm = this.se('siren', 1, 0, 1, true); if (sm) { this.sr = sm; return; }
       const o = ac.createOscillator(), lf = ac.createOscillator(), lg = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain();
       o.type = 'square'; o.frequency.value = 700; lf.frequency.value = .9; lg.gain.value = 220; lf.connect(lg).connect(o.frequency);
       f.type = 'lowpass'; f.frequency.value = 1600; g.gain.value = .045; o.connect(f).connect(g).connect(this.out); o.start(); lf.start();
@@ -1813,8 +1843,8 @@
   function moveFloor(n) {
     if (G.trans || G.floor >= n) return;
     G.trans = true; pause(true); $('#fade').classList.add('on');
-    if (n === 3) { audio.tone(70, 90, 1.8, .15); setTimeout(() => audio.hit(1800, .3, .25), 1700); }   // エレベーターのうなりと、着いた音
-    else for (let i = 0; i < 8; i++) setTimeout(() => audio.hit(rnd(300, 420), .14, .25 - i * .02, rnd(-.2, .2)), 300 + i * 190);
+    if (n === 3) { if (!audio.se('elevator')) { audio.tone(70, 90, 1.8, .15); setTimeout(() => audio.hit(1800, .3, .25), 1700); } }   // エレベーターのうなりと、着いた音
+    else if (!audio.se('stairs')) for (let i = 0; i < 8; i++) setTimeout(() => audio.hit(rnd(300, 420), .14, .25 - i * .02, rnd(-.2, .2)), 300 + i * 190);
     setTimeout(() => {
       const f = FLOOR_IN[n];
       toFloor(n); audio.siren(false);
@@ -1879,9 +1909,9 @@
   // 珍光の体当たり（3 回で開く。そのたびに大きな音）
   function bash(ch) {
     const F = G.flags, k = 'bash' + ch; F[k] = (F[k] || 0) + 1;
-    audio.hit(140, .5, .8); audio.tone(80, 40, .5, .2); G.shake = 1.1; makeNoise();
+    if (!audio.se('bash', 1, 0, rnd(.92, 1.05))) { audio.hit(140, .5, .8); audio.tone(80, 40, .5, .2); } G.shake = 1.1; makeNoise();
     if (F[k] < T.bash) { say(SY.TEXTS['bash' + ch][F[k] - 1], 3); if (F[k] === 2) talk('bash' + ch, 600); return; }
-    openDoor(ch); audio.hit(90, 1, .9);
+    openDoor(ch); if (!audio.se('burst')) audio.hit(90, 1, .9);
     if (ch === 'H') say('扉が、ふっとんだ。……自由だ。寒いけど。', 3.5);
     if (ch === 'B') { say('研究室の扉が、ちょうつがいごと倒れた。……奥で、何かが目をさました気がする。', 4); if (!E.on) setTimeout(spawnEnemy, T.enemy.spawnDelay * 1000); }
     if (ch === 'C') { say('扉が、ねじ曲がって開いた。施設じゅうに、音がひびきわたった。', 4); if (E.on && E.floor === G.floor) { E.state = 'chase'; E.alarmT = 5; E.lose = 0; E.path = null; } }
@@ -1893,7 +1923,7 @@
     if (quiet) { armJ2.rotation.x = 2.5; return; }
     let t = 0; const ob = scene.onBeforeRenderObservable.add(() => {
       t += engine.getDeltaTime() / 1000; armJ.rotation.y = Math.min(1, t) * .5; armJ2.rotation.x = 1.9 + Math.min(1, t / .8) * .6;
-      if (t > .8 && !G.smashed) { G.smashed = true; audio.hit(3200, .5, .8); audio.hit(500, .4, .6); G.shake = .8; }
+      if (t > .8 && !G.smashed) { G.smashed = true; if (!audio.se('glass')) { audio.hit(3200, .5, .8); audio.hit(500, .4, .6); } G.shake = .8; }
       if (t > 1.2) scene.onBeforeRenderObservable.remove(ob);
     });
   }
@@ -2043,7 +2073,7 @@
       }
       if (G.moving) {
         G.bob += dt * 9 * rm * Math.min(1, l); G.step += dt * rm * (G.run ? T.runStep / T.run : 1) * Math.min(1, l);
-        if (G.step > T.stepEvery) { G.step = 0; audio.hit(rnd(420, 560), .12, G.run ? .34 : .22, rnd(-.2, .2)); }
+        if (G.step > T.stepEvery) { G.step = 0; if (!audio.se('step' + (1 + Math.floor(Math.random() * 3)), G.run ? 1.4 : 1, rnd(-.15, .15), rnd(.9, 1.1))) audio.hit(rnd(420, 560), .12, G.run ? .34 : .22, rnd(-.2, .2)); }
       }
       if (G.hidden) G.yaw = Math.max(G.hy - .7, Math.min(G.hy + .7, G.yaw));
       if (G.floor === 1 && doors.C.open && player.position.z < -(12 * C + .9)) descend();
@@ -2054,7 +2084,7 @@
       // 除染：霧が満ちて、晴れたら扉が開く
       if (G.deconT > 0) {
         G.deconT -= dt; const t = 9 - G.deconT; mistM.alpha = Math.min(.55, t * .25, Math.max(0, G.deconT * .2)); mist.isVisible = mistM.alpha > .01;
-        if (t > 3.5 && t < 3.6) { G.black = 1.4; audio.hit(250, .5, .5); }
+        if (t > 3.5 && t < 3.6) { G.black = 1.4; if (!audio.se('blackout')) audio.hit(250, .5, .5); }
         if (G.deconT <= 0) { G.flags.decon = true; mistM.alpha = 0; mist.isVisible = false; openDoor('D'); say(SY.TEXTS.deconDone, 4); }
       }
       // いまいる部屋の名前

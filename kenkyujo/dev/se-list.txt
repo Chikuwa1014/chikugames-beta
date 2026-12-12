@@ -1,0 +1,34 @@
+# 効果音の一覧（ElevenLabs の効果音生成で作る）。名前|秒|英語の説明。sh dev/se.sh で作り直せる
+step1|0.5|single footstep on gritty concrete floor, sneaker, close, dry, no reverb
+step2|0.5|single soft footstep on dusty concrete floor, shoe scuff, close, dry
+step3|0.5|single footstep on concrete with tiny debris crunch, close, dry
+estep|0.8|heavy wet squelching monster footstep on concrete, fleshy, slimy, distant
+door|1.6|heavy old metal door creaking open slowly, rusty hinge squeal, underground facility
+locked|0.7|rattling a locked metal door handle, clunk, door does not open
+pickup|0.6|picking up a small metal object, short pocket rustle
+bang|1.4|distant loud metal bang echoing in an empty underground concrete corridor
+scrape|1.8|claws slowly scratching on a metal wall from the other side, creepy
+whisper|2.5|faint unintelligible eerie whispering voices, horror ambience
+growl|1.6|deep wet guttural monster growl, horror creature, close
+sting|1.6|horror jump scare stinger, sharp dissonant string screech hit
+heart|0.7|single heartbeat thump, deep low lub dub, close
+siren|4|industrial facility emergency alarm siren, rising wailing tone, loopable
+mist|4|pressurized gas spray hiss from nozzles, decontamination shower mist
+power|1.8|heavy electrical breaker switch thrown, power surges on, electric hum rising
+blackout|1.4|power failure, electricity cuts out, hum winding down, lights shutting off
+flicker|0.6|fluorescent light tube buzzing and flickering with electric crackle
+click|0.5|flashlight button click, small plastic switch
+locker|0.9|getting inside a narrow metal locker and closing its door quietly, metallic clank
+bash|1|heavy shoulder slam against a metal door, loud thud, door shakes
+burst|1.2|metal door bursts open after being forced, loud crash and hinge snap
+glass|1.2|large glass display case smashing and shattering
+elevator|2.5|old freight elevator motor hum while moving, ending with an arrival ding
+stairs|1.8|footsteps quickly climbing metal stairs
+caught|1.2|violent grab and body impact, flesh hit, horror attack
+shatter|1|ceramic charm amulet cracking and shattering into pieces, magical
+shelf|1.4|pushing a heavy metal shelf, loud scrape across concrete floor
+safe|1|old safe door lock mechanism clunk and heavy door unlatching
+bucket|0.8|metal bucket rattling and clanking when moved
+creak|0.8|bed frame creaking under body weight, metal springs
+ice|1.2|ice cracking and breaking, frozen glass pod cracking
+drawer|0.7|wooden desk drawer sliding open
