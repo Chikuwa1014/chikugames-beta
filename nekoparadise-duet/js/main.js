@@ -1,8 +1,8 @@
-// ローポリ猫パラダイス β0.1.1 — 起動・カメラ・画面表示
+// ローポリ猫パラダイス β0.1.2 — 起動・カメラ・画面表示
 (function (root) {
   var NP = root.NP;
   var B = root.BABYLON;
-  NP.VERSION = 'β0.1.1';
+  NP.VERSION = 'β0.1.2';
 
   var params = new URLSearchParams(location.search);
   var $ = function (id) { return document.getElementById(id); };

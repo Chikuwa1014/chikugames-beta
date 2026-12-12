@@ -1,4 +1,4 @@
-// ローポリ猫パラダイス β0.1.1 — 自分の猫（コードで作るローポリの茶トラ）と動き
+// ローポリ猫パラダイス β0.1.2 — 自分の猫（コードで作るローポリの茶トラ）と動き
 // 企画書の体形：頭は大きめ、胴は短め、脚は短く太め、しっぽは長め、丸い大きな目。面が見える平らな陰影。
 // 部品は節（胴・頭・脚・しっぽ）ごとに 1 つのメッシュへまとめ、色は頂点色で塗る。
 (function (root) {
@@ -7,7 +7,7 @@
 
   // 色（茶トラ）
   var COL = {
-    base: '#F2A14E', stripe: '#C8682A', cream: '#FCEBD0', pink: '#F08C9C', nose: '#E6707F',
+    base: '#F2A14E', stripe: '#C8682A', cream: '#FFF1DC', pink: '#F08C9C', nose: '#E6707F',
     dark: '#2A2630', iris: '#E9C443', white: '#FFFFFF', tip: '#B65A22'
   };
   function hex(h) { var c = B.Color3.FromHexString(h); return [c.r, c.g, c.b]; }
@@ -25,18 +25,21 @@
       var cx = (pos[a * 3] + pos[b * 3] + pos[c * 3]) / 3;
       var cy = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[c * 3 + 1]) / 3;
       var cz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3;
-      var col = hex(COL[paint(cx, cy, cz, nor[a * 3], nor[a * 3 + 1], nor[a * 3 + 2])] || COL.base);
+      var ny = nor[a * 3 + 1];
+      var col = hex(COL[paint(cx, cy, cz, nor[a * 3], ny, nor[a * 3 + 2])] || COL.base);
+      if (ny < 0.3) { var k = 1 + 0.35 * (0.3 - ny); col = [Math.min(1, col[0] * k), Math.min(1, col[1] * k), Math.min(1, col[2] * k)]; }
       [a, b, c].forEach(function (v) { cols[v * 4] = col[0]; cols[v * 4 + 1] = col[1]; cols[v * 4 + 2] = col[2]; cols[v * 4 + 3] = 1; });
     }
     mesh.setVerticesData(B.VertexBuffer.ColorKind, cols);
     return mesh;
   }
 
+  var STRIPE_ARC = 0.42, STRIPE_ROLL = Math.PI / 2 - STRIPE_ARC * Math.PI;   // 縞の帯は背中の上から脇腹の途中まで
   NP.CatView = function (scene) {
     var self = this;
     var mat = new B.StandardMaterial('catMat', scene);
     mat.diffuseColor = B.Color3.White(); mat.specularColor = B.Color3.Black();
-    mat.emissiveColor = new B.Color3(0.16, 0.14, 0.12);
+    mat.emissiveColor = new B.Color3(0.2, 0.18, 0.16);
     var parts = [];   // 部品を作る → 節（TransformNode）ごとに 1 つへまとめる
 
     function egg(name, rx, ry, rz, x, y, z, seg, paint, rot) {
@@ -70,34 +73,55 @@
     this.bodyNode = new B.TransformNode('catBody', scene); this.bodyNode.parent = this.pose;
 
     // 胴（短め・ずんぐり）。背中に縞、おなかと胸はクリーム色
-    egg('torso', 0.1, 0.088, 0.155, 0, 0.19, -0.01, 3, function (x, y, z, nx, ny) {
-      if (ny < -0.35 || (z > 0.07 && y < 0.2 && ny < 0.5)) return 'cream';
-      if (y > 0.21 && (Math.abs(z + 0.09) < 0.022 || Math.abs(z + 0.02) < 0.022 || Math.abs(z - 0.05) < 0.02)) return 'stripe';
+        egg('torso', 0.1, 0.088, 0.155, 0, 0.19, -0.01, 3, function (x, y, z, nx, ny) {
+      if (ny < -0.3 || (z > 0.08 && y < 0.2 && ny < 0.4)) return 'cream';
       return 'base';
     });
     egg('chest', 0.075, 0.07, 0.06, 0, 0.17, 0.11, 2, function (x, y) { return y < 0.2 ? 'cream' : 'base'; });
-    egg('haunch', 0.104, 0.08, 0.09, 0, 0.18, -0.09, 2, function (x, y, z) { return y > 0.22 && Math.abs(z + 0.1) < 0.025 ? 'stripe' : 'base'; });
+    egg('haunch', 0.104, 0.08, 0.09, 0, 0.18, -0.09, 2, function (x, y, z, nx, ny) { return ny < -0.3 ? 'cream' : 'base'; });
+    // 背中の縞：胴の断面に沿った半円の帯を、体の上にかぶせる（面ごとに塗るとまだらになるため）
+    [[0.065, 0.016], [0.005, 0.02], [-0.055, 0.02], [-0.11, 0.018]].forEach(function (b) {
+      var zc = b[0];
+      var e1 = Math.max(0, 1 - Math.pow((zc + 0.01) / 0.155, 2)), e2 = Math.max(0, 1 - Math.pow((zc + 0.09) / 0.09, 2));
+      var rx = Math.max(0.1 * Math.sqrt(e1), 0.104 * Math.sqrt(e2)) * 1.05, ry = Math.max(0.088 * Math.sqrt(e1), 0.08 * Math.sqrt(e2)) * 1.05;
+      var yc = 0.19 - (e2 > e1 ? 0.01 : 0);
+      var m = B.MeshBuilder.CreateCylinder('stripe', { diameter: 2, height: b[1], tessellation: 6, arc: STRIPE_ARC, cap: B.Mesh.NO_CAP }, scene);
+      m.rotation.x = Math.PI / 2; m.bakeCurrentTransformIntoVertices();   // 軸を前後（z）に
+      m.rotation.set(0, 0, STRIPE_ROLL); m.bakeCurrentTransformIntoVertices();   // 帯の真ん中を背中の上へ
+      m.scaling.set(rx, ry, 1); m.position.set(0, yc, zc);
+      m.bakeCurrentTransformIntoVertices();
+      parts.push(finish(m, function () { return 'stripe'; }));
+    });
     this.torso = group('catTorso', this.bodyNode);
     this.torso.position.y = 0;
 
     // 頭（大きめ）。ほっぺがふくらみ、目は大きくて丸い
     this.head = new B.TransformNode('head', scene); this.head.parent = this.bodyNode; this.head.position.set(0, 0.3, 0.165);
     egg('skull', 0.112, 0.096, 0.098, 0, 0.012, 0, 3, function (x, y, z) {
-      if (y > 0.06 && z > -0.02 && (Math.abs(x) < 0.012 || Math.abs(Math.abs(x) - 0.04) < 0.013)) return 'stripe';
+      if (y > 0.055 && z > 0.0 && (Math.abs(x) < 0.01 || Math.abs(Math.abs(x) - 0.036) < 0.01)) return 'stripe';
       return 'base';
     });
     egg('cheeks', 0.122, 0.062, 0.085, 0, -0.03, 0.012, 2, function (x, y, z) { return (y < -0.05 || (z > 0.05 && Math.abs(x) < 0.06)) ? 'cream' : 'base'; });
     egg('muzzle', 0.048, 0.032, 0.03, 0, -0.035, 0.083, 2, function () { return 'cream'; });
-    egg('nose', 0.013, 0.009, 0.008, 0, -0.016, 0.109, 1, function () { return 'nose'; });
+    var nose = B.MeshBuilder.CreateDisc('nose', { radius: 0.014, tessellation: 3, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+    nose.scaling.set(1.2, 0.85, 1); nose.rotation.set(-0.35, Math.PI, -Math.PI / 2); nose.position.set(0, -0.012, 0.1135);
+    nose.bakeCurrentTransformIntoVertices();
+    parts.push(finish(nose, function () { return 'nose'; }));
+    [-1, 1].forEach(function (sd) {   // 口（ω）
+      var path = [];
+      for (var q = 0; q <= 4; q++) { var an = Math.PI * q / 4; path.push(new B.Vector3(sd * 0.0105 - Math.cos(an) * 0.0105, -0.034 - Math.sin(an) * 0.007, 0.109 - Math.sin(an) * 0.002)); }
+      var m = B.MeshBuilder.CreateTube('mouth', { path: path, radius: 0.0028, tessellation: 4, cap: B.Mesh.NO_CAP }, scene);
+      parts.push(finish(m, function () { return 'dark'; }));
+    });
     cone('chin', 0.022, 0.016, 0.012, 5, 0, -0.068, 0.07, [Math.PI / 2, 0, 0], function () { return 'cream'; });
     // 目：外側から順に 黒い縁・虹彩・瞳・光
     [-1, 1].forEach(function (sd) {
-      var ex = sd * 0.047, ey = 0.016, ez = 0.084, yaw = sd * 0.46, pt = -0.1;
+      var ex = sd * 0.046, ey = 0.01, ez = 0.086, yaw = sd * 0.44, pt = -0.08;
       var fx = Math.sin(yaw), fz = Math.cos(yaw);
-      disc('eyeRim', 0.031, 10, ex, ey, ez, yaw, pt, 'dark');
-      disc('iris', 0.026, 10, ex + fx * 0.0015, ey, ez + fz * 0.0015, yaw, pt, 'iris');
-      disc('pupil', 0.015, 8, ex + fx * 0.003, ey, ez + fz * 0.003, yaw, pt, 'dark', 1.35);
-      disc('glint', 0.0075, 6, ex + fx * 0.0045 - sd * 0.006, ey + 0.01, ez + fz * 0.0045, yaw, pt, 'white');
+      disc('eyeRim', 0.034, 10, ex, ey, ez, yaw, pt, 'dark');
+      disc('iris', 0.029, 10, ex + fx * 0.0015, ey, ez + fz * 0.0015, yaw, pt, 'iris');
+      disc('pupil', 0.017, 8, ex + fx * 0.003, ey, ez + fz * 0.003, yaw, pt, 'dark', 1.35);
+      disc('glint', 0.0085, 6, ex + fx * 0.0045 - sd * 0.007, ey + 0.011, ez + fz * 0.0045, yaw, pt, 'white');
       // 耳（三角すい）と、内側のピンク
       cone('ear', 0.05, 0, 0.085, 3, sd * 0.064, 0.105, -0.008, [0.08, -sd * 0.35 + Math.PI / 6, -sd * 0.32], function (x, y, z, nx, ny, nz) { return 'base'; });
       cone('earIn', 0.028, 0, 0.055, 3, sd * 0.062, 0.097, 0.008, [0.08, -sd * 0.35 + Math.PI / 6, -sd * 0.32], function () { return 'pink'; });
@@ -205,11 +229,11 @@
     this.head.rotation.x = climbing ? 0.6 : (air ? -0.15 : 0);
 
     // しっぽ
-    var up = run ? 0.15 : (air ? 0.3 : 0.55);   // + で上がる
+    var up = climbing ? -1.1 : (run ? 0.15 : (air ? 0.3 : 0.55));   // + で上がる。登るときは下へたらす
     this.tail[0].rotation.x += (up - this.tail[0].rotation.x) * Math.min(1, dt * 6);
     for (var k = 0; k < this.tail.length; k++) {
       this.tail[k].rotation.y = Math.sin(t * (speed > 0.2 ? 5 : 2.2) - k * 0.7) * (0.16 + k * 0.06);
-      if (k > 0) this.tail[k].rotation.x = run ? 0.04 : (k < 2 ? 0.08 : 0.28);
+      if (k > 0) this.tail[k].rotation.x = climbing ? -0.08 : (run ? 0.04 : (k < 2 ? 0.08 : 0.28));
     }
 
     // 影：足元の一番近い面に置く
