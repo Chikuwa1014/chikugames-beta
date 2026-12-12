@@ -896,7 +896,8 @@
   const audio = SY.audio = {
     // 音の流れ：効果音 out・BGM bus.bgm・声 bus.voice・うなり bus.hum → 全体 master → スピーカー（β0.11.1。大きさは設定の画面で変える）
     ac: null, out: null, master: null, bus: {}, muted: CG.ls.get(KEY_MUTE, '0') === '1',
-    vol: Object.assign({}, T.vol, CG.ls.getJSON(KEY_VOL) || {}),
+    // 保存した大きさ。β0.12.1 でうなりのはじめの値を 15% にしたので、それより前に保存したもの（v が無い）はうなりだけ新しい値にする
+    vol: (() => { const sv = CG.ls.getJSON(KEY_VOL) || {}, v = Object.assign({}, T.vol, sv); if (sv.v !== 2) v.hum = T.vol.hum; v.v = 2; return v; })(),
     setVol(k, v) {
       this.vol[k] = Math.max(0, Math.min(1, Math.round(v * 10) / 10)); CG.ls.setJSON(KEY_VOL, this.vol); this.applyVol();
     },
