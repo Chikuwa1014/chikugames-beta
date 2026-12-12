@@ -47,14 +47,12 @@
     groups.push({ root, ms, fs, x: q.x, z: q.z });
   });
 
-  // ハエの羽音（近づくと聞こえる）：のこぎり波 + はやい震え
+  // ハエの羽音（近づくと聞こえる）：ElevenLabs で作った assets/se/flies.mp3 をくり返す（β0.12.2。前の合成の音は、遠くでも鳴り続ける不具合があったのでやめた）
   let buzz = null;
   function startBuzz() {
-    const au = SY.audio; if (buzz || !au || !au.ac || !au.out) return;
-    const ac = au.ac, o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain(), f = ac.createBiquadFilter();
-    o.type = 'sawtooth'; o.frequency.value = 190; lfo.frequency.value = 38; lg.gain.value = .5; f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 1.2;
-    g.gain.value = 0; lfo.connect(lg); lg.connect(g.gain); o.connect(f); f.connect(g); g.connect(au.out); o.start(); lfo.start();
-    buzz = { g, lg };
+    const au = SY.audio; if (buzz || !au || !au.ac || !au.se) return;
+    const b = au.se('flies', 1, 0, 1, true); if (!b) return;   // 読みこめるまでは鳴らさない
+    b.g.gain.value = 0; buzz = b;
   }
 
   let t = 0;
@@ -83,7 +81,7 @@
     const au = SY.audio;
     if (au && au.ac) {
       if (!buzz) startBuzz();
-      if (buzz) buzz.g.gain.setTargetAtTime(au.muted || near > 7 ? 0 : .035 * (1 - near / 7), au.ac.currentTime, .15);
+      if (buzz) buzz.g.gain.setTargetAtTime(near > 7 ? 0 : .45 * Math.pow(1 - near / 7, 1.5), au.ac.currentTime, .15);
     }
   });
   SY.gore = { groups, SPOTS };

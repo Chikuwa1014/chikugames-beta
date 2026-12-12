@@ -284,7 +284,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   const snd = () => { $('#bSnd').textContent = SY.audio.muted ? '🔇' : '🔊'; };
   snd();
   /* 音の設定（β0.11.1）：🔊 で開く。消す・全体・BGM・効果音・声・うなり の大きさ。－／＋で 10% ずつ（コントローラーでも押せる） */
-  const VOLS = [['all', '全体'], ['bgm', 'BGM'], ['sfx', '効果音'], ['voice', '無線の声'], ['hum', 'うなり（ブーン）']];
+  const VOLS = [['all', '全体'], ['bgm', 'BGM'], ['sfx', '効果音'], ['voice', '無線の声'], ['hum', '施設の低いうなり']];
   const sndDraw = () => {
     const a = SY.audio;
     $('#sndBody').innerHTML = `<button class="smute" data-mute>${a.muted ? '🔇 音を出す' : '🔊 音を消す'}</button>` +

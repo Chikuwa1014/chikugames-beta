@@ -888,7 +888,7 @@
 
   /* ---------- 音（効果音のファイル＋Web Audio の合成。BGM・無線の声はファイル） ---------- */
   const SE_NAMES = ['step1', 'step2', 'step3', 'estep', 'door', 'locked', 'pickup', 'bang', 'scrape', 'whisper', 'growl', 'sting', 'heart', 'siren', 'mist',
-    'power', 'blackout', 'flicker', 'click', 'locker', 'bash', 'burst', 'glass', 'elevator', 'stairs', 'caught', 'shatter', 'shelf', 'safe', 'bucket', 'creak', 'ice', 'drawer'];
+    'power', 'blackout', 'flicker', 'click', 'locker', 'bash', 'burst', 'glass', 'elevator', 'stairs', 'caught', 'shatter', 'shelf', 'safe', 'bucket', 'creak', 'ice', 'drawer', 'flies'];
   // それぞれの基本の大きさ（ファイルは同じ大きさにそろえてあるので、ここで場面に合わせる）
   const SE_VOL = { step1: .28, step2: .28, step3: .28, estep: .7, door: .55, locked: .5, pickup: .45, bang: .7, scrape: .55, whisper: .5, growl: .75, sting: .6,
     heart: .7, siren: .22, mist: .35, power: .55, blackout: .6, flicker: .4, click: .4, locker: .5, bash: .75, burst: .8, glass: .7, elevator: .5,

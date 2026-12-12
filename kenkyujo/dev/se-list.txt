@@ -32,3 +32,4 @@ bucket|0.8|metal bucket rattling and clanking when moved
 creak|0.8|bed frame creaking under body weight, metal springs
 ice|1.2|ice cracking and breaking, frozen glass pod cracking
 drawer|0.7|wooden desk drawer sliding open
+flies|4|swarm of flies buzzing around rotting meat, close, continuous, loopable
