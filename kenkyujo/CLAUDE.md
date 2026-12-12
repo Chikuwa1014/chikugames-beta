@@ -50,6 +50,7 @@
 - ちくわ君が一瞬見える：`AMB` の 1 つ `glimpse()`。敵が 16m より遠いか別の階のとき、正面 6〜10m の見える所に敵の複製（`ghost`）を 0.38 秒だけ出す。
 - 2人のモード（β0.8.0、game.js の「2人の話」の節）：`G.char`（`gatasu`・`chinko`）。能力は `SY.CHARS` の `add`（`SY.stats(装備, モード)` に入る）と `hintStart`・`power`。モードで変わる準備は `applyChar()`（`SY.begin` と `restore` の前）：ほかのモードの物（`SY.PICKUPS` の `char`）を消す、珍光の始まりの場所（第2監禁室、マップ右の 15〜17 列・扉 H は縦の壁の扉）、倉庫の倒れた棚 `heavy`（珍光だけ。押すと `moveShelf()` でヒューズが出る）。
 - 珍光の力：`bash(扉)`（`T.bash` 回で開く。毎回 `makeNoise()` で敵が探しに来る）。H（第2監禁室）・B（研究室。開くと敵が現れる）・C（ヒューズをがたすに回したときだけ。鍵はいる）。捕まると 1 度だけ `shakeOff()`（`G.flags.shook`）。がたすの部屋の扉 A は開けられない。
+- 無線の声（β0.11.0〜）：`js/voices.js` の `SY.VOICES` にある番号（台本の番号 `<g|c>-<場面>-<何行目>`、雑談は `chat1`…）だけ、`assets/voice/<番号>.mp3` を流す（`audio.vload`・`audio.voice`。こもった音・ひずみ・雑音・プツッで無線らしくする）。字幕は声の長さに合わせる。受け取った声は `sh dev/voice.sh <フォルダ>` で切りそろえて入れ、一覧も作り直す。台本は `/mnt/project-files/kenkyujo/voice/daihon.md`。
 - 無線：トランシーバー（`radio`）を拾うと `G.flags.radio`。`talk(場面)` が `#radio` の字幕に 1 行ずつ出す（`updateRadio`）。1 回だけの場面は `G.flags.t_場面`。出来事への返事（bash・gave・key など）は前の話に割りこむ。雑談 `chat` は `AMB` からときどき。
 - 分かれ道 `choose(場面, cb)`（`#choice`。b＝相棒を助ける）：①配電盤でヒューズ（`gaveFuse`：相棒の部屋の扉 H／A が開く。がたすは配電盤に電池 `T.batBypass`% を直結して `bypass`、珍光は扉 C に体当たり）②起動キー `takeElevKey()`（`decoy`＝警報／`silent`）③非常口の外 `exitChoice()`（β0.9.0〜。前はエレベーター。`waited`＝`T.waitSec` 秒待つ。中にいる間だけ数える。敵は追ってくる／`went`）。
 - エンディング `finish()`：助けた数 h＝gaveFuse＋decoy。待った：h＝2 で A、それ以外 B。先に行った：h≧1 で C、0 で D。`kenkyujo-ends` に見たものと最後の選択を残す。両方のモードで A を見ると、A のあとに真エンド（`SY.ENDINGS.TRUE`）。相棒のモードの最後の選択が、はじめからのときに効く：gaveFuse→電池の減り ×0.8（`bonusBat`）、decoy→地下2階に敵が来るまで 60 秒（`bonusDecoy`）。

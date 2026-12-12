@@ -901,6 +901,32 @@
       const o2 = ac.createOscillator(), g2 = ac.createGain(); o2.type = 'sine'; o2.frequency.value = 92.7; g2.gain.value = .015;
       o.connect(g).connect(this.out); o2.connect(g2).connect(this.out); o.start(); o2.start();
     },
+    // 無線の声（β0.11.0）：吹き込んだ声を、こもった音・ひずみ・ザーッという雑音・プツッで無線らしくする
+    vbuf: {}, vload(id) {
+      if (!this.ac || this.vbuf[id]) return this.vbuf[id];
+      this.vbuf[id] = fetch('assets/voice/' + id + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(b => new Promise((ok, ng) => this.ac.decodeAudioData(b, ok, ng))).then(buf => (this.vbuf[id] = buf)).catch(() => (this.vbuf[id] = 'ng'));
+      return this.vbuf[id];
+    },
+    voice(buf) {
+      const ac = this.ac; if (!ac || !buf || !buf.duration) return 0;
+      const t = ac.currentTime + .06, s = ac.createBufferSource(); s.buffer = buf;
+      const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 380;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2900;
+      const pk = ac.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1500; pk.Q.value = 1; pk.gain.value = 5;
+      const ws = ac.createWaveShaper(), cv = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(x * 2.4) / Math.tanh(2.4); }
+      ws.curve = cv; const g = ac.createGain(); g.gain.value = 1.15;
+      s.connect(hp).connect(lp).connect(pk).connect(ws).connect(g).connect(this.out); s.start(t);
+      // 話しているあいだの雑音
+      const n = ac.createBufferSource(); n.buffer = this.noise; n.loop = true;
+      const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2200; nf.Q.value = .7;
+      const ng = ac.createGain(), end = t + buf.duration;
+      ng.gain.setValueAtTime(0, t - .05); ng.gain.linearRampToValueAtTime(.05, t); ng.gain.setValueAtTime(.05, end); ng.gain.linearRampToValueAtTime(0, end + .12);
+      n.connect(nf).connect(ng).connect(this.out); n.start(t - .05); n.stop(end + .15);
+      this.hit(2600, .05, .14); setTimeout(() => this.hit(1800, .06, .16), (buf.duration + .1) * 1000);   // プツッ（始め・終わり）
+      return buf.duration + .1;
+    },
     mute(m) { this.muted = m; CG.ls.set(KEY_MUTE, m ? '1' : '0'); if (this.out) this.out.gain.value = m ? 0 : .8; },
     hit(freq, dur, vol, pan = 0) {
       const ac = this.ac; if (!ac) return;
@@ -1757,7 +1783,11 @@
     if (!lines || !G.flags.radio && key !== 'start') return;
     if (G.flags['t_' + key] && key !== 'chat' && key !== 'safe') return;
     G.flags['t_' + key] = 1;
-    if (key === 'chat') { if (radioQ.length || radioT > 0) return; lines = lines[Math.floor(Math.random() * lines.length)]; }
+    let vkey = key;
+    if (key === 'chat') { if (radioQ.length || radioT > 0) return; const ci = Math.floor(Math.random() * lines.length); lines = lines[ci]; vkey = 'chat' + (ci + 1); }
+    // 声の番号（台本の番号）：<g|c>-<場面>-<何行目>。SY.VOICES にあるものだけ先に読んでおく
+    const vp = G.char === 'chinko' ? 'c' : 'g', vs = SY.VOICES || [];
+    lines = lines.map((l, i) => { const id = vp + '-' + vkey + '-' + (i + 1), has = vs.indexOf(id) >= 0; if (has) audio.vload(id); return [l[0], l[1], has ? id : null]; });
     // 出来事への返事は、話の途中でも割りこむ（前の話の残りは捨てる）
     const cut = /^(bash|gave|kept|key|decoy|silent|elev|wait|go)/.test(key);
     const go = () => { if (cut) { radioQ.length = 0; radioT = .01; } lines.forEach(l => radioQ.push(l)); if (radioT <= 0) radioT = .01; audio.hit(2600, .05, .12); };
@@ -1768,9 +1798,15 @@
     if ((radioT -= dt) > 0) return;
     const el = $('#radio'), l = radioQ.shift();
     if (!l) { el.classList.remove('on'); radioT = 0; return; }
+    let vd = 0;
+    if (l[2]) {
+      const vb = audio.vbuf[l[2]];
+      if (vb && vb.then && (l.w = (l.w || 0) + 1) < 15) { radioQ.unshift(l); radioT = .1; return; }   // まだ読みこみ中なら 1.5 秒まで待つ
+      if (vb && vb.duration) vd = audio.voice(vb);
+    }
     el.innerHTML = (l[0] ? `<b>📻 ${esc(l[0])}</b>` : '') + esc(l[1]); el.classList.add('on');
     el.classList.toggle('me', l[0] === (G.char === 'chinko' ? '珍光' : 'がたす'));
-    radioT = Math.max(2.4, l[1].length * .085);
+    radioT = vd ? Math.max(1.6, vd + .45) : Math.max(2.4, l[1].length * .085);
   }
   // 分かれ道：2 つから選ぶ（ok＝b を選んだ＝相棒を助ける）
   function choose(key, cb) {
