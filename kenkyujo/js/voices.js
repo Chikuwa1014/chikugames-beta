@@ -5,5 +5,6 @@
 (function () {
   const SY = window.SY;
   SY.VOICES = [
+    'g-start-2',
   ];
 })();
