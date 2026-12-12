@@ -1,26 +1,67 @@
-// ローポリ猫パラダイス β0.1.0 — 仮の猫（箱に近い形）と簡単な動き
-// 本番の猫モデル（glTF）は β0.2.0 で差し替える。ここでは操作を確かめるための仮モデル。
+// ローポリ猫パラダイス β0.1.1 — 自分の猫（コードで作るローポリの茶トラ）と動き
+// 企画書の体形：頭は大きめ、胴は短め、脚は短く太め、しっぽは長め、丸い大きな目。面が見える平らな陰影。
+// 部品は節（胴・頭・脚・しっぽ）ごとに 1 つのメッシュへまとめ、色は頂点色で塗る。
 (function (root) {
   var NP = root.NP = root.NP || {};
   var B = root.BABYLON;
 
+  // 色（茶トラ）
+  var COL = {
+    base: '#F2A14E', stripe: '#C8682A', cream: '#FCEBD0', pink: '#F08C9C', nose: '#E6707F',
+    dark: '#2A2630', iris: '#E9C443', white: '#FFFFFF', tip: '#B65A22'
+  };
+  function hex(h) { var c = B.Color3.FromHexString(h); return [c.r, c.g, c.b]; }
+
+  // 1 つの部品（形を作って位置を焼き込み、面ごとに色を塗る）
+  // paint(cx, cy, cz, nx, ny, nz) は面の中心と向きから色の名前を返す
+  function finish(mesh, paint) {
+    mesh.convertToFlatShadedMesh();
+    var pos = mesh.getVerticesData(B.VertexBuffer.PositionKind);
+    var nor = mesh.getVerticesData(B.VertexBuffer.NormalKind);
+    var idx = mesh.getIndices();
+    var cols = new Float32Array(pos.length / 3 * 4);
+    for (var i = 0; i < idx.length; i += 3) {
+      var a = idx[i], b = idx[i + 1], c = idx[i + 2];
+      var cx = (pos[a * 3] + pos[b * 3] + pos[c * 3]) / 3;
+      var cy = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[c * 3 + 1]) / 3;
+      var cz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3;
+      var col = hex(COL[paint(cx, cy, cz, nor[a * 3], nor[a * 3 + 1], nor[a * 3 + 2])] || COL.base);
+      [a, b, c].forEach(function (v) { cols[v * 4] = col[0]; cols[v * 4 + 1] = col[1]; cols[v * 4 + 2] = col[2]; cols[v * 4 + 3] = 1; });
+    }
+    mesh.setVerticesData(B.VertexBuffer.ColorKind, cols);
+    return mesh;
+  }
+
   NP.CatView = function (scene) {
     var self = this;
-    var mats = {};
-    function mat(name, hex) {
-      if (mats[name]) return mats[name];
-      var m = new B.StandardMaterial('cat_' + name, scene);
-      m.diffuseColor = B.Color3.FromHexString(hex); m.specularColor = B.Color3.Black();
-      m.emissiveColor = m.diffuseColor.scale(0.12);
-      return (mats[name] = m);
-    }
-    var orange = mat('orange', '#F0A04B'), cream = mat('cream', '#FBE7C6'), stripe = mat('stripe', '#C9702E');
-    var dark = mat('dark', '#2B2B33'), pink = mat('pink', '#F28B9A'), eye = mat('eye', '#E8C547');
+    var mat = new B.StandardMaterial('catMat', scene);
+    mat.diffuseColor = B.Color3.White(); mat.specularColor = B.Color3.Black();
+    mat.emissiveColor = new B.Color3(0.16, 0.14, 0.12);
+    var parts = [];   // 部品を作る → 節（TransformNode）ごとに 1 つへまとめる
 
-    function bx(name, w, h, d, x, y, z, m, parent) {
-      var b = B.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
-      b.position.set(x, y, z); b.material = m; b.parent = parent; b.isPickable = false;
-      return b;
+    function egg(name, rx, ry, rz, x, y, z, seg, paint, rot) {
+      var m = B.MeshBuilder.CreateSphere(name, { diameterX: rx * 2, diameterY: ry * 2, diameterZ: rz * 2, segments: seg || 3 }, scene);
+      m.position.set(x, y, z); if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
+      m.bakeCurrentTransformIntoVertices();
+      parts.push(finish(m, paint || function () { return 'base'; })); return m;
+    }
+    function cone(name, rb, rt, h, tess, x, y, z, rot, paint) {
+      var m = B.MeshBuilder.CreateCylinder(name, { diameterBottom: rb * 2, diameterTop: rt * 2, height: h, tessellation: tess }, scene);
+      m.position.set(x, y, z); if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
+      m.bakeCurrentTransformIntoVertices();
+      parts.push(finish(m, paint || function () { return 'base'; })); return m;
+    }
+    function disc(name, r, tess, x, y, z, yaw, pitch, color, sy) {
+      var m = B.MeshBuilder.CreateDisc(name, { radius: r, tessellation: tess, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+      m.scaling.y = sy || 1; m.rotation.set(pitch || 0, Math.PI + (yaw || 0), 0); m.position.set(x, y, z);
+      m.bakeCurrentTransformIntoVertices();
+      parts.push(finish(m, function () { return color; })); return m;
+    }
+    function group(name, parent) {   // ここまでの部品を 1 メッシュにまとめて parent に付ける
+      var m = B.Mesh.MergeMeshes(parts, true, true);
+      parts = [];
+      m.name = name; m.parent = parent; m.material = mat; m.isPickable = false;
+      return m;
     }
 
     this.root = new B.TransformNode('catRoot', scene);     // 足元（当たり判定の位置）
@@ -28,50 +69,78 @@
     this.pose = new B.TransformNode('catPose', scene); this.pose.parent = this.yawNode; // 登るときに傾ける
     this.bodyNode = new B.TransformNode('catBody', scene); this.bodyNode.parent = this.pose;
 
-    var body = this.bodyNode;
-    this.torso = bx('torso', 0.2, 0.16, 0.3, 0, 0.2, -0.02, orange, body);
-    bx('chest', 0.12, 0.1, 0.012, 0, 0.19, 0.13, cream, body);
-    bx('belly', 0.13, 0.012, 0.2, 0, 0.118, 0, cream, body);
-    for (var s = 0; s < 3; s++) bx('stripe' + s, 0.205, 0.012, 0.035, 0, 0.281, -0.12 + s * 0.08, stripe, body);
-
-    // 頭
-    this.head = new B.TransformNode('head', scene); this.head.parent = body; this.head.position.set(0, 0.29, 0.15);
-    bx('skull', 0.19, 0.155, 0.16, 0, 0.02, 0.04, orange, this.head);
-    bx('muzzle', 0.09, 0.05, 0.04, 0, -0.025, 0.13, cream, this.head);
-    bx('nose', 0.025, 0.018, 0.012, 0, -0.004, 0.152, pink, this.head);
-    bx('eyeL', 0.034, 0.042, 0.01, -0.048, 0.025, 0.121, eye, this.head);
-    bx('eyeR', 0.034, 0.042, 0.01, 0.048, 0.025, 0.121, eye, this.head);
-    bx('pupilL', 0.012, 0.036, 0.012, -0.048, 0.025, 0.124, dark, this.head);
-    bx('pupilR', 0.012, 0.036, 0.012, 0.048, 0.025, 0.124, dark, this.head);
-    bx('forehead', 0.06, 0.012, 0.03, 0, 0.098, 0.06, stripe, this.head);
-    [-1, 1].forEach(function (sd) {
-      var ear = B.MeshBuilder.CreateCylinder('ear', { diameterTop: 0, diameterBottom: 0.075, height: 0.075, tessellation: 4 }, scene);
-      ear.convertToFlatShadedMesh();
-      ear.parent = self.head; ear.position.set(sd * 0.058, 0.13, 0.03); ear.rotation.z = -sd * 0.25; ear.rotation.y = Math.PI / 4;
-      ear.material = orange; ear.isPickable = false;
-      var inner = B.MeshBuilder.CreateCylinder('earIn', { diameterTop: 0, diameterBottom: 0.04, height: 0.045, tessellation: 4 }, scene);
-      inner.convertToFlatShadedMesh();
-      inner.parent = ear; inner.position.set(0, -0.012, 0.018); inner.rotation.y = 0; inner.material = pink; inner.isPickable = false;
+    // 胴（短め・ずんぐり）。背中に縞、おなかと胸はクリーム色
+    egg('torso', 0.1, 0.088, 0.155, 0, 0.19, -0.01, 3, function (x, y, z, nx, ny) {
+      if (ny < -0.35 || (z > 0.07 && y < 0.2 && ny < 0.5)) return 'cream';
+      if (y > 0.21 && (Math.abs(z + 0.09) < 0.022 || Math.abs(z + 0.02) < 0.022 || Math.abs(z - 0.05) < 0.02)) return 'stripe';
+      return 'base';
     });
+    egg('chest', 0.075, 0.07, 0.06, 0, 0.17, 0.11, 2, function (x, y) { return y < 0.2 ? 'cream' : 'base'; });
+    egg('haunch', 0.104, 0.08, 0.09, 0, 0.18, -0.09, 2, function (x, y, z) { return y > 0.22 && Math.abs(z + 0.1) < 0.025 ? 'stripe' : 'base'; });
+    this.torso = group('catTorso', this.bodyNode);
+    this.torso.position.y = 0;
 
-    // 脚（付け根を回す）
+    // 頭（大きめ）。ほっぺがふくらみ、目は大きくて丸い
+    this.head = new B.TransformNode('head', scene); this.head.parent = this.bodyNode; this.head.position.set(0, 0.3, 0.165);
+    egg('skull', 0.112, 0.096, 0.098, 0, 0.012, 0, 3, function (x, y, z) {
+      if (y > 0.06 && z > -0.02 && (Math.abs(x) < 0.012 || Math.abs(Math.abs(x) - 0.04) < 0.013)) return 'stripe';
+      return 'base';
+    });
+    egg('cheeks', 0.122, 0.062, 0.085, 0, -0.03, 0.012, 2, function (x, y, z) { return (y < -0.05 || (z > 0.05 && Math.abs(x) < 0.06)) ? 'cream' : 'base'; });
+    egg('muzzle', 0.048, 0.032, 0.03, 0, -0.035, 0.083, 2, function () { return 'cream'; });
+    egg('nose', 0.013, 0.009, 0.008, 0, -0.016, 0.109, 1, function () { return 'nose'; });
+    cone('chin', 0.022, 0.016, 0.012, 5, 0, -0.068, 0.07, [Math.PI / 2, 0, 0], function () { return 'cream'; });
+    // 目：外側から順に 黒い縁・虹彩・瞳・光
+    [-1, 1].forEach(function (sd) {
+      var ex = sd * 0.047, ey = 0.016, ez = 0.084, yaw = sd * 0.46, pt = -0.1;
+      var fx = Math.sin(yaw), fz = Math.cos(yaw);
+      disc('eyeRim', 0.031, 10, ex, ey, ez, yaw, pt, 'dark');
+      disc('iris', 0.026, 10, ex + fx * 0.0015, ey, ez + fz * 0.0015, yaw, pt, 'iris');
+      disc('pupil', 0.015, 8, ex + fx * 0.003, ey, ez + fz * 0.003, yaw, pt, 'dark', 1.35);
+      disc('glint', 0.0075, 6, ex + fx * 0.0045 - sd * 0.006, ey + 0.01, ez + fz * 0.0045, yaw, pt, 'white');
+      // 耳（三角すい）と、内側のピンク
+      cone('ear', 0.05, 0, 0.085, 3, sd * 0.064, 0.105, -0.008, [0.08, -sd * 0.35 + Math.PI / 6, -sd * 0.32], function (x, y, z, nx, ny, nz) { return 'base'; });
+      cone('earIn', 0.028, 0, 0.055, 3, sd * 0.062, 0.097, 0.008, [0.08, -sd * 0.35 + Math.PI / 6, -sd * 0.32], function () { return 'pink'; });
+      // ひげ（3 本）
+      for (var w = 0; w < 3; w++) {
+        var bw = B.MeshBuilder.CreateBox('whisker', { width: 0.085, height: 0.0028, depth: 0.0028 }, scene);
+        bw.rotation.set(0, sd * 0.25, sd * (0.18 - w * 0.17));
+        bw.position.set(sd * 0.085, -0.03 + w * 0.006 - 0.004, 0.075);
+        bw.bakeCurrentTransformIntoVertices();
+        parts.push(finish(bw, function () { return 'white'; }));
+      }
+    });
+    group('catHead', this.head);
+
+    // 脚（短く太め）。付け根を回す
     this.legs = [];
-    [[-0.065, 0.1, 0], [0.065, 0.1, 1], [-0.065, -0.11, 2], [0.065, -0.11, 3]].forEach(function (p) {
-      var hip = new B.TransformNode('hip', scene); hip.parent = body; hip.position.set(p[0], 0.135, p[1]);
-      bx('leg', 0.055, 0.14, 0.06, 0, -0.065, 0, orange, hip);
-      bx('paw', 0.06, 0.025, 0.07, 0, -0.125, 0.008, cream, hip);
+    [[-0.058, 0.095, 0], [0.058, 0.095, 1], [-0.064, -0.1, 2], [0.064, -0.1, 3]].forEach(function (p) {
+      var hip = new B.TransformNode('hip', scene); hip.parent = self.bodyNode; hip.position.set(p[0], 0.14, p[1]);
+      var back = p[2] >= 2;
+      if (back) egg('thigh', 0.04, 0.055, 0.05, 0, -0.01, -0.005, 2);
+      cone('leg', back ? 0.032 : 0.033, back ? 0.038 : 0.037, 0.12, 6, 0, -0.065, 0);
+      egg('paw', 0.036, 0.022, 0.042, 0, -0.122, 0.01, 2, function () { return 'cream'; });
+      group('catLeg', hip);
       self.legs.push(hip);
     });
 
-    // しっぽ（3つの節）
+    // しっぽ（長め。5 つの節。先は濃い色）
     this.tail = [];
-    var parent = body, len = 0.1;
-    for (var t = 0; t < 3; t++) {
+    var parent = this.bodyNode, len = 0.068;
+    for (var t = 0; t < 5; t++) {
       var seg = new B.TransformNode('tail' + t, scene); seg.parent = parent;
-      seg.position.set(0, t === 0 ? 0.24 : 0, t === 0 ? -0.165 : -len);
-      bx('tailSeg', 0.042 - t * 0.004, 0.042 - t * 0.004, len, 0, 0, -len / 2, t === 2 ? stripe : orange, seg);
+      seg.position.set(0, t === 0 ? 0.23 : 0, t === 0 ? -0.15 : -len);
+      var r0 = 0.024 - t * 0.0025, r1 = 0.024 - (t + 1) * 0.0025;
+      cone('tailSeg', r1, r0, len + 0.008, 6, 0, 0, -len / 2, [Math.PI / 2, 0, 0], (function (tt) {
+        return function () { return tt === 4 ? 'tip' : (tt % 2 ? 'stripe' : 'base'); };
+      })(t));
+      group('catTail', seg);
       this.tail.push(seg); parent = seg;
     }
+
+    var tris = 0;
+    scene.meshes.forEach(function (m) { if (/^cat(Torso|Head|Leg|Tail)$/.test(m.name)) tris += m.getTotalIndices() / 3; });
+    this.triangles = tris;
 
     // 丸い影
     this.shadow = B.MeshBuilder.CreateDisc('catShadow', { radius: 0.22, tessellation: 12 }, scene);
@@ -136,11 +205,11 @@
     this.head.rotation.x = climbing ? 0.6 : (air ? -0.15 : 0);
 
     // しっぽ
-    var up = run ? -0.25 : (air ? 0.1 : -0.85);
+    var up = run ? 0.15 : (air ? 0.3 : 0.55);   // + で上がる
     this.tail[0].rotation.x += (up - this.tail[0].rotation.x) * Math.min(1, dt * 6);
-    for (var k = 0; k < 3; k++) {
-      this.tail[k].rotation.y = Math.sin(t * (speed > 0.2 ? 5 : 2.2) - k * 0.8) * (0.25 + k * 0.1);
-      if (k > 0) this.tail[k].rotation.x = run ? 0.1 : -0.35;
+    for (var k = 0; k < this.tail.length; k++) {
+      this.tail[k].rotation.y = Math.sin(t * (speed > 0.2 ? 5 : 2.2) - k * 0.7) * (0.16 + k * 0.06);
+      if (k > 0) this.tail[k].rotation.x = run ? 0.04 : (k < 2 ? 0.08 : 0.28);
     }
 
     // 影：足元の一番近い面に置く

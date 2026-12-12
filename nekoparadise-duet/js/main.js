@@ -1,8 +1,8 @@
-// ローポリ猫パラダイス β0.1.0 — 起動・カメラ・画面表示
+// ローポリ猫パラダイス β0.1.1 — 起動・カメラ・画面表示
 (function (root) {
   var NP = root.NP;
   var B = root.BABYLON;
-  NP.VERSION = 'β0.1.0';
+  NP.VERSION = 'β0.1.1';
 
   var params = new URLSearchParams(location.search);
   var $ = function (id) { return document.getElementById(id); };
@@ -90,7 +90,7 @@
   // ---- 毎フレーム ----
   var acc = 0, STEP = NP.CFG.STEP_DT, lastSafeMsg = 0, fpsT = 0;
   var tmpDir = new B.Vector3();
-  NP.state = { cat: cat, cam: camState, world: world, frames: 0, input: input, scene: scene, engine: engine };
+  NP.state = { cat: cat, view: view, cam: camState, world: world, frames: 0, input: input, scene: scene, engine: engine };
 
   scene.onBeforeRenderObservable.add(function () {
     var dt = Math.min(0.1, engine.getDeltaTime() / 1000);
