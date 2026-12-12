@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>抑揚を直す（サイレント夜・開発用）</title>
+<!-- 開発用のページ。どこからもリンクしない。無線の声の音の高さを文字ごとに上げ下げして、調整を書き出す。
+     書き出した調整は dev/yokuyo-apply.py で WORLD を使って声に反映する（このページで聞ける「直した音」は確認用の簡易版）。 -->
+<style>
+:root{--bg:#0d0d0c;--panel:#161614;--line:rgba(220,220,200,.16);--ink:#ECEAE0;--sub:#9A9F94;--acc:#8FD39A;--warn:#E3A35A}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 40px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:16px;margin:0;letter-spacing:.06em}
+.note{font-size:12px;color:var(--sub);line-height:1.6;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select{flex:1;min-width:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;font-size:14px}
+button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:9px 15px;font-size:14px;cursor:pointer}
+button.main{border-color:var(--acc);color:var(--acc)}
+button:disabled{opacity:.4}
+#line{font-size:15px;line-height:1.6;margin:0;padding:8px 10px;background:var(--panel);border-radius:8px}
+#line small{color:var(--sub);margin-right:6px}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;-webkit-overflow-scrolling:touch}
+canvas{display:block;touch-action:pan-x}
+#sel{font-size:14px;min-height:22px}
+#sel b{color:var(--acc)}
+textarea{width:100%;height:120px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;font-family:ui-monospace,Menlo,monospace}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--sub)}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+</style>
+</head>
+<body>
+<main>
+  <h1>抑揚を直す <span class="note">サイレント夜・無線の声（開発用）</span></h1>
+  <p class="note">文字の列を上下にドラッグすると、その文字の音の高さが変わります（半音ずつ）。文字の列をタップして ＋／－ でも変えられます。区切りの線を横にドラッグすると、文字の位置を直せます（位置は見当で置いてあるので、ずれていたら直してください）。直したら「書き出す」で出てくる文字をスレッドに送ってください。調整はこの端末に保存されます。</p>
+  <div class="row">
+    <select id="pick"></select>
+  </div>
+  <p id="line"></p>
+  <div class="legend"><span><i style="background:#666"></i>もとの高さ</span><span><i style="background:var(--acc)"></i>直した高さ</span></div>
+  <div class="wrap" id="wrap"><canvas id="cv"></canvas></div>
+  <div id="sel" class="note">文字の列をタップすると選べます。</div>
+  <div class="row">
+    <button id="minus" disabled>－ 下げる</button>
+    <button id="plus" disabled>＋ 上げる</button>
+    <button id="playO">▶ もとの音</button>
+    <button id="playN" class="main">▶ 直した音</button>
+    <button id="stop">■</button>
+  </div>
+  <div class="row">
+    <button id="reset">この行をもとにもどす</button>
+    <button id="export" class="main">書き出す</button>
+  </div>
+  <textarea id="out" hidden readonly></textarea>
+  <div class="row"><button id="copy" hidden>コピー</button></div>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const KEY = 'kenkyujo-yokuyo';
+  const PX = 260;            // 1 秒の横幅（px）
+  const H = 300, TOP = 22, BOT = 46;
+  const SEMI_PX = 12;        // 半音 1 つぶんの縦の長さ（ドラッグ）
+  let D = {}, ids = [], cur = null, sel = -1;
+  let st = {}; try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) { }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { } };
+  // 1 行の調整：{ s: [半音…], b: [[始め, 終わり]…]（区切りを動かしたときだけ） }
+  const adj = id => (st[id] = st[id] || { s: D[id].segs.map(() => 0) });
+  const segsOf = id => { const a = st[id]; return D[id].segs.map((g, k) => [g[0], a && a.b ? a.b[k][0] : g[1], a && a.b ? a.b[k][1] : g[2]]); };
+
+  let ac = null, src = null; const bufs = {};
+  const ctx = () => (ac = ac || new (window.AudioContext || window.webkitAudioContext)());
+  function load(id) {
+    if (bufs[id]) return bufs[id];
+    return (bufs[id] = fetch('base/' + id + '.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, ng) => ctx().decodeAudioData(b, ok, ng))));
+  }
+  function stop() { if (src) { try { src.stop(); } catch (_) { } src = null; } }
+  function play(buf) { stop(); const s = ctx().createBufferSource(); s.buffer = buf; s.connect(ac.destination); s.start(); src = s; }
+
+  // 試聴用の簡易な音程の変え方（遅延線を 2 本、ずらして重ねる）。高さの比を時間ごとに変える
+  function ratioAt(id) {
+    const sg = segsOf(id), a = adj(id).s, R = 0.04;   // 区切りで 40ms かけて変わる
+    return t => {
+      let v = 0;
+      for (let k = 0; k < sg.length; k++) {
+        const s0 = sg[k][1], s1 = sg[k][2];
+        if (!a[k]) continue;
+        const w = Math.max(0, Math.min(1, (t - s0 + R) / (2 * R))) * Math.max(0, Math.min(1, (s1 + R - t) / (2 * R)));
+        v += a[k] * w;
+      }
+      return Math.pow(2, v / 12);
+    };
+  }
+  function shifted(buf, id) {
+    const sr = buf.sampleRate, x = buf.getChannelData(0), n = x.length;
+    const out = ctx().createBuffer(1, n, sr), y = out.getChannelData(0);
+    const W = Math.round(sr * 0.045), r = ratioAt(id);
+    let p = 0;
+    const rd = d => { const f = d | 0, fr = d - f; return f + 1 < n && f >= 0 ? x[f] * (1 - fr) + x[f + 1] * fr : 0; };
+    for (let i = 0; i < n; i++) {
+      const q = r(i / sr);
+      p += (1 - q) / W; p -= Math.floor(p);
+      const p2 = (p + .5) % 1;
+      const g1 = Math.sin(Math.PI * p), g2 = Math.sin(Math.PI * p2);
+      y[i] = g1 * rd(i - p * W) + g2 * rd(i - p2 * W);
+    }
+    // 先頭は遅れるぶん、少し前へ詰める（だいたい W/2）
+    return out;
+  }
+
+  // 絵
+  const cv = $('#cv'), g = cv.getContext('2d');
+  const toSemi = f => 12 * Math.log2(f / 100);
+  let lo = 0, hi = 24, Wd = 600, dpr = 1;
+  function layout() {
+    const d = D[cur]; Wd = Math.max($('#wrap').clientWidth - 2, Math.ceil(d.dur * PX) + 20);
+    dpr = window.devicePixelRatio || 1;
+    cv.width = Wd * dpr; cv.height = H * dpr; cv.style.width = Wd + 'px'; cv.style.height = H + 'px';
+    const v = d.f0.filter(f => f > 0).map(toSemi);
+    lo = v.length ? Math.min(...v) - 5 : 0; hi = v.length ? Math.max(...v) + 5 : 24;
+  }
+  const X = t => 10 + t * PX, T = x => (x - 10) / PX;
+  const Y = s => TOP + (hi - s) / (hi - lo) * (H - TOP - BOT);
+  function draw() {
+    const d = D[cur], sg = segsOf(cur), a = adj(cur).s;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, H);
+    // 文字の列
+    sg.forEach((s, k) => {
+      const x0 = X(s[1]), x1 = X(s[2]);
+      g.fillStyle = k === sel ? 'rgba(143,211,154,.16)' : (k % 2 ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.06)');
+      g.fillRect(x0, TOP, x1 - x0, H - TOP - BOT);
+      g.strokeStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.moveTo(x0 + .5, TOP); g.lineTo(x0 + .5, H - BOT + 8); g.stroke();
+      g.fillStyle = k === sel ? '#8FD39A' : '#ECEAE0'; g.font = '16px "Hiragino Sans","Noto Sans JP",sans-serif'; g.textAlign = 'center';
+      g.fillText(s[0], (x0 + x1) / 2, H - BOT + 26);
+      if (a[k]) { g.fillStyle = a[k] > 0 ? '#8FD39A' : '#E3A35A'; g.font = '12px sans-serif'; g.fillText((a[k] > 0 ? '+' : '') + a[k], (x0 + x1) / 2, TOP - 6); }
+    });
+    // 高さの線
+    const r = ratioAt(cur);
+    [[false, '#666'], [true, '#8FD39A']].forEach(([mod, col]) => {
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); let on = false;
+      d.f0.forEach((f, k) => {
+        if (!(f > 0)) { on = false; return; }
+        const t = k * .01, s = toSemi(f) + (mod ? 12 * Math.log2(r(t)) : 0);
+        if (on) g.lineTo(X(t), Y(s)); else { g.moveTo(X(t), Y(s)); on = true; }
+      });
+      g.stroke();
+    });
+  }
+  function showSel() {
+    const a = adj(cur).s, sg = segsOf(cur);
+    $('#minus').disabled = $('#plus').disabled = sel < 0;
+    $('#sel').innerHTML = sel < 0 ? '文字の列をタップすると選べます。' : `「<b>${sg[sel][0]}</b>」 ${a[sel] > 0 ? '+' : ''}${a[sel]} 半音`;
+  }
+  function open(id) {
+    stop(); cur = id; sel = -1; const d = D[id];
+    $('#line').innerHTML = `<small>${id}【${d.who}】</small>${d.text}`;
+    layout(); draw(); showSel(); load(id);
+    try { localStorage.setItem(KEY + '-cur', id); } catch (_) { }
+  }
+  function refreshPick() {
+    const v = $('#pick').value;
+    $('#pick').innerHTML = ids.map(id => { const e = st[id] && (st[id].s.some(z => z) || st[id].b); return `<option value="${id}">${e ? '● ' : ''}${id}　${D[id].text}</option>`; }).join('');
+    $('#pick').value = v || cur;
+  }
+  function changed() { save(); draw(); showSel(); refreshPick(); }
+
+  // 操作：縦にドラッグ＝高さ、区切りの線の近くを横にドラッグ＝位置
+  let drag = null;
+  const segAt = x => segsOf(cur).findIndex(s => x >= X(s[1]) && x < X(s[2]));
+  cv.addEventListener('pointerdown', e => {
+    const rc = cv.getBoundingClientRect(), x = e.clientX - rc.left, sg = segsOf(cur);
+    const bi = sg.findIndex((s, k) => k > 0 && Math.abs(X(s[1]) - x) < 9);
+    if (bi > 0) { drag = { kind: 'edge', k: bi, x0: e.clientX }; }
+    else {
+      const k = segAt(x); if (k < 0) return;
+      sel = k; drag = { kind: 'pitch', k, y0: e.clientY, v0: adj(cur).s[k] }; showSel(); draw();
+    }
+    try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (drag.kind === 'pitch') {
+      const v = Math.max(-8, Math.min(8, drag.v0 + Math.round((drag.y0 - e.clientY) / SEMI_PX)));
+      const a = adj(cur).s; if (a[drag.k] !== v) { a[drag.k] = v; changed(); }
+    } else {
+      const rc = cv.getBoundingClientRect(), t = T(e.clientX - rc.left);
+      const A = adj(cur); if (!A.b) A.b = segsOf(cur).map(s => [s[1], s[2]]);
+      const k = drag.k, lo2 = A.b[k - 1][0] + .03, hi2 = A.b[k][1] - .03;
+      const v = Math.max(lo2, Math.min(hi2, Math.round(t * 100) / 100));
+      if (A.b[k - 1][1] === A.b[k][0]) A.b[k - 1][1] = v;   // くっついている区切りはいっしょに動かす
+      A.b[k][0] = v; changed();
+    }
+  });
+  const up = () => { drag = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  const bump = dv => { if (sel < 0) return; const a = adj(cur).s; a[sel] = Math.max(-8, Math.min(8, a[sel] + dv)); changed(); };
+  $('#plus').onclick = () => bump(1); $('#minus').onclick = () => bump(-1);
+  $('#pick').onchange = e => open(e.target.value);
+  $('#playO').onclick = () => load(cur).then(play);
+  $('#playN').onclick = () => { const id = cur; load(id).then(b => play(adj(id).s.some(z => z) ? shifted(b, id) : b)); };
+  $('#stop').onclick = stop;
+  $('#reset').onclick = () => { delete st[cur]; changed(); };
+  $('#export').onclick = () => {
+    const o = {};
+    Object.keys(st).forEach(id => { const a = st[id]; if (D[id] && (a.s.some(z => z) || a.b)) o[id] = a.b ? { s: a.s, b: a.b } : { s: a.s }; });
+    const txt = 'よくよう ' + JSON.stringify(o);
+    $('#out').hidden = false; $('#copy').hidden = false; $('#out').value = Object.keys(o).length ? txt : '（直した行はまだありません）';
+  };
+  $('#copy').onclick = () => { const t = $('#out'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (_) { document.execCommand('copy'); } $('#copy').textContent = 'コピーしました'; setTimeout(() => { $('#copy').textContent = 'コピー'; }, 1500); };
+  addEventListener('resize', () => { if (cur) { layout(); draw(); } });
+
+  fetch('data.json?v=' + Date.now()).then(r => r.json()).then(d => {
+    D = d; ids = Object.keys(d).sort();
+    // 台本の順に近づける（がたすモード → 珍光モード）
+    ids.sort((a, b) => (a[0] === b[0] ? 0 : a[0] === 'g' ? -1 : 1));
+    let c = null; try { c = localStorage.getItem(KEY + '-cur'); } catch (_) { }
+    cur = D[c] ? c : (D['g-fuse-1'] ? 'g-fuse-1' : ids[0]);
+    refreshPick(); open(cur);
+  });
+})();
+</script>
+</body>
+</html>
