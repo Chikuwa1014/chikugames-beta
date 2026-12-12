@@ -924,8 +924,43 @@
       const ng = ac.createGain(), end = t + buf.duration;
       ng.gain.setValueAtTime(0, t - .05); ng.gain.linearRampToValueAtTime(.05, t); ng.gain.setValueAtTime(.05, end); ng.gain.linearRampToValueAtTime(0, end + .12);
       n.connect(nf).connect(ng).connect(this.out); n.start(t - .05); n.stop(end + .15);
+      this.bgmDuck(buf.duration + .2);
       this.hit(2600, .05, .14); setTimeout(() => this.hit(1800, .06, .16), (buf.duration + .1) * 1000);   // プツッ（始め・終わり）
       return buf.duration + .1;
+    },
+    // BGM（β0.11.0。開発者が作った曲 assets/bgm/shadowed-dread.mp3、90 秒・72BPM・13.333 秒で 1 区切り）
+    // calm＝落ち着いた所（0 秒から流し、13.333〜40 秒をくり返す）、chase＝見つかった（53.333〜80 秒の盛り上がりをくり返す）、
+    // over＝捕まった（80 秒からの終わりを 1 回）、off＝消す。切りかえは重ねて入れかえる。区切りの秒は SY.T.bgm。
+    bgmBuf: null, bgmCur: null, bgmMode: 'off', bgmWant: null,
+    bgm(mode) {
+      const ac = this.ac; if (!ac) return;
+      if (!this.bgmBuf) {
+        this.bgmWant = mode;
+        if (!this.bgmLoad) this.bgmLoad = fetch('assets/bgm/shadowed-dread.mp3').then(r => r.arrayBuffer())
+          .then(b => new Promise((ok, ng) => ac.decodeAudioData(b, ok, ng)))
+          .then(buf => { this.bgmBuf = buf; const w = this.bgmWant; this.bgmWant = null; if (w) this.bgm(w); }).catch(() => { });
+        return;
+      }
+      if (mode === this.bgmMode) return;
+      const B = T.bgm, t = ac.currentTime, first = this.bgmMode === 'off' && !this.bgmUsed;
+      const fadeOut = mode === 'over' ? .25 : mode === 'chase' ? 1.2 : 3;
+      if (this.bgmCur) { const c = this.bgmCur; c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(c.g.gain.value, t); c.g.gain.linearRampToValueAtTime(0, t + fadeOut); c.s.stop(t + fadeOut + .05); this.bgmCur = null; }
+      this.bgmMode = mode; if (mode === 'off') return;
+      this.bgmUsed = true;
+      const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = this.bgmBuf;
+      let at = 0, fadeIn = .05;
+      if (mode === 'calm') { s.loop = true; s.loopStart = B.calm[0]; s.loopEnd = B.calm[1]; at = first ? 0 : B.calm[0]; fadeIn = first ? .05 : 3; }
+      else if (mode === 'chase') { s.loop = true; s.loopStart = B.chase[0]; s.loopEnd = B.chase[1]; at = B.chase[0]; fadeIn = .4; }
+      else at = B.over;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(B.vol, t + fadeIn);
+      s.connect(g).connect(this.out); s.start(t, at);
+      this.bgmCur = { s, g };
+    },
+    bgmDuck(sec) {   // 無線の声のあいだ、BGM を少し下げる
+      const c = this.bgmCur, ac = this.ac; if (!c || !ac || this.bgmMode === 'over') return;
+      const t = ac.currentTime, v = T.bgm.vol;
+      c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(c.g.gain.value, t);
+      c.g.gain.linearRampToValueAtTime(v * T.bgm.duck, t + .3); c.g.gain.setValueAtTime(v * T.bgm.duck, t + sec); c.g.gain.linearRampToValueAtTime(v, t + sec + .8);
     },
     mute(m) { this.muted = m; CG.ls.set(KEY_MUTE, m ? '1' : '0'); if (this.out) this.out.gain.value = m ? 0 : .8; },
     hit(freq, dur, vol, pan = 0) {
@@ -1340,7 +1375,7 @@
   const fmt = t => { t = Math.floor(t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
   function endGame(type, ed) {
     if (G.ended) return;
-    G.ended = true; pause(true); audio.siren(false);
+    G.ended = true; pause(true); audio.siren(false); audio.bgm(type === 'caught' ? 'over' : 'off');
     const tm = fmt(G.t), clear = type === 'clear', caught = type === 'caught';
     if (!caught) CG.ls.del(KEY_SAVE);   // 脱出・あきらめたら、セーブは消す（捕まったときは残して、やり直せるように）
     $('#endRetry').hidden = !(caught && CG.ls.getJSON(KEY_SAVE));
@@ -1688,6 +1723,8 @@
     const target = near ? Math.max(0, 1 - E.dist / 13) * (E.state === 'chase' ? 1 : .5) : 0;
     G.danger += (target - G.danger) * Math.min(1, dt * 2.5);
     const dg = G.danger;
+    // BGM：見つかって追われている（chase）・探されている（search）あいだは盛り上がり、巡回にもどったら落ち着いた所へ
+    if (!G.ended && !G.caught) audio.bgm(near && (E.state === 'chase' || E.state === 'search') ? 'chase' : 'calm');
     audio.drone(); if (audio.dr) audio.dr.gain.setTargetAtTime(dg * .16 + (E.on ? .03 : 0), audio.ac.currentTime, .3);
     if (E.on && dg > .05) { hbT -= dt * (.9 + dg * 2.4); if (hbT <= 0) { hbT = 1; audio.thump(.12 + dg * .5); G.shake = Math.max(G.shake, dg * .3); } }
     G.amb -= dt;
