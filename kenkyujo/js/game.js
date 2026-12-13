@@ -970,11 +970,13 @@
 
   /* ---------- 音（効果音のファイル＋Web Audio の合成。BGM・無線の声はファイル） ---------- */
   const SE_NAMES = ['step1', 'step2', 'step3', 'estep', 'door', 'locked', 'pickup', 'bang', 'scrape', 'whisper', 'growl', 'sting', 'heart', 'siren', 'mist',
-    'power', 'blackout', 'flicker', 'click', 'locker', 'bash', 'burst', 'glass', 'elevator', 'stairs', 'caught', 'shatter', 'shelf', 'safe', 'bucket', 'creak', 'ice', 'drawer', 'flies'];
+    'power', 'blackout', 'flicker', 'click', 'locker', 'bash', 'burst', 'glass', 'elevator', 'stairs', 'caught', 'shatter', 'shelf', 'safe', 'bucket', 'creak', 'ice', 'drawer', 'flies',
+    'tap', 'keybeep', 'keyok', 'keyng', 'button', 'equip', 'radio', 'choice', 'batwarn', 'clear', 'fail', 'waitend'];
   // それぞれの基本の大きさ（ファイルは同じ大きさにそろえてあるので、ここで場面に合わせる）
   const SE_VOL = { step1: .28, step2: .28, step3: .28, estep: .7, door: .55, locked: .5, pickup: .45, bang: .7, scrape: .55, whisper: .5, growl: .75, sting: .6,
     heart: .7, siren: .22, mist: .35, power: .55, blackout: .6, flicker: .4, click: .4, locker: .5, bash: .75, burst: .8, glass: .7, elevator: .5,
-    stairs: .5, caught: .8, shatter: .6, shelf: .6, safe: .55, bucket: .5, creak: .45, ice: .55, drawer: .5 };
+    stairs: .5, caught: .8, shatter: .6, shelf: .6, safe: .55, bucket: .5, creak: .45, ice: .55, drawer: .5,
+    tap: .35, keybeep: .3, keyok: .4, keyng: .45, button: .5, equip: .4, radio: .3, choice: .3, batwarn: .35, clear: .55, fail: .6, waitend: .55 };
   const audio = SY.audio = {
     // 音の流れ：効果音 out・BGM bus.bgm・声 bus.voice・うなり bus.hum → 全体 master → スピーカー（β0.11.1。大きさは設定の画面で変える）
     ac: null, out: null, master: null, bus: {}, muted: CG.ls.get(KEY_MUTE, '0') === '1',
@@ -1272,7 +1274,7 @@
       if (d.open) return say(SY.TEXTS.doorOpen);
       const ck = G.char === 'chinko';
       // 2人のモードで変わる扉（β0.8.0）：珍光は古い扉に体当たり。相棒の部屋の扉は電子ロック
-      if (info.code === 'clean') { audio.hit(1500, .05, .15); return openKeypad('クリーンルーム：暗証番号', SY.CLEAN_CODE, () => { openDoor('J'); say('ピッ――「認証しました」。クリーンルームの扉が開いた。'); }, 'ブー。「暗証番号がちがいます」'); }
+      if (info.code === 'clean') { (audio.se('keybeep') || audio.hit(1500, .05, .15)); return openKeypad('クリーンルーム：暗証番号', SY.CLEAN_CODE, () => { openDoor('J'); say('ピッ――「認証しました」。クリーンルームの扉が開いた。'); }, 'ブー。「暗証番号がちがいます」'); }
       if (aim.door === 'H' && ck) return bash('H');
       if (aim.door === 'B' && ck) return bash('B');
       if (aim.door === 'A' && ck) { seLocked(); return say('監禁部屋の扉。電子ロックだ。……中から、がたすのくしゃみが聞こえる。'); }
@@ -1304,32 +1306,32 @@
     if (k === 'decon') {
       if (F.decon) return say(SY.TEXTS.deconDone);
       if (G.deconT > 0) return say(SY.TEXTS.deconBusy);
-      audio.hit(900, .1, .3); say(SY.TEXTS.deconRun, 4); G.deconT = 9; audio.mist(9);
+      (audio.se('button') || audio.hit(900, .1, .3)); say(SY.TEXTS.deconRun, 4); G.deconT = 9; audio.mist(9);
       return;
     }
     if (k === 'pod') {
       F.pod = (F.pod || 0) + 1;
       if (has('card-1')) return say(SY.TEXTS.pod3);
-      if (F.pod < 2) { audio.hit(900, .08, .2); return say(SY.TEXTS.pod1); }
+      if (F.pod < 2) { (audio.se('tap') || audio.hit(900, .08, .2)); return say(SY.TEXTS.pod1); }
       say(SY.TEXTS.pod2); if (!audio.se('ice')) { audio.hit(1800, .15, .5); audio.hit(400, .3, .3); }
       return setTimeout(() => { give('card-1'); setTimeout(() => { audio.sting(.45); G.flick = .8; say('――いま、凍った目が、こちらを見た。', 3); }, 2600); }, 1200);
     }
     if (k === 'podEmpty') return hide();
     if (k === 'terminal') {
       if (F.unlock) return say(SY.TEXTS.termDone);
-      audio.hit(1500, .05, .15); return openKeypad('端末：非常用暗証番号', SY.TERM_CODE, () => {
+      (audio.se('keybeep') || audio.hit(1500, .05, .15)); return openKeypad('端末：非常用暗証番号', SY.TERM_CODE, () => {
         F.unlock = true; if (doors.F.led) doors.F.led.forEach(l => { l.material = lampGreenM; });
-        audio.tone(800, 1200, .3, .1); say(SY.TEXTS.termOk, 4); saveGame();
+        say(SY.TEXTS.termOk, 4); saveGame();
       }, SY.TEXTS.termNg);
     }
     if (k === 'rack') {
-      audio.hit(900, .08, .2);
+      (audio.se('tap') || audio.hit(900, .08, .2));
       return say(`ラック ${aim.n}。点滅していない赤いランプを数えた。……${SY.RACK_RED[aim.n - 1]}つ。`, 4);
     }
     if (k === 'bucket') {
       F.bucket = (F.bucket || 0) + 1;
       if (has('key-cell')) return say(SY.TEXTS.bucketEmpty);
-      if (F.bucket < 2) { audio.hit(900, .08, .2); return say(SY.TEXTS.bucket); }
+      if (F.bucket < 2) { (audio.se('tap') || audio.hit(900, .08, .2)); return say(SY.TEXTS.bucket); }
       say(SY.TEXTS.bucket2); if (!audio.se('bucket')) audio.hit(600, .5, .3);
       return setTimeout(() => give('key-cell'), 1200);
     }
@@ -1342,7 +1344,7 @@
     if (k === 'safe') {
       if (has('key-tank')) return say(SY.TEXTS.safeEmpty);
       if (G.char === 'chinko' && F.radio && !F.t_safe) { F.t_safe = 1; talk('safe'); }
-      audio.hit(900, .08, .2); return openKeypad('金庫', SY.SAFE_CODE, () => {
+      (audio.se('tap') || audio.hit(900, .08, .2)); return openKeypad('金庫', SY.SAFE_CODE, () => {
         setSafeLamp(true); if (!audio.se('safe')) audio.hit(500, .3, .4); say(SY.TEXTS.safeOpen); setTimeout(() => give('key-tank'), 900);
       }, SY.TEXTS.safeWrong);
     }
@@ -1350,11 +1352,11 @@
       if (F.power || F.bypass) return say(SY.TEXTS.panelOn);
       if (F.gaveFuse) {
         if (G.char === 'chinko') return say(SY.TEXTS.panelGave);
-        if (G.bat < T.batBypass) { audio.hit(900, .08, .2); return say(SY.TEXTS.panelBatLow); }
+        if (G.bat < T.batBypass) { (audio.se('tap') || audio.hit(900, .08, .2)); return say(SY.TEXTS.panelBatLow); }
         G.bat -= T.batBypass; F.bypass = true; exitLamp.material = lampGreenM; if (!audio.se('power')) { audio.tone(60, 120, 1.2, .18); audio.hit(1200, .1, .3); }
         saveGame(); return say(SY.TEXTS.panelBat, 4.5);
       }
-      if (!has('fuse')) { audio.hit(900, .08, .2); return say(SY.TEXTS.panel); }
+      if (!has('fuse')) { (audio.se('tap') || audio.hit(900, .08, .2)); return say(SY.TEXTS.panel); }
       const pn = partner();
       return choose('fuse', ok => {
         G.inv = G.inv.filter(i => i !== 'fuse'); panelLamp.material = lampGreenM; if (!audio.se('power')) { audio.tone(60, 120, 1.6, .2); audio.hit(300, .5, .4); }
@@ -1364,10 +1366,10 @@
       });
     }
     // 地下1階・地上1階のしかけ（β0.9.0）
-    if (k === 'exhibit') { audio.hit(900, .08, .2); return say(SY.TEXTS['exhibit' + aim.n], 4.5); }
+    if (k === 'exhibit') { (audio.se('tap') || audio.hit(900, .08, .2)); return say(SY.TEXTS['exhibit' + aim.n], 4.5); }
     if (k === 'armCtl') {
       if (F.armDone) return say(SY.TEXTS.armDone);
-      if (!has('armkey')) { audio.hit(900, .08, .2); return say(SY.TEXTS.armCtl); }
+      if (!has('armkey')) { (audio.se('tap') || audio.hit(900, .08, .2)); return say(SY.TEXTS.armCtl); }
       F.armDone = true; armSmash(false); say(SY.TEXTS.armGo, 4.5); makeNoise(); saveGame(); return;
     }
     if (k === 'acase') return say(F.armDone ? SY.TEXTS.acaseBroken : SY.TEXTS.acase);
@@ -1393,7 +1395,7 @@
       F.shelf = true; if (!audio.se('shelf')) { audio.hit(160, .6, .6); audio.tone(90, 50, .8, .15); } G.shake = .6; makeNoise();
       moveShelf(); say(SY.TEXTS.heavyPush); saveGame(); return;
     }
-    audio.hit(900, .08, .2);
+    (audio.se('tap') || audio.hit(900, .08, .2));
     say(SY.TEXTS[k] || '……');
   }
 
@@ -1403,14 +1405,14 @@
   function openKeypad(title, answer, ok, ng) { kp = { answer, ok, ng }; $('#kpTitle').textContent = title; pause(true); code = ''; showCode(); $('#kpMsg').textContent = ''; $('#keypad').hidden = false; }
   function closeKeypad() { $('#keypad').hidden = true; pause(false); }
   function kpPress(d) {
-    audio.hit(1200, .05, .15);
+    (audio.se('keybeep') || audio.hit(1200, .05, .15));
     if (d === 'c') code = ''; else if (code.length < 4) code += d;
     showCode(); $('#kpMsg').textContent = '';
   }
   function kpEnter() {
     if (code.length < 4) return;
-    if (code === kp.answer) { closeKeypad(); audio.tone(500, 900, .3, .1); kp.ok(); }
-    else { audio.hit(300, .3, .4); $('#kpMsg').textContent = kp.ng; code = ''; showCode(); }
+    if (code === kp.answer) { closeKeypad(); (audio.se('keyok') || audio.tone(500, 900, .3, .1)); kp.ok(); }
+    else { (audio.se('keyng') || audio.hit(300, .3, .4)); $('#kpMsg').textContent = kp.ng; code = ''; showCode(); }
   }
   $('#kpPad').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) kpPress(b.dataset.k); });
   $('#kpOk').addEventListener('click', kpEnter);
@@ -1480,7 +1482,7 @@
   function closeAll() { $('#bag').hidden = true; $('#memo').hidden = true; $('#snd').hidden = true; if (!G.ended) pause(false); }
   $('#bBag').addEventListener('click', () => { if (G.running) openBag(); });
   $('#bagBody').addEventListener('click', e => {
-    const q = e.target.closest('[data-eq]'); if (q) { const [sl, k] = q.dataset.eq.split(':'); setEquip(sl, k); audio.hit(700, .06, .2); saveGame(); return openBag(); }
+    const q = e.target.closest('[data-eq]'); if (q) { const [sl, k] = q.dataset.eq.split(':'); setEquip(sl, k); (audio.se('equip') || audio.hit(700, .06, .2)); saveGame(); return openBag(); }
     const b = e.target.closest('[data-memo]'); if (b) { $('#bag').hidden = true; openMemo(b.dataset.memo); return; }
     if (e.target.closest('[data-hint]')) { const o = objective(); if (o) G.hintN[o.id] = Math.min(o.hints.length, Math.max(G.hintN[o.id] || 0, G.hintStart || 0) + 1); return openBag(); }
     if (e.target.closest('[data-giveup]')) { if (!G.giveSure) { G.giveSure = true; return openBag(); } $('#bag').hidden = true; endGame('giveup'); }
@@ -1525,7 +1527,7 @@
     const msg = clear ? `サイレント夜の研究施設から ${tm} で脱出した……！${en ? `（END ${ed.key}「${en.title}」）` : ''}` : caught ? `サイレント夜の地下で ${tm} 生き延びたけど、ちくわ君に捕まった……` : `サイレント夜の地下で ${tm} 生き延びた……`;
     $('#endShare').onclick = () => CG.share.open({ msg, tags: ['サイレント夜'], url: CG.pageUrl() });
     $('#end').hidden = false; $('#hud').hidden = true;
-    if (!caught) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
+    if (!caught && !audio.se(clear ? 'clear' : 'fail')) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
   }
   $('#endAgain').addEventListener('click', () => { CG.ls.del(KEY_SAVE); location.reload(); });
   // 捕まったら、保存した所からやり直す（広告での復活は、広告を出すと決まってからここに入れる）
@@ -1842,7 +1844,7 @@
     const w = Math.round(G.bat) + '%'; if (batBar.style.width !== w) { batBar.style.width = w; $('#bat').classList.toggle('low', G.bat < BT.low); }
     const lv = G.bat <= 0 ? 3 : G.bat < BT.empty ? 2 : G.bat < BT.low ? 1 : 0;
     if (lv > G.batWarn) {
-      G.batWarn = lv; audio.hit(1400, .05, .2);
+      G.batWarn = lv; (audio.se('batwarn') || audio.hit(1400, .05, .2));
       say(['', '懐中電灯の光が、弱くなってきた。電池を探さないと。', '電池が、もうほとんどない……！', '……電池が切れた。光が、ほとんど届かない。'][lv], 4);
       if (lv === 3) { G.flick = 1.2; audio.sting(.35); }
     }
@@ -1966,7 +1968,7 @@
     lines = lines.map((l, i) => { const id = vp + '-' + vkey + '-' + (i + 1), has = vs.indexOf(id) >= 0; if (has) audio.vload(id); return [l[0], l[1], has ? id : null]; });
     // 出来事への返事は、話の途中でも割りこむ（前の話の残りは捨てる）
     const cut = /^(bash|gave|kept|key|decoy|silent|elev|wait|go)/.test(key);
-    const go = () => { if (cut) { radioQ.length = 0; radioT = .01; } lines.forEach(l => radioQ.push(l)); if (radioT <= 0) radioT = .01; audio.hit(2600, .05, .12); };
+    const go = () => { if (cut) { radioQ.length = 0; radioT = .01; } lines.forEach(l => radioQ.push(l)); if (radioT <= 0) radioT = .01; (audio.se('radio') || audio.hit(2600, .05, .12)); };
     delay ? setTimeout(go, delay) : go();
   }
   function updateRadio(dt) {
@@ -1990,7 +1992,7 @@
     pause(true); G.choosing = true;
     $('#chTitle').textContent = f(ch.title); $('#chA').textContent = f(ch.a); $('#chB').textContent = f(ch.b);
     $('#choice').hidden = false;
-    const done = v => { $('#choice').hidden = true; G.choosing = false; $('#chA').onclick = $('#chB').onclick = null; pause(false); audio.hit(800, .08, .25); cb(v); };
+    const done = v => { $('#choice').hidden = true; G.choosing = false; $('#chA').onclick = $('#chB').onclick = null; pause(false); (audio.se('choice') || audio.hit(800, .08, .25)); cb(v); };
     $('#chA').onclick = () => done(false); $('#chB').onclick = () => done(true);
   }
   // 大きな音：ちくわ君が同じ階にいれば、その場所を探しに来る
@@ -2043,7 +2045,7 @@
     const inEl = player.position.z < -(51 * C - .2);
     if (inEl) G.waitT -= dt;
     $('#msg').textContent = inEl ? `${partner()}を待っている……あと ${Math.ceil(G.waitT)} 秒` : '非常口の外で待とう。'; msgTimer = .3;
-    if (G.waitT <= 0) { G.waitT = 0; audio.hit(400, .4, .6); finish(); }
+    if (G.waitT <= 0) { G.waitT = 0; (audio.se('waitend') || audio.hit(400, .4, .6)); finish(); }
   }
   // エンディングを決めて、終わりの画面へ
   const KEY_ENDS = 'kenkyujo-ends';

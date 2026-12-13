@@ -1,35 +1,49 @@
 # 効果音の一覧（ElevenLabs の効果音生成で作る）。名前|秒|英語の説明。sh dev/se.sh で作り直せる
-step1|0.5|single footstep on gritty concrete floor, sneaker, close, dry, no reverb
-step2|0.5|single soft footstep on dusty concrete floor, shoe scuff, close, dry
-step3|0.5|single footstep on concrete with tiny debris crunch, close, dry
-estep|0.8|heavy wet squelching monster footstep on concrete, fleshy, slimy, distant
-door|1.6|heavy old metal door creaking open slowly, rusty hinge squeal, underground facility
-locked|0.7|rattling a locked metal door handle, clunk, door does not open
-pickup|0.6|picking up a small metal object, short pocket rustle
-bang|1.4|distant loud metal bang echoing in an empty underground concrete corridor
-scrape|1.8|claws slowly scratching on a metal wall from the other side, creepy
-whisper|2.5|faint unintelligible eerie whispering voices, horror ambience
-growl|1.6|deep wet guttural monster growl, horror creature, close
-sting|1.6|horror jump scare stinger, sharp dissonant string screech hit
-heart|0.7|single heartbeat thump, deep low lub dub, close
-siren|4|industrial facility emergency alarm siren, rising wailing tone, loopable
-mist|4|pressurized gas spray hiss from nozzles, decontamination shower mist
-power|1.8|heavy electrical breaker switch thrown, power surges on, electric hum rising
-blackout|1.4|power failure, electricity cuts out, hum winding down, lights shutting off
-flicker|0.6|fluorescent light tube buzzing and flickering with electric crackle
-click|0.5|flashlight button click, small plastic switch
-locker|0.9|getting inside a narrow metal locker and closing its door quietly, metallic clank
-bash|1|heavy shoulder slam against a metal door, loud thud, door shakes
-burst|1.2|metal door bursts open after being forced, loud crash and hinge snap
-glass|1.2|large glass display case smashing and shattering
-elevator|2.5|old freight elevator motor hum while moving, ending with an arrival ding
-stairs|1.8|footsteps quickly climbing metal stairs
-caught|1.2|violent grab and body impact, flesh hit, horror attack
-shatter|1|ceramic charm amulet cracking and shattering into pieces, magical
-shelf|1.4|pushing a heavy metal shelf, loud scrape across concrete floor
-safe|1|old safe door lock mechanism clunk and heavy door unlatching
-bucket|0.8|metal bucket rattling and clanking when moved
-creak|0.8|bed frame creaking under body weight, metal springs
-ice|1.2|ice cracking and breaking, frozen glass pod cracking
-drawer|0.7|wooden desk drawer sliding open
-flies|4|swarm of flies buzzing around rotting meat, close, continuous, loopable
+# 2026-12-13（β0.16.0）：初期の暫定版を、場面がはっきりわかる説明で作り直した。どれも「現実の録音らしく・音楽なし」
+step1|0.5|one single footstep, sneaker heel on dusty concrete floor, quiet indoor room, close mic, realistic foley, no reverb tail
+step2|0.5|one single soft footstep, rubber sole scuffing gritty concrete, close mic, realistic foley
+step3|0.5|one single footstep on concrete crunching small grit and broken glass, close mic, realistic foley
+estep|0.9|one heavy wet footstep of a large fleshy creature on concrete floor, slimy squelch and dull thud, in a long hallway, realistic
+door|1.8|old heavy steel fire door being pushed open, rusty hinge long creak, latch release click at start, concrete corridor, realistic
+locked|0.8|trying a locked steel door: lever handle pushed down twice, metal latch rattles and clunks, door does not open, realistic foley
+pickup|0.6|picking up a small metal key from a table and putting it in a jacket pocket, cloth rustle, realistic foley
+bang|1.6|one loud metal bang far away in an empty underground concrete building, like a heavy pipe falling, long echo, realistic
+scrape|2|long fingernails slowly scratching across a metal wall from the other side, muffled, creepy, realistic
+whisper|2.5|faint breathy whispering of an unseen person very close to the ear, words not understandable, horror, no music
+growl|1.6|low wet guttural growl of a large creature in a dark room, breathy and fleshy, close, realistic, no music
+sting|1.6|horror movie jump scare hit: sudden sharp dissonant violin screech with a low boom, short
+heart|0.8|single human heartbeat, lub dub, deep and muffled, close to the chest
+siren|4|old industrial facility emergency alarm, electric bell siren wailing up and down, inside concrete building, loopable
+mist|4|decontamination shower: pressurized disinfectant mist spraying from many ceiling nozzles, steady hiss, small tiled room
+power|2|throwing a large electrical breaker lever on a distribution panel: heavy clunk, then fluorescent lights ticking on and building hum starting
+blackout|2.5|sudden power outage in an underground facility: a loud heavy electrical breaker clunk, the steady fluorescent light hum abruptly stops, a few ceiling light tubes tick and ping as they cool, then dead silence. realistic, no music, no whoosh
+flicker|0.8|a failing fluorescent ceiling light tube flickering: rapid electrical buzz, crackle and ticking starter, realistic
+click|0.5|pressing the rubber button of a small LED flashlight, one short plastic click, close
+locker|1|squeezing into a narrow steel locker and pulling its thin metal door shut quietly, sheet metal clank, realistic foley
+bash|1|large man ramming his shoulder into a steel door, loud body thud and metal shake, realistic
+burst|1.3|steel door forced open, lock breaks with a loud crack and the door slams into the wall, realistic
+glass|1.3|large glass display case shattering, glass pieces falling on a hard floor, realistic
+elevator|3|old freight elevator: motor whine and cables while moving, slows down and stops, then one soft arrival chime
+stairs|2|several quick footsteps climbing steel emergency stairs in a stairwell, metallic echo
+caught|1.2|monster violently grabs a person: heavy body impact, wet flesh hit and a short choked gasp, horror
+shatter|1|small ceramic charm cracking in half and shattering into pieces, with a faint glassy shimmer
+shelf|1.5|pushing a heavy steel shelf across a concrete floor, long loud scrape and rattle of the items on it
+safe|1.2|old office safe: combination lock click and heavy steel door unlatching and swinging open
+bucket|0.8|knocking over a tin bucket on a concrete floor, metal clank and rattle
+creak|0.9|old metal hospital bed creaking under body weight, springs squeaking
+ice|1.2|thick frost and ice cracking off a frozen glass capsule lid, brittle crunching
+drawer|0.8|metal office desk drawer sliding open on old rails, rattle of pens inside
+flies|4|swarm of house flies buzzing around rotting meat, close and continuous, loopable
+# 2026-12-13（β0.16.0）：それまで合成のピッ・ブーで鳴らしていた所
+tap|0.5|tapping lightly on a metal surface with a fingertip, one short dull tick, close, realistic
+keybeep|0.5|one short beep of a digital keypad button press on a security door panel, electronic, clean
+keyok|0.7|security keypad accepts the code: two short rising electronic beeps and a magnetic lock click
+keyng|0.7|security keypad rejects the code: one low harsh electronic error buzzer
+button|0.6|pressing a big industrial push button on a control panel, heavy plastic click, mechanical
+equip|0.6|changing clothes quickly: fabric rustle and a small zipper pull, close foley
+radio|0.6|walkie-talkie squelch: short burst of radio static as the talk button is pressed, close
+choice|0.5|soft muted click of a mechanical switch, short and quiet
+batwarn|0.6|small electronic low battery warning: two weak descending beeps from a cheap device
+clear|3|escaping outside at dawn: heavy door opens to the open air, wind and distant birds, a calm relieved moment, no music
+fail|2.5|horror game over: low reverberating boom and a fading dark drone, no melody
+waitend|1.2|old wall clock ticking stops with a heavy final clunk, realistic
