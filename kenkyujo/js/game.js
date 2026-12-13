@@ -82,13 +82,37 @@
   /* ---------- 床・天井・壁（マップの文字から作る） ---------- */
   const casters = [], targets = [];
   const C = T.cell, ROWS = SY.MAP.length, COLS = SY.MAP[0].length;
-  const ground = B.MeshBuilder.CreateGround('ground', { width: COLS * C, height: ROWS * C }, scene);
-  ground.position.set(COLS * C / 2, 0, -ROWS * C / 2);
-  floorTex.uScale = COLS; floorTex.vScale = ROWS;
+  // 床・天井の穴（階段室）：長方形（xa＜xb・za＜zb。za が南）。地上1階の階段室は床に穴（下りの階段）、地下1階の階段室は天井が吹き抜け
+  const HOLE_F1 = [{ xa: 2, xb: 4.85, za: -82, zb: -78 }];
+  const HOLE_B1 = [{ xa: 26, xb: 30, za: -74, zb: -72 }, { xa: 26, xb: 28, za: -72, zb: -70 }];   // 地下1階：階段 1 の上の天井は残す（蛍光灯）
+  function cutRect(rs, hs) {   // 長方形の列 rs から、穴 hs をくりぬく
+    let out = rs;
+    for (const h of hs || []) {
+      const nx = [];
+      for (const r of out) {
+        if (h.xb <= r.xa || h.xa >= r.xb || h.zb <= r.za || h.za >= r.zb) { nx.push(r); continue; }
+        const x0 = Math.max(h.xa, r.xa), x1 = Math.min(h.xb, r.xb), z0 = Math.max(h.za, r.za), z1 = Math.min(h.zb, r.zb);
+        if (z1 < r.zb) nx.push({ xa: r.xa, xb: r.xb, za: z1, zb: r.zb });
+        if (z0 > r.za) nx.push({ xa: r.xa, xb: r.xb, za: r.za, zb: z0 });
+        if (x0 > r.xa) nx.push({ xa: r.xa, xb: x0, za: z0, zb: z1 });
+        if (x1 < r.xb) nx.push({ xa: x1, xb: r.xb, za: z0, zb: z1 });
+      }
+      out = nx;
+    }
+    return out;
+  }
+  function ceilPieces(name, y, m, za, zb, holes) {
+    for (const r of cutRect([{ xa: 0, xb: COLS * C, za, zb }], holes)) {
+      const c = B.MeshBuilder.CreatePlane(name, { width: r.xb - r.xa, height: r.zb - r.za }, scene);
+      c.position.set((r.xa + r.xb) / 2, y, (r.za + r.zb) / 2); c.rotation.x = -Math.PI / 2; c.material = m;
+    }
+  }
+  const F1Z = -SY.F1_ROW * C;   // 地上1階の北のはし（これより南が地上1階）
+  const ground = B.MeshBuilder.CreateGround('ground', { width: COLS * C, height: -F1Z }, scene);   // 地上1階の下は床を張らない（階段室の穴）
+  ground.position.set(COLS * C / 2, 0, F1Z / 2);
+  floorTex.uScale = COLS; floorTex.vScale = SY.F1_ROW;
   ground.material = mat('floorM', { tex: floorTex }); ground.receiveShadows = true;
-  const ceil = B.MeshBuilder.CreatePlane('ceil', { width: COLS * C, height: ROWS * C }, scene);
-  ceil.position.set(COLS * C / 2, T.wallH, -ROWS * C / 2); ceil.rotation.x = -Math.PI / 2;
-  ceil.material = mat('ceilM', { color: hex('#262624') });
+  ceilPieces('ceil', T.wallH, mat('ceilM', { color: hex('#262624') }), -ROWS * C, 0, HOLE_B1);
   // 地下2階：白い樹脂パネルの壁・継ぎ目のある床・明るい天井（SF ではなく、古い研究施設の無機質さ）
   const wallTex2 = tex('wall2', x => {
     x.fillStyle = '#a7adb0'; x.fillRect(0, 0, 256, 256);
@@ -131,15 +155,20 @@
     for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(80,50,20,${rnd(0, .12)})`; x.fillRect(rnd(0, 256), rnd(0, 256), rnd(4, 30), 1); }
   }, 1, 1);
   const B2R = SY.B2_ROW, B1R = SY.B1_ROW, F1R = SY.F1_ROW, b2h = (B1R - B2R) * C;
-  function floorPlane(r0, r1, tx, ceilC, spec) {   // その階の床と天井（下の階の床に重ねる）
-    const h = (r1 - r0) * C, g = B.MeshBuilder.CreateGround('groundF', { width: COLS * C, height: h }, scene);
-    g.position.set(COLS * C / 2, .003, -(r0 * C + h / 2)); tx.uScale = COLS; tx.vScale = r1 - r0;
-    g.material = mat('floorFM', { tex: tx, spec: new C3(spec, spec, spec) }); g.receiveShadows = true;
-    const c = B.MeshBuilder.CreatePlane('ceilF', { width: COLS * C, height: h }, scene);
-    c.position.set(COLS * C / 2, T.wallH - .003, -(r0 * C + h / 2)); c.rotation.x = -Math.PI / 2; c.material = mat('ceilFM', { color: hex(ceilC) });
+  function floorPlane(r0, r1, tx, ceilC, spec, holeF, holeC) {   // その階の床と天井（下の階の床に重ねる）。holeF・holeC：床・天井の穴
+    const fm = mat('floorFM', { tex: tx, spec: new C3(spec, spec, spec) }), za = -r1 * C, zb = -r0 * C;
+    tx.uScale = 1; tx.vScale = 1;   // 模様はマス 1 つぶんずつ。穴で床を分けても合うように、UV を長さに合わせて伸ばす
+    for (const r of cutRect([{ xa: 0, xb: COLS * C, za, zb }], holeF)) {
+      const w = r.xb - r.xa, h = r.zb - r.za, g = B.MeshBuilder.CreateGround('groundF', { width: w, height: h }, scene);
+      g.position.set((r.xa + r.xb) / 2, .003, (r.za + r.zb) / 2);
+      const uv = Array.from(g.getVerticesData(B.VertexBuffer.UVKind)); for (let i = 0; i < uv.length; i += 2) { uv[i] *= w / C; uv[i + 1] *= h / C; }
+      g.setVerticesData(B.VertexBuffer.UVKind, uv);
+      g.material = fm; g.receiveShadows = true;
+    }
+    ceilPieces('ceilF', T.wallH - .003, mat('ceilFM', { color: hex(ceilC) }), za, zb, holeC);
   }
-  floorPlane(B1R, F1R, floorTex3, '#cfd5d9', .35);
-  floorPlane(F1R, ROWS, floorTex4, '#e6e0d4', .12);
+  floorPlane(B1R, F1R, floorTex3, '#cfd5d9', .35, null, HOLE_B1);
+  floorPlane(F1R, ROWS, floorTex4, '#e6e0d4', .12, HOLE_F1, null);
   const ground2 = B.MeshBuilder.CreateGround('ground2', { width: COLS * C, height: b2h }, scene);
   ground2.position.set(COLS * C / 2, .002, -(B2R * C + b2h / 2)); floorTex2.uScale = COLS; floorTex2.vScale = B1R - B2R;
   ground2.material = mat('floor2M', { tex: floorTex2, spec: new C3(.15, .15, .15) }); ground2.receiveShadows = true;
@@ -151,10 +180,13 @@
   const wallM3 = mat('wallM3', { tex: wallTex3, spec: new C3(.1, .1, .1) }), walls3 = [];
   const wallM4 = mat('wallM4', { tex: wallTex4 }), walls4 = [];
   const glassW = mat('glassW', { color: hex('#cfe8ff'), emissive: hex('#14283a'), alpha: .25, spec: new C3(.9, .9, .9) });
+  // 地下1階の「地上への階段」：階段室の中は壁をくりぬく（HOLLOW）。まわりの壁は、見えるように必ず作る（FORCE_WALL）
+  const HOLLOW = new Set(['13,35', '13,36', '14,36']), FORCE_WALL = new Set(['13,37', '14,37', '15,36']);
   SY.MAP.forEach((line, row) => [...line].forEach((ch, col) => {
     if (ch !== '#') return;
+    if (HOLLOW.has(col + ',' + row)) return;
     // まわりがすべて壁のマスは作らない（見えないので）
-    const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const l = SY.MAP[row + b]; return l && l[col + a] && l[col + a] !== '#'; });
+    const open = FORCE_WALL.has(col + ',' + row) || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const l = SY.MAP[row + b]; return l && l[col + a] && l[col + a] !== '#'; });
     if (!open) return;
     const w = B.MeshBuilder.CreateBox('w', { size: C, height: T.wallH }, scene);
     const p = SY.cellPos(col, row); w.position.set(p.x, T.wallH / 2, p.z);
@@ -514,7 +546,7 @@
   for (const [dx, dz] of [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]]) { const q = at(2, 15, dx, dz); const n = B.MeshBuilder.CreateCylinder('nozzle', { height: .2, diameterTop: .06, diameterBottom: .14 }, scene); n.material = steel; n.position.set(q.x, T.wallH - .1, q.z); n.metadata = { kind: 'nozzle' }; targets.push(n); n.visibility = 0; placeGLB('nozzle.glb', q.x, 0, q.z, 0, []); }
   const grateT = tex('grate', x => { x.fillStyle = '#26292b'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#5a6064'; for (let i = 0; i < 16; i++) { x.fillRect(i * 16, 0, 4, 256); x.fillRect(0, i * 16, 256, 4); } }, 6, 6);
   p = at(2, 15); const grate = B.MeshBuilder.CreateGround('grate', { width: 5.6, height: 5.6 }, scene); grate.position.set(p.x, .004, p.z); grate.material = mat('grateM', { tex: grateT }); grate.receiveShadows = true;
-  placeGLB('decon_floor.glb', p.x, 0, p.z, 0, []);   // 中央の排水口・ふちの枠（Blender 製）
+  placeGLB('decon_floor.glb', p.x, 0, p.z, 0, [grate]);   // 排水グレーチング・中央の排水口・外周の溝（Blender 製。読めたら平らな板 grate は隠れる）
   p = at(3, 16, 0, .47);
   const deconBody = box(.55, .7, .08, mat('deconM', { color: hex('#c9cfd2') }), p.x, 1.35, p.z, { kind: 'decon', cast: false });
   const deconBand = box(.6, .06, .09, stripeM, p.x, 1.74, p.z, { kind: 'decon', cast: false });
@@ -755,8 +787,16 @@
   lockerAt(11, 37, 1, '掃除用具入れ');
   // セキュリティゲートの表示と、地上への階段
   p = at(14, 33, 0, .49); sign('地上 1F ↑　GATE', p.x, 2.55, p.z + .03, Math.PI, 1.4, .3, '#e8f0f8', '#2a7bd6');
-  { const stH = []; for (let i = 0; i < 7; i++) { const q = at(14, 35, 0, -.45 + i * .14); stH.push(box(1.6, .12 + i * .18, .28, whiteM, q.x, (.12 + i * .18) / 2, q.z, { cast: false })); }
-    const q0 = at(14, 35, 0, -.45); placeGLB('stairs.glb', q0.x, 0, q0.z, 0, stH); }   // 階段 7 段（青いふち・手すり）
+  // 地下1階の「地上への階段」：折り返し階段の階段室（β0.15：Blender 製。dev/blender/stairwell.py）。ゲートの奥に、東の階段（上り）・踊り場（y 1.5）・西の階段（さらに上へ）。上は吹き抜けで暗い
+  { const X0 = 28, Z0 = -72;
+    const dk = mat('stairPH', { color: hex('#7c7e80') }), phs = [];
+    phs.push(box(2, 1.5, 4, dk, X0 + 1, .75, Z0 - 1, { cast: false }));   // 読み込めないときの仮の形（階段 1 の台と踊り場）
+    phs.push(box(2, 1.5, 2, dk, X0 - 1, .75, Z0 - 1, { cast: false }));
+    placeGLB('stairwell_b1.glb', X0, 0, Z0, 0, phs);
+    solid(2, 3, 4, X0 - 1, Z0); solid(2, 3, 2, X0 + 1, Z0 - 1);   // 階段 2 のがわと踊り場には入れない（階段 1 の上りは、入ると地上1階へ）
+    poster([['B1', 190, '#ffffff']], X0, 2.45, Z0 - 1.93, Math.PI, .75, .75, null, { bg: '#1f4f8f', glow: .3 });
+    placeGLB('exit_light.glb', X0 + 1.96, 2.45, Z0 + .6, -Math.PI / 2, []);   // 誘導灯（東の壁。走る人の絵）
+  }
 
   // --- 地上1階：受付ロビー ---
   poster([['NERITECH', 70, '#6b4526'], ['株式会社ネリテック', 30, '#3a2a1a']], 19, 1.9, -86.06, 0, 3, 1.1, { kind: 'logo' }, { bg: '#f3ece0', glow: .35 });
@@ -780,10 +820,33 @@
     placeGLB('sofa.glb', p.x, 0, p.z, 0, [sfA, sfB]);   // 黒い革のソファ（背は南の壁）
     blk(c, 45);
   }
-  // 階段室：下へ続く階段
-  p = at(2, 39, 0, -.2); const sdBox = box(1.6, .05, 1.2, mat('stairDark', { color: hex('#1a1a1a') }), p.x, .01, p.z, { kind: 'stairsDown' });
-  placeGLB('stairs_down.glb', p.x, 0, p.z, 0, [sdBox]);   // 下り階段の穴（手すり・見切り。床の上だけで穴らしく見せる）
-  sign('B1 ↓　/　2F〜 関係者以外立入禁止', at(1, 40, -.49, 0).x + .03, 2.3, at(1, 40).z, -Math.PI / 2, 1.6, .26, '#3a2a1a', '#f3ece0');
+  // 階段室（β0.15）：折り返し階段。Blender 製 stairwell_1f.glb（dev/blender/stairwell.py。原点＝部屋の中心 x=5, z=-81）。
+  // 西＝下り（床の穴・踊り場・戻りの段）、東＝上り（2階側の踊り場にバリケード）。入り口は南の防火扉（開いて壁にそっている）。
+  { const X0 = 5, Z0 = -81, T3 = T.wallH;
+    const dk = mat('stairPH', { color: hex('#7c7e80') }), phs = [];
+    phs.push(box(2.85, .1, 4, mat('pitPH', { color: hex('#0a0a0b') }), X0 - 1.575, -3.6, Z0 + 1, { cast: false }));   // 読み込めないときの仮の形（穴の底・踊り場・上りの台）
+    phs.push(box(2.85, .1, 2.04, dk, X0 - 1.575, -1.6, Z0 + 1.98, { cast: false }));
+    phs.push(box(1.4, 1.5, 3.9, dk, X0 + .55, .75, Z0 + 1.0, { cast: false }));
+    placeGLB('stairwell_1f.glb', X0, 0, Z0, 0, phs);
+    // 当たり：穴・下りの階段・上りの階段をまとめて（穴に落ちない・上りは歩けない）。入り口の枠のわき
+    solid(4.3, T3, 3.95, X0 - .85, Z0 + 1.025);
+    solid(.35, T3, .3, X0 - .825, Z0 - 3.15); solid(.35, T3, .3, X0 + .825, Z0 - 3.15);
+    // 下りの階段の上の段（調べると文が出る。いまは下りない）
+    hitbox(1.3, .6, .5, X0 - 2.35, .3, Z0 - .8, { kind: 'stairsDown' });
+    // 2 階への階段：テープと、踊り場の机・いすの山
+    const tapeM = mat('tapeM', { color: hex('#8a7014'), emissive: hex('#0c0a00') });
+    for (const y of [.55, .95, 1.35]) { const tp = B.MeshBuilder.CreatePlane('tape', { width: 1.5, height: .08 }, scene); tp.material = tapeM; tp.position.set(X0 + .55, y, Z0 - .97); tp.rotation.z = rnd(-.12, .12); tp.metadata = { kind: 'barricade' }; targets.push(tp); }
+    hitbox(1.7, 2.4, .5, X0 + .55, 1.2, Z0 - .85, { kind: 'barricade' });
+    const bar = placeGLB('barricade.glb', X0 + .55, 1.5, Z0 + 1.3, Math.PI, []); if (bar) bar.scaling.set(.57, .72, .6);   // 机・いすの山（踊り場に積む。テープはゲーム側）
+    // 表示：階数（北の壁）・行き先・消火器・誘導灯・非常灯
+    poster([['1F', 200, '#ffffff']], X0 + 2, 1.9, Z0 + 2.93, 0, .9, .9, null, { bg: '#1f4f8f', glow: .3 });
+    poster([['↑ 2F　立入禁止', 50, '#f3ece0'], ['↓ B1', 56, '#f3ece0']], X0 + 2, 1.1, Z0 + 2.93, 0, 1.3, .55, null, { bg: '#3a2a1a', glow: .3 });
+    poster([['消火器', 74, '#ffffff']], X0 + 2.93, 1.5, Z0 + 1.2, Math.PI / 2, .6, .3, null, { bg: '#b4221d', glow: .3 });
+    placeGLB('extinguisher.glb', X0 + 2.72, 0, Z0 + 1.2, -Math.PI / 2, []); solid(.25, .6, .25, X0 + 2.72, Z0 + 1.2);
+    placeGLB('exit_light.glb', X0, 2.4, Z0 - 2.96, 0, []);   // 誘導灯（入り口の上。部屋の中を向く）
+    // 敵がよけるマス（穴と階段）
+    blk(1, 39); blk(1, 40); blk(2, 39); blk(2, 40);
+  }
   // 応接室：ソファ・低い机・肖像画・物入れ
   p = at(7, 40);
   const ctB = box(1.2, .05, .6, woodL, p.x, .43, p.z, { kind: 'desk' }); solid(1.2, .45, .6, p.x, p.z);
@@ -803,14 +866,6 @@
   placeGLB('desk_exec.glb', p.x, 0, p.z, 0, [gdA, gdB]);
   blk(16, 41);
   lockerAt(17, 39, 1, 'ロッカー', 'locker_cream.glb');
-  // 2階への階段（バリケード）
-  p = at(4, 46);
-  solid(C, 2.4, .4, p.x, p.z);
-  for (const y of [.7, 1.1, 1.5]) { const tp = B.MeshBuilder.CreatePlane('tape', { width: C, height: .1 }, scene); tp.material = mat('tapeM', { color: hex('#e8c020'), emissive: hex('#3a3000') }); tp.position.set(p.x, y, p.z); tp.rotation.z = rnd(-.15, .15); tp.metadata = { kind: 'barricade' }; targets.push(tp); }
-  hitbox(C, 2, .4, p.x, 1, p.z, { kind: 'barricade' });
-  placeGLB('barricade.glb', p.x, 0, p.z, 0, []);   // 机・いすの山（テープはゲーム側）
-  { const stU = []; for (let i = 0; i < 8; i++) { const q = at(2.5, 47, 0, i * .3); stU.push(box(3.6, .15 + i * .3, .6, woodL, q.x, (.15 + i * .3) / 2, q.z, { cast: false })); }
-    const q0 = at(2.5, 47); placeGLB('stairs_up.glb', q0.x, 0, q0.z, 0, stU); }
   // 非常口の表示（緑）
   p = at(8, 49, 0, .49); sign('非常口　EXIT', p.x, 2.5, p.z + .03, Math.PI, 1.3, .32, '#ffffff', '#0d8a3a');
   placeGLB('exit_frame.glb', p.x, 0, p.z + .03, 0, []);   // 表示板の枠
@@ -876,6 +931,10 @@
     if (r.name === '除染室') {   // 金網つきの蛍光灯（Blender 製）。光る部分は同じ材質にして、ちらつきを効かせる
       s.visibility = 0;
       placeGLB('lamp_tube.glb', q.x, T.wallH, q.z, 0, [], { onLoad: res => res.meshes.forEach(me => { if (me.material && me.material.name === 'mat_tube_glow') me.material = m; }) });
+    }
+    if (r.name === '階段室') {   // 蛍光灯（Blender 製）。部屋の中心の天井に、南北に向けてつける
+      s.visibility = 0;
+      placeGLB('lamp_stair.glb', q.x, T.wallH, q.z, Math.PI / 2, [], { onLoad: res => res.meshes.forEach(me => { if (me.material && me.material.name === 'mat_tube_glow') me.material = m; }) });
     }
     if (r.floor === 2) l.range = 8;
     if (r.pw) l.range = 9;
@@ -1561,7 +1620,7 @@
   const WPS1 = [[11, 6], [11, 8], [13, 10], [9, 10], [11, 8], [6, 6], [6, 8], [2, 10], [5, 9], [6, 9], [3, 5], [12, 5], [9, 3], [2, 2]];
   const WPS2 = [[2, 18], [7, 18], [12, 19], [7, 16], [6, 15], [3, 22], [2, 21], [5, 22], [12, 22], [11, 21], [8, 21], [11, 15], [12, 14], [2, 15]];
   const WPS3 = [[3, 29], [3, 32], [9, 33], [16, 32], [3, 36], [9, 37], [13, 31], [6, 31], [15, 28]];
-  const WPS4 = [[2, 40], [2, 43], [8, 45], [16, 44], [8, 48], [3, 45], [12, 43], [6, 40], [14, 41], [14, 48]];
+  const WPS4 = [[2, 41], [2, 43], [8, 45], [16, 44], [8, 48], [3, 45], [12, 43], [6, 40], [14, 41], [14, 48]];
   const WPSF = { 1: WPS1, 2: WPS2, 3: WPS3, 4: WPS4 };
   let WPS = WPS1;
   const arriveAt = () => SY.cellPos(...findCh(SY.ARRIVE[G.floor] || 'T'));
@@ -1761,7 +1820,7 @@
       ghost.position.set(x, 0, z); ghost.rotation.set(.15, G.yaw + Math.PI, 0); ghost.setEnabled(true);
       audio.sting(.6); G.shake = .8;
       setTimeout(() => { G.flick = .5; }, 200);
-      setTimeout(() => { ghost.setEnabled(false); }, 380);
+      const gh = ghost; setTimeout(() => { if (!gh.isDisposed()) gh.setEnabled(false); }, 380);   // モデルの読みこみで作り直されても落ちないように
       setTimeout(() => say('……いま、通路の先に、何かが立っていた。', 3.5), 700);
       return true;
     }
@@ -1871,7 +1930,7 @@
   const FLOOR_IN = {
     2: { room: '除染室', yaw: Math.PI, msg: '……地下2階。空気が、凍るように冷たい。', talk: 'b2' },
     3: { room: 'エレベーターホール', yaw: Math.PI, msg: '……地下1階。扉が開くと、まぶしいほど白い廊下だった。', talk: 'b1' },
-    4: { room: '階段室', yaw: Math.PI, msg: '……地上1階。窓の外で、雪が降っている。', talk: 'f1' }
+    4: { room: '階段室', yaw: Math.PI, msg: '……地上1階。上のほうで、風がうなっている。', talk: 'f1' }
   };
   function moveFloor(n) {
     if (G.trans || G.floor >= n) return;
@@ -2123,7 +2182,7 @@
       // いまいる部屋の名前
       const col = Math.floor(player.position.x / C), row = Math.floor(-player.position.z / C);
       const rn = SY.roomAt(col, row);
-      if (rn && rn !== G.room && !['非常階段', 'エレベーター', '地上への階段', '外', '2階への階段'].includes(rn)) {
+      if (rn && rn !== G.room && !['非常階段', 'エレベーター', '地上への階段', '外'].includes(rn)) {
         if (SY.ROOM_MSG[rn] && !G.seenRoom[rn]) { G.seenRoom[rn] = 1; setTimeout(() => say(SY.ROOM_MSG[rn], 4.5), 900); }
         setRoom(rn); if (!(E.on && E.state === 'chase' && E.floor === G.floor)) saveGame();   // 部屋に入ったら自動で保存（追われている最中はしない）
       }

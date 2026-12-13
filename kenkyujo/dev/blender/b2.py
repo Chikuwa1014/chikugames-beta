@@ -9,7 +9,7 @@
  restraint_table      : 拘束台（.85×2.0×.8。ベルト・手かせつき）
  pipe_seg             : 天井の配管 1 区間（長さ 3.25、X 方向。高さ 2.4 と 2.33 の 2 本）
  nozzle               : 除染室の天井のノズル（ゲームの 2.8〜3.0 に合わせる）
- decon_floor          : 除染室の床の排水（中央の丸い排水口と周りの溝）。格子の板はゲーム側
+ decon_floor          : （古い版。いまは decon_floor.py が作る。b2.py の一括では作らない）
 props.py の道具を使う。"""
 import sys, math, random
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
@@ -553,6 +553,6 @@ if __name__ == '__main__':
     import os
     o = os.environ.get('ONLY')
     jobs = [('pod_full', lambda: pod(True)), ('pod_empty', lambda: pod(False)), ('freezer_container', freezer_container), ('crate_metal', crate_metal), ('crate_wood', crate_wood),
-            ('terminal', terminal), ('rack', rack), ('tank_frame', tank_frame), ('restraint_table', restraint_table), ('pipe_seg', pipe_seg), ('nozzle', nozzle), ('decon_floor', decon_floor)]
+            ('terminal', terminal), ('rack', rack), ('tank_frame', tank_frame), ('restraint_table', restraint_table), ('pipe_seg', pipe_seg), ('nozzle', nozzle)]
     for n, f in jobs:
         if not o or o == n: f()
