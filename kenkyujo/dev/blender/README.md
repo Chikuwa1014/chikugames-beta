@@ -18,4 +18,4 @@ Claude の環境（Ubuntu・Python 3.13）で、GUI なしで GLB を作る。�
 決まり：単位 m、床が Z=0、正面は Blender の -Y（glTF では +Z）。画像なしの PBR（さび・汚れは画像に焼いて JPEG で GLB に入れる）。ゲームでの置き方は `js/game.js` の `placeGLB` と `js/gore.js`。
 質感のテイスト（2026-12-10 の指示）：灰色の塗装＋縦のすじ汚れ＋縁の塗装はがれ＋法線の凹凸。金庫は黒灰色の耐火金庫型で数字パッド。
 
-3g. `/tmp/bl/bvenv/bin/python dev/blender/chikuwa_rig.py assets/models/chikuwa_kun.glb assets/models/chikuwa_kun_rig.glb <確認の絵のフォルダ>`（約 1 分。`NOPIC=1` で絵を省く、`VIDEO=<フォルダ>` で動画用のコマも書く）：ちくわ君に骨 25 本（背骨 5・あご 2・足 6×2・大きな管 6）と動き 4 つ（idle・walk・chase・catch）を付ける。重みは骨までの距離で自分で配る。ゲームにはまだ組みこんでいない。
+3g. `/tmp/bl/bvenv/bin/python dev/blender/chikuwa_rig.py assets/models/chikuwa_kun.glb assets/models/chikuwa_kun_rig.glb <確認の絵のフォルダ>`（約 1 分。`NOPIC=1` で絵を省く、`VIDEO=<フォルダ>` で動画用のコマも書く）：ちくわ君に骨 25 本（背骨 5・あご 2・足 6×2・大きな管 6）と動き 4 つ（idle・walk・chase・catch）を付ける。重みは骨までの距離で自分で配る。β0.19.0 でゲームに組みこんだ（game.js の `enemyAnim`）。
