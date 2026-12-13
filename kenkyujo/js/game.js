@@ -1,4 +1,4 @@
-/* サイレント夜（仮） — 3D の場面づくり・操作・音・メインループ（Babylon.js）
+/* サイレント夜 — 3D の場面づくり・操作・音・メインループ（Babylon.js）
    ステップ1：監禁部屋から廊下と部屋を一人称で歩ける。懐中電灯・霧・当たり判定・画面の効果・調べる */
 (function () {
   const SY = window.SY, T = SY.T, B = BABYLON, V3 = B.Vector3, C3 = B.Color3;
@@ -1522,7 +1522,7 @@
       $('#endStory').textContent = en.text + (ed.trueEnd ? '\n\n――――\n' + SY.ENDINGS.TRUE.title + '\n\n' + SY.ENDINGS.TRUE.text : '');
       $('#endEnds').textContent = `このモードで見たエンディング：${['A', 'B', 'C', 'D'].map(k => ed.seen.includes(k) ? k : '・').join(' ')}（${ed.seen.length}/4）` + (ed.trueEnd ? '　真エンド ✓' : '');
     }
-    const msg = clear ? `サイレント夜（仮）の研究施設から ${tm} で脱出した……！${en ? `（END ${ed.key}「${en.title}」）` : ''}` : caught ? `サイレント夜（仮）の地下で ${tm} 生き延びたけど、ちくわ君に捕まった……` : `サイレント夜（仮）の地下で ${tm} 生き延びた……`;
+    const msg = clear ? `サイレント夜の研究施設から ${tm} で脱出した……！${en ? `（END ${ed.key}「${en.title}」）` : ''}` : caught ? `サイレント夜の地下で ${tm} 生き延びたけど、ちくわ君に捕まった……` : `サイレント夜の地下で ${tm} 生き延びた……`;
     $('#endShare').onclick = () => CG.share.open({ msg, tags: ['サイレント夜'], url: CG.pageUrl() });
     $('#end').hidden = false; $('#hud').hidden = true;
     if (!caught) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#050506">
 <meta name="robots" content="noindex">
-<title>サイレント夜（仮）</title>
+<title>サイレント夜 ― SAKENOMI TARINIGHT</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ちくわゲームズβ">
-<meta property="og:title" content="サイレント夜（仮）">
+<meta property="og:title" content="サイレント夜 ― SAKENOMI TARINIGHT">
 <meta property="og:description" content="山の中の古い研究施設の地下から、逃げて、隠れて、脱出をめざす一人称の3D脱出ホラー。">
 <meta property="og:image" content="https://beta-games.chikuwa-hookah.com/kenkyujo/og.png">
 <meta property="og:url" content="https://beta-games.chikuwa-hookah.com/kenkyujo/">
@@ -38,6 +38,14 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   background:radial-gradient(120% 90% at 50% 40%,rgba(20,30,22,.55),rgba(0,0,0,.92))}
 .scr h1{margin:0;font-size:clamp(34px,10vw,60px);letter-spacing:.18em;font-weight:700;color:var(--ink);text-shadow:0 0 18px rgba(143,211,154,.35)}
 .scr h1 small{display:block;font-size:13px;letter-spacing:.3em;color:var(--sub);margin-top:6px;font-weight:400}
+/* サブタイトル（2026-12-13）：両わきに細い線、少しにじむ明かり、ときどき揺らぐ */
+.scr h1 .sub{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",Georgia,serif;
+  font-size:clamp(12px,3.4vw,16px);letter-spacing:.42em;color:#b9c4b4;text-shadow:0 0 10px rgba(143,211,154,.35);font-style:italic}
+.scr h1 .sub span{padding-left:.42em;animation:subFlick 7s infinite}
+.scr h1 .sub i{display:block;width:clamp(18px,8vw,46px);height:1px;background:linear-gradient(90deg,transparent,rgba(185,196,180,.7))}
+.scr h1 .sub i:last-child{background:linear-gradient(270deg,transparent,rgba(185,196,180,.7))}
+@keyframes subFlick{0%,92%,100%{opacity:1}93%{opacity:.35}94%{opacity:1}96%{opacity:.6}97%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.scr h1 .sub span{animation:none}}
 .chars{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .chars button{min-width:150px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:12px 16px;cursor:pointer;text-align:left}
 .chars button b{display:block;font-size:16px}
@@ -233,7 +241,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 </section>
 
 <section class="scr" id="title">
-  <h1>サイレント夜<small>SILENT NIGHT（仮）</small></h1>
+  <h1>サイレント夜<small class="sub"><i></i><span>SAKENOMI TARINIGHT</span><i></i></small></h1>
   <div class="chars" id="chars"></div>
   <p id="ends"></p>
   <div class="starts"><button class="go" id="bCont" hidden>つづきから</button><button class="go" id="bStart">はじめから</button></div>
@@ -271,7 +279,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <script>
 (function () {
   const $ = s => document.querySelector(s);
-  CG.init({ game: SY.GAME, title: 'サイレント夜（仮）', version: SY.VERSION });
+  CG.init({ game: SY.GAME, title: 'サイレント夜', version: SY.VERSION });
   $('#ver').textContent = SY.VERSION;
 
   /* 画面の拡大・縮小を止める（号口 CLAUDE.md 19 章） */

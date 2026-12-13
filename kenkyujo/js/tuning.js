@@ -1,8 +1,8 @@
-/* サイレント夜（仮） — 調整用の数値（バランスはここだけを直す）
+/* サイレント夜 — 調整用の数値（バランスはここだけを直す）
    長さの単位はメートル。マップの 1 マスは T.cell メートル。 */
 const SY = window.SY = window.SY || {};
 
-SY.VERSION = 'β0.15.1';
+SY.VERSION = 'β0.15.2';
 SY.GAME = 'kenkyujo';
 
 SY.T = {
