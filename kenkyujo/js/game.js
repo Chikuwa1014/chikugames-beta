@@ -595,12 +595,12 @@
     podHide.push(box(1.0, .25, 1.0, darkSteel, q.x, 2.32, q.z, { kind: body ? 'pod' : 'podEmpty' }));
     const ring = B.MeshBuilder.CreateTorus('podRing', { diameter: .92, thickness: .03, tessellation: 24 }, scene);
     ring.material = mat('podRingM', { color: C3.Black(), emissive: hex(body ? '#5a9cff' : '#2a6aa8') }); ring.position.set(q.x, .24, q.z);
-    placeGLB(body ? 'pod_full.glb' : 'pod_empty.glb', q.x, 0, q.z, Math.PI, podHide);   // 前（ガラスの戸）は南（−Z）向き
+    placeGLB(body ? 'pod_frozen.glb' : 'pod_empty.glb', q.x, 0, q.z, Math.PI, podHide);   // 前（ガラスの戸）は南（−Z）向き
     solid(.9, 2.4, .9, q.x, q.z);
     if (body) {   // 立ったまま凍った研究員
       const cy = (h, d, y, x = 0, rz = 0) => { const c = B.MeshBuilder.CreateCylinder('corpse', { height: h, diameter: d, tessellation: 10 }, scene); c.material = corpseM; c.position.set(q.x + x, y, q.z); c.rotation.z = rz; c.isPickable = false; casters.push(c); return c; };
-      // 凍った研究員は pod_full.glb（見た目）。IDカードの板だけ胸に残す
-      box(.09, .06, .01, mat('cardM', { color: hex('#e8e8e0'), emissive: hex('#222') }), q.x + .08, 1.38, q.z - .125, { cast: false });
+      // 凍った研究員は pod_frozen.glb（開発者の Meshy 製モデルをポッドに入れたもの。β0.17.1）。IDカードの板だけ胸に残す
+      box(.09, .06, .01, mat('cardM', { color: hex('#e8e8e0'), emissive: hex('#222') }), q.x + .08, 1.36, q.z - .15, { cast: false });
     } else hides.push({ x: q.x, z: q.z, ex: q.x, ez: q.z - 1.15, yaw: Math.PI, what: 'ポッド' });
   }
   p = at(5, 16, -.15, .2);
