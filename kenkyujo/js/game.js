@@ -232,6 +232,7 @@
   /* GLB の置き物（Blender 製。assets/models/。読めないときは箱のまま）。正面は GLB の +Z → ここでは ry で向きを決める。
      hide の箱は見えなくする（当たり・調べる用には残す）。 */
   const DOOR_RY = Math.PI;   // 扉の GLB の向き（Blender の +X が hinge の +X になるように。試験で確かめる）
+  const TANK_RY = 2 * Math.PI / 3;   // 割れた培養槽の向き（割れた穴が入り口の方を向くように）
   const GLB_RY = { locker: Math.PI / 2, safe: -Math.PI / 2 };   // 試験で向きを確かめる
   function placeGLB(file, x, y, z, ry, hide = [], o = {}) {
     if (!B.SceneLoader || !B.SceneLoader.ImportMeshAsync) return null;
@@ -357,18 +358,44 @@
     }
   }
 
+  /* 半透明の GLB（ガラス・液体・泡）の描く順番と影。うしろの液 → 泡 → 前の液・液面 → 内がわの膜 → ガラスの順（alphaIndex が小さいほど先）。
+     半透明の物は影を落とさない。glow に「緑に光る材質」を集める（培養槽の脈打ち用）。 */
+  function glassOrder(meshes, glow) {
+    meshes.forEach(me => {
+      const src = me.sourceMesh || me, mn = me.material ? me.material.name : '';
+      let k = -1;
+      if (me.name.indexOf('liq_back') >= 0) k = 0;
+      else if (mn === 'mat_spill') k = 0;
+      else if (mn === 'mat_bubbles') k = 1;
+      else if (mn === 'mat_liquid' || mn === 'mat_liq_body' || mn === 'mat_liq_surface' || mn === 'mat_liq_line') k = 2;
+      else if (mn === 'mat_film') k = 3;
+      else if (mn === 'mat_glass' || mn === 'mat_glass_shard') k = 4;
+      if (k < 0) return;
+      src.alphaIndex = k; me.alphaIndex = k;
+      if (k === 4 && me.material && !me.material._glassFix) {   // ガラスが見えにくいので、少し濃く・ほのかに光らせて割れ目を見せる
+        const gm = me.material; gm._glassFix = true; gm.alpha = Math.max(gm.alpha, mn === 'mat_glass_shard' ? .7 : .46);
+        if (gm.emissiveColor) gm.emissiveColor = new C3(.05, .08, .06); if ('roughness' in gm) gm.roughness = Math.min(gm.roughness == null ? 1 : gm.roughness, .08);
+      }
+      if (typeof sg !== 'undefined' && sg) sg.removeShadowCaster(me);
+      if (glow && me.material && (mn === 'mat_liquid' || mn === 'mat_spill') && !glow.some(g => g.m === me.material)) glow.push({ m: me.material, base: me.material.emissiveColor.clone() });
+    });
+  }
+
   // 培養室：割れた培養槽と緑の光
   p = at(11, 9);
   const tankM = mat('tank', { color: hex('#7fd08a'), emissive: hex('#1f6b2c'), alpha: .22, spec: new C3(.6, .6, .6) });
+  const tankGlow = [], tankSpills = [];   // GLB の緑に光る材質（脈打つ）・古い緑の水たまり
   const tank = B.MeshBuilder.CreateCylinder('tank', { height: 2.2, diameter: 1.4, tessellation: 24 }, scene);
   tank.material = tankM; tank.position.set(p.x, 1.4, p.z); tank.metadata = { kind: 'tank' }; targets.push(tank);
-  box(1.7, .3, 1.7, metal, p.x, .15, p.z, { solid: true, kind: 'tank' });
-  box(1.7, .25, 1.7, metal, p.x, 2.62, p.z, { kind: 'tank' });
+  const tankBase = box(1.7, .3, 1.7, metal, p.x, .15, p.z, { solid: true, kind: 'tank' });
+  const tankTop = box(1.7, .25, 1.7, metal, p.x, 2.62, p.z, { kind: 'tank' });
   solid(1.6, 2.5, 1.6, p.x, p.z);
   for (let i = 0; i < 9; i++) {
     const s = box(rnd(.05, .18), .01, rnd(.05, .2), tankM, p.x + rnd(-1.5, 1.5), .01, p.z + rnd(-1.5, -.8), { cast: false });
-    s.rotation.y = rnd(0, 3);
+    s.rotation.y = rnd(0, 3); tankSpills.push(s);
   }
+  // Blender 製の割れた培養槽（dev/blender/tanks.py）。古い円柱・台・水たまりは見えなくして、調べる当たりとして残す
+  placeGLB('culture_tank_broken.glb', p.x, 0, p.z, TANK_RY, [tank, tankBase, tankTop, ...tankSpills], { onLoad: r => glassOrder(r.meshes, tankGlow) });
   const tankLight = new B.PointLight('tankL', new V3(p.x, 1.2, p.z), scene);
   tankLight.diffuse = hex('#5dff7a'); tankLight.range = 7; tankLight.intensity = .7;
 
@@ -666,10 +693,13 @@
   for (const [col, row, dx, dz] of [[7, 21, -.2, -.1], [7, 23, -.2, .1], [9, 21, .2, -.1]]) {
     const q = at(col, row, dx, dz);
     placeGLB('tank_frame.glb', q.x, 0, q.z, 0, [box(.9, .25, .9, darkSteel, q.x, .12, q.z, { cast: false }), box(.9, .2, .9, darkSteel, q.x, 2.15, q.z, { cast: false })]);
+    const jarI = specimens.length;
     const j = B.MeshBuilder.CreateCylinder('jar', { height: 1.8, diameter: .8, tessellation: 20 }, scene); j.material = jarM; j.position.set(q.x, 1.15, q.z); j.metadata = { kind: 'jar' }; targets.push(j);
     const sp = B.MeshBuilder.CreateCylinder('spec', { height: .6, diameter: .26, tessellation: 12 }, scene); sp.material = specM; sp.position.set(q.x, 1.1, q.z); sp.rotation.z = rnd(-.6, .6); sp.isPickable = false;
     const hl = B.MeshBuilder.CreateDisc('specH', { radius: .08 }, scene); hl.material = mat('specHM', { color: hex('#1a0a04') }); hl.parent = sp; hl.position.y = .301; hl.rotation.x = Math.PI / 2; hl.isPickable = false;
     specimens.push({ sp, y: 1.1, ph: rnd(0, 6) });
+    // Blender 製のガラス・緑の液・泡・標本（dev/blender/tanks.py）。古い円柱は見えなくして、調べる当たりとして残す
+    instGLB('specimen_jar.glb', q.x, 0, q.z, jarI * 2.1, [j, sp, hl], { onLoad: inst => inst.rootNodes.forEach(rn => glassOrder(rn.getChildMeshes(), null)) });
     solid(.9, 2.3, .9, q.x, q.z);
   }
   p = at(8, 22);
@@ -2221,6 +2251,7 @@
     // 培養槽の光がゆっくり脈打つ
     const pulse = .55 + Math.sin(now * .0016) * .2;
     tankLight.intensity = pulse; tankM.emissiveColor = hex('#1f6b2c').scale(.6 + pulse);
+    tankGlow.forEach(g => g.m.emissiveColor = g.base.scale(.55 + pulse * .8));   // GLB の緑の液も脈打つ（読めていなければ空）
 
     aim = G.running && !G.paused && !G.hidden ? findAim() : null;
     $('#dot').classList.toggle('hot', !!aim);
