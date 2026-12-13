@@ -63,6 +63,7 @@
     if (p.pressed.b) I.actionDown();
     if (p.released.b) I.actionUp();
     if (p.pressed.x) I.toggleLight();
+    if ((p.pressed.l3 || p.pressed.r3 || p.pressed.select) && I.toggleSit) I.toggleSit();   // スティック押しこみ・セレクトで座る／立つ
     if (p.pressed.y || p.pressed.start) I.openBag();
   };
 })();

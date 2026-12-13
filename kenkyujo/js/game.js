@@ -1138,6 +1138,7 @@
     if ((e.code === 'KeyE' || e.code === 'KeyF') && G.running && !G.paused && !e.repeat) interact();
     if (e.code === 'Space' && G.running && !G.paused && !e.repeat) actionDown();
     if (e.code === 'KeyL' && G.running && !G.paused && !e.repeat) toggleLight();
+    if (e.code === 'KeyC' && G.running && !G.paused && !e.repeat) toggleSit();
     if (G.running && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
   });
   addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'Space') actionUp(); });
@@ -1188,6 +1189,7 @@
   bAct.addEventListener('pointerdown', e => { e.preventDefault(); audio.start(); try { bAct.setPointerCapture(e.pointerId); } catch (_) { } if (G.running && !G.paused) actionDown(); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => bAct.addEventListener(t, actionUp));
   bAct.addEventListener('contextmenu', e => e.preventDefault());
+  $('#bSit').addEventListener('pointerdown', e => { e.preventDefault(); audio.start(); toggleSit(); });
 
   /* ---------- アクション（乗る・降りる・押したまま歩くと走る） ----------
      入り口は doAction() の 1 つ。あとで「走ったまま視線を向けるだけで効く」形にするときは、ここを呼ぶ条件だけ変える */
@@ -1232,14 +1234,21 @@
     if (G.on) return dismount();
     const pl = findMount(); if (pl) mount(pl);
   }
-  function actionDown() { if (G.hidden) return unhide(); G.actHeld = true; if (!G.moving) doAction(); }   // 止まっているときは乗り降り。歩いているときは押している間 走る
+  function actionDown() { if (G.hidden) return unhide(); if (G.sit) return toggleSit(false); G.actHeld = true; if (!G.moving) doAction(); }   // 座っているときは立つだけ
+  // 座る（β0.17.1）：目が低く・ゆっくり・走れない。見つかりにくく、足音も小さい。物かげに座ると、その向こうのちくわ君からは見えない
+  function toggleSit(on) {
+    if (!G.running || G.paused || G.hidden || G.on) return;
+    const v = on === undefined ? !G.sit : on; if (v === !!G.sit) return;
+    G.sit = v; G.actHeld = false; $('#bSit').textContent = v ? '立つ' : '座る'; $('#bSit').classList.toggle('on', v);
+    if (!audio.se('step2', .6, 0, .8)) audio.hit(300, .1, .15);
+  }   // 止まっているときは乗り降り。歩いているときは押している間 走る
   function actionUp() { G.actHeld = false; }
 
   /* ---------- 調べる（画面の真ん中に何があるか） ---------- */
   let msgTimer = 0, aim = null;
   function say(t, sec = 3.5) { $('#msg').textContent = t; msgTimer = sec; }
   SY.say = say;
-  SY.input = { interact, actionDown, actionUp, toggleLight, turn, openBag, closeAll };   // コントローラー（js/padplay.js）から使う
+  SY.input = { interact, actionDown, actionUp, toggleLight, toggleSit, turn, openBag, closeAll };   // コントローラー（js/padplay.js）から使う
   // 調べられる物（metadata を持つメッシュ）。小さい物は見えない当たり（visibility 0）を一回り大きく付けている
   let inter = null;
   const tmpV = new V3();
@@ -1566,6 +1575,7 @@
 
   /* ---------- 隠れる（ロッカー） ---------- */
   function hide() {
+    G.sit = false; $('#bSit').textContent = '座る'; $('#bSit').classList.remove('on');
     let b = hides[0], bd = 1e9;
     for (const l of hides) { const d = Math.hypot(l.x - player.position.x, l.z - player.position.z); if (d < bd) { bd = d; b = l; } }
     G.hid = { ex: b.ex, ez: b.ez };
@@ -1609,6 +1619,31 @@
     const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / .25);
     for (let i = 1; i < n; i++) { const t = i / n; if (opaque(cc(ax + (bx - ax) * t), cr(az + (bz - az) * t))) return false; }
     return true;
+  }
+  // まっすぐ近づいてよいか（間に置き物のマス BLOCK が無い）
+  function clearE(ax, az, bx, bz) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / .25), pc = cc(bx) + ',' + cr(bz);
+    for (let i = 1; i < n; i++) { const t = i / n, k = cc(ax + (bx - ax) * t) + ',' + cr(az + (bz - az) * t); if (k !== pc && BLOCK.has(k)) return false; }
+    return true;
+  }
+  // ちくわ君がぶつかる物（段ボール・棚・机などの当たりの箱。最初に使うときに集める）
+  let eSolids = null;
+  function enemySolids() {
+    if (!eSolids) { const dp = new Set(Object.values(doors).map(d => d.panel)); eSolids = scene.meshes.filter(m => m.checkCollisions && m !== player && !dp.has(m)).filter(m => { m.computeWorldMatrix(true); const bb = m.getBoundingInfo().boundingBox, a = bb.minimumWorld, b = bb.maximumWorld; return b.x - a.x < 6 && b.z - a.z < 6 && b.y > .25 && a.y < 1; }); }
+    return eSolids.map(m => { const bb = m.getBoundingInfo().boundingBox, a = bb.minimumWorld, b = bb.maximumWorld; return { m, x0: a.x, x1: b.x, z0: a.z, z1: b.z, top: b.y }; });   // 動く物（倒れた棚など）もあるので、箱の位置は毎回読む
+  }
+  // 座っているとき：ちくわ君との間に、高さ .5m 以上の物があれば見えない
+  function behindCover(ax, az, bx, bz) {
+    for (const o of enemySolids()) {
+      if (!o.m.checkCollisions || !o.m.isEnabled() || o.top < .5) continue;
+      let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
+      for (const [p, q, lo, hi] of [[ax, dx, o.x0, o.x1], [az, dz, o.z0, o.z1]]) {
+        if (Math.abs(q) < 1e-6) { if (p < lo || p > hi) { t0 = 2; break; } continue; }
+        let a = (lo - p) / q, b = (hi - p) / q; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) break;
+      }
+      if (t0 <= t1 && t1 > .02 && t0 < .98) return true;
+    }
+    return false;
   }
   function buildEnemy() {
     const n = new B.TransformNode('enemy', scene), meshes = [];
@@ -1680,10 +1715,10 @@
     const d = E.dist = Math.hypot(px - E.x, pz - E.z), eC = [cc(E.x), cr(E.z)], pC = [cc(px), cr(pz)];
     // 見える・聞こえる
     const sight = ET.sight * G.stats.sightMul * (G.light && G.bat > 0 ? 1 : T.battery.offSight);   // 明かりを消すと見つかりにくい
-    const sees = !hid && d < sight && los(E.x, E.z, px, pz);
+    const sees = !hid && d < sight * (G.sit ? T.sit.sight : 1) && los(E.x, E.z, px, pz) && !(G.sit && behindCover(E.x, E.z, px, pz));
     E.pathT -= dt;
     if (E.pathT <= 0) { const p = bfs(eC, pC); E.hearLen = p ? p.length * C : 99; E.pathT = .4; if (E.state === 'chase' || E.state === 'search') E.path = null; }
-    const noise = hid ? 0 : (G.run ? ET.hearRun : G.moving ? ET.hearWalk : ET.hearStill) * (G.moving ? G.stats.hearMul : 1);
+    const noise = hid ? 0 : (G.run ? ET.hearRun : G.moving ? ET.hearWalk : ET.hearStill) * (G.moving ? G.stats.hearMul : 1) * (G.sit ? (G.moving ? T.sit.hear : T.sit.still) : 1);
     const hears = !hid && E.hearLen <= noise;
     if (sees || hears) {
       if (E.state !== 'chase') {
@@ -1699,7 +1734,7 @@
     let tx = null, tz = null, sp = ET.patrol;
     if (E.state === 'chase') {
       sp = sees ? ET.chase : ET.chaseHear;
-      if (sees && los(E.x, E.z, px, pz) && d < 4) { tx = px; tz = pz; }
+      if (sees && los(E.x, E.z, px, pz) && d < 4 && clearE(E.x, E.z, px, pz)) { tx = px; tz = pz; }   // 間に置き物のマスがあるときは、まっすぐ来ずに道をたどる
       else { const t = sees || hears || (E.alarmT > 0 && !hid) ? [px, pz] : E.lastSeen; E.tgt = [cc(t[0]), cr(t[1])]; }
     } else if (E.state === 'search') {
       sp = ET.search; E.tgt = [cc(E.lastSeen[0]), cr(E.lastSeen[1])];
@@ -1718,6 +1753,16 @@
       if (l <= st) { E.x = tx; E.z = tz; if (E.path) E.pt++; } else { E.x += dx / l * st; E.z += dz / l * st; moving = true; }
       if (l > .05) { let da = Math.atan2(dx, dz) - E.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); E.yaw += da * Math.min(1, dt * 6); }
     }
+    // 物にめりこまない：当たりの箱の中に入ったら、いちばん近い辺の外へ押し出す（段ボールをすり抜ける不具合の修正）
+    { const er = .45; let pushed = false; for (const o of enemySolids()) {
+      if (!o.m.checkCollisions || !o.m.isEnabled()) continue;
+      const dd = [E.x - (o.x0 - er), o.x1 + er - E.x, E.z - (o.z0 - er), o.z1 + er - E.z], m = Math.min(...dd);
+      if (m <= 0) continue;
+      const i = dd.indexOf(m); if (i === 0) E.x = o.x0 - er; else if (i === 1) E.x = o.x1 + er; else if (i === 2) E.z = o.z0 - er; else E.z = o.z1 + er; pushed = true;
+    }
+      // 押し返されて行き先のマスの真ん中に着けないときは、その点を飛ばす（引っかかって止まらないように）
+      E.stuck = pushed && moving ? (E.stuck || 0) + dt : 0;
+      if (E.stuck > 1.2) { E.stuck = 0; if (E.path && E.pt < E.path.length) E.pt++; else { E.path = null; if (E.state === 'patrol') E.wp = (E.wp + 1) % WPS.length; } } }
     E.anim += dt * (moving ? sp * 2.2 : .8);
     const n = E.node; n.position.set(E.x, 0, E.z); n.rotation.y = E.yaw;
     n.rotation.z = Math.sin(E.anim * .5) * .06; n.rotation.x = .08 + (E.state === 'chase' ? .12 : 0);
@@ -2169,8 +2214,8 @@
       let sz = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0) - G.mv[1];
       const l = G.hidden ? 0 : Math.hypot(sx, sz); if (l > 1) { sx /= l; sz /= l; }
       G.t += dt; const ck = fmt(G.t); if ($('#clock').textContent !== ck) $('#clock').textContent = ck;
-      G.moving = l > .1; G.run = G.moving && (G.actHeld || G.padRun);
-      const rm = G.run ? T.run : 1, sp = G.stats.speed * rm * dt, s = Math.sin(G.yaw), c = Math.cos(G.yaw);
+      G.moving = l > .1; G.run = G.moving && !G.sit && (G.actHeld || G.padRun);
+      const rm = G.run ? T.run : G.sit ? T.sit.speed : 1, sp = G.stats.speed * rm * dt, s = Math.sin(G.yaw), c = Math.cos(G.yaw);
       player.position.y = G.footY + .86;
       if (l > .05) player.computeWorldMatrix(true), player.moveWithCollisions(new V3((sz * s + sx * c) * sp, 0, (sz * c - sx * s) * sp));
       player.position.y = G.footY + .86;
@@ -2197,7 +2242,7 @@
       }
       if (G.moving) {
         G.bob += dt * 9 * rm * Math.min(1, l); G.step += dt * rm * (G.run ? T.runStep / T.run : 1) * Math.min(1, l);
-        if (G.step > T.stepEvery) { G.step = 0; if (!audio.se('step' + (1 + Math.floor(Math.random() * 3)), G.run ? 1.4 : 1, rnd(-.15, .15), rnd(.9, 1.1))) audio.hit(rnd(420, 560), .12, G.run ? .34 : .22, rnd(-.2, .2)); }
+        if (G.step > T.stepEvery) { G.step = 0; if (!audio.se('step' + (1 + Math.floor(Math.random() * 3)), G.run ? 1.4 : G.sit ? .45 : 1, rnd(-.15, .15), rnd(.9, 1.1))) audio.hit(rnd(420, 560), .12, G.run ? .34 : .22, rnd(-.2, .2)); }
       }
       if (G.hidden) G.yaw = Math.max(G.hy - .7, Math.min(G.hy + .7, G.yaw));
       if (G.floor === 1 && doors.C.open && player.position.z < -(12 * C + .9)) descend();
@@ -2222,7 +2267,7 @@
     }
     G.footVis += (G.footY - G.footVis) * Math.min(1, dt * 12);
     const sh = G.danger * .01 + G.shake * .03;
-    camera.position.set(player.position.x + (Math.random() - .5) * sh, G.footVis + T.eye + Math.sin(G.bob) * .03 * (G.run ? 1.6 : 1) + (Math.random() - .5) * sh, player.position.z + (Math.random() - .5) * sh);
+    camera.position.set(player.position.x + (Math.random() - .5) * sh, G.footVis + (G.eyeH = (G.eyeH || T.eye) + ((G.sit ? T.sit.eye : T.eye) - (G.eyeH || T.eye)) * Math.min(1, dt * 8)) + Math.sin(G.bob) * .03 * (G.run ? 1.6 : 1) + (Math.random() - .5) * sh, player.position.z + (Math.random() - .5) * sh);
     camera.rotation.set(G.pitch, G.yaw, 0);   // 水平がくずれないよう、傾け（ロール）は付けない
 
     // 扉を開く
@@ -2272,7 +2317,7 @@
     if (sv) restore(sv); else applyChar(true);
     G.running = true;
     $('#hud').hidden = false; $('#clock').hidden = false;
-    $('#bBag').hidden = false; $('#bAct').hidden = false; $('#bLight').hidden = false; $('#bat').hidden = false;
+    $('#bBag').hidden = false; $('#bAct').hidden = false; $('#bSit').hidden = false; $('#bLight').hidden = false; $('#bat').hidden = false;
     $('#who').textContent = (SY.CHARS.find(c => c.key === G.char) || SY.CHARS[0]).name;
     setTimeout(() => say(cont ? '……まだ、悪夢の中にいる。' : '……ここは、どこだ。', 4), 600);
     if (!cont) CG.ls.del(KEY_SAVE);
@@ -2280,5 +2325,5 @@
   };
   toFloor(1);
   SY.setChar = k => { G.char = k; CG.ls.set(KEY_CHAR, k); };
-  SY.engine = engine; SY.scene = scene; SY.dbg = { E, talk, choose, finish, bash, exitChoice, moveFloor, toFloor, glimpse, toggleLight, gears, setEquip, caught, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
+  SY.engine = engine; SY.scene = scene; SY.dbg = { E, enemySolids, behindCover, toggleSit, passE, BLOCK, talk, choose, finish, bash, exitChoice, moveFloor, toFloor, glimpse, toggleLight, gears, setEquip, caught, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
 })();
