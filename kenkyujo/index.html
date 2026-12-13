@@ -36,15 +36,17 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .scr{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;
   padding:calc(24px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
   background:radial-gradient(120% 90% at 50% 40%,rgba(20,30,22,.55),rgba(0,0,0,.92))}
-.scr h1{margin:0;font-size:clamp(34px,10vw,60px);letter-spacing:.18em;font-weight:700;color:var(--ink);text-shadow:0 0 18px rgba(143,211,154,.35)}
+.scr h1{margin:0;font-size:clamp(34px,10vw,60px);letter-spacing:.22em;font-weight:200;color:rgba(230,228,218,.62);
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;text-shadow:0 0 22px rgba(143,211,154,.28),0 0 2px rgba(230,228,218,.25)}
 .scr h1 small{display:block;font-size:13px;letter-spacing:.3em;color:var(--sub);margin-top:6px;font-weight:400}
 /* サブタイトル（2026-12-13）：両わきに細い線、少しにじむ明かり、ときどき揺らぐ */
 .scr h1 .sub{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",Georgia,serif;
-  font-size:clamp(12px,3.4vw,16px);letter-spacing:.42em;color:#b9c4b4;text-shadow:0 0 10px rgba(143,211,154,.35);font-style:italic}
-.scr h1 .sub span{padding-left:.42em;animation:subFlick 7s infinite}
+  font-size:clamp(11px,3.1vw,15px);letter-spacing:.55em;color:rgba(185,196,180,.42);font-style:italic;font-weight:300;filter:blur(.45px);
+  text-shadow:2px 0 0 rgba(194,70,58,.22),-2px 1px 0 rgba(143,211,154,.18),0 0 9px rgba(143,211,154,.3)}
+.scr h1 .sub span{padding-left:.55em;animation:subFlick 6s infinite;display:inline-block}
 .scr h1 .sub i{display:block;width:clamp(18px,8vw,46px);height:1px;background:linear-gradient(90deg,transparent,rgba(185,196,180,.7))}
 .scr h1 .sub i:last-child{background:linear-gradient(270deg,transparent,rgba(185,196,180,.7))}
-@keyframes subFlick{0%,92%,100%{opacity:1}93%{opacity:.35}94%{opacity:1}96%{opacity:.6}97%{opacity:1}}
+@keyframes subFlick{0%,88%,100%{opacity:1;transform:none}89%{opacity:.25;transform:translateX(1px)}90%{opacity:1}93%{opacity:.5;transform:translateX(-2px) skewX(-8deg)}94%{opacity:1;transform:none}97%{opacity:.3}98%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.scr h1 .sub span{animation:none}}
 .chars{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .chars button{min-width:150px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:12px 16px;cursor:pointer;text-align:left}
