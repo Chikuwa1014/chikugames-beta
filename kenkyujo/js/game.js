@@ -1667,14 +1667,33 @@
     const l = new B.PointLight('eLight', new V3(0, 2.2, .5), scene); l.parent = n; l.diffuse = hex('#ff2a1a'); l.range = 5; l.intensity = .55;
     meshes.forEach(m => sg.addShadowCaster(m));
     E.node = n; E.light = l;
-    // 見た目は開発者が作ったモデル（β0.14.0。Meshy で作って dev/blender/chikuwa_kun.py で軽くした）。読めたら上の仮の形を隠す。腕は動かす相手がいなくなるだけ
+    // 見た目は開発者が作ったモデル（β0.14.0。Meshy で作って dev/blender/chikuwa_kun.py で軽くした）に骨と動きを入れたもの（β0.19.0。dev/blender/chikuwa_rig.py）。
+    // 動きは idle（待機）・walk（歩き）・chase（追いかけ）・catch（捕まえ。1 回だけ）。読めたら上の仮の形を隠す
     const body = E.body = new B.TransformNode('eBody', scene); body.parent = n; body.scaling.setAll(1.25);
-    if (B.SceneLoader && B.SceneLoader.ImportMeshAsync) B.SceneLoader.ImportMeshAsync('', 'assets/models/', 'chikuwa_kun.glb', scene).then(r => {
+    if (B.SceneLoader && B.SceneLoader.ImportMeshAsync) B.SceneLoader.ImportMeshAsync('', 'assets/models/', 'chikuwa_kun_rig.glb', scene).then(r => {
       r.meshes[0].parent = body;
-      r.meshes.forEach(me => { me.isPickable = false; me.receiveShadows = true; if (me.material) me.material.maxSimultaneousLights = 10; if (me.getTotalVertices() > 0) sg.addShadowCaster(me); });
+      r.meshes.forEach(me => { me.isPickable = false; me.receiveShadows = true; me.alwaysSelectAsActiveMesh = true; if (me.material) me.material.maxSimultaneousLights = 10; if (me.getTotalVertices() > 0) sg.addShadowCaster(me); });
       meshes.forEach(m => { m.visibility = 0; sg.removeShadowCaster(m); });
-      if (ghost) { ghost.dispose(); ghost = null; }   // 一瞬見える複製も、新しい見た目で作り直す
+      E.anims = {}; r.animationGroups.forEach(g => { g.stop(); E.anims[g.name] = g; });
+      for (const k of ['idle', 'walk', 'chase']) { const g = E.anims[k]; if (g) { g.start(true, 1); g.weight = k === 'idle' ? 1 : 0; } }
+      E.animW = { idle: 1, walk: 0, chase: 0 };
     }).catch(e => console.warn('ちくわ君のモデルを読めませんでした', e));
+    if (!ghost) ghost = makeGhost();   // 一瞬見える姿も先に読んでおく
+  }
+  // 動きの切りかえ（0.25 秒で重みを入れかえる）。歩き・追いかけの速さは、そのときの移動の速さに合わせる
+  function enemyAnim(dt, moving, sp) {
+    const A = E.anims; if (!A || E.catching) return;
+    const want = !moving ? 'idle' : E.state === 'chase' ? 'chase' : 'walk', k = Math.min(1, dt / .25);
+    for (const nm of ['idle', 'walk', 'chase']) { const g = A[nm]; if (!g) continue; E.animW[nm] += ((nm === want ? 1 : 0) - E.animW[nm]) * k; g.weight = E.animW[nm]; }
+    const ET = T.enemy;
+    if (A.walk) A.walk.speedRatio = Math.max(.7, Math.min(1.4, sp / ET.patrol));
+    if (A.chase) A.chase.speedRatio = Math.max(.7, Math.min(1.4, sp / ET.chase));
+  }
+  // 捕まえる動き（1 回だけ）
+  function enemyCatch() {
+    const A = E.anims; if (!A || !A.catch) return;
+    E.catching = true; ['idle', 'walk', 'chase'].forEach(nm => { if (A[nm]) A[nm].weight = 0; });
+    A.catch.stop(); A.catch.weight = 1; A.catch.start(false, 1);
   }
   function spawnEnemy() {
     if (E.on || G.ended) return;
@@ -1765,8 +1784,8 @@
       if (E.stuck > 1.2) { E.stuck = 0; if (E.path && E.pt < E.path.length) E.pt++; else { E.path = null; if (E.state === 'patrol') E.wp = (E.wp + 1) % WPS.length; } } }
     E.anim += dt * (moving ? sp * 2.2 : .8);
     const n = E.node; n.position.set(E.x, 0, E.z); n.rotation.y = E.yaw;
-    n.rotation.z = Math.sin(E.anim * .5) * .06; n.rotation.x = .08 + (E.state === 'chase' ? .12 : 0);
-    if (E.body) { const bb = Math.sin(E.anim * 2); E.body.position.y = Math.abs(bb) * (moving ? .06 : .015); E.body.scaling.set(1.25 + bb * .012, 1.25 - Math.abs(bb) * .02, 1.25 + bb * .012); E.body.rotation.y = Math.sin(E.anim) * (moving ? .08 : .03); }   // 腕のない体なので、上下のはずみ・ふくらみ・左右のよじれで動かす
+    if (E.anims) { n.rotation.z = 0; n.rotation.x = 0; enemyAnim(dt, moving, sp); }   // 骨の動きがあるときは、体のかたむきも動きにまかせる
+    else { n.rotation.z = Math.sin(E.anim * .5) * .06; n.rotation.x = .08 + (E.state === 'chase' ? .12 : 0); }
     E.arms.forEach((a, i) => { a.rotation.x = Math.sin(E.anim + i * Math.PI) * (moving ? .6 : .12); a.rotation.z = (i ? -1 : 1) * (.06 + Math.sin(E.anim * .7) * .05); });
     // 重い足音（近いほど大きく。左右の向きも）
     if (moving && d < 16) {
@@ -1783,7 +1802,7 @@
     if (G.caught || G.ended) return;
     if (G.equip.charm === 'omamori' && !G.flags.charmUsed) return charmSave();
     if (G.char === 'chinko' && !G.flags.shook) return shakeOff();
-    G.caught = true; audio.sting(); if (!audio.se('caught')) audio.hit(300, .6, .7); G.shake = 2; $('#redv').style.opacity = 1;
+    G.caught = true; enemyCatch(); audio.sting(); if (!audio.se('caught')) audio.hit(300, .6, .7); G.shake = 2; $('#redv').style.opacity = 1;
     say('――見つかった。', 2);
     setTimeout(() => endGame('caught'), 1100);
   }
@@ -1885,6 +1904,17 @@
   ];
   // ふいに、ちくわ君の姿が一瞬だけ見える（本物ではない。遠く離れているときだけ）
   let ghost = null;
+  // 一瞬見える姿は、骨のない元のモデル（骨つきの複製は本体の骨につられて本体の場所に描かれるため）。読めないうちは仮の形の複製
+  function makeGhost() {
+    const gh = new B.TransformNode('ghost', scene), fb = E.node.getChildMeshes(true).filter(m => m.name !== 'eLight' && m.getClassName() === 'Mesh');
+    const tmp = fb.map(m => { const c = m.clone('ghostP', gh); if (c) { c.visibility = 1; c.isPickable = false; } return c; }).filter(Boolean);
+    const bd = new B.TransformNode('ghostBody', scene); bd.parent = gh; bd.scaling.setAll(1.25);
+    if (B.SceneLoader && B.SceneLoader.ImportMeshAsync) B.SceneLoader.ImportMeshAsync('', 'assets/models/', 'chikuwa_kun.glb', scene).then(r => {
+      r.meshes[0].parent = bd; r.meshes.forEach(me => { me.isPickable = false; if (me.material) me.material.maxSimultaneousLights = 10; });
+      tmp.forEach(m => m.dispose());
+    }).catch(() => { });
+    gh.setEnabled(false); return gh;
+  }
   function glimpse() {
     if (G.t < 60 || G.hidden || G.on) return false;
     if (E.on && E.floor === G.floor && E.dist < 16) return false;
@@ -1893,7 +1923,7 @@
     for (const d of [10, 9, 8, 7, 6]) {
       const x = px + s * d, z = pz + c * d, ch = chOf(cc(x), cr(z));
       if (!ch || ch === '#' || BLOCK.has(cc(x) + ',' + cr(z)) || !los(px, pz, x, z)) continue;
-      if (!ghost) { ghost = E.node.clone('ghost'); ghost.getChildMeshes().forEach(m => { m.isPickable = false; }); }
+      if (!ghost) ghost = makeGhost();
       ghost.position.set(x, 0, z); ghost.rotation.set(.15, G.yaw + Math.PI, 0); ghost.setEnabled(true);
       audio.sting(.6); G.shake = .8;
       setTimeout(() => { G.flick = .5; }, 200);
