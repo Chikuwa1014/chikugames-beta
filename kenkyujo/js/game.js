@@ -206,6 +206,7 @@
     const holder = new B.TransformNode('glb_' + file, scene);
     holder.position.set(x, y, z); holder.rotation.y = ry; if (o.scale) holder.scaling.setAll(o.scale);
     B.SceneLoader.ImportMeshAsync('', 'assets/models/', file, scene).then(r => {
+      if (holder.isDisposed()) { r.meshes.forEach(me => me.dispose()); return; }   // 読み込み中に親ごと消えた（別のキャラのモードで消した倒れたロッカーなど）
       const root = r.meshes[0]; root.parent = holder;
       r.meshes.forEach(me => {
         me.isPickable = false; me.receiveShadows = true;
@@ -264,19 +265,31 @@
   const cal = B.MeshBuilder.CreatePlane('cal', { width: .4, height: .55, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
   cal.material = paper; cal.position.set(p.x, 1.7, p.z); cal.metadata = { kind: 'calendar' }; targets.push(cal);
 
-  // 第2監禁室（β0.8.0）：マットレス・鎖・空き缶。倉庫の倒れた棚（珍光のときだけ。SY.begin で決める）
-  p = at(17, 8, .1, -.1);
-  box(.9, .15, 1.9, cloth, p.x, .08, p.z - .4, { kind: 'bed' });
-  p = at(17, 10, .45, 0);
-  box(.06, .3, .3, metal, p.x, .6, p.z, { kind: 'chain' });
+  // 第2監禁室（β0.8.0）：ベッド・鎖（がたすの監禁部屋と同じ bed.glb・chain.glb）。倉庫の倒れた棚（珍光のときだけ。SY.begin で決める）
+  p = at(17, 8, .225, .05);   // 東の壁（x=36）ぎわ・南北向き。北の壁（z=-16）から 5cm あける
+  const bedBase2 = box(1, .35, 2, metal, p.x, .2, p.z, { solid: true });
+  const bedTop2 = box(.9, .12, 1.9, cloth, p.x, .43, p.z, { kind: 'bed' });
+  platform('bed', p.x, p.z, 1, 2, .49, [bedBase2]);
+  placeGLB('bed.glb', p.x, 0, p.z, Math.PI, [bedBase2, bedTop2]);   // 頭は北（+z）
+  p = at(17, 9, .45, .15);    // 東の壁、ベッドの足もとの南（z≈-19.3）
+  const chainParts2 = [box(.06, .3, .3, metal, p.x, .6, p.z, { kind: 'chain' })];
   for (let i = 0; i < 4; i++) {
     const r = B.MeshBuilder.CreateTorus('chain', { diameter: .1, thickness: .025, tessellation: 10 }, scene);
     r.material = metal; r.position.set(p.x - .1 - i * .09, .45 - i * .09, p.z); r.rotation.z = Math.PI / 2 * (i % 2); r.rotation.x = Math.PI / 2;
-    r.metadata = { kind: 'chain' }; targets.push(r);
+    r.metadata = { kind: 'chain' }; targets.push(r); chainParts2.push(r);
   }
+  placeGLB('chain.glb', p.x + .1, 0, p.z, 0, chainParts2);
+  hitbox(1.0, .8, .5, p.x - .35, .4, p.z, { kind: 'chain' });
   p = at(2, 10, .1, .05);
-  const heavy = box(1.7, .35, .6, metal, p.x, .2, p.z, { kind: 'heavy' }); heavy.rotation.z = .12;
+  // 倒れたロッカー（locker.glb を横に倒して heavy の子にする。heavy は見えない。押すと moveShelf で heavy ごと動く）
+  const heavy = box(1.7, .35, .6, metal, p.x, .2, p.z, { kind: 'heavy' });
   const heavyHb = hitbox(1.8, .8, .9, p.x, .4, p.z, { kind: 'heavy' });
+  const heavyLocker = placeGLB('locker.glb', 0, 0, 0, 0, [heavy]);
+  heavyLocker.parent = heavy; heavyLocker.rotation.z = Math.PI / 2;   // 頭は −x、扉は +z（北＝入口側）
+  function heavyPose(tilt) {   // heavy をかたむけたとき、ロッカーの体（太さ .6）が床にのるように高さを合わせる
+    heavy.rotation.z = tilt; heavyLocker.position.set(1, .3 + (Math.sin(tilt) - .2) / Math.cos(tilt), 0);
+  }
+  heavyPose(.12);
 
   // 研究室：机・びん
   const glassG = mat('glassG', { color: hex('#2f6b3a'), emissive: hex('#1d5a28'), alpha: .85 });
@@ -298,8 +311,18 @@
   for (let i = 0; i < 5; i++) { p = at(1, 8, -.35, i * .32); lockers.push({ x: p.x, z: p.z }); const lb = box(.6, 2, .6, metal, p.x, 1, p.z, { solid: true, kind: i === 4 ? 'lockerBack' : 'locker' }); placeGLB('locker.glb', p.x, 0, p.z, GLB_RY.locker, [lb]); }
   for (const [col, row] of [[4, 8], [6, 10], [4, 10]]) {
     p = at(col, row);
-    box(1.6, 1.8, .5, wood, p.x, .9, p.z, { solid: true, kind: 'shelf' });
-    for (let i = 0; i < 3; i++) box(rnd(.3, .5), .3, .35, mat('cb', { color: hex('#7a5a34') }), p.x + rnd(-.5, .5), .2 + i * .6, p.z + .02, { kind: 'shelf' });
+    // 段ボール箱の積み山（Blender 製 cardboard.py）：1 個 幅.78×奥行.48×高さ.58、横 2 個 × 3 段 = 6 個で 幅1.6×高さ1.74。3 山で 18 個。
+    // 当たり判定（solid）と調べる対象（kind 'shelf'）は元の板の箱のまま。見た目だけ隠す。ずれは座標から決める（毎回同じ）。
+    const pileHide = [box(1.6, 1.8, .5, wood, p.x, .9, p.z, { solid: true, kind: 'shelf' })];
+    for (let i = 0; i < 3; i++) pileHide.push(box(rnd(.3, .5), .3, .35, mat('cb', { color: hex('#7a5a34') }), p.x + rnd(-.5, .5), .2 + i * .6, p.z + .02, { kind: 'shelf' }));
+    const hs = (a, b) => { const v = Math.sin((p.x * 12.9898 + p.z * 78.233 + a * 37.719 + b * 4.581)) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };   // -1〜1（座標と箱の番号から決まる）
+    for (let layer = 0; layer < 3; layer++) for (let side = 0; side < 2; side++) {
+      const k = 1 + layer * .6;   // 上の段ほどずれが大きい
+      let bx = p.x + (side ? .41 : -.41) + hs(layer, side) * .03 * k, bz = p.z + hs(layer + 5, side) * .02 * k, ry = hs(layer + 9, side) * (4 * Math.PI / 180) * k, tilt = 0, by = layer * .58;
+      if (layer === 2 && side === 1) { bx += .09; bz += .03; ry = .3; tilt = -.1; by += .015; }   // いちばん上の 1 個が斜めにずれて落ちかけている
+      const h = instGLB((layer + side + (p.x > 0 ? 1 : 0) + Math.round(p.z)) % 2 ? 'cardboard_a.glb' : 'cardboard_b.glb', bx, by, bz, ry, layer === 0 && side === 0 ? pileHide : []);
+      if (h) h.rotation.z = tilt;
+    }
   }
 
   // 培養室：割れた培養槽と緑の光
@@ -1937,7 +1960,7 @@
       if (t > 1.2) scene.onBeforeRenderObservable.remove(ob);
     });
   }
-  function moveShelf() { heavy.position.x += .9; heavy.rotation.z = .4; heavyHb.dispose(); const f = pickups.fuse; if (f) { f.setEnabled(true); f.hb.setEnabled(true); } }
+  function moveShelf() { heavy.position.x += .9; heavyPose(.05); heavyHb.dispose(); const f = pickups.fuse; if (f) { f.setEnabled(true); f.hb.setEnabled(true); } }
   // 起動キー：静かに持ち出すか、警報で引きつけるか
   function takeElevKey() {
     const go = () => choose('key', ok => {
