@@ -126,6 +126,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 #credits .cr .r{font-size:12px;letter-spacing:.25em;color:var(--sub);margin-bottom:10px}
 #credits .cr .n{font-size:20px;letter-spacing:.08em;color:var(--ink);line-height:1.7}
 #credits .cr .m{font-size:11px;color:#6f776c;margin-top:4px;letter-spacing:.1em}
+#credits .cr .m.h{margin:0 0 10px;color:#8a9387}
 #credits .fin{margin:14vh 0 0;text-align:center}
 #credits .fin .s{font-size:12px;letter-spacing:.3em;color:var(--sub)}
 #credits .fin .b{font-size:22px;letter-spacing:.2em;color:#E9A55B;margin-top:10px}
@@ -325,7 +326,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
   function build() {
     roll.innerHTML = '<p class="ct">サイレント夜</p><p class="cs">HOLY KNIGHT</p>' +
-      SY.CREDITS.map(c => `<div class="cr"><div class="r">${esc(c.role)}</div>${c.names.map(n => `<div class="n">${esc(n)}</div>`).join('')}${c.note ? `<div class="m">${esc(c.note)}</div>` : ''}</div>`).join('') +
+      SY.CREDITS.map(c => `<div class="cr"><div class="r">${esc(c.role)}</div>${c.names.map(n => { const [a, h] = String(n).split('|'); return `<div class="n">${esc(a)}</div>` + (h ? `<div class="m h">${esc(h)}</div>` : ''); }).join('')}${c.note ? `<div class="m">${esc(c.note)}</div>` : ''}</div>`).join('') +
       '<div class="fin"><div class="s">制作</div><div class="b">ちくわゲームズ</div><div class="t">Thank you for playing.</div></div>';
   }
   function close() {

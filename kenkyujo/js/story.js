@@ -86,15 +86,14 @@
   };
   // クレジット（タイトルの「クレジット」と、脱出のエンディングのあとに流す）。名前は開発者の指定（担当はすべて「ちくわ」。2026-12-14）
   SY.CREDITS = [
-    { role: 'がたす', names: ['@gatasukatazu'], note: 'X' },
-    { role: '雲紅亭珍光', names: ['@m_arco922'], note: 'X' },
     { role: '企画・ゲームデザイン', names: ['ちくわ'] },
     { role: 'ちくわ君のモデル', names: ['ちくわ'], note: 'Meshy で制作' },
     { role: '音楽', names: ['ちくわ'], note: '「Shadowed Dread」' },
-    { role: 'がたす・ちんこうの声', names: ['ガタス', '雲紅亭珍光'], note: 'ElevenLabs の声のキャラクター' },
+    { role: 'がたす・ちんこうの声', names: ['ガタス|X @gatasukatazu', '雲紅亭珍光|X @m_arco922'], note: 'ElevenLabs の声のキャラクター' },
     { role: '効果音', names: ['ElevenLabs'] },
     { role: 'プログラム・モデリング', names: ['Claude（Anthropic）'] },
     { role: 'モデル制作', names: ['Blender'] },
     { role: '3D の表示', names: ['Babylon.js'], note: 'Apache License 2.0' },
+    { role: 'スペシャルサンクス', names: ['虎虎水煙店|X @toratorasuien'] },
   ];
 })();
