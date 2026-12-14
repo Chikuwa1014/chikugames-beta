@@ -276,14 +276,16 @@
     for (const [x, z] of [[3.0, 2.75], [3.4, 3.0], [3.15, 3.1]]) ph.kot.push(B.MeshBuilder.CreateCylinder('tutOldCan', { height: .12, diameter: .066 }, scene));
     ph.kot.slice(2).forEach((c, i) => { const [x, z] = [[3.0, 2.75], [3.4, 3.0], [3.15, 3.1]][i]; c.position.set(X(x), .53, Z(z)); c.material = mk('tutOldCanM', '#7a8a96'); c.isPickable = false; });
     gl('tut_kotatsu.glb', X(3.2), 0, Z(2.9), 0, ph.kot);
-    box(.5, .06, .5, mk('tutZab', '#4a5a7a'), X(4.3), .03, Z(2.9), { cast: false });   // 座ぶとん（自分）
+    // 原稿とノートPCはこたつの西がわ（がたすの席）。がたすが相棒のときは相棒が西、ちんこうが相棒のときは相棒が東に座る
+    const pk = G.char === 'chinko' ? 'gatasu' : 'chinko', PX = pk === 'gatasu' ? 2.15 : 4.25, PR = pk === 'gatasu' ? PI / 2 : -PI / 2;
+    world.pOff = PR - PI / 2; world.PX = PX;   // 向きの数値（PI/2＝こたつを向く）を東がわの席では反対にする
+    box(.5, .06, .5, mk('tutZab', '#4a5a7a'), X(6.45 - PX), .03, Z(2.9), { cast: false });   // 座ぶとん（自分）
 
-    // 相棒（こたつの西がわで、東を向いてすわっている）。tut_gatasu.glb / tut_chinko.glb
-    const pk = G.char === 'chinko' ? 'gatasu' : 'chinko';
-    box(.5, .06, .5, mk('tutZab2', '#7a4a4a'), X(2.15), .03, Z(2.9), { cast: false });
+    // 相棒（こたつを向いてすわっている）。tut_gatasu.glb / tut_chinko.glb
+    box(.5, .06, .5, mk('tutZab2', '#7a4a4a'), X(PX), .03, Z(2.9), { cast: false });
     ph.person = [];
-    const ph0 = gl('tut_' + pk + '.glb', X(2.15), 0, Z(2.9), PI / 2, ph.person);
-    world.partner = { node: ph0, ry: PI / 2, to: PI / 2, bob: 0 };
+    const ph0 = gl('tut_' + pk + '.glb', X(PX), 0, Z(2.9), PR, ph.person);
+    world.partner = { node: ph0, ry: PR, to: PR, bob: 0 };
     const skin = mk('tutSkin', '#e0b890'), P = (w, h, d, m, x, y, z, rx) => { const b = box(w, h, d, m, x, y, z, { parent: ph0, cast: false }); if (rx) b.rotation.x = rx; ph.person.push(b); return b; };
     if (pk === 'chinko') {   // がっしりしたふんどし姿（仮の形）
       P(.6, .5, .36, skin, 0, .62, 0); P(.62, .12, .38, mk('tutFund', '#f0ecdc'), 0, .34, 0); P(.62, .2, .7, skin, 0, .17, .1);
@@ -294,8 +296,8 @@
       const hd = B.MeshBuilder.CreateSphere('tutHead', { diameter: .24 }, scene); hd.parent = ph0; hd.position.set(0, .94, .12); hd.material = skin; hd.isPickable = false; ph.person.push(hd);
       P(.2, .03, .02, mk('tutGlasses', '#1a1a1a'), 0, .96, .24); P(.1, .4, .12, mk('tutHood2', '#4e5c70'), -.24, .55, .1, .3); P(.1, .4, .12, mk('tutHood3', '#4e5c70'), .24, .55, .1, .3);
     }
-    solid(.5, 1, .5, X(2.15), Z(2.9));
-    K.hitbox(.8, 1.2, .8, X(2.15), .6, Z(2.9), { kind: 'tutPartner' });
+    solid(.5, 1, .5, X(PX), Z(2.9));
+    K.hitbox(.8, 1.2, .8, X(PX), .6, Z(2.9), { kind: 'tutPartner' });
 
     // クリスマスツリー（北東のすみ。まばたく飾り）
     ph.tree = [];
@@ -529,7 +531,7 @@
     lastPos = [px, pz];
     // かくれんぼ：隠れているあいだ、相棒が探す
     if (STEPS[T.i].id === 'hide') updateHide(dt);
-    if (world.partner && T.partnerTurn !== undefined) world.partner.to = T.partnerTurn;
+    if (world.partner && T.partnerTurn !== undefined) world.partner.to = T.partnerTurn + (world.pOff || 0);
     drawGuide(false);
     if (T.ok > 0) { if ((T.ok -= dt) <= 0) advance(); return; }
     if (STEPS[T.i].done()) { T.ok = .9; $('#tut').classList.add('ok'); if (!audio.se('pickup', .6)) audio.tone(900, 1500, .12, .06); }
@@ -578,7 +580,7 @@
       const lx = x - OX, lz = z - OZ;
       if (lx < .35 || lx > 5.65 || lz < .35 || lz > 4.65) return false;
       if ((lz < .8 && lx < 3.7) || (lx < 1.0 && lz > 1.7 && lz < 4.4) || (lz > 3.7 && lx > 2.1 && lx < 4.3)) return false;   // テレビ台・階段・ソファの前
-      return ![[3.2, 2.9, .85], [5.66, 3.9, .55], [1.0, 4.7, .8], [2.15, 2.9, .5], [5.55, 2.2, .45], [5.45, 4.65, .5]].some(([cx, cz, r]) => Math.hypot(lx - cx, lz - cz) < r);
+      return ![[3.2, 2.9, .85], [5.66, 3.9, .55], [1.0, 4.7, .8], [world.PX || 2.15, 2.9, .5], [5.55, 2.2, .45], [5.45, 4.65, .5]].some(([cx, cz, r]) => Math.hypot(lx - cx, lz - cz) < r);
     },
     padB(down, dt) {   // コントローラー：B を 1.5 秒押しつづけると「とばす」
       if (!T || T.ended || T.fin) return;
