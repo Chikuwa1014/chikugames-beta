@@ -91,7 +91,7 @@
     { role: '企画・ゲームデザイン', names: ['ちくわ'] },
     { role: 'ちくわ君のモデル', names: ['ちくわ'], note: 'Meshy で制作' },
     { role: '音楽', names: ['ちくわ'], note: '「Shadowed Dread」' },
-    { role: 'がたす・ちんこうの声', names: ['ちくわ'], note: 'ElevenLabs の声のキャラクター' },
+    { role: 'がたす・ちんこうの声', names: ['ガタス', '雲紅亭珍光'], note: 'ElevenLabs の声のキャラクター' },
     { role: '効果音', names: ['ElevenLabs'] },
     { role: 'プログラム・モデリング', names: ['Claude（Anthropic）'] },
     { role: 'モデル制作', names: ['Blender'] },
