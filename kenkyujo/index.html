@@ -115,6 +115,22 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .close{align-self:center;margin-top:6px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:9px 28px;font-size:14px;cursor:pointer}
 #snd{z-index:30}
 #bSndT{align-self:center;margin:0}
+.trow{display:flex;gap:10px;justify-content:center}.trow .smute{margin:0}
+#credits{z-index:30;background:#000;justify-content:flex-start;overflow:hidden;cursor:pointer;padding:0}
+#credits .roll{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;align-items:center;gap:0;padding:0 16px;will-change:transform}
+#credits .roll.run{animation:crRoll var(--dur,42s) linear forwards}
+@keyframes crRoll{to{transform:translateY(calc(-100% - 100vh))}}
+#credits .ct{font-size:clamp(34px,10vw,60px);letter-spacing:.18em;color:rgba(240,238,230,.82);margin:0 0 6px}
+#credits .cs{font-family:Georgia,"Hiragino Mincho ProN",serif;font-size:12px;letter-spacing:.5em;color:#9aa596;margin:0 0 26vh}
+#credits .cr{margin:0 0 9vh;text-align:center}
+#credits .cr .r{font-size:12px;letter-spacing:.25em;color:var(--sub);margin-bottom:10px}
+#credits .cr .n{font-size:20px;letter-spacing:.08em;color:var(--ink);line-height:1.7}
+#credits .cr .m{font-size:11px;color:#6f776c;margin-top:4px;letter-spacing:.1em}
+#credits .fin{margin:14vh 0 0;text-align:center}
+#credits .fin .s{font-size:12px;letter-spacing:.3em;color:var(--sub)}
+#credits .fin .b{font-size:22px;letter-spacing:.2em;color:#E9A55B;margin-top:10px}
+#credits .fin .t{font-family:Georgia,serif;font-style:italic;font-size:15px;color:#9aa596;margin-top:30vh;letter-spacing:.1em}
+#credits .skip{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));right:16px;font-size:11px;color:#555;font-family:system-ui,sans-serif}
 .smute{align-self:flex-start;border:1px solid var(--line);background:#1d1d1a;color:var(--ink);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer;margin-bottom:6px}
 .vrow{display:grid;grid-template-columns:1fr 36px 90px 30px 36px;align-items:center;gap:6px;padding:6px 0;font-size:14px}
 .vrow button{border:1px solid var(--line);background:#1d1d1a;color:var(--ink);border-radius:8px;height:34px;font-size:16px;cursor:pointer}
@@ -271,9 +287,14 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <p class="how" id="padNote">🎮 コントローラー対応：左スティック＝歩く・右スティック＝見回す・A＝調べる・B＝乗る降りる／押したまま歩くと走る・X＝懐中電灯・Y か ＋＝持ち物（つないだら、ボタンを1つ押す）</p>
   <p class="how" id="contNote" hidden>「はじめから」を選ぶと、前のセーブは消えます。</p>
   <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーやポッドに隠れられる・部屋に入ると自動で保存・L で懐中電灯をつける／消す（電池は減る。拾って足す）・I で持ち物（装備の付けかえ・ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）・上の 🔦 で懐中電灯・🎒 で持ち物と装備</p>
-  <button class="smute" id="bSndT">🔊 音の設定</button>
+  <div class="trow"><button class="smute" id="bSndT">🔊 音の設定</button><button class="smute" id="bCred">クレジット</button></div>
   <details class="movebox"><summary>💾 セーブの引っ越し</summary><div id="move"></div></details>
   <div class="ver" id="ver"></div>
+</section>
+
+<section class="scr" id="credits" hidden>
+  <div class="roll" id="roll"></div>
+  <div class="skip" id="crSkip">タップでとばす</div>
 </section>
 
 <section class="scr" id="prologue" hidden>
@@ -296,6 +317,34 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <script src="js/story.js"></script>
 <script src="js/voices.js"></script>
 <script src="js/game.js"></script>
+<script>
+// クレジット：SY.credits(終わったら呼ぶ関数)。タップ・クリック・キーでとばせる
+(() => {
+  const $ = s => document.querySelector(s), box = $('#credits'), roll = $('#roll');
+  let done = null, timer = 0;
+  const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  function build() {
+    roll.innerHTML = '<p class="ct">サイレント夜</p><p class="cs">HOLY KNIGHT</p>' +
+      SY.CREDITS.map(c => `<div class="cr"><div class="r">${esc(c.role)}</div>${c.names.map(n => `<div class="n">${esc(n)}</div>`).join('')}${c.note ? `<div class="m">${esc(c.note)}</div>` : ''}</div>`).join('') +
+      '<div class="fin"><div class="s">制作</div><div class="b">ちくわゲームズ</div><div class="t">Thank you for playing.</div></div>';
+  }
+  function close() {
+    if (box.hidden) return;
+    clearTimeout(timer); box.hidden = true; roll.classList.remove("run");
+    removeEventListener('keydown', key);
+    const f = done; done = null; if (f) f();
+  }
+  const key = e => { if (!e.repeat) close(); };
+  SY.credits = (cb, sec = 42) => {
+    build(); done = cb || null; box.hidden = false;
+    roll.style.setProperty('--dur', sec + 's'); roll.classList.remove("run"); void roll.offsetWidth; roll.classList.add("run");
+    clearTimeout(timer); timer = setTimeout(close, sec * 1000 + 600);
+    setTimeout(() => addEventListener('keydown', key), 400);
+  };
+  box.addEventListener('pointerdown', e => { e.preventDefault(); close(); });
+  $('#bCred').addEventListener('click', () => SY.credits(null));
+})();
+</script>
 <script src="js/padplay.js"></script>
 <script src="js/gore.js"></script>
 <script src="js/surfaces.js"></script>

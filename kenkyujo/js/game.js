@@ -1572,8 +1572,9 @@
     }
     const msg = clear ? `サイレント夜の研究施設から ${tm} で脱出した……！${en ? `（END ${ed.key}「${en.title}」）` : ''}` : caught ? `サイレント夜の地下で ${tm} 生き延びたけど、ちくわ君に捕まった……` : `サイレント夜の地下で ${tm} 生き延びた……`;
     $('#endShare').onclick = () => CG.share.open({ msg, tags: ['サイレント夜'], url: CG.pageUrl() });
-    $('#end').hidden = false; $('#hud').hidden = true;
-    if (!caught && !audio.se(clear ? 'clear' : 'fail')) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15);
+    $('#hud').hidden = true;
+    const showEnd = () => { $('#end').hidden = false; if (!caught && !audio.se(clear ? 'clear' : 'fail')) audio.tone(clear ? 300 : 120, clear ? 900 : 60, 1.6, .15); };
+    if (clear && SY.credits) SY.credits(showEnd); else showEnd();   // 脱出したら、先にクレジットを流す
   }
   $('#endAgain').addEventListener('click', () => { CG.ls.del(KEY_SAVE); location.reload(); });
   // 捕まったら、保存した所からやり直す（広告での復活は、広告を出すと決まってからここに入れる）
