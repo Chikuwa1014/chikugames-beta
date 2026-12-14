@@ -1467,7 +1467,7 @@
   /* ---------- 持ち物とメモの画面 ---------- */
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function pause(on) {
-    G.paused = on; G.keys = {}; G.mv = [0, 0]; G.actHeld = false;
+    G.paused = on; if (on) G.pauseT = performance.now(); G.keys = {}; G.mv = [0, 0]; G.actHeld = false;
     if (on && document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
   }
   const doneOf = {
@@ -1531,7 +1531,14 @@
     if (!G.running || G.ended || !$('#keypad').hidden) return;
     if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); $('#bag').hidden && $('#memo').hidden ? openBag() : closeAll(); }
     else if (e.code === 'Escape' && G.paused) closeAll();
+    // PC：持ち物・メモ・音の設定は E／F／Space／Enter でも閉じる（開いたのと同じキーの押しっぱなし・直後は無視）
+    else if (G.paused && !e.repeat && /^(KeyE|KeyF|Space|Enter|NumpadEnter)$/.test(e.code) && performance.now() - (G.pauseT || 0) > 250 && $('#choice').hidden) {
+      if (!$('#snd').hidden) { e.preventDefault(); $('#sndClose').click(); }
+      else if (!$('#bag').hidden || !$('#memo').hidden) { e.preventDefault(); closeAll(); }
+    }
   });
+  // PC では「とじる」ボタンにキーの案内を付ける
+  if (!matchMedia('(pointer:coarse)').matches) document.querySelectorAll('[data-close],#sndClose').forEach(b => { b.textContent = 'とじる（E）'; });
 
   /* ---------- 終わりの画面（脱出・あきらめる）と共有 ---------- */
   const KEY_BEST = 'kenkyujo-best';
