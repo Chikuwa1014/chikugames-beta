@@ -26,11 +26,13 @@ def hexc(h):
     h = h.lstrip('#'); c = [int(h[i:i+2], 16) / 255 for i in (0, 2, 4)]
     return tuple(((x + .055) / 1.055) ** 2.4 if x > .04045 else x / 12.92 for x in c)
 
+BEV_K = 1.0   # 面取り幅の倍率（cottage.py は 1.5）
+BEV_SEG = 2   # 面取りの分割数（cottage.py の山小屋は 3）
 def finish(ob, m, bevel=0.0, smooth=True):
     ob.data.materials.append(m)
     if bevel:
         bpy.context.view_layer.objects.active = ob
-        md = ob.modifiers.new('bv', 'BEVEL'); md.width = bevel; md.segments = 2; md.limit_method = 'ANGLE'
+        md = ob.modifiers.new('bv', 'BEVEL'); md.width = bevel * BEV_K; md.segments = BEV_SEG; md.limit_method = 'ANGLE'
         bpy.ops.object.modifier_apply(modifier='bv')
     if smooth:
         for p in ob.data.polygons: p.use_smooth = True

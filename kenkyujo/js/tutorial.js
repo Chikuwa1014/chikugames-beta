@@ -115,19 +115,25 @@
     }
   }
   const surf = [];   // {m, kind, u, v}
+  const TEXFILE = { wall: 'tut_logwall', floor: 'tut_floor', ceil: 'tut_ceiling', door: 'tut_door' };
   function woodMat(name, kind, u, v) {
-    const m = mk(name, '#ffffff', { spec: new C3(.05, .04, .03) });
+    const m = mk(name, '#ffffff', { spec: kind === 'floor' ? new C3(.1, .09, .07) : new C3(.05, .04, .03) });
     const t = new B.DynamicTexture(name + 'T', { width: 512, height: 512 }, scene, true);
     (kind === 'floor' ? drawFloor : drawLog)(t.getContext(), 512, 512); t.update();
     t.uScale = u; t.vScale = v; m.diffuseTexture = t;
     surf.push({ m, kind, u, v });
     return m;
   }
-  function probeTextures() {   // 写真の質感があれば差しかえる（無ければ canvas のまま）
-    for (const [kind, file] of [['wall', 'tut_logwall.jpg'], ['floor', 'tut_floor.jpg']]) {
-      fetch('assets/tex/' + file, { method: 'HEAD' }).then(r => {
+  function probeTextures() {   // 写真ふうの質感（色と法線マップ）があれば差しかえる（無ければ canvas のまま）
+    for (const kind of ['wall', 'floor', 'ceil', 'door']) {
+      const base = 'assets/tex/' + TEXFILE[kind];
+      fetch(base + '.jpg', { method: 'HEAD' }).then(r => {
         if (!r.ok) return;
-        surf.filter(s => (kind === 'floor') === (s.kind === 'floor')).forEach(s => { const t = new B.Texture('assets/tex/' + file, scene); t.uScale = s.u; t.vScale = s.v; s.m.diffuseTexture = t; });
+        surf.filter(s => s.kind === kind).forEach(s => {
+          const t = new B.Texture(base + '.jpg', scene); t.uScale = s.u; t.vScale = s.v; t.anisotropicFilteringLevel = 8; s.m.diffuseTexture = t;
+          const n = new B.Texture(base + '_n.jpg', scene); n.uScale = s.u; n.vScale = s.v; n.anisotropicFilteringLevel = 8; s.m.bumpTexture = n; s.m.useParallax = false;
+          if (s.m.bumpTexture) s.m.bumpTexture.level = kind === 'wall' ? 1.2 : 1.0;
+        });
       }).catch(() => { });
     }
   }
@@ -165,8 +171,12 @@
     const box = K.box, solid = K.solid, ph = {};   // ph[名前]：その物の仮の形（GLB が読めたら隠す）
     const wood = mk('tutWood', '#6a4a30'), dark = mk('tutDark', '#3a2818'), cloth = mk('tutCloth', '#b8a88a'), metal = mk('tutMetal', '#8a8f90', { spec: new C3(.3, .3, .3) });
 
+    // 天井のあかりの影（やわらかい影。影を落とす物はこの 1 つの光だけ。GLB の置き物を casters に足す）
+    const casters = [];
+    function addCaster(m) { casters.push(m); if (world.sg) world.sg.addShadowCaster(m); }
+    const gl = (file, x, y, z, ry, hide, o = {}) => K.placeGLB(file, x, y, z, ry, hide, Object.assign({}, o, { onLoad: r => { r.meshes.forEach(m => { if (m.getTotalVertices && m.getTotalVertices() > 0 && !/shell/.test(file)) addCaster(m); }); if (o.onLoad) o.onLoad(r); } }));
     // 壁・床・天井（6m × 5m、高さ 2.6m）。窓は北の壁（z=5）の x=2.6〜3.8・高さ .95〜1.95
-    const wm = (name, w, h) => woodMat(name, 'wall', w / 2, h / 2);
+    const wm = (name, w, h) => woodMat(name, 'wall', w / 1.04, h / 1.04);   // 画像 1 枚＝壁 1.04m（丸太 4 本。殻の丸太と段がそろう）
     box(6.4, RH, .2, wm('tutW1', 6.4, RH), X(3), RH / 2, Z(-.1), { solid: true, cast: false });                  // 南
     box(.2, RH, 5, wm('tutW2', 5, RH), X(-.1), RH / 2, Z(2.5), { solid: true, cast: false });                      // 西
     box(.2, RH, 5, wm('tutW3', 5, RH), X(6.1), RH / 2, Z(2.5), { solid: true, cast: false });                      // 東
@@ -175,10 +185,10 @@
     box(1.2, .95, .2, wm('tutW6', 1.2, .95), X(3.2), .475, Z(5.1), { solid: true, cast: false });                  // 窓の下
     box(1.2, .65, .2, wm('tutW7', 1.2, .65), X(3.2), 1.95 + .325, Z(5.1), { solid: true, cast: false });           // 窓の上
     box(6, .1, 5, woodMat('tutFl', 'floor', 3, 2.5), X(3), -.05, Z(2.5), { cast: false });
-    box(6.4, .1, 5.4, mk('tutCeil', '#4a3220'), X(3), RH + .05, Z(2.5), { cast: false });
-    for (const z of [.9, 2.5, 4.1]) box(6, .18, .2, dark, X(3), RH - .09, Z(z), { cast: false });                  // 天井のはり
+    box(6.4, .1, 5.4, woodMat('tutCeil', 'ceil', 6.4 / 1.2, 5.4 / 1.2), X(3), RH + .05, Z(2.5), { cast: false });
+    ph.beams = [.9, 2.5, 4.1].map(z => box(6, .18, .2, dark, X(3), RH - .09, Z(z), { cast: false }));                  // 天井のはり（仮。殻の GLB が読めたら隠す）
     // 床の敷物（こたつの下）
-    box(2.7, .015, 2.3, mk('tutRug', '#7a2e26'), X(3.2), .008, Z(2.9), { cast: false });
+    ph.clutter = [box(2.7, .015, 2.3, mk('tutRug', '#7a2e26'), X(3.2), .008, Z(2.9), { cast: false })];
 
     // 窓の向こう：暗い青の夜と、ふぶく雪
     const night = B.MeshBuilder.CreatePlane('tutNight', { width: 14, height: 7, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
@@ -196,28 +206,38 @@
     ph.win = [];
     for (const [w, h, d, x, y] of [[1.3, .06, .1, 3.2, 1.97], [1.3, .06, .1, 3.2, .93], [.06, 1.1, .1, 2.58, 1.45], [.06, 1.1, .1, 3.82, 1.45], [.04, 1.0, .06, 3.2, 1.45]]) ph.win.push(box(w, h, d, wood, X(x), y, Z(4.93), { cast: false }));
     { const g = B.MeshBuilder.CreatePlane('tutGlass', { width: 1.2, height: 1.0 }, scene); g.position.set(X(3.2), 1.45, Z(5)); g.material = mk('tutGlassM', '#9fb8d8', { alpha: .18, spec: new C3(.9, .9, .9) }); g.isPickable = false; ph.win.push(g); }
-    world.win = K.placeGLB('tut_window.glb', X(3.2), 0, Z(5.0), PI, ph.win, { onLoad: () => liftTo(world.win, 1.45, 1.7) });
+    world.win = gl('tut_window.glb', X(3.2), 0, Z(5.0), PI, ph.win, { onLoad: () => liftTo(world.win, 1.45, 1.7) });
     K.hitbox(1.3, 1.1, .3, X(3.2), 1.45, Z(4.85), { kind: 'tutWindow' });
 
-    // 明かり：天井のあたたかい電球・ストーブのほのお
+    // 明かり：天井のペンダントライト（かさの中の電球。かさは tut_clutter.glb）・ストーブのほのお
     const bulbM = mk('tutBulb', '#000000', { emissive: hex('#ffd9a0') }); bulbM.disableLighting = true;
-    const bulb = B.MeshBuilder.CreateSphere('tutBulbS', { diameter: .2 }, scene); bulb.position.set(X(3), RH - .3, Z(2.5)); bulb.material = bulbM; bulb.isPickable = false;
+    const bulb = B.MeshBuilder.CreateSphere('tutBulbS', { diameter: .085, segments: 8 }, scene); bulb.position.set(X(3), RH - .47, Z(2.5)); bulb.material = bulbM; bulb.isPickable = false;
     const cord = B.MeshBuilder.CreateCylinder('tutCord', { height: .3, diameter: .02 }, scene); cord.position.set(X(3), RH - .15, Z(2.5)); cord.material = dark; cord.isPickable = false;
-    const lamp = new B.PointLight('tutLamp', new V3(X(3), RH - .35, Z(2.5)), scene); lamp.diffuse = hex('#ffb866'); lamp.intensity = 1.3; lamp.range = 11;
+    const lamp = new B.PointLight('tutLamp', new V3(X(3), RH - .47, Z(2.5)), scene); lamp.diffuse = hex('#ffb866'); lamp.intensity = 1.5; lamp.range = 11;
     const stoveL = new B.PointLight('tutStoveL', new V3(X(5.3), .6, Z(2.2)), scene); stoveL.diffuse = hex('#ff7a2a'); stoveL.intensity = .7; stoveL.range = 4.5;
     world.lamp = lamp; world.bulbM = bulbM; world.stoveL = stoveL;
+    try {   // やわらかい影（光は 1 つだけ。軽くするため 512・数フレームに 1 回）
+      const sg = world.sg = new B.ShadowGenerator(512, lamp);
+      if (scene.getEngine().webGLVersion > 1) { sg.usePercentageCloserFiltering = true; sg.filteringQuality = B.ShadowGenerator.QUALITY_LOW; } else { sg.useExponentialShadowMap = true; }
+      sg.bias = .003; sg.normalBias = .02; sg.setDarkness(.15);
+      sg.getShadowMap().refreshRate = 3;
+      casters.forEach(m => sg.addShadowCaster(m));
+    } catch (e) { console.warn('shadow', e); world.sg = null; }
 
     // 入り口の扉（南の壁。出られない）
-    box(.95, 2.0, .08, mk('tutDoorM', '#4a3220'), X(4.9), 1, Z(.05), { kind: 'tutDoor', cast: false });
-    box(.06, .06, .1, metal, X(4.55), 1.0, Z(.1), { cast: false });
+    box(.95, 2.0, .08, woodMat('tutDoorM', 'door', 1, 1), X(4.9), 1, Z(.05), { kind: 'tutDoor', cast: false });
+    ph.doorKnob = [box(.06, .06, .1, metal, X(4.55), 1.0, Z(.1), { cast: false })];
+    // 丸太の壁・はり・戸口の金具の殻（tut_room_shell.glb。部屋の座標そのまま：Blender の x,y が部屋の x,z。当たりは上の壁の箱のまま）
+    ph.shell = [...ph.beams, ...ph.doorKnob];
+    world.shell = gl('tut_room_shell.glb', X(0), 0, Z(0), PI, ph.shell);
 
     // 石油ストーブ（東の壁ぎわ）。tut_stove.glb
     ph.stove = [box(.45, .6, .45, mk('tutStoveM', '#7a2e22'), X(5.55), .3, Z(2.2), { solid: true, kind: 'tutStove' })];
     { const t = B.MeshBuilder.CreateCylinder('tutStoveTop', { height: .04, diameter: .3 }, scene); t.position.set(X(5.55), .62, Z(2.2)); t.material = mk('tutGlow', '#000000', { emissive: hex('#ff6a1a') }); t.isPickable = false; ph.stove.push(t); }
-    K.placeGLB('tut_stove.glb', X(5.55), 0, Z(2.2), -PI / 2, ph.stove);
+    gl('tut_stove.glb', X(5.55), 0, Z(2.2), -PI / 2, ph.stove);
 
     // 冷蔵庫（東の壁ぎわ。扉は door という名前の子。ちょうつがいが原点）。tut_fridge.glb
-    const fh = K.placeGLB('tut_fridge.glb', X(5.66), 0, Z(3.9), -PI / 2, [], {
+    const fh = gl('tut_fridge.glb', X(5.66), 0, Z(3.9), -PI / 2, [], {
       onLoad: r => {
         const d = r.meshes.find(m => m.name === 'door') || (r.transformNodes || []).find(n => n.name === 'door') || r.meshes.find(m => /^door/i.test(m.name));
         if (d) { useDoor(d, fh); ph.fridge.forEach(m => m.setEnabled(false)); }
@@ -236,26 +256,26 @@
     ph.can = [];
     { const c = B.MeshBuilder.CreateCylinder('tutCanP', { height: .15, diameter: .066 }, scene); c.position.set(X(5.3), .98, Z(3.9)); c.material = mk('tutCanM', '#c9d0d4', { emissive: hex('#222a30') }); c.isPickable = false; ph.can.push(c);
       const tr = box(.35, .03, .4, metal, X(5.25), .9, Z(3.9), { cast: false }); ph.can.push(tr);
-      world.can = K.placeGLB('tut_can.glb', X(5.55), .73, Z(3.9), 0, ph.can);   // 冷蔵庫の中の棚（高さ .73m）の上
+      world.can = gl('tut_can.glb', X(5.55), .73, Z(3.9), 0, ph.can);   // 冷蔵庫の中の棚（高さ .73m）の上
       world.canHit = K.hitbox(.32, .4, .32, X(5.55), .85, Z(3.9), { kind: 'tutCan' });
       [world.can, world.canHit, c, tr].forEach(m => m && m.setEnabled(false)); }
 
     // ブレーカー（南の壁の高い所）。tut_breaker.glb
     ph.brk = [box(.34, .5, .12, mk('tutBrkM', '#7d8688', { spec: new C3(.3, .3, .3) }), X(2.9), 1.45, Z(.06), { kind: 'tutBreaker', cast: false })];
     ph.brk.push(box(.08, .16, .05, mk('tutLever', '#c2463a'), X(2.9), 1.5, Z(.14), { cast: false }));
-    world.brk = K.placeGLB('tut_breaker.glb', X(2.9), 0, Z(.02), 0, ph.brk, { onLoad: () => liftTo(world.brk, 1.45, .9) });
+    world.brk = gl('tut_breaker.glb', X(2.9), 0, Z(.06), 0, ph.brk, { onLoad: () => liftTo(world.brk, 1.45, .9) });
     K.hitbox(.6, .8, .5, X(2.9), 1.45, Z(.25), { kind: 'tutBreaker' });
 
     // ベッド（西の壁ぎわ。頭が西）。tut_bed.glb
     const bedFrame = box(2.0, .3, 1.0, wood, X(1.1), .2, Z(1.2), { solid: true, kind: 'tutBed' });
     ph.bed = [bedFrame, box(1.92, .14, .94, cloth, X(1.1), .39, Z(1.2), { cast: false, kind: 'tutBed' }), box(.4, .1, .7, mk('tutPillow', '#e8e0d0'), X(.3), .5, Z(1.2), { cast: false })];
     K.platform('tutBed', X(1.1), Z(1.2), 2.0, 1.0, .47, [bedFrame]);
-    K.placeGLB('tut_bed.glb', X(1.1), 0, Z(1.2), PI / 2, ph.bed);
+    gl('tut_bed.glb', X(1.1), 0, Z(1.2), PI, ph.bed);   // 長い辺が東西（東向きに足もと）。頭の板は西の壁ぎわ
 
     // クローゼット（北西のすみ。正面は南）。tut_closet.glb
     ph.closet = [box(1.2, 2.0, .55, mk('tutClosetM', '#7a5636'), X(1.0), 1, Z(4.7), { solid: true, kind: 'tutCloset' })];
     ph.closet.push(box(.02, 1.9, .02, dark, X(1.0), 1, Z(4.41), { cast: false }), box(.05, .18, .04, metal, X(.9), 1.0, Z(4.39), { cast: false }), box(.05, .18, .04, metal, X(1.1), 1.0, Z(4.39), { cast: false }));
-    K.placeGLB('tut_closet.glb', X(1.0), 0, Z(4.7), PI, ph.closet);
+    gl('tut_closet.glb', X(1.0), 0, Z(4.7), PI, ph.closet);
     K.hitbox(1.3, 2.0, .5, X(1.0), 1, Z(4.25), { kind: 'tutCloset' });
     K.hides.push({ x: X(1.0), z: Z(4.72), ex: X(1.0), ez: Z(3.6), yaw: PI, what: 'クローゼット' });
 
@@ -263,14 +283,14 @@
     ph.kot = [box(1.0, .06, 1.0, mk('tutKotTop', '#8a6240'), X(3.2), .44, Z(2.9), { cast: false, kind: 'tutKotatsu' }), box(1.3, .24, 1.3, mk('tutFuton', '#a83a32'), X(3.2), .3, Z(2.9), { solid: true, kind: 'tutKotatsu' })];
     for (const [x, z] of [[3.0, 2.75], [3.4, 3.0], [3.15, 3.1]]) ph.kot.push(B.MeshBuilder.CreateCylinder('tutOldCan', { height: .12, diameter: .066 }, scene));
     ph.kot.slice(2).forEach((c, i) => { const [x, z] = [[3.0, 2.75], [3.4, 3.0], [3.15, 3.1]][i]; c.position.set(X(x), .53, Z(z)); c.material = mk('tutOldCanM', '#7a8a96'); c.isPickable = false; });
-    K.placeGLB('tut_kotatsu.glb', X(3.2), 0, Z(2.9), 0, ph.kot);
+    gl('tut_kotatsu.glb', X(3.2), 0, Z(2.9), 0, ph.kot);
     box(.5, .06, .5, mk('tutZab', '#4a5a7a'), X(4.3), .03, Z(2.9), { cast: false });   // 座ぶとん（自分）
 
     // 相棒（こたつの西がわで、東を向いてすわっている）。tut_gatasu.glb / tut_chinko.glb
     const pk = G.char === 'chinko' ? 'gatasu' : 'chinko';
     box(.5, .06, .5, mk('tutZab2', '#7a4a4a'), X(2.15), .03, Z(2.9), { cast: false });
     ph.person = [];
-    const ph0 = K.placeGLB('tut_' + pk + '.glb', X(2.15), 0, Z(2.9), PI / 2, ph.person);
+    const ph0 = gl('tut_' + pk + '.glb', X(2.15), 0, Z(2.9), PI / 2, ph.person);
     world.partner = { node: ph0, ry: PI / 2, to: PI / 2, bob: 0 };
     const skin = mk('tutSkin', '#e0b890'), P = (w, h, d, m, x, y, z, rx) => { const b = box(w, h, d, m, x, y, z, { parent: ph0, cast: false }); if (rx) b.rotation.x = rx; ph.person.push(b); return b; };
     if (pk === 'chinko') {   // がっしりしたふんどし姿（仮の形）
@@ -288,20 +308,26 @@
     // クリスマスツリー（北東のすみ。まばたく飾り）
     ph.tree = [];
     const gm = mk('tutTreeM', '#1f5a32');
-    for (let i = 0; i < 3; i++) { const c = B.MeshBuilder.CreateCylinder('tutTree', { height: .5, diameterTop: 0, diameterBottom: .75 - i * .2, tessellation: 12 }, scene); c.position.set(X(5.45), .4 + i * .32, Z(4.65)); c.material = gm; c.isPickable = false; if (i === 0) { c.metadata = { kind: 'tutTree' }; } }
-    box(.14, .3, .14, wood, X(5.45), .15, Z(4.65), { cast: false, kind: 'tutTree' });
-    box(.01, .01, .01, wood, X(5.45), 1.2, Z(4.65), { cast: false });
+    for (let i = 0; i < 3; i++) { const c = B.MeshBuilder.CreateCylinder('tutTree', { height: .5, diameterTop: 0, diameterBottom: .75 - i * .2, tessellation: 12 }, scene); c.position.set(X(5.45), .4 + i * .32, Z(4.65)); c.material = gm; c.isPickable = false; if (i === 0) { c.metadata = { kind: 'tutTree' }; } ph.tree.push(c); }
+    ph.tree.push(box(.14, .3, .14, wood, X(5.45), .15, Z(4.65), { cast: false, kind: 'tutTree' }));
+    ph.tree.push(box(.01, .01, .01, wood, X(5.45), 1.2, Z(4.65), { cast: false }));
     world.tree = [];
     [['#ff3a3a', .22, 0], ['#ffd54a', .12, 1.7], ['#4ac8ff', .18, 3.1], ['#8aff7a', .1, 4.4], ['#ff7ae6', .2, 5.5], ['#ffd54a', .3, 2.2]].forEach(([c, r, a], i) => {
       const m = mk('tutOrn' + i, '#000000', { emissive: hex(c) }); m.disableLighting = true;
-      const s = B.MeshBuilder.CreateSphere('tutOrn', { diameter: .07 }, scene); s.position.set(X(5.45) + Math.cos(a) * (.32 - r * .5), .35 + (i % 3) * .3 + r * .4, Z(4.65) + Math.sin(a) * (.32 - r * .5)); s.material = m; s.isPickable = false;
+      const s = B.MeshBuilder.CreateSphere('tutOrn', { diameter: .07 }, scene); s.position.set(X(5.45) + Math.cos(a) * (.32 - r * .5) * .8, .35 + (i % 3) * .3 + r * .4, Z(4.65) + Math.sin(a) * (.32 - r * .5) * .8); s.material = m; s.isPickable = false;
       world.tree.push({ m, c: hex(c), ph: i * 1.3 });
     });
     solid(.5, 1.2, .5, X(5.45), Z(4.65));
 
     // 壁ぎわの小物：缶の山（東の壁ぎわの床）
-    for (let i = 0; i < 4; i++) { const c = B.MeshBuilder.CreateCylinder('tutOldCan2', { height: .12, diameter: .066 }, scene); c.position.set(X(4.1 + i * .12), .06, Z(4.6)); c.material = mk('tutOldCanM2', '#7a8a96'); c.isPickable = false; }
+    for (let i = 0; i < 4; i++) { const c = B.MeshBuilder.CreateCylinder('tutOldCan2', { height: .12, diameter: .066 }, scene); c.position.set(X(4.1 + i * .12), .06, Z(4.6)); c.material = mk('tutOldCanM2', '#7a8a96'); c.isPickable = false; ph.clutter.push(c); }
 
+    // 散らかった小物（tut_clutter.glb。敷物・こたつの上・ブーツ・まき・コート・時計・ペンダントライト・ツリー・棚・リュック・段ボール・ポスターなど。部屋の座標そのまま）
+    ph.clutter.push(...ph.tree, cord);
+    world.glow = [];
+    world.clutter = gl('tut_clutter.glb', X(0), 0, Z(0), PI, ph.clutter, {
+      onLoad: r => r.meshes.forEach(me => { const ms = me.material ? (me.material.subMaterials || [me.material]) : []; ms.forEach(m => { if (m && m.name === 'mat_shade_glow') world.glow.push({ m, e: m.emissiveIntensity === undefined ? 1 : m.emissiveIntensity }); }); })
+    });
     world.ph = ph;
     probeTextures();
   }
@@ -376,7 +402,9 @@
     const w = world, l = w.lamp;
     const on = !T.dark;
     const k = on ? .94 + Math.sin(now * .011) * .03 : 0;
-    l.intensity += (k * 1.3 - l.intensity) * Math.min(1, dt * 14); w.bulbM.emissiveColor = hex('#ffd9a0').scale(Math.min(1, k + .02));
+    l.intensity += (k * 1.5 - l.intensity) * Math.min(1, dt * 14); w.bulbM.emissiveColor = hex('#ffd9a0').scale(Math.min(1, k + .02));
+    if (w.glow) w.glow.forEach(g => { g.m.emissiveIntensity = g.e * Math.min(1, k + .02); });   // かさの内がわも、停電で消える
+    if (w.sg && w.sgDark !== !!T.dark) { w.sgDark = !!T.dark; w.sg.getShadowMap().refreshRate = T.dark ? 0 : 3; }   // 停電のあいだは影を更新しない
     w.stoveL.intensity = (T.dark ? .22 : .7) * (.9 + Math.sin(now * .017) * .06 + (Math.random() - .5) * .08);
     w.tree.forEach(o => { const v = on ? .35 + .65 * Math.max(0, Math.sin(now * .003 + o.ph)) : 0; o.m.emissiveColor = o.c.scale(v); });
     // 冷蔵庫の扉

@@ -42,13 +42,19 @@ def save_jpg(path, arr, q=84):
     Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8)).save(path, quality=q)
 
 def t_wood(seed, base, dark, size=512, rings=6.0):
-    """木目（板の長さ方向＝横）。やわらかい年輪のしまと細い繊維"""
+    """木目（板の長さ方向＝横）：細い繊維のすじ＋ゆるい年輪のしま＋ときどき節。リアル路線（β0.21.x）で細かくした"""
     g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
-    n1 = fbm(seed, 1, 3, (1, .12), size); n2 = fbm(seed + 1, 8, 9, (1, .05), size); n3 = fbm(seed + 2, 1, 3, (1, 1), size)
-    gr = .5 + .5 * np.sin(2 * np.pi * (Y * rings + 2.4 * n1 + .8 * n3))
-    t = .6 * gr + .4 * n2
-    col = mixc(solid(dark, size), solid(base, size), sstep(t, .25, .75) * .85 + .15)
-    return col * (.94 + .12 * n3[..., None])
+    n1 = fbm(seed, 1, 3, (1, .1), size); n3 = fbm(seed + 2, 1, 3, (1, 1), size)
+    fib = fbm(seed + 3, 50, 10, (1, .03), size); fib2 = fbm(seed + 4, 14, 9, (1, .05), size)
+    gr = .5 + .5 * np.sin(2 * np.pi * (Y * rings * .6 + 1.0 * n1 + .35 * n3))
+    t = .28 * gr + .34 * fib + .2 * fib2 + .18 * n3
+    col = mixc(solid(dark, size), solid(base, size), sstep(t, .22, .78) * .8 + .2)
+    rng = np.random.default_rng(seed + 9)
+    for _ in range(2):
+        cx, cy = rng.random(), rng.random(); r0 = .02 + .02 * rng.random()
+        dx = (X - cx + .5) % 1 - .5; dy = (Y - cy + .5) % 1 - .5; d = np.sqrt((dx / 1.7) ** 2 + dy ** 2); k = np.exp(-(d / r0) ** 2)
+        col = mixc(col, solid(dark, size) * .7, .75 * k) * (1 - .15 * k * (.5 + .5 * np.sin(d / r0 * 14)))[..., None]
+    return col * (.93 + .12 * n3[..., None])
 
 def t_log(size=1024, rows=4, seed=3):
     """丸太の壁：横に長い丸太を rows 本。丸い断面の陰影・すき間の影・節・ひび。上下左右とも継ぎ目なし"""
@@ -200,23 +206,134 @@ def t_bag(kind, w=256, h=384):
     return np.asarray(im, float) / 255
 
 TEXFILES = {}
+import props as _props
+_props.BEV_K = 1.5; _props.BEV_SEG = 2      # 面取りは 3 分割（かどがなめらかに光る）
+
+def nrm_h(h, k=4.0):
+    """高さ（0..1）から法線マップ（OpenGL ふう）"""
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .5; gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .5
+    n = np.dstack((-gx * k * h.shape[0] / 256, gy * k * h.shape[0] / 256, np.ones_like(h)))
+    n /= np.linalg.norm(n, axis=2, keepdims=True); return n * .5 + .5
+
+def t_enamel(size=512, seed=61, base='#ebe5d2', edge='#cfc6ab'):
+    """冷蔵庫・ブレーカーなどの塗装：ほんのり黄ばんだ白＋たれ・すり傷・水あか。法線は細かいゆず肌"""
+    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
+    n1 = fbm(seed, 2, 5, size=size); n2 = fbm(seed + 1, 30, 9, size=size); st = fbm(seed + 2, 4, 9, (1, .12), size)
+    col = mixc(solid(base, size), solid(edge, size), sstep(n1, .35, .85) * .6) * (.95 + .08 * n2[..., None])
+    col *= (1 - .22 * sstep(st, .62, .9) * (1 - Y * .4))[..., None]                   # 縦の水あかのすじ
+    sc = fbm(seed + 3, 40, 10, (.2, 1), size); col = mixc(col, solid('#8a8a84', size), .35 * sstep(sc, .78, .88))   # すり傷
+    col *= (1 - .3 * sstep(Y, .9, 1.0))[..., None]
+    h = .5 * n2 + .5 * fbm(seed + 4, 80, 10, size=size)
+    return col, nrm_h(h, 1.6)
+
+def t_rug(size=512, seed=71):
+    """ウールの敷物：赤地にくすんだ金とこげ茶の菱形もよう、ふちにしま。毛足のざらつき"""
+    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
+    base = solid('#8c2b22', size)
+    cx = (X * 3) % 1 - .5; cy = (Y * 3) % 1 - .5
+    d = np.abs(cx) + np.abs(cy)
+    dia = sstep(.38, .34, d) * sstep(d, .26, .30)          # 菱形の輪
+    dia2 = sstep(.17, .15, d)
+    col = mixc(base, solid('#d4a24c', size), dia * .9)
+    col = mixc(col, solid('#2c1a14', size), dia2 * .85)
+    col = mixc(col, solid('#e6d6b0', size), sstep(.045, .03, np.abs(d - .46)) * .6)
+    f = fbm(seed, 80, 10, size=size); f2 = fbm(seed + 1, 3, 6, size=size)
+    col *= (.82 + .3 * f[..., None]) * (.9 + .2 * f2[..., None])
+    return col, nrm_h(f * .8 + .2 * f2, 1.5)
+
+def t_mikan(size=256, seed=73):
+    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
+    f = fbm(seed, 30, 8, size=size); n = fbm(seed + 1, 2, 5, size=size)
+    col = mixc(solid('#e8791a', size), solid('#f2a02e', size), sstep(n, .3, .8)) * (.88 + .22 * f[..., None])
+    return col, nrm_h(f, 2.5)
+
+def t_manga(size=512, seed=81):
+    """原稿用紙：枠線・コマ割り・描きこみ（線画）・吹き出し・トーン。白に近い紙"""
+    im = Image.new('RGB', (size, int(size * 1.414)), '#f4f1e8'); d = ImageDraw.Draw(im); W, H = im.size; rnd = random.Random(seed)
+    d.rectangle([W * .09, H * .07, W * .91, H * .93], outline='#7fa0d8', width=1)            # 水色の枠（内枠）
+    d.rectangle([W * .14, H * .11, W * .86, H * .89], outline='#7fa0d8', width=1)
+    for i in range(1, 8): d.line([(0, H * .07 + i * 8), (W * .06, H * .07 + i * 8)], fill='#b8c8ea', width=1)
+    # コマ
+    panels = [(.15, .12, .85, .38), (.15, .40, .50, .62), (.52, .40, .85, .62), (.15, .64, .85, .88)] if seed % 2 else [(.15, .12, .50, .42), (.52, .12, .85, .42), (.15, .44, .85, .66), (.15, .68, .50, .88), (.52, .68, .85, .88)]
+    for (x0, y0, x1, y1) in panels:
+        x0, y0, x1, y1 = x0 * W, y0 * H, x1 * W, y1 * H
+        d.rectangle([x0, y0, x1, y1], outline='#222222', width=2)
+        # 人物らしき線画：頭の円・体の線・髪の流れ
+        cx = x0 + (x1 - x0) * rnd.uniform(.3, .7); cy = y0 + (y1 - y0) * .42; r = min(x1 - x0, y1 - y0) * .2
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline='#333', width=2)
+        for k in range(5): d.arc([cx - r * 1.1, cy - r * 1.2, cx + r * 1.1, cy + r * .6], 200 + k * 25, 250 + k * 25, fill='#222', width=2)
+        d.line([(cx - r * .5, cy - r * .1), (cx - r * .2, cy - r * .05)], fill='#333', width=2); d.line([(cx + r * .2, cy - r * .05), (cx + r * .5, cy - r * .1)], fill='#333', width=2)
+        d.line([(cx, cy + r), (cx - r * .3, y1 - 3)], fill='#333', width=2); d.line([(cx, cy + r), (cx + r * .6, y1 - 3)], fill='#333', width=2)
+        if rnd.random() < .6:                                                              # 吹き出し
+            bx, by = x0 + (x1 - x0) * rnd.uniform(.05, .5), y0 + 6
+            d.ellipse([bx, by, bx + (x1 - x0) * .38, by + (y1 - y0) * .26], fill='#ffffff', outline='#222', width=2)
+            for k in range(3): d.line([(bx + 14, by + 12 + k * 7), (bx + (x1 - x0) * .38 - 14, by + 12 + k * 7)], fill='#555', width=1)
+        if rnd.random() < .5:                                                              # スクリーントーン
+            for yy in range(int(y0 + 4), int(y1 - 3), 5):
+                for xx in range(int(x0 + 4 + (yy % 10) // 2), int(x1 - 3), 5):
+                    if xx > cx + r * .3 and yy > cy + r * 1.3: d.point((xx, yy), fill='#666')
+    a = np.asarray(im, float) / 255; a = np.clip(a, 0, 1)
+    return a
+
+def t_cover(i, size=256, seed=90):
+    """同人誌の表紙：派手なベタ塗り＋ちくわと星のタイトルロゴふうの図形（文字は入れない）"""
+    cols = [('#e8447a', '#ffd34a', '#2a2b5a'), ('#3aa0e0', '#fff2b0', '#1c2a4a'), ('#7a4ac8', '#ff9acb', '#fff'), ('#2f9a6a', '#ffe08a', '#10281c')][i % 4]
+    im = Image.new('RGB', (size, int(size * 1.41)), cols[0]); d = ImageDraw.Draw(im); W, H = im.size
+    for k in range(0, H, 14): d.line([(0, k), (W, k - 30)], fill=cols[1] if k % 28 == 0 else cols[0], width=3)
+    d.ellipse([W * .18, H * .2, W * .82, H * .62], fill=cols[2]); d.ellipse([W * .28, H * .27, W * .72, H * .55], fill=cols[1])
+    d.rectangle([W * .08, H * .72, W * .92, H * .88], fill='#fff'); d.rectangle([W * .12, H * .76, W * .6, H * .79], fill=cols[2]); d.rectangle([W * .12, H * .81, W * .45, H * .83], fill='#888')
+    d.rectangle([0, 0, W - 1, H - 1], outline='#111', width=3)
+    return np.asarray(im, float) / 255
+
+def t_frost(size=256, seed=95):
+    """窓の霜：すみとふちほど白く、羽のような結晶のむら。RGBA（アルファが霜の濃さ）"""
+    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
+    dx = np.minimum(X, 1 - X); dy = np.minimum(Y, 1 - Y)
+    edge = np.exp(-(np.minimum(dx * 1.0, dy * 1.4) / .06) ** 1.2)                  # ふち
+    corner = np.exp(-((np.hypot(dx, dy)) / .24) ** 1.6)                              # すみ
+    cr = fbm(seed, 6, 9, size=size); fe = fbm(seed + 1, 20, 9, (1, .4), size); fe2 = fbm(seed + 2, 20, 9, (.4, 1), size)
+    crystal = sstep(.55 * cr + .25 * fe + .25 * fe2, .45, .78)
+    a = np.clip((.55 * corner + .55 * edge) * (.15 + .9 * crystal) + .03 * cr, 0, .92)
+    rgb_ = np.ones((size, size, 3)) * np.array([.9, .95, 1.0]) * (.9 + .1 * fe[..., None])
+    return np.dstack((np.clip(rgb_, 0, 1), a))
+
+def t_cardboard(size=256, seed=77):
+    f = fbm(seed, 2, 6, size=size); l = fbm(seed + 1, 20, 9, (1, .1), size)
+    return mixc(solid('#a67c4e', size), solid('#c29a68', size), sstep(f, .3, .8)) * (.9 + .15 * l[..., None])
+
+def t_fabric_n(c1, c2, seed, weave, size=512, pat=None):
+    col = t_fabric(c1, c2, size=size, seed=seed, weave=weave)
+    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
+    h = .5 + .5 * np.sin(2 * np.pi * X * weave) * np.sin(2 * np.pi * Y * weave) + .4 * fbm(seed + 3, 30, 9, size=size)
+    return col, nrm_h(h / h.max(), 2.0)
+
 def make_textures():
-    """画像を全部作って WORK に JPEG で書く（GLB 用）。丸太の壁・床は assets/tex にも書く"""
+    """画像を全部作って WORK に JPEG で書く（GLB 用。色 512・法線 256 で、GLB を小さく）。丸太の壁・床・天井・戸の画像（assets/tex）は tut_room.py が作る"""
     os.makedirs(TEXD, exist_ok=True)
-    lw = t_log(); save_jpg(f'{TEXD}/tut_logwall.jpg', lw, 82)
-    fl = t_floor(); save_jpg(f'{TEXD}/tut_floor.jpg', fl, 82)
-    tex = {'wood_a': t_wood(11, '#b98350', '#8a5a30'), 'wood_b': t_wood(23, '#d9a874', '#a87a48', rings=9), 'wood_dark': t_wood(31, '#8a5a34', '#5a3a1e', rings=5),
-           'quilt': t_quilt(), 'futon': t_futon_blue(), 'blanket': t_blanket(),
-           'cush_a': t_fabric('#c7872a', '#8f5a1a', seed=41), 'cush_b': t_fabric('#2a4a7a', '#162a4c', seed=43),
-           'sheet': t_fabric('#e9e2cf', '#cfc4a6', seed=47, weave=128), 'curtain': t_quilt(256, 51),
+    wa = t_wood(11, '#b98350', '#8a5a30', 512); wb = t_wood(23, '#d9a874', '#a87a48', 512, rings=9); wd = t_wood(31, '#8a5a34', '#5a3a1e', 512, rings=5)
+    def wn(a, k=1.6):                       # 木の法線：色のすじを高さに
+        h = a.mean(axis=2); h = (h - h.min()) / (h.max() - h.min() + 1e-9); return nrm_h(h, k)
+    quilt = t_quilt(); futon = t_futon_blue(); blanket = t_blanket()
+    ca = t_fabric('#c7872a', '#8f5a1a', seed=41); cb = t_fabric('#2a4a7a', '#162a4c', seed=43); sheet = t_fabric('#e9e2cf', '#cfc4a6', seed=47, weave=128)
+    enam, enam_n = t_enamel(); enam_r = t_enamel(seed=63, base='#9a3220', edge='#5e1c10')[0]; rug, rug_n = t_rug(); mik, mik_n = t_mikan()
+    tex = {'wood_a': wa, 'wood_b': wb, 'wood_dark': wd, 'quilt': quilt, 'futon': futon, 'blanket': blanket, 'cush_a': ca, 'cush_b': cb, 'sheet': sheet, 'curtain': t_quilt(512, 51),
+           'enamel': enam, 'enamel_r': enam_r, 'rug': rug, 'mikan': mik, 'manga1': t_manga(512, 81), 'manga2': t_manga(512, 82), 'cover0': t_cover(0), 'cover1': t_cover(1), 'cover2': t_cover(2), 'cover3': t_cover(3), 'cardboard': t_cardboard(),
            'can0': t_can(0), 'can1': t_can(1), 'bag0': t_bag(0), 'bag1': t_bag(1), 'bag2': t_bag(2)}
+    norms = {'wood_a': wn(wa), 'wood_b': wn(wb), 'wood_dark': wn(wd), 'enamel': enam_n, 'enamel_r': enam_n, 'rug': rug_n, 'mikan': mik_n,
+             'quilt': nrm_h((quilt.mean(axis=2) - quilt.mean()) * .6 + .5, 3.0), 'blanket': nrm_h(blanket.mean(axis=2), 2.0), 'futon': nrm_h(futon.mean(axis=2) * .5 + .3, 2.0),
+             'sheet': nrm_h(sheet.mean(axis=2), 2.0), 'cush_a': nrm_h(ca.mean(axis=2), 2.0), 'cush_b': nrm_h(cb.mean(axis=2), 2.0), 'curtain': nrm_h(tex['curtain'].mean(axis=2), 2.0)}
+    fr = t_frost(); Image.fromarray((fr * 255).astype(np.uint8), 'RGBA').save(f'{WORK}/tut_frost.png'); TEXFILES['frost'] = f'{WORK}/tut_frost.png'
     for k, a in tex.items():
         p = f'{WORK}/tut_{k}.jpg'
         im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
-        if k.startswith('can'): im = im.resize((384, 192), Image.LANCZOS)         # GLB を小さくするため画像は小さめ（全部で 2.5MB 以下）
+        if k.startswith('can'): im = im.resize((384, 192), Image.LANCZOS)         # GLB を小さくするため画像は小さめ
         elif k.startswith('bag'): im = im.resize((192, 288), Image.LANCZOS)
-        else: im = im.resize((256, 256), Image.LANCZOS)
-        im.save(p, quality=80); TEXFILES[k] = p
+        elif k.startswith('manga') or k.startswith('cover'): pass
+        elif k in ('mikan', 'cardboard'): im = im.resize((192, 192), Image.LANCZOS)
+        else: im = im.resize((512, 512), Image.LANCZOS)
+        im.save(p, quality=76); TEXFILES[k] = p
+    for k, a in norms.items():
+        p = f'{WORK}/tut_{k}_n.jpg'; im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).resize((256, 256), Image.LANCZOS); im.save(p, quality=72); TEXFILES[k + '_n'] = p
     print('textures ok')
 
 # ====================== 材質・メッシュの道具 ======================
@@ -225,11 +342,29 @@ def img(k):
         if i.name == f'tut_{k}.jpg': return i
     i = bpy.data.images.load(TEXFILES[k]); i.pack(); return i
 
-def tmat(name, k, rough=.7, metal=0., tint=None):
+def tmat(name, k, rough=.7, metal=0., tint=None, ns=1.0):
     m = bpy.data.materials.new(name); m.use_nodes = True
     N = m.node_tree.nodes; L = m.node_tree.links; b = N['Principled BSDF']
     t = N.new('ShaderNodeTexImage'); t.image = img(k); L.new(t.outputs['Color'], b.inputs['Base Color'])
     b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    if k + '_n' in TEXFILES:
+        tn = N.new('ShaderNodeTexImage'); tn.image = img(k + '_n'); tn.image.colorspace_settings.name = 'Non-Color'
+        nm = N.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = ns
+        L.new(tn.outputs['Color'], nm.inputs['Color']); L.new(nm.outputs['Normal'], b.inputs['Normal'])
+    m.use_backface_culling = False
+    return m
+
+def frost_mat():
+    m = bpy.data.materials.new('mat_frost'); m.use_nodes = True
+    N = m.node_tree.nodes; L = m.node_tree.links; b = N['Principled BSDF']
+    i = bpy.data.images.load(TEXFILES['frost']); i.alpha_mode = 'STRAIGHT'; i.pack()
+    t = N.new('ShaderNodeTexImage'); t.image = i; L.new(t.outputs['Color'], b.inputs['Base Color']); L.new(t.outputs['Alpha'], b.inputs['Alpha'])
+    b.inputs['Roughness'].default_value = .5
+    try: m.surface_render_method = 'BLENDED'
+    except Exception: pass
+    if hasattr(m, 'blend_method'):
+        try: m.blend_method = 'BLEND'
+        except Exception: pass
     m.use_backface_culling = False
     return m
 
@@ -390,7 +525,7 @@ def set_origin(ob, p):
     """原点を p（ワールド）に置く。形は動かさない"""
     p = Vector(p); ob.data.transform(Matrix.Translation(-p)); ob.location = p
 
-def export_glb(name, keep=(), q=66):
+def export_glb(name, keep=(), q=66, fmt='JPEG'):
     """名前を残す物（keep）以外を 1 つに合わせて GLB に書く"""
     objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     rest = [o for o in objs if o.name not in keep]
@@ -403,7 +538,7 @@ def export_glb(name, keep=(), q=66):
     for o in objs: o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb', export_format='GLB', use_selection=True,
-                              export_apply=True, export_yup=True, export_image_format='JPEG', export_jpeg_quality=q)
+                              export_apply=True, export_yup=True, export_image_format=fmt, export_jpeg_quality=q)
     tris = sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)
     mn = Vector((1e9,) * 3); mx = Vector((-1e9,) * 3)
     for o in objs:
@@ -482,7 +617,13 @@ MT = {
     'led_g':    lambda: glow('mat_led_green', hexc('#4dff7a'), 3),
     'led_b':    lambda: glow('mat_led_blue', hexc('#4aa0ff'), 3),
     'glow':     lambda: glow('mat_glow', hexc('#ff6a14'), 1.6),
-    'fridge':   lambda: mat('mat_fridge', hexc('#e6e1d0'), .35, .05),
+    'fridge':   lambda: tmat('mat_fridge', 'enamel', .36, .0, ns=.6),
+    'rug':      lambda: tmat('mat_rug', 'rug', .98, ns=1.2),
+    'mikan':    lambda: tmat('mat_mikan', 'mikan', .55, ns=1.5),
+    'manga1':   lambda: tmat('mat_manga1', 'manga1', .9),
+    'manga2':   lambda: tmat('mat_manga2', 'manga2', .9),
+    'cover0':   lambda: tmat('mat_cover0', 'cover0', .5), 'cover1': lambda: tmat('mat_cover1', 'cover1', .5), 'cover2': lambda: tmat('mat_cover2', 'cover2', .5), 'cover3': lambda: tmat('mat_cover3', 'cover3', .5),
+    'cardboard': lambda: tmat('mat_cardboard', 'cardboard', .9),
     'fridge_in':lambda: mat('mat_fridge_in', hexc('#dfe8ec'), .4),
     'rubber':   lambda: mat('mat_rubber', hexc('#2a2a2a'), .8),
     'metal_gy': lambda: mat('mat_metal_grey', hexc('#7d8082'), .5, .6),
@@ -493,7 +634,7 @@ MT = {
     'glass':    lambda: amat('mat_glass', hexc('#aecde0'), .24, .03),
     'snow':     lambda: mat('mat_snow', hexc('#eef3fa'), .9),
     'kettle':   lambda: mat('mat_kettle', hexc('#c9ccd0'), .28, .9),
-    'stove_r':  lambda: mat('mat_stove', hexc('#a8301f'), .45, .3),
+    'stove_r':  lambda: mat('mat_stove', hexc('#8a2c1d'), .55, .25),
     'skin':     lambda: mat('mat_skin', hexc('#e8bf9c'), .65),
     'skin_t':   lambda: mat('mat_skin_tan', hexc('#d3946a'), .65),
     'cheek':    lambda: mat('mat_cheek', hexc('#e0705f'), .7),
@@ -692,16 +833,17 @@ def b_kotatsu():
     quilt = gridob('quilt', P, M('quilt'), uvf=lambda i, j: (j / nu * per, i / nz * .8), closed=True, ang=60)
     cus = [zabuton((-.95, 0, 0), 'cush_a', .1), zabuton((.95, 0, 0), 'cush_b', -.1)]
     Z = .40
-    for i, (x, y, k) in enumerate([(-.22, .15, 0), (.04, .27, 1), (.27, -.03, 0), (-.12, -.27, 1)]): can_obj('can_s', k, (x, y, Z), (0, 0, i))
-    can_obj('can_c1', 0, (-.32, -.09, Z), (0, 0, 1), crush=.85, seed=3)
-    can_obj('can_c2', 1, (.15, .17, Z), (.0, 0, 2), crush=.7, seed=7)
-    can_obj('can_c3', 0, (.20, -.30, Z + .028), (0, math.pi / 2 + .05, 2.4), crush=.8, seed=11)   # 横たおしのつぶれ缶
-    can_obj('can_l', 1, (-.05, -.08, Z + .033), (0, math.pi / 2, .5))                           # 横たおしの缶
-    sake_bottle((.30, .27, Z), (0, 0, .3))
-    ochoko((.19, .06, Z)); ochoko((-.28, .23, Z))
-    edamame_plate((-.10, .02, Z)); karaage_plate((.09, -.15, Z))
-    bag_obj('bag_a', 0, (-.29, .27, Z + .021), (-math.pi / 2, 0, .6)); bag_obj('bag_b', 2, (.30, -.28, Z + .021), (-math.pi / 2, 0, -.5), seed=2)
-    mini_tree((.0, .32, Z))
+    R = lambda dx, dz: (-dx, -dz)      # ゲームでの置き方（ry=0）は Blender の x,y が逆向きに入るので、部屋の向き（dx＝東、dz＝北）で書く
+    for i, (dx, dz, k) in enumerate([(.33, .06, 0), (.06, -.10, 1), (.30, -.30, 0)]): can_obj('can_s', k, (*R(dx, dz), Z), (0, 0, i))
+    can_obj('can_c1', 0, (*R(-.02, -.33), Z), (0, 0, 1), crush=.85, seed=3)
+    can_obj('can_c2', 1, (*R(.30, .20), Z), (.0, 0, 2), crush=.7, seed=7)
+    can_obj('can_c3', 0, (*R(.10, .28), Z + .028), (0, math.pi / 2 + .05, 2.4), crush=.8, seed=11)   # 横たおしのつぶれ缶
+    can_obj('can_l', 1, (*R(.20, -.12), Z + .033), (0, math.pi / 2, .5))                           # 横たおしの缶
+    sake_bottle((*R(.34, .32), Z), (0, 0, .3))
+    ochoko((*R(.20, .08), Z)); ochoko((*R(.12, .33), Z))
+    edamame_plate((*R(.10, -.02), Z)); karaage_plate((*R(.16, -.30), Z))
+    bag_obj('bag_b', 2, (*R(.34, -.12), Z + .021), (-math.pi / 2, 0, -.5), seed=2)
+    mini_tree((*R(-.08, .33), Z))
     # コードとプラグ（こたつの足もと）
     cord = tube('cord', (.42, -.38, .012), (.85, -.62, .008), .004, .004, M('black'), 6)
     plug = cube('plug', (.03, .045, .018), (.88, -.64, .012), M('white'), bevel=.003, rot=(0, 0, .5))
@@ -710,8 +852,8 @@ def b_fridge():
     """小さな 2 ドアの冷蔵庫 .55w×.55d×1.2h。正面 -Y。door（広いほう）・door_freezer（うえの冷凍室）は別メッシュで、原点は左はし（正面から見て -X）のちょうつがい。開くと中に缶・牛乳・たまご"""
     W, D, H = .55, .55, 1.2; fr = M('fridge'); fin = M('fridge_in')
     parts = [cube('back', (W, .02, H - .05), (0, D / 2 - .01, H / 2 + .025), fr, bevel=.004),
-             cube('side_l', (.03, D, H - .05), (-W / 2 + .015, 0, H / 2 + .025), fr, bevel=.006), cube('side_r', (.03, D, H - .05), (W / 2 - .015, 0, H / 2 + .025), fr, bevel=.006),
-             cube('top', (W, D, .03), (0, 0, H - .015), fr, bevel=.008), cube('bot', (W, D, .04), (0, 0, .07), fr, bevel=.005),
+             cube('side_l', (.03, D, H - .05), (-W / 2 + .015, 0, H / 2 + .025), fr, bevel=.012), cube('side_r', (.03, D, H - .05), (W / 2 - .015, 0, H / 2 + .025), fr, bevel=.012),
+             cube('top', (W, D, .03), (0, 0, H - .015), fr, bevel=.013), cube('bot', (W, D, .04), (0, 0, .07), fr, bevel=.008),
              cube('mid', (W - .06, D - .04, .03), (0, -.01, .86), fin, bevel=.003),
              cube('back_in', (W - .06, .004, H - .12), (0, D / 2 - .022, H / 2 + .02), fin, bevel=0),
              cube('l_in', (.004, D - .04, H - .12), (-W / 2 + .032, -.01, H / 2 + .02), fin, bevel=0), cube('r_in', (.004, D - .04, H - .12), (W / 2 - .032, -.01, H / 2 + .02), fin, bevel=0),
@@ -737,16 +879,20 @@ def b_fridge():
     # ドア
     def door(name, z0, z1, handle_z, hh, extras):
         h = z1 - z0; zc = (z0 + z1) / 2; y0 = -D / 2 - .0225
-        ds = [cube('slab', (W - .004, .045, h), (0, y0, zc), fr, bevel=.008), cube('liner', (W - .06, .006, h - .06), (0, y0 + .0245, zc), fin, bevel=.001),
-              cube('seal', (W - .05, .004, h - .05), (0, y0 + .0225 + .0, zc), M('white'), bevel=.001),
-              cube('handle', (.022, .03, hh), (W / 2 - .045, y0 - .035, handle_z), M('steel'), bevel=.006),
-              cube('h_post1', (.014, .02, .012), (W / 2 - .045, y0 - .018, handle_z + hh / 2 - .015), M('steel'), bevel=.002), cube('h_post2', (.014, .02, .012), (W / 2 - .045, y0 - .018, handle_z - hh / 2 + .015), M('steel'), bevel=.002)]
+        ds = [cube('slab', (W - .004, .045, h), (0, y0, zc), fr, bevel=.016), cube('liner', (W - .06, .006, h - .06), (0, y0 + .0245, zc), fin, bevel=.001),
+              cube('seal', (W - .04, .006, h - .04), (0, y0 + .0225 + .0, zc), M('rubber'), bevel=.003),
+              cube('inset', (W - .09, .004, h - .09), (0, y0 - .0235, zc), fr, bevel=.002),
+              cyl('handle', .0105, hh, (W / 2 - .05, y0 - .04, handle_z), M('steel'), seg=14, bevel=.001),
+              cyl('h_post1', .006, .028, (W / 2 - .05, y0 - .028, handle_z + hh / 2 - .02), M('steel'), rot=(math.pi / 2, 0, 0), seg=8, bevel=0), cyl('h_post2', .006, .028, (W / 2 - .05, y0 - .028, handle_z - hh / 2 + .02), M('steel'), rot=(math.pi / 2, 0, 0), seg=8, bevel=0),
+              cube('hinge_pl', (.02, .006, .1), (-W / 2 + .012, y0 - .0245, zc + h / 2 - .08), M('steel'), bevel=.001), cube('hinge_pl2', (.02, .006, .1), (-W / 2 + .012, y0 - .0245, zc - h / 2 + .08), M('steel'), bevel=.001)]
         ds += extras(y0 - .0225, zc); ob = join(ds, name)
         set_origin(ob, (-W / 2 + .002, y0 + .0225, zc)); return ob
     def ex_main(yf, zc):
         e = []
-        for i, (x, z, c_) in enumerate([(-.14, zc + .28, 'red'), (-.02, zc + .2, 'blue'), (.12, zc + .3, 'yellow'), (-.12, zc - .1, 'green'), (.0, zc - .22, 'pink')]):
-            e.append(cyl('mag', .015, .008, (x, yf - .004, z), M(c_), rot=(math.pi / 2, 0, 0), seg=12, bevel=.001))
+        for i, (x, z, c_) in enumerate([(-.14, zc + .28, 'red'), (-.02, zc + .2, 'blue'), (.12, zc + .3, 'yellow'), (-.12, zc - .1, 'green'), (.0, zc - .22, 'pink'), (.14, zc - .02, 'yellow'), (-.2, zc + .08, 'blue')]):
+            e.append(cyl('mag', .015, .008, (x, yf - .004, z), M(c_), rot=(math.pi / 2, 0, 0), seg=(5 if i % 3 == 2 else 12), bevel=.001))
+        e.append(cube('cal', (.12, .002, .17), (.12, yf - .003, zc - .2), M('white'), bevel=0, rot=(0, -.05, 0)))
+        e.append(cube('cal_top', (.12, .0025, .03), (.12, yf - .0035, zc - .13), M('red'), bevel=0, rot=(0, -.05, 0)))
         e.append(cube('note1', (.1, .002, .12), (-.1, yf - .002, zc + .22), M('paper'), bevel=0, rot=(0, .07, 0)))
         e.append(cube('note2', (.08, .002, .09), (.06, yf - .002, zc + .05), M('white'), bevel=0, rot=(0, -.1, 0)))
         for k in range(4): e.append(cube('ln', (.07 - .01 * (k % 2), .0025, .006), (-.1, yf - .0035, zc + .25 - k * .022), M('dark'), bevel=0, rot=(0, .07, 0)))
@@ -768,13 +914,13 @@ def b_bed():
     # 敷き布団（藍色）・シーツ
     sb = superbox('futon', (0, 0, .345), (.96, .47, .105), M('futon'), e=.5, seg=28, rings=14); uvbox(sb, .5)
     # 掛け布団・毛布：みだれた起伏（高さの格子）
-    nu, nv = 56, 40; P = []
+    nu, nv = 72, 52; P = []
     for i in range(nv + 1):
         y = -.64 + 1.08 * i / nv; row = []
         for j in range(nu + 1):
             x = -.55 + 1.5 * j / nu
             ex = min(1, (x + .55) / .22) * min(1, (.95 - x) / .1)
-            bump = .05 * mnoise.noise(Vector((x * 3.2, y * 3.2, 1))) + .03 * math.sin(6 * x + 2 * y) * math.cos(4 * y) + .07 * math.exp(-(((x - .35) / .3) ** 2 + ((y + .0) / .22) ** 2))
+            bump = .07 * mnoise.noise(Vector((x * 3.2, y * 3.2, 1))) + .03 * mnoise.noise(Vector((x * 9, y * 9, 4))) + .025 * math.sin(6 * x + 2 * y) * math.cos(4 * y) + .012 * mnoise.noise(Vector((x * 20, y * 20, 7))) + .07 * math.exp(-(((x - .35) / .3) ** 2 + ((y + .0) / .22) ** 2))
             base = .478 + max(0, ex) * bump
             if y < -.43: base -= ((-.43 - y) / .17) ** 1.4 * .24 + .0                    # ベッドのまえに垂れる
             row.append((x, y, max(.2, base)))
@@ -858,6 +1004,8 @@ def b_window():
     pw = (W - .14 - .035) / 2 + .004; ph = (H - .14 - .035) / 2 + .004
     for sx in (-1, 1):
         for sz in (-1, 1): cube('glass', (pw, .006, ph), (sx * (.0175 + pw / 2 - .002), -.04, H / 2 + sz * (.0175 + ph / 2 - .002)), M('glass'), bevel=0)
+    fp = tcube('frost', (W - .14, .002, H - .14), (0, -.0455, H / 2), frost_mat(), 1.0, bevel=0)
+    bpy.context.view_layer.objects.active = fp; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.reset(); bpy.ops.object.mode_set(mode='OBJECT')
     tcube('sill_in', (W + .12, .14, .035), (0, -.11, -.0175), wd, .4, bevel=.006)
     tcube('sill_out', (W + .06, .2, .03), (0, .1, -.015), wd, .4, bevel=.005)
     rnd = random.Random(4)
@@ -1149,9 +1297,9 @@ def test_open():
     preview('test_breaker_on', (0, 0, .2), 1.4, -28, 12)
 
 # ====================== 実行 ======================
-def run_prop(name, fn, target, dist, az=-35, el=22, w=640, h=640, keep=(), **kw):
+def run_prop(name, fn, target, dist, az=-35, el=22, w=640, h=640, keep=(), fmt='JPEG', **kw):
     new_scene(); scene_diff(fn)
-    tr, kb = export_glb(name, keep=keep)
+    tr, kb = export_glb(name, keep=keep, fmt=fmt)
     preview(name, target, dist, az, el, w, h, **kw)
     return tr, kb
 
@@ -1162,7 +1310,7 @@ PROPS = {
     'tut_bed':     (b_bed, (0, 0, .35), 4.0, -40, 28, {}),
     'tut_closet':  (b_closet, (0, 0, .95), 4.5, -30, 12, dict(keep=('door_l', 'door_r'))),
     'tut_breaker': (b_breaker, (0, 0, .2), 1.4, -28, 12, dict(keep=('lever',))),
-    'tut_window':  (b_window, (0, 0, .5), 3.0, -25, 8, {}),
+    'tut_window':  (b_window, (0, 0, .5), 3.0, -25, 8, dict(fmt='AUTO')),
     'tut_stove':   (b_stove, (0, 0, .3), 1.6, -30, 18, {}),
     'tut_gatasu':  (b_gatasu, (0, -.1, .45), 2.2, -25, 15, {}),
     'tut_chinko':  (b_chinko, (0, -.1, .55), 2.4, -25, 15, {}),
