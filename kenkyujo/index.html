@@ -13,7 +13,9 @@
 <meta property="og:image" content="https://beta-games.chikuwa-hookah.com/kenkyujo/og.png">
 <meta property="og:url" content="https://beta-games.chikuwa-hookah.com/kenkyujo/">
 <meta name="twitter:card" content="summary_large_image">
+<script>try{if(sessionStorage.getItem('kenkyujo-tutgo')==='1')document.documentElement.className='tutgo'}catch(e){}</script>
 <style>
+html.tutgo #title{display:none}
 :root{--bg:#050506;--panel:rgba(14,14,13,.8);--line:rgba(200,220,200,.16);--ink:#E6E4DA;--sub:#8F978C;--accent:#8FD39A;--red:#C2463A}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -115,7 +117,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .close{align-self:center;margin-top:6px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:9px 28px;font-size:14px;cursor:pointer}
 #snd{z-index:30}
 #bSndT{align-self:center;margin:0}
-.trow{display:flex;gap:10px;justify-content:center}.trow .smute{margin:0}
+.trow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.trow .smute{margin:0}
 #credits{z-index:30;background:#000;justify-content:flex-start;overflow:hidden;cursor:pointer;padding:0}
 #credits .roll{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;align-items:center;gap:0;padding:0 16px;will-change:transform}
 #credits .roll.run{animation:crRoll var(--dur,42s) linear forwards}
@@ -191,6 +193,22 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .movebox{font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;font-size:12px;color:var(--sub);max-width:360px;width:100%;--cg-accent:#8FD39A}
 .movebox summary{cursor:pointer;text-align:center}
 .movebox #move{color:var(--ink)}
+/* チュートリアル（飲み会の部屋。js/tutorial.js） */
+#tut{position:fixed;left:50%;transform:translateX(-50%);top:calc(40px + env(safe-area-inset-top,0px));width:min(calc(100vw - 24px),560px);z-index:6;pointer-events:none;
+  font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;display:flex;flex-direction:column;gap:6px}
+#tut .tcard{background:rgba(10,14,11,.78);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:6px 10px 7px}
+#tut .th{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--accent);letter-spacing:.06em}
+#tutSkip{pointer-events:auto;border:1px solid var(--line);background:rgba(20,22,20,.8);color:var(--ink);border-radius:999px;padding:3px 12px;font-size:12px;cursor:pointer;touch-action:pan-x pan-y}
+#tutSkip.sure{border-color:var(--red);color:#ffb8ae}
+#tut .tg{font-size:14px;font-weight:700;line-height:1.45;margin-top:2px}
+#tut .tk{font-size:12px;color:#cfd8cc;line-height:1.5;margin-top:2px;pointer-events:auto;cursor:pointer}
+#tut .tk b{color:var(--accent);font-weight:700}
+#tut.ok .tcard{border-left-color:#f3dd8a;box-shadow:0 0 12px rgba(243,221,138,.4)}
+#tutSub{align-self:center;max-width:100%;font-size:14px;line-height:1.55;background:rgba(14,10,6,.74);border-left:3px solid #e9a55b;border-radius:8px;padding:5px 10px;opacity:0;transition:opacity .25s}
+#tutSub.on{opacity:1}
+#tutSub b{display:block;font-size:11px;color:#e9a55b;letter-spacing:.1em}
+#tutEnd{z-index:40}
+@media (max-height:520px){#tut .tg{font-size:13px}#tut .tk{font-size:11px}#tutSub{font-size:13px}}
 @media (prefers-reduced-motion:reduce){#prologue p{transition:none}#room.show{animation-duration:.01s}}
 </style>
 </head>
@@ -223,6 +241,25 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <button id="bSit" hidden>座る</button>
 </div>
 <div id="stick" hidden><i></i></div>
+
+<div id="tut" hidden>
+  <div class="tcard">
+    <div class="th"><span id="tutN"></span><button id="tutSkip">とばす</button></div>
+    <div class="tg" id="tutG"></div>
+    <div class="tk" id="tutK" title="タップで PC／スマホ／コントローラーの表示を切りかえ"></div>
+  </div>
+  <div id="tutSub"></div>
+</div>
+<section class="modal" id="tutEnd" hidden>
+  <div class="mbox endbox">
+    <h2>乾杯のあと……</h2>
+    <p>……そこから先の記憶は、ない。</p>
+    <p>きほんの操作は、これでおしまい。</p>
+    <p id="tutEndNote" hidden>「本編をはじめる」と、前のセーブは消えます。</p>
+    <button class="go" id="tutMain">本編をはじめる</button>
+    <button class="close" id="tutTitle">タイトルへもどる</button>
+  </div>
+</section>
 
 <section class="modal" id="bag" hidden>
   <div class="mbox">
@@ -288,7 +325,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <p class="how" id="padNote">🎮 コントローラー対応：左スティック＝歩く・右スティック＝見回す・A＝調べる・B＝乗る降りる／押したまま歩くと走る・X＝懐中電灯・Y か ＋＝持ち物（つないだら、ボタンを1つ押す）</p>
   <p class="how" id="contNote" hidden>「はじめから」を選ぶと、前のセーブは消えます。</p>
   <p class="how">PC：WASD で歩く・クリックしてマウスで見回す・E／F／左クリックで調べる・Space で乗り降り（押したまま歩くと走る）・ロッカーやポッドに隠れられる・部屋に入ると自動で保存・L で懐中電灯をつける／消す（電池は減る。拾って足す）・I で持ち物（装備の付けかえ・ヒント・あきらめるもここ）<br>スマホ：左下をなぞって歩く・右側をなぞって見回す・右の丸いボタンで乗り降り（押したまま歩くと走る）・上の 🔦 で懐中電灯・🎒 で持ち物と装備</p>
-  <div class="trow"><button class="smute" id="bSndT">🔊 音の設定</button><button class="smute" id="bCred">クレジット</button></div>
+  <div class="trow"><button class="smute" id="bSndT">🔊 音の設定</button><button class="smute" id="bCred">クレジット</button><button class="smute" id="bTut">チュートリアル</button></div>
   <details class="movebox"><summary>💾 セーブの引っ越し</summary><div id="move"></div></details>
   <div class="ver" id="ver"></div>
 </section>
@@ -318,6 +355,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <script src="js/story.js"></script>
 <script src="js/voices.js"></script>
 <script src="js/game.js"></script>
+<script src="js/tutorial.js"></script>
 <script>
 // クレジット：SY.credits(終わったら呼ぶ関数)。タップ・クリック・キーでとばせる
 (() => {
@@ -410,9 +448,10 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   $('#bCont').addEventListener('click', cont);
   let retry = false; try { retry = sessionStorage.getItem('kenkyujo-retry') === '1'; sessionStorage.removeItem('kenkyujo-retry'); } catch (_) { }
   if (retry && hasSave) cont();
-  if (CG.move) CG.move.mount($('#move'), { keys: ['kenkyujo-save-v1', 'kenkyujo-best', 'kenkyujo-char', 'kenkyujo-ends'] });
+  if (CG.move) CG.move.mount($('#move'), { keys: ['kenkyujo-save-v1', 'kenkyujo-best', 'kenkyujo-char', 'kenkyujo-ends', 'kenkyujo-tut'] });
 
-  $('#bStart').addEventListener('click', () => {
+  /* 本編のはじまり：プロローグ → SY.begin()。チュートリアルを終えたあとは、読み直してここへ来る（sessionStorage の kenkyujo-tutgo） */
+  const startMain = () => {
     SY.audio.start();
     $('#title').hidden = true;
     const pr = $('#prologue'), lines = [...pr.querySelectorAll('p')];
@@ -423,9 +462,19 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
       if (i < lines.length) { lines[i++].classList.add('on'); SY.audio.hit(200, .6, .15); timer = setTimeout(next, 2200); }
       else { pr.hidden = true; SY.audio.tone(90, 45, 2, .2); SY.begin(); }
     };
-    pr.addEventListener('click', next);
+    pr.addEventListener('click', () => { SY.audio.start(); next(); });
     setTimeout(next, 500);
+  };
+  SY.startMain = startMain;
+  // 「はじめから」：この端末ではじめてのときは、先にチュートリアル（飲み会の部屋）。そのあと本編。2 回目からはそのまま本編
+  $('#bStart').addEventListener('click', () => {
+    SY.audio.start();
+    if (CG.ls.get('kenkyujo-tut') !== '1' && SY.tut) { $('#title').hidden = true; SY.tut.start('auto'); }
+    else startMain();
   });
+  $('#bTut').addEventListener('click', () => { if (!SY.tut) return; SY.audio.start(); $('#title').hidden = true; SY.tut.start('title'); });
+  let tutgo = false; try { tutgo = sessionStorage.getItem('kenkyujo-tutgo') === '1'; sessionStorage.removeItem('kenkyujo-tutgo'); } catch (_) { }
+  if (tutgo) { document.documentElement.classList.remove('tutgo'); startMain(); }
 
   $('#hint').textContent = matchMedia('(pointer:coarse)').matches ? '' : 'クリックでマウスを固定・Esc で解除・Space で乗り降り／押したまま歩くと走る・L で懐中電灯・C で座る';
 })();

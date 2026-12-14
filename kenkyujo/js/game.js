@@ -1214,7 +1214,7 @@
     setSolid(pl, false); G.on = pl; G.footY = pl.top;
     if (!audio.se('creak')) { audio.hit(500, .15, .3); audio.tone(220, 330, .15, .06); }
   }
-  const freeAt = (x, z) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => {
+  const freeAt = (x, z) => G.tut ? SY.tut.free(x, z) : [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => {
     const ch = (SY.MAP[Math.floor(-(z + b * T.radius) / C)] || '')[Math.floor((x + a * T.radius) / C)];
     return ch && ch !== '#';
   });
@@ -1307,6 +1307,7 @@
     if (G.paused) return;
     if (G.hidden) return unhide();
     if (!aim) return;
+    if (G.tut && SY.tut && SY.tut.interact(aim)) return;   // チュートリアルの部屋の物（js/tutorial.js）
     const k = aim.kind, F = G.flags;
     if (k === 'door') {
       const d = doors[aim.door], info = SY.DOORS[aim.door];
@@ -1504,7 +1505,7 @@
     pause(true); $('#bBag').classList.remove('new');
     const keys = G.inv.filter(id => SY.ITEMS[id].kind !== 'memo'), memos = G.inv.filter(id => SY.ITEMS[id].kind === 'memo');
     const li = id => `<li><b>${esc(SY.ITEMS[id].name)}</b><span>${esc(SY.ITEMS[id].desc || '')}</span></li>`;
-    $('#bagBody').innerHTML =
+    $('#bagBody').innerHTML = G.tut ? `<h3>持ち物</h3>${keys.length ? `<ul class="items">${keys.map(li).join('')}</ul>` : '<p class="none">まだ何も持っていない。</p>'}<p class="stat">拾った物は、ここに入る。（チュートリアル）</p>` :
       `<h3>持ち物</h3>${keys.length ? `<ul class="items">${keys.map(li).join('')}</ul>` : '<p class="none">まだ何も持っていない。</p>'}` +
       `<h3>メモ</h3>${memos.length ? `<ul class="memos">${memos.map(id => `<li><button data-memo="${id}">${esc(SY.ITEMS[id].name)}</button></li>`).join('')}</ul>` : '<p class="none">まだ拾っていない。</p>'}` +
       equipHtml() + hintHtml() + `<div class="giveup"><button data-giveup>${G.giveSure ? 'ほんとうにあきらめる' : 'あきらめる'}</button></div>`;
@@ -1975,16 +1976,16 @@
     G.danger += (target - G.danger) * Math.min(1, dt * 2.5);
     const dg = G.danger;
     // BGM：見つかって追われている（chase）・探されている（search）あいだは盛り上がり、巡回にもどったら落ち着いた所へ
-    if (!G.ended && !G.caught) audio.bgm(near && (E.state === 'chase' || E.state === 'search') ? 'chase' : 'calm');
+    if (!G.ended && !G.caught) audio.bgm(G.tut ? 'off' : near && (E.state === 'chase' || E.state === 'search') ? 'chase' : 'calm');
     audio.drone(); if (audio.dr) audio.dr.gain.setTargetAtTime(dg * .09 + (E.on ? .012 : 0), audio.ac.currentTime, .3);
     if (E.on && dg > .05) { hbT -= dt * (.9 + dg * 2.4); if (hbT <= 0) { hbT = 1; audio.thump(.12 + dg * .5); G.shake = Math.max(G.shake, dg * .3); } }
     G.amb -= dt;
-    if (G.amb <= 0) { G.amb = rnd(14, 30) * (E.on ? .7 : 1); if (!G.hidden) AMB[Math.floor(Math.random() * AMB.length)](); }
+    if (G.amb <= 0) { G.amb = rnd(14, 30) * (E.on ? .7 : 1); if (!G.hidden && !G.tut) AMB[Math.floor(Math.random() * AMB.length)](); }
     if (G.black > 0) G.black -= dt;
     // 画面：赤み・色のにじみ・周辺の暗さ・ざらつき・霧
     const pulse = .5 + .5 * Math.sin(performance.now() * (.004 + dg * .008));
     redv.style.opacity = G.caught ? 1 : Math.min(.9, dg * (.55 + .25 * pulse));
-    fx.chromaticAberration.aberrationAmount = 10 + dg * 60 + G.shake * 40;
+    fx.chromaticAberration.aberrationAmount = 10 + dg * 60 + G.shake * 40 + (G.wob || 0) * 70;
     fx.imageProcessing.vignetteWeight = 4 + dg * 7;
     fx.grain.intensity = 16 + dg * 22;
     scene.fogDensity = T.fog * (G.fogK || 1) + dg * .05;
@@ -1992,7 +1993,7 @@
     const base = T.flash.intensity * batK();
     if (G.flick > 0) { G.flick -= dt; flash.intensity = Math.random() < .55 ? base * rnd(0, .25) : base * .9; }
     else flash.intensity = G.black > 0 ? base * .15 : base * (1 - dg * .25 * Math.random());
-    hemi.intensity = (G.hemiK || 0) * (G.black > 0 ? .03 : 1 - dg * .4);
+    hemi.intensity = (G.hemiK || 0) * (G.black > 0 || G.tutDark ? .03 : 1 - dg * .4);
   }
 
 
@@ -2195,7 +2196,7 @@
   const KEY_SAVE = 'kenkyujo-save-v1';
   let saveFlash = 0;
   function saveGame() {
-    if (!G.running || G.ended || G.caught || G.trans) return;
+    if (!G.running || G.ended || G.caught || G.trans || G.tut) return;   // チュートリアルの間は保存しない
     const px = G.hidden ? G.hid.ex : player.position.x, pz = G.hidden ? G.hid.ez : player.position.z;
     CG.ls.setJSON(KEY_SAVE, {
       v: 1, char: G.char, floor: G.floor, inv: G.inv, flags: G.flags, hintN: G.hintN, t: Math.floor(G.t), seenRoom: G.seenRoom, room: G.room,
@@ -2251,7 +2252,7 @@
       let sx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + G.mv[0];
       let sz = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0) - G.mv[1];
       const l = G.hidden ? 0 : Math.hypot(sx, sz); if (l > 1) { sx /= l; sz /= l; }
-      G.t += dt; const ck = fmt(G.t); if ($('#clock').textContent !== ck) $('#clock').textContent = ck;
+      if (!G.tut) G.t += dt; const ck = fmt(G.t); if ($('#clock').textContent !== ck) $('#clock').textContent = ck;
       G.moving = l > .1; G.run = G.moving && !G.sit && (G.actHeld || G.padRun);
       const rm = G.run ? T.run : G.sit ? T.sit.speed : 1, sp = G.stats.speed * rm * dt, s = Math.sin(G.yaw), c = Math.cos(G.yaw);
       player.position.y = G.footY + .86;
@@ -2296,7 +2297,7 @@
       }
       // いまいる部屋の名前
       const col = Math.floor(player.position.x / C), row = Math.floor(-player.position.z / C);
-      const rn = SY.roomAt(col, row);
+      const rn = G.tut ? null : SY.roomAt(col, row);
       if (rn && rn !== G.room && !['非常階段', 'エレベーター', '地上への階段', '外'].includes(rn)) {
         if (SY.ROOM_MSG[rn] && !G.seenRoom[rn]) { G.seenRoom[rn] = 1; setTimeout(() => say(SY.ROOM_MSG[rn], 4.5), 900); }
         setRoom(rn); if (!(E.on && E.state === 'chase' && E.floor === G.floor)) saveGame();   // 部屋に入ったら自動で保存（追われている最中はしない）
@@ -2307,6 +2308,11 @@
     const sh = G.danger * .01 + G.shake * .03;
     camera.position.set(player.position.x + (Math.random() - .5) * sh, G.footVis + (G.eyeH = (G.eyeH || T.eye) + ((G.sit ? T.sit.eye : T.eye) - (G.eyeH || T.eye)) * Math.min(1, dt * 8)) + Math.sin(G.bob) * .03 * (G.run ? 1.6 : 1) + (Math.random() - .5) * sh, player.position.z + (Math.random() - .5) * sh);
     camera.rotation.set(G.pitch, G.yaw, 0);   // 水平がくずれないよう、傾け（ロール）は付けない
+    if (G.wob) {   // チュートリアルの酔い：ゆらゆら傾く（G.wob は 0〜1）
+      camera.rotation.z = Math.sin(now * .0011) * .1 * G.wob; camera.rotation.x += Math.sin(now * .0017) * .05 * G.wob; camera.rotation.y += Math.sin(now * .0009) * .07 * G.wob;
+      camera.fov = (innerWidth < innerHeight ? 1.08 : 1.0) + Math.sin(now * .002) * .1 * G.wob;
+    }
+    if (SY.tut && G.tut) SY.tut.update(dt);
 
     // 扉を開く
     for (const ch in doors) { const d = doors[ch]; if (d.open && d.t < 1) { d.t = Math.min(1, d.t + dt * .7); d.hinge.rotation.y = d.base - 1.55 * (1 - Math.pow(1 - d.t, 3)); } }
@@ -2363,5 +2369,7 @@
   };
   toFloor(1);
   SY.setChar = k => { G.char = k; CG.ls.set(KEY_CHAR, k); };
+  // チュートリアル（js/tutorial.js）が使う、この中の道具
+  SY.core = { B, scene, camera, player, G, audio, say, box, solid, hitbox, mat, hex, rnd, esc, placeGLB, platform, hides, bulbs, flash, hemi, tankLight, outL, toggleLight, hide, unhide, pause, give, canvas, bAct };
   SY.engine = engine; SY.scene = scene; SY.dbg = { E, enemySolids, behindCover, toggleSit, passE, BLOCK, talk, choose, finish, bash, exitChoice, moveFloor, toFloor, glimpse, toggleLight, gears, setEquip, caught, spawnEnemy, hide, unhide, lockers, hides, doors, saveGame, descend, alarm, findCh };
 })();

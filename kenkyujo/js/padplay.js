@@ -23,7 +23,7 @@
 
   /* 画面のボタンをえらべる場面（上にあるものから）。戻るときに押す要素も返す */
   function overlay() {
-    for (const [id, back] of [['end', null], ['snd', '#sndClose'], ['keypad', '#kpClose'], ['choice', null], ['memo', '[data-close]'], ['bag', '[data-close]'], ['title', null]]) {
+    for (const [id, back] of [['end', null], ['tutEnd', null], ['snd', '#sndClose'], ['keypad', '#kpClose'], ['choice', null], ['memo', '[data-close]'], ['bag', '[data-close]'], ['title', null]]) {
       const el = $('#' + id);
       if (el && !el.hidden) return { el, back, id };
     }
@@ -60,6 +60,7 @@
     if (m > 0) { const f = Math.pow(m, 1.6) / m * LOOK * dt; I.turn(p.rx * f, p.ry * f, 1); }
 
     if (p.pressed.a) I.interact();
+    if (SY.tut && G.tut) SY.tut.padB(!!p.down.b, dt);   // チュートリアル：B の長押しでとばす
     if (p.pressed.b) I.actionDown();
     if (p.released.b) I.actionUp();
     if (p.pressed.x) I.toggleLight();
