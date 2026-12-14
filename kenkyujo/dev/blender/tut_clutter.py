@@ -2,8 +2,8 @@
 使い方: /tmp/bl/bvenv/bin/python tut_clutter.py <GLB の出力フォルダ（assets/models）> <確認の絵のフォルダ>
 座標は「部屋の座標そのまま」（tut_room.py と同じ）：Blender の x＝東、y＝北、z＝上、原点＝部屋の南西のすみの床。
 ゲームでは placeGLB('tut_clutter.glb', X(0), 0, Z(0), PI)。当たり判定は付けない（大きい物のまわりの当たりは tutorial.js の solid のまま）。
-  敷物（こたつの下）・こたつの上の小物（ノート PC・原稿・同人誌・みかんかご・ティッシュ・リモコン）・ブーツ・まき・コート・かべ時計・
-  ペンダントライト（mat_shade_glow は停電で消す）・クリスマスツリー・棚・リュック・段ボール・ポスター・ドアマット。
+  敷物（こたつの下）・こたつの上の小物（ノート PC・原稿・同人誌・みかんかご・ティッシュ・リモコン）・ブーツ・かべ時計・
+  クリスマスツリー・リュック・ドアマット・床の空き缶。（かべ・天井・階段・テレビ台・ソファは tut_room.py）
 商品名・ロゴは入れない。"""
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -385,7 +385,7 @@ if __name__ == '__main__':
         # ノート PC は部屋の座標へ置く（こたつの西がわ、画面が西＝相棒のほうを向く）
         new_scene()
         la = mk(b_laptop); place(la, (3.02, 2.9, .40), (0, 0, math.pi / 2 * 1))
-        for fn in (b_rug, b_doormat, b_manga_set, b_mikan_basket, b_tissue_remote, b_boots, b_firewood, b_coats, b_clock, b_pendant, b_tree, b_rucksack, b_boxes, b_poster, b_shelf, b_snack_floor): mk(fn)
+        for fn in (b_rug, b_doormat, b_manga_set, b_mikan_basket, b_tissue_remote, b_boots, b_clock, b_tree, b_rucksack, b_snack_floor): mk(fn)   # まき・コートかけ・ペンダント・棚・段ボール・ポスターは、モダンな内装にあわせてやめた
         export_glb('tut_clutter', q=70)
         C.PREV = sys.argv[2] if len(sys.argv) > 2 else '/tmp/bl/prev'
         # 確認の絵：部屋の中を 3 方向から（壁・床の箱は足さない）

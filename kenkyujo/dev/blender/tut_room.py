@@ -1,6 +1,6 @@
-"""サイレント夜：チュートリアルの山小屋の「殻」（丸太の壁・はり・戸口の金具）と、床・壁・天井の質感（β0.21.x のリアル路線）。
+"""サイレント夜：チュートリアルの貸別荘（明るいモダンな内装。開発者の参考写真ふう）の「殻」と、壁・床・天井・戸の質感。
 使い方: /tmp/bl/bvenv/bin/python tut_room.py <GLB の出力フォルダ（assets/models）> <確認の絵のフォルダ>
-  ONLY=tex   画像だけ（assets/tex に tut_logwall・tut_floor・tut_ceiling・tut_door の col と _n。_n は法線マップ）
+  ONLY=tex   画像だけ（assets/tex に tut_wall・tut_floor・tut_ceiling・tut_door の col と _n。_n は法線マップ）
   ONLY=shell tut_room_shell.glb だけ
   ONLY=clutter tut_clutter.glb だけ（clutter は tut_clutter.py）
 GLB の座標は「部屋の座標そのまま」：Blender の x＝東、y＝北、z＝上、原点＝部屋の南西のすみの床。
@@ -43,239 +43,162 @@ def savepair(name, col, nrm, q=84, qn=80, nsize=512):
     save_jpg(f'{TEXD}/{name}.jpg', col, q)
     Image.fromarray((np.clip(nrm, 0, 1) * 255).astype(np.uint8)).resize((nsize, nsize), Image.LANCZOS).save(f'{TEXD}/{name}_n.jpg', quality=qn)
 
-# ---- 丸太 1 本ぶんの木肌（殻の丸太に貼る。横=長さ 1m、縦=ぐるっと一周） ----
-def log_skin(size=1024, seed=3):
-    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
-    n1 = wood_grain(seed, size, 1, 5); n2 = fbm(seed + 1, 8, 10, (1, .06), size); n3 = fbm(seed + 2, 2, 4, (1, 1), size); n4 = fbm(seed + 3, 24, 10, (1, .2), size)
-    ring = .5 + .5 * np.sin(2 * np.pi * (Y * 6 + 1.1 * n1 + .5 * n3))
-    fib = fbm(seed + 4, 60, 11, (1, .02), size)
-    t = .3 * ring + .3 * n2 + .15 * n4 + .35 * fib
-    col = mixc(solid('#6a4426', size), solid('#b08a5c', size), sstep(t, .2, .85))
-    col = mixc(col, solid('#8c6a48', size), .25 * sstep(n3, .4, .9))               # 日に焼けたところ
-    col *= (.86 + .26 * n3[..., None]) * (.95 + .1 * n4[..., None])
-    h = .5 * n2 + .25 * n4 + .15 * ring
-    # ひび（長い乾燥割れ）：細く長く、黒っぽい
-    rng = np.random.default_rng(seed + 5)
-    for _ in range(9):
-        cy = rng.random(); x0 = rng.random(); L = .25 + .5 * rng.random(); wd = .004 + .004 * rng.random()
-        dx = (X - x0 + .5) % 1 - .5; dy = ((Y - cy + .5) % 1 - .5) + .004 * (n1 - .5) * 6
-        m = np.exp(-(dy / (wd * .5)) ** 2) * sstep(L / 2 - np.abs(dx), 0, .12) * sstep(fbm(seed + 30 + _, 4, 9, (1, .3), size), .3, .6)
-        col *= (1 - .6 * m)[..., None]; h -= .6 * m
-    # 節
-    for _ in range(5):
-        cx, cy = rng.random(), rng.random(); r0 = .02 + .025 * rng.random()
-        dx = (X - cx + .5) % 1 - .5; dy = (Y - cy + .5) % 1 - .5
-        d = np.sqrt((dx / 1.8) ** 2 + dy ** 2); k = np.exp(-(d / r0) ** 2)
-        col = mixc(col, solid('#3a2412', size), .75 * k); h += .35 * np.exp(-(d / (r0 * 1.8)) ** 2) - .5 * k
-        ringk = .5 + .5 * np.sin(d / r0 * 16); col *= (1 - .18 * k * ringk)[..., None]
-    h = (h - h.min()) / (h.max() - h.min() + 1e-9)
-    return col, nrm_from_h(h, 5.0)
 
-# ---- 壁の平らな面（丸太の列＋すき間の漆喰。殻が読めないときの代わりと、すき間の見え方） ----
-PITCH = 1.04          # 1 枚の画像が壁の 1.04m ぶん（丸太 4 本＝.26m ずつ）
-def wall_flat(size=1024, rows=4, seed=7):
-    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
-    skin, _ = log_skin(size, seed)
-    col = np.zeros((size, size, 3)); h = np.zeros((size, size))
-    gap = .055 / .26 / 2 * .0 + .12                      # 丸太の中心から見て、すき間の割合（片側）
-    n3 = fbm(seed + 20, 3, 6, (1, 1), size); dirt = fbm(seed + 21, 20, 10, size=size)
-    for r in range(rows):
-        v = (Y * rows - r); m = (v >= 0) & (v < 1)
-        vv = np.where(m, v, .5)
-        edge = np.abs(vv - .5) * 2                       # 0=中心 1=ふち
-        prof = np.sqrt(np.clip(1 - np.minimum(edge / .88, 1) ** 2, 0, 1))
-        sh = np.roll(skin, int(size * (r * .31)), 1)
-        lum = (.55 + .6 * prof ** .8)[..., None]
-        c = sh * lum
-        ch = solid('#5f584b', size) * (.8 + .3 * dirt[..., None]) * (.85 + .2 * n3[..., None])     # すき間の漆喰
-        mix_ = sstep(edge, .86, .93)
-        c = mixc(c, ch, mix_)
-        col = np.where(m[..., None], c, col); h = np.where(m, prof * .9 - .35 * mix_ * 0 + .0, h)
-        h = np.where(m & (edge > .9), .05, h)
-    # 煙のくもり（上のほうが少し暗い）
-    col *= (1 - .12 * (1 - Y))[..., None] * .98
-    return col, nrm_from_h(h * .5 + .1 * fbm(seed + 9, 8, 10, (1, .08), size), 7.0)
+PLASTER_TILE = 2.0
+def wall_tex(size=1024, seed=7):
+    """白い漆喰のかべ：ほんのり温かい白・ごく細かいむら・かすかなこて跡"""
+    n1 = fbm(seed, 2, 5, size=size); n2 = fbm(seed + 1, 40, 10, size=size); n3 = fbm(seed + 2, 6, 9, (1, .3), size)
+    col = solid('#f1ede4', size) * (.95 + .05 * n1[..., None]) * (.97 + .03 * n2[..., None]) * (.985 + .02 * n3[..., None])
+    return col, nrm_from_h(.6 * n2 + .4 * n3, 1.2)
 
 def floor_tex(size=1024, seed=21):
-    """板の床。1 枚の画像＝2m。板の幅 .2m（10 枚）。板ごとの色むら・つなぎ目・節・釘・すり減りの道・汚れ"""
+    """明るい自然木のフローリング：1 枚の画像＝2m、板の幅 .1m（20 枚）。細い継ぎ目・うすい節・ほこり"""
     g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
-    n = 10; pid = np.minimum(np.floor(X * n).astype(int), n - 1); fx = (X * n) % 1
+    n = 20; pid = np.minimum(np.floor(X * n).astype(int), n - 1); fx = (X * n) % 1
     rng = np.random.default_rng(seed)
-    tint = .82 + .3 * rng.random(n); hue = rng.random(n)
-    off = rng.random(n); seam2 = rng.random(n) * .4 + .45
-    g1 = fbm(seed, 1, 5, (.05, 1), size); g2 = fbm(seed + 1, 6, 10, (.08, 1), size); g3 = fbm(seed + 2, 2, 4, (1, 1), size); g4 = fbm(seed + 3, 30, 10, (.2, 1), size)
-    gr = .5 + .5 * np.sin(2 * np.pi * (fx * 3.5 + .8 * g1 + .4 * g3 + hue[pid] * 3))
+    tint = .93 + .1 * rng.random(n); off = rng.random(n); seam2 = rng.random(n) * .3 + .5
+    g1 = fbm(seed, 1, 5, (.05, 1), size); g2 = fbm(seed + 1, 6, 10, (.08, 1), size); g3 = fbm(seed + 2, 2, 4, (1, 1), size)
     fib = fbm(seed + 6, 80, 11, (.02, 1), size)
-    t = .35 * gr + .35 * g2 + .15 * g4 + .15 * fib
-    c1 = solid('#6e4a28', size); c2 = solid('#b58a54', size)
-    col = mixc(c1, c2, sstep(t, .15, .9) * .8 + .1) * tint[pid][..., None]
-    col *= (.86 + .24 * g3[..., None])
-    h = .5 * g2 + .3 * gr * .2 + .2 * g4
-    # 板のあいだの溝（暗い）と、板の継ぎ目（長さ方向）
-    groove = sstep(np.abs(fx - .5), .455, .5)
-    seam = np.exp(-(((Y + off[pid]) % 1) / .0035) ** 2) + np.exp(-(((Y + off[pid] + seam2[pid]) % 1) / .0035) ** 2)
-    col *= (1 - .6 * groove - .45 * np.clip(seam, 0, 1))[..., None]; h -= .55 * groove + .45 * np.clip(seam, 0, 1)
-    # 節
-    for _ in range(10):
-        cx, cy = rng.random(), rng.random(); r0 = .012 + .012 * rng.random()
-        dx = (X - cx + .5) % 1 - .5; dy = (Y - cy + .5) % 1 - .5; d = np.sqrt((dx * 1.0) ** 2 + (dy * .6) ** 2); k = np.exp(-(d / r0) ** 2)
-        col = mixc(col, solid('#3a2410', size), .7 * k); h += .25 * np.exp(-(d / (r0 * 2)) ** 2) - .3 * k
-    # 釘
-    for i in range(n):
-        for y in (off[i] % .5 + .02, (off[i] % .5 + .52)):
-            for xx in (.2, .8):
-                d = np.sqrt(((X - (i + xx) / n + .5) % 1 - .5) ** 2 * 6 + ((Y - y + .5) % 1 - .5) ** 2); k = np.exp(-(d / .004) ** 2)
-                col *= (1 - .5 * k)[..., None]; h += .1 * k
-    # すり減り：真ん中の通り道は明るく・ふちは暗く、汚れ（こぼした飲み物の輪染み）
-    dirt = sstep(fbm(seed + 4, 2, 6, size=size), .5, .9) * .55
-    col = mixc(col, solid('#2e1f12', size), dirt)
-    col *= (.94 + .1 * fbm(seed + 8, 60, 10, size=size)[..., None])
+    gr = .5 + .5 * np.sin(2 * np.pi * (fx * 2.5 + .8 * g1 + .4 * g3 + rng.random(n)[pid] * 3))
+    t = .3 * gr + .3 * g2 + .4 * fib
+    col = mixc(solid('#c99d66', size), solid('#e8c997', size), sstep(t, .2, .85)) * tint[pid][..., None] * (.94 + .1 * g3[..., None])
+    groove = sstep(np.abs(fx - .5), .47, .5)
+    seam = np.exp(-(((Y + off[pid]) % 1) / .003) ** 2) + np.exp(-(((Y + off[pid] + seam2[pid]) % 1) / .003) ** 2)
+    col *= (1 - .4 * groove - .3 * np.clip(seam, 0, 1))[..., None]
+    h = .5 * g2 + .3 * fib - .5 * groove - .4 * np.clip(seam, 0, 1)
+    for _ in range(5):
+        cx, cy = rng.random(), rng.random(); r0 = .01 + .008 * rng.random()
+        dx = (X - cx + .5) % 1 - .5; dy = (Y - cy + .5) % 1 - .5; d = np.sqrt(dx ** 2 + (dy * .6) ** 2); k = np.exp(-(d / r0) ** 2)
+        col = mixc(col, solid('#9a6e3c', size), .5 * k)
+    col = mixc(col, solid('#b08850', size), sstep(fbm(seed + 4, 2, 6, size=size), .6, .9) * .25)
     h = (h - h.min()) / (h.max() - h.min() + 1e-9)
-    return col, nrm_from_h(h, 4.0)
+    return col, nrm_from_h(h, 3.0)
 
 def ceil_tex(size=1024, seed=33):
-    """天井の板張り：板の幅 .15m（1 枚＝1.2m）。煙でくすんだ色"""
+    """杉・松の本実（さねはぎ）の天井板：1 枚の画像＝1.2m、板の幅 .12m。明るい黄みの木、はっきりした木目"""
     g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
-    n = 8; pid = np.minimum(np.floor(Y * n).astype(int), n - 1); fy = (Y * n) % 1
-    rng = np.random.default_rng(seed); tint = .8 + .3 * rng.random(n)
-    g1 = fbm(seed, 1, 4, (1, .05), size); g2 = fbm(seed + 1, 8, 10, (1, .06), size); g3 = fbm(seed + 2, 2, 4, size=size)
-    gr = .5 + .5 * np.sin(2 * np.pi * (fy * 4 + .9 * g1 + .4 * g3 + rng.random(n)[pid]))
-    t = .3 * gr + .35 * g2 + .35 * fbm(seed + 6, 60, 11, (1, .02), size)
-    col = mixc(solid('#4a3018', size), solid('#8a6238', size), sstep(t, .2, .85)) * tint[pid][..., None] * (.85 + .25 * g3[..., None])
-    groove = sstep(np.abs(fy - .5), .46, .5); col *= (1 - .8 * groove)[..., None]
-    col *= (1 - .25 * sstep(fbm(seed + 3, 2, 5, size=size), .5, .9))[..., None]
+    n = 10; pid = np.minimum(np.floor(Y * n).astype(int), n - 1); fy = (Y * n) % 1
+    rng = np.random.default_rng(seed); tint = .9 + .18 * rng.random(n)
+    g1 = fbm(seed, 1, 4, (1, .05), size); g3 = fbm(seed + 2, 2, 4, size=size); fib = fbm(seed + 6, 60, 11, (1, .02), size); g2 = fbm(seed + 1, 8, 10, (1, .06), size)
+    gr = .5 + .5 * np.sin(2 * np.pi * (fy * 5 + 1.2 * g1 + .5 * g3 + rng.random(n)[pid] * 4))
+    t = .4 * gr + .25 * g2 + .35 * fib
+    col = mixc(solid('#dcb985', size), solid('#f6e3bd', size), sstep(t, .2, .85)) * tint[pid][..., None] * (.92 + .12 * g3[..., None])
+    groove = sstep(np.abs(fy - .5), .475, .5); col *= (1 - .5 * groove)[..., None]
+    for _ in range(6):
+        cx, cy = rng.random(), rng.random(); r0 = .012 + .01 * rng.random()
+        dx = (X - cx + .5) % 1 - .5; dy = (Y - cy + .5) % 1 - .5; d = np.sqrt((dx / 1.8) ** 2 + dy ** 2); k = np.exp(-(d / r0) ** 2)
+        col = mixc(col, solid('#a87b48', size), .5 * k)
     h = .5 * g2 + .3 * gr * .3 - .6 * groove; h = (h - h.min()) / (h.max() - h.min() + 1e-9)
-    return col, nrm_from_h(h, 3.5)
+    return col, nrm_from_h(h, 2.5)
 
 def door_tex(size=512, seed=41):
-    """戸：縦の厚い板 5 枚＋横のさん。古びた茶色"""
+    """戸：明るい木のたて板 4 枚＋うすい横ざん"""
     g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
-    n = 5; fx = (X * n) % 1; pid = np.minimum(np.floor(X * n).astype(int), n - 1)
-    rng = np.random.default_rng(seed); tint = .8 + .3 * rng.random(n)
+    n = 4; fx = (X * n) % 1; pid = np.minimum(np.floor(X * n).astype(int), n - 1)
+    rng = np.random.default_rng(seed); tint = .92 + .12 * rng.random(n)
     g1 = fbm(seed, 1, 4, (1, .05), size).T; g2 = fbm(seed + 1, 8, 10, (1, .06), size).T; g3 = fbm(seed + 2, 2, 4, size=size)
-    gr = .5 + .5 * np.sin(2 * np.pi * (fx * 3 + 1.5 * g1 + rng.random(n)[pid]))
-    t = .45 * gr + .55 * g2
-    col = mixc(solid('#573621', size), solid('#9a6e43', size), sstep(t, .2, .85)) * tint[pid][..., None] * (.86 + .24 * g3[..., None])
-    groove = sstep(np.abs(fx - .5), .455, .5); col *= (1 - .8 * groove)[..., None]
-    rail = (np.abs(Y - .22) < .035) | (np.abs(Y - .78) < .035)
-    col = np.where(rail[..., None], col * .78, col)
-    col *= (1 - .3 * sstep(Y, .88, 1))[..., None]                    # 足もとの汚れ
-    h = .5 * g2 - .6 * groove + .12 * rail; h = (h - h.min()) / (h.max() - h.min() + 1e-9)
-    return col, nrm_from_h(h, 4.0)
+    gr = .5 + .5 * np.sin(2 * np.pi * (fx * 3 + 1.2 * g1 + rng.random(n)[pid]))
+    t = .4 * gr + .6 * g2
+    col = mixc(solid('#c4975e', size), solid('#e6c590', size), sstep(t, .2, .85)) * tint[pid][..., None] * (.93 + .1 * g3[..., None])
+    groove = sstep(np.abs(fx - .5), .47, .5); col *= (1 - .45 * groove)[..., None]
+    h = .5 * g2 - .6 * groove; h = (h - h.min()) / (h.max() - h.min() + 1e-9)
+    return col, nrm_from_h(h, 3.0)
 
 def make_room_textures():
     os.makedirs(TEXD, exist_ok=True)
-    c, n = wall_flat(); savepair('tut_logwall', c, n, 82, 80, 1024)
-    c, n = floor_tex(); savepair('tut_floor', c, n, 84)
-    c, n = ceil_tex(); savepair('tut_ceiling', c, n, 80)
+    for f in ('tut_logwall.jpg', 'tut_logwall_n.jpg'):          # 丸太の壁の画像は使わなくなった
+        if os.path.exists(f'{TEXD}/{f}'): os.remove(f'{TEXD}/{f}')
+    c, n = wall_tex(); savepair('tut_wall', c, n, 82, 78, 512)
+    c, n = floor_tex(); savepair('tut_floor', c, n, 84, 80, 512)
+    c, n = ceil_tex(); savepair('tut_ceiling', c, n, 82, 80, 512)
     c, n = door_tex(); savepair('tut_door', c, n, 82, 80, 256)
-    c, n = log_skin(); Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(f'{WORK}/room_logskin.jpg', quality=82); Image.fromarray((n * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(f'{WORK}/room_logskin_n.jpg', quality=78)
-    # 殻・小物で使う木（はり・まくら木）。ほかの板と同じ質感
     print('room textures ok')
 
-# ====================== 殻（丸太の壁・はり・戸口の金具） ======================
+# ====================== 殻（かべ飾り・天井の照明・階段・テレビ台・ソファなど。部屋の座標そのまま） ======================
 RW, RD, RH = 6.0, 5.0, 2.6
-LOG_R = .13; LOG_BACK = .08           # 丸太の半径と、壁の面から外へ引っこめた深さ（出っぱり＝.05）
-PITCHZ = .26; NLOG = 10
-def log_mesh(name, a, b, zc, wall, m, seed, cutx=None):
-    """壁にそう 1 本の丸太（部屋の内がわの弧だけ）。a→b が長さ方向（壁ごとの座標）。wall：'S' 'N' 'W' 'E'"""
-    rnd = random.Random(seed); ln = abs(b - a); nL = max(4, int(ln / .45)); arcN = 9; half = math.radians(54)
-    ph = [rnd.uniform(0, 6.3) for _ in range(3)]
-    P = []; UV = []
-    for i in range(nL + 1):
-        s = i / nL; t = a + (b - a) * s
-        wob = .006 * math.sin(s * ln * 1.7 + ph[0]) + .004 * math.sin(s * ln * 4.3 + ph[1])
-        rr = LOG_R * (1 + .04 * math.sin(s * ln * .9 + ph[2]) + .02 * math.sin(s * ln * 3.1)) + .0
-        zz = zc + wob
-        row = []; urow = []
-        for j in range(arcN + 1):
-            ang = -half + 2 * half * j / arcN
-            depth = rr * math.cos(ang) - LOG_BACK          # 壁の面から内向きの出っぱり
-            vz = zz + rr * math.sin(ang)
-            ni = depth
-            if wall == 'S': p = (t, ni, vz)
-            elif wall == 'N': p = (t, RD - ni, vz)
-            elif wall == 'W': p = (ni, t, vz)
-            else: p = (RW - ni, t, vz)
-            row.append(p); urow.append((abs(t - a) / 1.0 + seed * .37, .5 + rr * ang / .82))
-        P.append(row); UV.append(urow)
-    ob = gridob(name, P, m, uvf=lambda i, j: UV[i][j], flip=False, ang=70)
-    # 面の向きを部屋の内がわ（丸太の軸から外へ）にそろえる
-    ax = {'S': Vector((0, -LOG_BACK, 0)), 'N': Vector((0, RD + LOG_BACK, 0)), 'W': Vector((-LOG_BACK, 0, 0)), 'E': Vector((RW + LOG_BACK, 0, 0))}[wall]
-    bm_ = bmesh.new(); bm_.from_mesh(ob.data); bm_.faces.ensure_lookup_table()
-    sc = 0
-    for f in bm_.faces:
-        c = f.calc_center_median(); r = c - Vector((ax.x if wall in 'WE' else c.x, ax.y if wall in 'SN' else c.y, zc))
-        sc += 1 if f.normal.dot(r) > 0 else -1
-    if sc < 0: bmesh.ops.reverse_faces(bm_, faces=bm_.faces[:])
-    bm_.to_mesh(ob.data); bm_.free()
-    return ob
+
+def rot_about(obs, pivot, euler):
+    P = Vector(pivot); M_ = Matrix.Translation(P) @ Euler(euler).to_matrix().to_4x4() @ Matrix.Translation(-P)
+    for o in obs: o.data.transform(M_)
+
+def glowm(name, col, es):
+    return glow(name, hexc(col), es)
 
 def b_shell():
     new_scene()
-    logm = tmat2('mat_log', f'{WORK}/room_logskin.jpg', f'{WORK}/room_logskin_n.jpg', .78, 0, 1.0)
-    # 壁の丸太。窓（北、x 2.6〜3.8）・戸（南、x 4.42〜5.37）で切る
-    logs = []
-    for lv in range(NLOG):
-        zc = LOG_R + PITCHZ * lv
-        # 南（戸の分で切る）
-        if lv <= 7: segs = [(0, 4.42), (5.37, RW)]
-        else: segs = [(0, RW)]
-        for k, (a, b) in enumerate(segs): logs.append(log_mesh(f'logS{lv}_{k}', a, b, zc, 'S', logm, lv * 5 + k))
-        # 北（窓の分で切る。窓の高さのぶん 4〜7 段）
-        if 4 <= lv <= 7: segs = [(0, 2.6), (3.8, RW)]
-        else: segs = [(0, RW)]
-        for k, (a, b) in enumerate(segs): logs.append(log_mesh(f'logN{lv}_{k}', a, b, zc, 'N', logm, lv * 5 + k + 100))
-        logs.append(log_mesh(f'logW{lv}', 0, RD, zc, 'W', logm, lv * 3 + 200)); logs.append(log_mesh(f'logE{lv}', 0, RD, zc, 'E', logm, lv * 3 + 300))
-    join(logs, 'logs')
-    # 天井のはり（東西に走る 3 本）と、壁ぎわのまくら木
-    beam = tmat2('mat_beam', f'{WORK}/room_logskin.jpg', f'{WORK}/room_logskin_n.jpg', .8, 0, 1.0)
-    for i, y in enumerate((.9, 2.5, 4.1)):
-        o = cyl(f'beam{i}', .11, RW - .1, (RW / 2, y, RH - .115), beam, rot=(0, math.pi / 2, 0), seg=14, bevel=0)
-        uvcyl(o, RW - .1, .69)
-    # 戸まわりの飾り板と金具
-    wd = tmat2('mat_trim', f'{WORK}/room_logskin.jpg', f'{WORK}/room_logskin_n.jpg', .75, 0, .6)
-    iron = mat('mat_iron', hexc('#2a2a2c'), .45, .9)
-    dx0, dx1 = 4.42, 5.37; dy = .095
-    for nm, sz, loc in (('trim_l', (.07, .03, 2.06), (dx0 - .035, dy + .005, 1.03)), ('trim_r', (.07, .03, 2.06), (dx1 + .035, dy + .005, 1.03)), ('trim_t', (1.0 + .14, .03, .08), ((dx0 + dx1) / 2, dy + .005, 2.04)),
-                        ('sill_d', (1.0, .06, .025), ((dx0 + dx1) / 2, dy + .03, .0125))):
-        o = tcube(nm, sz, loc, wd, .5, bevel=.004)
-    for z in (.38, 1.62):             # 戸の帯金具（蝶つがい）
-        cube('strap', (.62, .012, .045), (dx1 - .35, dy + .006, z), iron, bevel=.002)
-        cyl('strap_e', .03, .012, (dx1 - .04, dy + .006, z), iron, rot=(math.pi / 2, 0, 0), seg=10, bevel=0)
-        for k in range(4): cyl('rivet', .007, .01, (dx1 - .55 + k * .14, dy + .014, z), iron, rot=(math.pi / 2, 0, 0), seg=8, bevel=0)
-    # 取っ手（錠前つきのかんぬき風）
-    cube('latch_plate', (.05, .014, .16), (dx0 + .08, dy + .007, 1.0), iron, bevel=.003)
-    cyl('latch_knob', .02, .07, (dx0 + .08, dy + .045, 1.0), iron, rot=(math.pi / 2, 0, 0), seg=12, bevel=.002)
-    cyl('latch_base', .035, .012, (dx0 + .08, dy + .015, 1.0), iron, rot=(math.pi / 2, 0, 0), seg=12, bevel=0)
-    # ドア枠の下のほこり除け・スノーマット
-    # 壁とゆかのさかいのまくら木（巾木）：丸太の下のすき間をかくす
-    bm = tmat2('mat_skirt', f'{WORK}/room_logskin.jpg', f'{WORK}/room_logskin_n.jpg', .8, 0, .6)
-    for nm, sz, loc in (('sk_n', (RW - .0, .018, .07), (RW / 2, RD - .062, .035)), ('sk_w', (.018, RD, .07), (.062, RD / 2, .035)), ('sk_e', (.018, RD, .07), (RW - .062, RD / 2, .035))):
-        tcube(nm, sz, loc, bm, .5, bevel=.003)
-    ob = join([o for o in bpy.context.scene.objects if o.type == 'MESH' and o.name not in ('logs',)], 'trims')
+    wp = M('wood_b'); wa = M('wood_a'); wh = M('paint_w'); steel = M('steel'); dk = mat('mat_tv_black', hexc('#0c0d10'), .25, .1)
+    # 巾木（はばき）：明るい木。戸の口はあける
+    for nm, sz, loc in (('sk_s1', (4.42, .016, .09), (2.21, .008, .045)), ('sk_s2', (.63, .016, .09), (5.685, .008, .045)), ('sk_n', (RW, .016, .09), (RW / 2, RD - .008, .045)),
+                        ('sk_w', (.016, RD, .09), (.008, RD / 2, .045)), ('sk_e', (.016, RD, .09), (RW - .008, RD / 2, .045))):
+        tcube(nm, sz, loc, wp, .5, bevel=.003)
+    # すみの柱（4 本）
+    for x, y in ((.05, .05), (RW - .05, .05), (.05, RD - .05), (RW - .05, RD - .05)):
+        tcube('post', (.1, .1, RH), (x, y, RH / 2), wp, .5, bevel=.004)
+    # 戸まわりの枠と取っ手
+    dx0, dx1, dy = 4.42, 5.37, .095
+    for nm, sz, loc in (('trim_l', (.07, .03, 2.06), (dx0 - .035, dy + .005, 1.03)), ('trim_r', (.07, .03, 2.06), (dx1 + .035, dy + .005, 1.03)), ('trim_t', (1.14, .03, .08), ((dx0 + dx1) / 2, dy + .005, 2.04))):
+        tcube(nm, sz, loc, wp, .5, bevel=.004)
+    cyl('lever_rose', .03, .012, (dx0 + .08, dy + .006, 1.0), steel, rot=(math.pi / 2, 0, 0), seg=16, bevel=0)
+    cube('lever', (.12, .012, .018), (dx0 + .14, dy + .045, 1.0), steel, bevel=.004); cyl('lever_p', .008, .045, (dx0 + .08, dy + .028, 1.0), steel, rot=(math.pi / 2, 0, 0), seg=10, bevel=0)
+    # 天井のダウンライト 5 つ（mat_downlight_glow は停電で消す）と火災報知器
+    gl_m = glowm('mat_downlight_glow', '#fff0d0', 2.2)
+    for (x, y) in ((2.0, 1.25), (4.0, 1.25), (2.0, 3.75), (4.0, 3.75), (3.0, 2.5)):
+        cyl('dl_rim', .068, .008, (x, y, RH - .004), wh, seg=24, bevel=0); cyl('dl_lens', .052, .006, (x, y, RH - .009), gl_m, seg=24, bevel=0)
+    cyl('smoke', .055, .03, (4.6, 1.9, RH - .015), wh, seg=20, bevel=.004); cyl('smoke_c', .018, .006, (4.6, 1.9, RH - .032), mat('mat_smoke_c', hexc('#c8c9c9'), .5), seg=12, bevel=0)
+    cyl('smoke_led', .003, .003, (4.62, 1.9, RH - .034), glow('mat_led_r2', hexc('#ff3b2a'), 3), seg=6, bevel=0)
+    # エアコン（東の壁、冷蔵庫・ストーブの上）
+    ac = mat('mat_ac', hexc('#f2f3f2'), .4, 0)
+    cube('ac_body', (.2, .86, .27), (RW - .1 - .004, 3.0, 2.2), ac, bevel=.03); cube('ac_slot', (.012, .8, .035), (RW - .205, 3.0, 2.115), mat('mat_ac_slot', hexc('#2b2d30'), .5), bevel=.004)
+    cube('ac_vent', (.012, .78, .02), (RW - .202, 3.0, 2.32), mat('mat_ac_slot', hexc('#d4d6d6'), .5), bevel=.003)
+    cube('ac_led', (.004, .02, .01), (RW - .2, 3.35, 2.2), glow('mat_led_g3', hexc('#4dff7a'), 2), bevel=0)
+    # 壁のあかり（戸のそば、南の壁）。あたたかい光るガラス（mat_sconce_glow）
+    cyl('sc_plate', .045, .012, (5.72, .006, 1.78), mat('mat_sc_metal', hexc('#a39a88'), .35, .8), rot=(math.pi / 2, 0, 0), seg=16, bevel=0)
+    cyl('sc_arm', .008, .08, (5.72, .05, 1.78), mat('mat_sc_metal', hexc('#a39a88'), .35, .8), rot=(math.pi / 2, 0, 0), seg=8, bevel=0)
+    cyl('sc_glass', .06, .17, (5.72, .12, 1.78), glowm('mat_sconce_glow', '#ffcf90', 1.3), seg=18, bevel=0)
+    cyl('sc_cap', .062, .012, (5.72, .12, 1.87), mat('mat_sc_metal', hexc('#a39a88'), .35, .8), seg=18, bevel=0)
+    # 長い低い造りつけの棚（南の壁ぎわ）と、テレビ・DVD プレーヤー・DVD
+    x0, x1, zd = .45, 3.4, .4
+    tcube('tv_top', (x1 - x0, zd, .04), ((x0 + x1) / 2, zd / 2, .43), wp, .6, bevel=.004)
+    tcube('tv_low', (x1 - x0 - .06, zd - .06, .03), ((x0 + x1) / 2, zd / 2, .19), wp, .6, bevel=.004)
+    for x in (x0 + .02, (x0 + x1) / 2 + .35, x1 - .02): tcube('tv_side', (.04, zd, .41), (x, zd / 2, .21), wp, .6, bevel=.003)
+    tcube('tv_back', (x1 - x0, .012, .24), ((x0 + x1) / 2, .008, .3), wp, .6, bevel=0)
+    tx = 1.55
+    cube('tv_foot', (.3, .16, .012), (tx, .2, .456), dk, bevel=.003); cube('tv_neck', (.07, .03, .06), (tx, .22, .49), dk, bevel=.003)
+    cube('tv_frame', (.78, .05, .47), (tx, .21, .76), dk, bevel=.01)
+    tvs = mat('mat_tv_screen', hexc('#101820'), .08, .2)
+    cube('tv_screen', (.74, .004, .43), (tx, .184, .76), tvs, bevel=0)
+    cube('dvd', (.38, .24, .05), (tx, .2, .225), mat('mat_dvd', hexc('#c9cbcc'), .35, .6), bevel=.004); cube('dvd_front', (.36, .004, .035), (tx, .078, .225), mat('mat_dvd_f', hexc('#15161a'), .4, .1), bevel=0)
+    cube('dvd_led', (.01, .002, .006), (tx + .1, .075, .225), glow('mat_led_b2', hexc('#4aa0ff'), 3), bevel=0)
+    for k, c_ in enumerate(('#c8482a', '#2a5ea8', '#e0c24a', '#3a8a5a', '#f0f0e8')):
+        cube('dvd_case', (.014, .13, .19), (2.25 + k * .018, .22, .305), mat('mat_dvdc%d' % k, hexc(c_), .5), bevel=.001)
+    # 開いた階段（西の壁ぎわ。かざり）：段板が片持ちでうく、斜めの桁と手すり、ロフトの床
+    NS = 7; z0 = 1.95; run = .2; rise = .27
+    for i in range(NS):
+        tcube('tread', (.7, .24, .04), (.4, z0 + i * run + .12, rise * (i + 1) - .02), wp, .6, bevel=.004)
+    L = math.hypot(NS * run, NS * rise); ang = math.atan2(NS * rise, NS * run)
+    cz = rise * NS / 2
+    st = tcube('stringer', (.05, L + .2, .26), (.78, z0 + NS * run / 2, cz), wp, .6, bevel=.004); rot_about([st], (.78, z0 + NS * run / 2, cz), (ang, 0, 0))
+    for i in range(0, NS, 2): tube('rail_p', (.78, z0 + i * run + .1, rise * (i + 1)), (.78, z0 + i * run + .1, rise * (i + 1) + .65), .012, .012, wh, 8)
+    rl = tcube('rail', (.04, L, .04), (.78, z0 + NS * run / 2 - .02, cz + .67), wp, .6, bevel=.004); rot_about([rl], (.78, z0 + NS * run / 2 - .02, cz + .67), (ang, 0, 0))
+    tcube('loft', (.95, 1.0, .1), (.475, z0 + NS * run + .5, rise * NS + .0 + .03), wp, .6, bevel=.004)
+    tcube('loft_rail', (.04, 1.0, .06), (.93, z0 + NS * run + .5, rise * NS + .5), wp, .6, bevel=.003)
+    for yy in (z0 + NS * run + .05, z0 + NS * run + .5, z0 + NS * run + .95): tube('loft_p', (.93, yy, rise * NS + .1), (.93, yy, rise * NS + .5), .014, .014, wh, 8)
+    # ソファ（グレーの布）：3 人がけ。ひじかけ・背・座面のクッション・かざりクッション 2 つ。窓の下、こたつの北
+    gr = M('grey'); sx, sy, sw, sd = 3.2, 4.47, 1.85, .86
+    tcube('sofa_base', (sw, sd, .2), (sx, sy, .16), gr, .6, bevel=.03)
+    for k in (-1, 1): tcube('sofa_arm', (.17, sd, .5), (sx + k * (sw / 2 - .085), sy, .35), gr, .6, bevel=.04)
+    tcube('sofa_back', (sw - .3, .22, .52), (sx, sy + sd / 2 - .11, .5), gr, .6, bevel=.05)
+    for k in (-1, 0, 1): tcube('sofa_seat', (.5, .62, .14), (sx + k * .51, sy - .06, .33), gr, .6, bevel=.035)
+    for k in (-1, 0, 1): tcube('sofa_bk', (.5, .16, .36), (sx + k * .51, sy + .27, .6), gr, .6, bevel=.045, rot=(-.14, 0, 0))
+    for nm, c_, loc, r in (('cush_t', '#2f7a6a', (sx - .6, sy + .1, .52), (-.2, 0, .3)), ('cush_w', '#efece4', (sx + .62, sy + .1, .52), (-.2, 0, -.25))):
+        cb = cube(nm, (.38, .12, .38), loc, mat('mat_' + nm, hexc(c_), .9), bevel=.05, rot=r)
+    for x in (sx - sw / 2 + .08, sx + sw / 2 - .08):
+        for y in (sy - sd / 2 + .08, sy + sd / 2 - .08): cyl('sofa_leg', .02, .07, (x, y, .035), wp, seg=8, bevel=0)
     export_glb('tut_room_shell', q=70)
-
-def uvcyl(ob, length, circ):
-    """円柱の UV：長さ方向を u（1m で 1）、ぐるりを v に"""
-    me = ob.data
-    if not me.uv_layers: me.uv_layers.new(name='UVMap')
-    uv = me.uv_layers.active.data
-    for poly in me.polygons:
-        for li in poly.loop_indices:
-            co = me.vertices[me.loops[li].vertex_index].co
-            a = math.atan2(co.z, co.y)       # 円柱は x 方向（回転済み）
-            uv[li].uv = ((co.x + length / 2) / 1.0, a / (2 * math.pi) % 1.0 * 1.0)
-    # 面ごとに折り返しをそろえる（0〜1 をまたぐ面）
-    for poly in me.polygons:
-        vs = [uv[li].uv[1] for li in poly.loop_indices]
-        if max(vs) - min(vs) > .5:
-            for li in poly.loop_indices:
-                if uv[li].uv[1] < .5: uv[li].uv[1] += 1.0
 
 
 if __name__ == '__main__':
     only = os.environ.get('ONLY', '')
-    if only in ('', 'tex', 'shell', 'clutter'):
-        if only in ('', 'tex', 'shell'): make_room_textures()
-        if only in ('', 'shell'): b_shell()
+    C.make_textures()
+    if only in ('', 'tex', 'shell'): make_room_textures()
+    if only in ('', 'shell'): b_shell()

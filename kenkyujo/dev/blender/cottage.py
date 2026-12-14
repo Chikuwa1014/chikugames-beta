@@ -150,14 +150,21 @@ def t_futon_blue(size=512, seed=8):
     return col * (.84 + .16 * wv[..., None]) * (.86 + .24 * n[..., None])
 
 def t_blanket(size=512, seed=9):
-    """毛布：太いしまのウール（くすんだオレンジ・クリーム・こげ茶）"""
+    """白い掛け布団（うすい灰のしまとやわらかい織り）。モダンな内装"""
     g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
-    b = (Y * 2) % 1
-    col = np.where((b < .08)[..., None], solid('#4a2a1a', size), np.where((b < .16)[..., None], solid('#e8d6a8', size), np.where((b < .24)[..., None], solid('#4a2a1a', size),
-          np.where((b < .62)[..., None], solid('#c0652a', size), solid('#b25a28', size)))))
     f = fbm(seed, 60, 9, size=size); n = fbm(seed + 1, 2, 6, size=size)
-    wv = .5 + .5 * np.sin(2 * np.pi * X * 128) * np.sin(2 * np.pi * Y * 64)
-    return col * (.8 + .22 * f[..., None]) * (.88 + .22 * n[..., None]) * (.9 + .1 * wv[..., None])
+    wv = .5 + .5 * np.sin(2 * np.pi * X * 96) * np.sin(2 * np.pi * Y * 96)
+    col = solid('#f3f1ea', size) * (.9 + .1 * f[..., None]) * (.9 + .12 * n[..., None]) * (.94 + .06 * wv[..., None])
+    stripe = sstep(np.abs(((Y * 6) % 1) - .5), .46, .5) * .12
+    return col * (1 - stripe[..., None])
+
+def t_grey(size=512, seed=17):
+    """グレーの布（ソファ）：太い織り目"""
+    g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
+    f = fbm(seed, 60, 9, size=size); n = fbm(seed + 1, 2, 6, size=size)
+    wv = .5 + .5 * np.sin(2 * np.pi * X * 64) * np.sin(2 * np.pi * Y * 64) + .3 * (.5 + .5 * np.sin(2 * np.pi * Y * 32))
+    col = mixc(solid('#5b5e63', size), solid('#7a7d82', size), sstep(n, .3, .8) * .5) * (.82 + .2 * f[..., None]) * (.86 + .14 * wv[..., None])
+    return col
 
 def t_can(kind, w=512, h=256):
     """ビール缶の絵（商品名・ロゴなし。アルミの首と底・金のなみ線・ちくわの輪切りの模様）。u＝ぐるっと一周、v＝上が 1"""
@@ -215,12 +222,12 @@ def nrm_h(h, k=4.0):
     n = np.dstack((-gx * k * h.shape[0] / 256, gy * k * h.shape[0] / 256, np.ones_like(h)))
     n /= np.linalg.norm(n, axis=2, keepdims=True); return n * .5 + .5
 
-def t_enamel(size=512, seed=61, base='#ebe5d2', edge='#cfc6ab'):
+def t_enamel(size=512, seed=61, base='#f3f4f3', edge='#e1e3e3'):
     """冷蔵庫・ブレーカーなどの塗装：ほんのり黄ばんだ白＋たれ・すり傷・水あか。法線は細かいゆず肌"""
     g = np.linspace(0, 1, size); X, Y = np.meshgrid(g, g)
     n1 = fbm(seed, 2, 5, size=size); n2 = fbm(seed + 1, 30, 9, size=size); st = fbm(seed + 2, 4, 9, (1, .12), size)
     col = mixc(solid(base, size), solid(edge, size), sstep(n1, .35, .85) * .6) * (.95 + .08 * n2[..., None])
-    col *= (1 - .22 * sstep(st, .62, .9) * (1 - Y * .4))[..., None]                   # 縦の水あかのすじ
+    col *= (1 - .08 * sstep(st, .62, .9) * (1 - Y * .4))[..., None]                   # 縦の水あかのすじ
     sc = fbm(seed + 3, 40, 10, (.2, 1), size); col = mixc(col, solid('#8a8a84', size), .35 * sstep(sc, .78, .88))   # すり傷
     col *= (1 - .3 * sstep(Y, .9, 1.0))[..., None]
     h = .5 * n2 + .5 * fbm(seed + 4, 80, 10, size=size)
@@ -310,18 +317,18 @@ def t_fabric_n(c1, c2, seed, weave, size=512, pat=None):
 def make_textures():
     """画像を全部作って WORK に JPEG で書く（GLB 用。色 512・法線 256 で、GLB を小さく）。丸太の壁・床・天井・戸の画像（assets/tex）は tut_room.py が作る"""
     os.makedirs(TEXD, exist_ok=True)
-    wa = t_wood(11, '#b98350', '#8a5a30', 512); wb = t_wood(23, '#d9a874', '#a87a48', 512, rings=9); wd = t_wood(31, '#8a5a34', '#5a3a1e', 512, rings=5)
+    wa = t_wood(11, '#e6c796', '#c9a46f', 512); wb = t_wood(23, '#efd5a8', '#d4b07c', 512, rings=9); wd = t_wood(31, '#d3ae78', '#b38c58', 512, rings=5)   # 明るい松・杉（モダンな内装）
     def wn(a, k=1.6):                       # 木の法線：色のすじを高さに
         h = a.mean(axis=2); h = (h - h.min()) / (h.max() - h.min() + 1e-9); return nrm_h(h, k)
     quilt = t_quilt(); futon = t_futon_blue(); blanket = t_blanket()
     ca = t_fabric('#c7872a', '#8f5a1a', seed=41); cb = t_fabric('#2a4a7a', '#162a4c', seed=43); sheet = t_fabric('#e9e2cf', '#cfc4a6', seed=47, weave=128)
     enam, enam_n = t_enamel(); enam_r = t_enamel(seed=63, base='#9a3220', edge='#5e1c10')[0]; rug, rug_n = t_rug(); mik, mik_n = t_mikan()
-    tex = {'wood_a': wa, 'wood_b': wb, 'wood_dark': wd, 'quilt': quilt, 'futon': futon, 'blanket': blanket, 'cush_a': ca, 'cush_b': cb, 'sheet': sheet, 'curtain': t_quilt(512, 51),
+    tex = {'wood_a': wa, 'wood_b': wb, 'wood_dark': wd, 'quilt': quilt, 'futon': futon, 'blanket': blanket, 'cush_a': ca, 'cush_b': cb, 'sheet': sheet, 'curtain': t_fabric('#efe6d2', '#d8ccb0', size=512, seed=51, weave=64), 'grey': t_grey(),
            'enamel': enam, 'enamel_r': enam_r, 'rug': rug, 'mikan': mik, 'manga1': t_manga(512, 81), 'manga2': t_manga(512, 82), 'cover0': t_cover(0), 'cover1': t_cover(1), 'cover2': t_cover(2), 'cover3': t_cover(3), 'cardboard': t_cardboard(),
            'can0': t_can(0), 'can1': t_can(1), 'bag0': t_bag(0), 'bag1': t_bag(1), 'bag2': t_bag(2)}
     norms = {'wood_a': wn(wa), 'wood_b': wn(wb), 'wood_dark': wn(wd), 'enamel': enam_n, 'enamel_r': enam_n, 'rug': rug_n, 'mikan': mik_n,
              'quilt': nrm_h((quilt.mean(axis=2) - quilt.mean()) * .6 + .5, 3.0), 'blanket': nrm_h(blanket.mean(axis=2), 2.0), 'futon': nrm_h(futon.mean(axis=2) * .5 + .3, 2.0),
-             'sheet': nrm_h(sheet.mean(axis=2), 2.0), 'cush_a': nrm_h(ca.mean(axis=2), 2.0), 'cush_b': nrm_h(cb.mean(axis=2), 2.0), 'curtain': nrm_h(tex['curtain'].mean(axis=2), 2.0)}
+             'sheet': nrm_h(sheet.mean(axis=2), 2.0), 'cush_a': nrm_h(ca.mean(axis=2), 2.0), 'cush_b': nrm_h(cb.mean(axis=2), 2.0), 'curtain': nrm_h(tex['curtain'].mean(axis=2), 2.0), 'grey': nrm_h(tex['grey'].mean(axis=2), 2.5)}
     fr = t_frost(); Image.fromarray((fr * 255).astype(np.uint8), 'RGBA').save(f'{WORK}/tut_frost.png'); TEXFILES['frost'] = f'{WORK}/tut_frost.png'
     for k, a in tex.items():
         p = f'{WORK}/tut_{k}.jpg'
@@ -582,6 +589,8 @@ def preview(name, target, dist, az=-35, el=20, w=640, h=640, **kw):
 # ====================== 材質の表（シーンごとに 1 回ずつ作る） ======================
 _MC = {}
 MT = {
+    'paint_w':  lambda: mat('mat_paint_white', hexc('#f4f3ee'), .45, 0),
+    'grey':     lambda: tmat('mat_sofa_grey', 'grey', .95, ns=1.5),
     'wood_a':   lambda: tmat('mat_wood', 'wood_a', .62),
     'wood_b':   lambda: tmat('mat_wood_light', 'wood_b', .6),
     'wood_dk':  lambda: tmat('mat_wood_dark', 'wood_dark', .55),
@@ -634,7 +643,7 @@ MT = {
     'glass':    lambda: amat('mat_glass', hexc('#aecde0'), .24, .03),
     'snow':     lambda: mat('mat_snow', hexc('#eef3fa'), .9),
     'kettle':   lambda: mat('mat_kettle', hexc('#c9ccd0'), .28, .9),
-    'stove_r':  lambda: mat('mat_stove', hexc('#8a2c1d'), .55, .25),
+    'stove_r':  lambda: mat('mat_stove', hexc('#d6d3c8'), .5, .25),
     'skin':     lambda: mat('mat_skin', hexc('#e8bf9c'), .65),
     'skin_t':   lambda: mat('mat_skin_tan', hexc('#d3946a'), .65),
     'cheek':    lambda: mat('mat_cheek', hexc('#e0705f'), .7),
@@ -912,7 +921,7 @@ def b_bed():
     for sy in (-1, 1): tcube('post_h', (.07, .07, .62), (-1.0, sy * .5, .53), wd, .4, bevel=.006)
     tcube('footboard', (.05, 1.0, .22), (1.0, 0, .36), wd, .5, bevel=.006)
     # 敷き布団（藍色）・シーツ
-    sb = superbox('futon', (0, 0, .345), (.96, .47, .105), M('futon'), e=.5, seg=28, rings=14); uvbox(sb, .5)
+    sb = superbox('futon', (0, 0, .345), (.96, .47, .105), M('sheet'), e=.5, seg=28, rings=14); uvbox(sb, .5)
     # 掛け布団・毛布：みだれた起伏（高さの格子）
     nu, nv = 72, 52; P = []
     for i in range(nv + 1):
@@ -938,7 +947,7 @@ def b_bed():
 
 def b_closet():
     """木の洋服だんす 1.0w×.6d×1.9h（中に入れる）。扉は閉じている。door_l・door_r は別メッシュで、原点はそれぞれの外がわのちょうつがい（左の扉は x=-.5、右は x=+.5）。正面 -Y。原点＝中心の床"""
-    W, D, H = 1.0, .6, 1.9; wd = M('wood_a'); wb = M('wood_dk')
+    W, D, H = 1.0, .6, 1.9; wd = M('wood_a'); wb = M('paint_w')
     tcube('side_l', (.03, D, H - .1), (-W / 2 + .015, 0, .09 + (H - .1) / 2), wd, .5, bevel=.004); tcube('side_r', (.03, D, H - .1), (W / 2 - .015, 0, .09 + (H - .1) / 2), wd, .5, bevel=.004)
     tcube('back', (W - .04, .015, H - .1), (0, D / 2 - .008, .09 + (H - .1) / 2), wb, .5, bevel=0)
     tcube('top', (W + .04, D + .03, .05), (0, 0, H - .025), wd, .5, bevel=.006); tcube('crown', (W + .07, D + .05, .03), (0, 0, H + .012), wb, .5, bevel=.01)
@@ -955,10 +964,10 @@ def b_closet():
         for pz, ph in ((zc + .47, .6), (zc - .43, .62)):          # 浮き彫りのパネル
             ds.append(tcube('panel', (wdoor - .14, .012, ph), (xc, y0 - .014, pz), wb, .5, bevel=.004))
         for k in range(5): ds.append(cube('vent', (wdoor - .2, .004, .012), (xc, y0 - .021, zc + .62 + k * .0 - .02 * k + .07), M('black'), bevel=0))
-        ds.append(cyl('knob', .02, .03, (sx * .04 + sx * .0, y0 - .028, zc), M('gold'), rot=(math.pi / 2, 0, 0), seg=14, bevel=.003))
+        ds.append(cyl('knob', .02, .03, (sx * .04 + sx * .0, y0 - .028, zc), M('steel'), rot=(math.pi / 2, 0, 0), seg=14, bevel=.003))
         ds.append(cyl('knob_b', .028, .008, (sx * .04, y0 - .015, zc), wb, rot=(math.pi / 2, 0, 0), seg=14, bevel=.002))
-        ds.append(cube('hinge', (.014, .02, .1), (sx * (W / 2 - .003), y0 + .008, zc + .6), M('gold'), bevel=.002))
-        ds.append(cube('hinge2', (.014, .02, .1), (sx * (W / 2 - .003), y0 + .008, zc - .6), M('gold'), bevel=.002))
+        ds.append(cube('hinge', (.014, .02, .1), (sx * (W / 2 - .003), y0 + .008, zc + .6), M('steel'), bevel=.002))
+        ds.append(cube('hinge2', (.014, .02, .1), (sx * (W / 2 - .003), y0 + .008, zc - .6), M('steel'), bevel=.002))
         ob = join(ds, name); set_origin(ob, (sx * (W / 2 - .003), y0 + .0135, zc)); return ob
     door('door_l', -1); door('door_r', 1)
     # 扉のすきまからはみ出たマフラー
@@ -973,7 +982,7 @@ def b_closet():
 
 def b_breaker():
     """壁につけるブレーカーボックス .30w×.10d×.40h。背面が y=0（壁に平らに付く）、正面 -Y。lever は別メッシュ（原点＝レバーの軸。いまは下＝切れている向き）。原点＝背面の下はしの中心"""
-    g = M('metal_gy'); W, D, H = .30, .10, .40
+    g = mat('mat_breaker_g', hexc('#d7dada'), .45, .1); W, D, H = .30, .10, .40
     cube('back', (W, .012, H), (0, -.006, H / 2), g, bevel=.003)
     cube('side_l', (.012, D, H), (-W / 2 + .006, -D / 2, H / 2), g, bevel=.003); cube('side_r', (.012, D, H), (W / 2 - .006, -D / 2, H / 2), g, bevel=.003)
     cube('top', (W, D, .012), (0, -D / 2, H - .006), g, bevel=.003); cube('bot', (W, D, .012), (0, -D / 2, .006), g, bevel=.003)
@@ -997,7 +1006,7 @@ def b_breaker():
 
 def b_window():
     """木枠の窓 1.2w×1.0h・4 枚のガラス（うすく青い）。裏がわが y=0、正面（部屋がわ）が -Y。原点＝枠の下はしの中心。外がわ（+Y）の窓台に雪、部屋がわに窓台・カーテン・豆電球"""
-    wd = M('wood_b'); wb = M('wood_dk'); W, H = 1.2, 1.0
+    wd = M('paint_w'); wb = M('paint_w'); W, H = 1.2, 1.0
     for nm, sz, loc in (('f_b', (W, .08, .07), (0, -.04, .035)), ('f_t', (W, .08, .07), (0, -.04, H - .035)), ('f_l', (.07, .08, H - .14), (-W / 2 + .035, -.04, H / 2)), ('f_r', (.07, .08, H - .14), (W / 2 - .035, -.04, H / 2))):
         tcube(nm, sz, loc, wd, .4, bevel=.004)
     tcube('mull_v', (.035, .055, H - .14), (0, -.04, H / 2), wd, .4, bevel=.003); tcube('mull_h', (W - .14, .055, .035), (0, -.04, H / 2), wd, .4, bevel=.003)
