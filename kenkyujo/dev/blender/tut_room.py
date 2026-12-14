@@ -184,7 +184,7 @@ def b_shell():
     tcube('loft_rail', (.04, 1.0, .06), (.93, z0 + NS * run + .5, rise * NS + .5), wp, .6, bevel=.003)
     for yy in (z0 + NS * run + .05, z0 + NS * run + .5, z0 + NS * run + .95): tube('loft_p', (.93, yy, rise * NS + .1), (.93, yy, rise * NS + .5), .014, .014, wh, 8)
     # ソファ（グレーの布）：3 人がけ。ひじかけ・背・座面のクッション・かざりクッション 2 つ。窓の下、こたつの北
-    gr = M('grey'); sx, sy, sw, sd = 3.2, 4.47, 1.85, .86
+    gr = M("grey"); sx, sy, sw, sd = 3.2, 4.58, 1.85, .76   # 背を北の壁につける（こたつとの間を通れるように .7m あける）
     tcube('sofa_base', (sw, sd, .2), (sx, sy, .16), gr, .6, bevel=.03)
     for k in (-1, 1): tcube('sofa_arm', (.17, sd, .5), (sx + k * (sw / 2 - .085), sy, .35), gr, .6, bevel=.04)
     tcube('sofa_back', (sw - .3, .22, .52), (sx, sy + sd / 2 - .11, .5), gr, .6, bevel=.05)

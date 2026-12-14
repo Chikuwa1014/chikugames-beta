@@ -221,7 +221,7 @@
     ph.shell = [...ph.beams, ...ph.doorKnob];
     world.shell = gl('tut_room_shell.glb', X(0), 0, Z(0), PI, ph.shell, { onLoad: grabGlow });
     // かざりの当たり（見えない箱）：テレビ台・ソファ・階段。通り道（冷蔵庫・ベッド・クローゼット・ブレーカー・こたつの座る場所）はふさがない
-    solid(2.95, .5, .4, X(1.925), Z(.2)); solid(1.85, .85, .86, X(3.2), Z(4.47)); solid(.8, 2.2, 1.45, X(.45), Z(2.65));
+    solid(2.95, .5, .4, X(1.925), Z(.2)); solid(1.85, .85, .76, X(3.2), Z(4.58)); solid(.8, 2.2, 1.45, X(.45), Z(2.65));
 
     // 石油ストーブ（東の壁ぎわ）。tut_stove.glb
     ph.stove = [box(.45, .6, .45, mk('tutStoveM', '#7a2e22'), X(5.55), .3, Z(2.2), { solid: true, kind: 'tutStove' })];
@@ -272,7 +272,7 @@
     K.hides.push({ x: X(1.0), z: Z(4.72), ex: X(1.0), ez: Z(3.6), yaw: PI, what: 'クローゼット' });
 
     // こたつ（部屋の中ほど）。tut_kotatsu.glb。上には缶とつまみ
-    ph.kot = [box(1.0, .06, 1.0, mk('tutKotTop', '#8a6240'), X(3.2), .44, Z(2.9), { cast: false, kind: 'tutKotatsu' }), box(1.3, .24, 1.3, mk('tutFuton', '#a83a32'), X(3.2), .3, Z(2.9), { solid: true, kind: 'tutKotatsu' })];
+    ph.kot = [box(1.0, .06, 1.0, mk('tutKotTop', '#8a6240'), X(3.2), .44, Z(2.9), { cast: false, kind: 'tutKotatsu' }), box(1.3, .24, 1.2, mk('tutFuton', '#a83a32'), X(3.2), .3, Z(2.9), { solid: true, kind: 'tutKotatsu' })];
     for (const [x, z] of [[3.0, 2.75], [3.4, 3.0], [3.15, 3.1]]) ph.kot.push(B.MeshBuilder.CreateCylinder('tutOldCan', { height: .12, diameter: .066 }, scene));
     ph.kot.slice(2).forEach((c, i) => { const [x, z] = [[3.0, 2.75], [3.4, 3.0], [3.15, 3.1]][i]; c.position.set(X(x), .53, Z(z)); c.material = mk('tutOldCanM', '#7a8a96'); c.isPickable = false; });
     gl('tut_kotatsu.glb', X(3.2), 0, Z(2.9), 0, ph.kot);
@@ -579,7 +579,7 @@
     free(x, z) {   // 乗り物から降りられる場所か（部屋の中で、こたつ・冷蔵庫・クローゼットなどの外）
       const lx = x - OX, lz = z - OZ;
       if (lx < .35 || lx > 5.65 || lz < .35 || lz > 4.65) return false;
-      if ((lz < .8 && lx < 3.7) || (lx < 1.0 && lz > 1.7 && lz < 4.4) || (lz > 3.7 && lx > 2.1 && lx < 4.3)) return false;   // テレビ台・階段・ソファの前
+      if ((lz < .8 && lx < 3.7) || (lx < 1.0 && lz > 1.7 && lz < 4.4) || (lz > 3.85 && lx > 2.1 && lx < 4.3)) return false;   // テレビ台・階段・ソファの前
       return ![[3.2, 2.9, .85], [5.66, 3.9, .55], [1.0, 4.7, .8], [world.PX || 2.15, 2.9, .5], [5.55, 2.2, .45], [5.45, 4.65, .5]].some(([cx, cz, r]) => Math.hypot(lx - cx, lz - cz) < r);
     },
     padB(down, dt) {   // コントローラー：B を 1.5 秒押しつづけると「とばす」
