@@ -3280,7 +3280,7 @@ const HELPERS = () => {
         const bb = ms => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; ms.forEach(m => { m.refreshBoundingInfo(); const b = m.getBoundingInfo().boundingBox; x0 = Math.min(x0, b.minimum.x); x1 = Math.max(x1, b.maximum.x); z0 = Math.min(z0, b.minimum.z); z1 = Math.max(z1, b.maximum.z); y0 = Math.min(y0, b.minimum.y); y1 = Math.max(y1, b.maximum.y); }); return { x: [x0, x1], z: [z0, z1], y0, y1 }; };
         const fit = b => b.x[0] >= -half && b.x[1] <= half && b.z[0] >= -half && b.z[1] <= half && Math.abs(b.y0) < 0.03;   // 敷地（1×1＝±1m・3×3＝±3m）から出ない
         const nb = bb(g.near), fb = bb(g.far), xb = bb(g.xfar);
-        o[k] = { fit: [fit(nb), fit(fb), fit(xb)], h: +nb.y1.toFixed(2), xmax: +Math.max(nb.x[1], fb.x[1], xb.x[1]).toFixed(2), tris: [g.near, g.far, g.xfar].map(ms => Math.round(ms.reduce((t, m) => t + m.getTotalIndices() / 3, 0))), src: L.look(k).src, front: nb.z[0] };
+        o[k] = { fit: [fit(nb), fit(fb), fit(xb)], h: +nb.y1.toFixed(2), xmax: +Math.max(nb.x[1], fb.x[1], xb.x[1]).toFixed(2), tris: [g.near, g.far, g.xfar].map(ms => Math.round(ms.reduce((t, m) => t + m.getTotalIndices() / 3, 0))), src: MZ.gfx.look(k).src, front: nb.z[0] };
       });
       ['near', 'far', 'xfar'].forEach(l => {
         const h = L.vehicle('horse', l), m = h.metadata; o['horse_' + l] = { parts: Object.keys(m.parts).sort().join(), marks: Object.fromEntries(Object.keys(m.marks).map(k => [k, f(m.marks[k])])), glb: m.glb };
@@ -3425,7 +3425,7 @@ const HELPERS = () => {
       out.veh = [!!L.vehicles.horse, !!L.vehicles.omnibus, L.vehicleLevel('horse', 'near'), L.vehicleLevel('omnibus', 'xfar')];
       out.b = ['stable', 'horsestop'].map(k => [!!g[k].near, !!g[k].far, !!g[k].xfar]);
       out.asked = Object.keys(A.okMap).filter(p => /b_(horse|omnibus)(_|\.)/.test(p));
-      out.src = [L.look('stable').src, L.look('horsestop').src];
+      out.src = [MZ.gfx.look('stable').src, MZ.gfx.look('horsestop').src];
       MZ.player.updateCamera(0.016); out.pk = MZ.player.horseKey;
       return out;
     });
