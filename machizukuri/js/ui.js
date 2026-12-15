@@ -46,6 +46,8 @@
     { done: () => has('apartment'), text: () => MZ.BUILDS.apartment.name + 'を建てよう（舗装道路に面した所に。' + MZ.BUILDS.apartment.home + ' 人が住める）' },
     { done: () => has('powerplant'), text: () => MZ.BUILDS.powerplant.name + 'を建てよう（人口 ' + T.powerFree + ' より先は電気が要る）' },
     { done: () => has('school'), text: () => MZ.BUILDS.school.name + 'を建てよう（人口 ' + T.schoolFree + ' より先は学校が要る）' },
+    { done: () => MZ.state.stage > T.townStage || has('stable') || tl('horse') >= 1, text: () => MZ.BUILDS.stable.name + 'を建てて馬に乗ろう（H キーで乗る・降りる。板 ' + MZ.BUILDS.stable.cost.plank + '・れんが ' + MZ.BUILDS.stable.cost.brick + '・原木 ' + MZ.BUILDS.stable.cost.log + '・草 ' + MZ.BUILDS.stable.cost.grass + '）' },
+    { done: () => MZ.state.stage > T.townStage || has('horsestop'), text: () => MZ.BUILDS.horsestop.name + 'を置こう（舗装道路に面して。町では移住が速くなる。厩舎 1 つにつき ' + MZ.BUILDS.stable.horseStops + ' こまで数える）' },
     { done: () => MZ.state.stage >= T.townStage + 1, text: () => '人口 ' + MZ.STAGES[T.townStage + 1].pop + ' で' + MZ.STAGES[T.townStage + 1].name + 'にしよう（家・水・食料・店・電気・学校をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.townStage + 1].pop + '）' },
     /* 都市（段階 T.cityStage）から先。鋼材・ガラスは使ったあとの姿（都市の建物を建てた）も満たしているとみなす */
     { done: () => (inv('steel') >= 1 && inv('glass') >= 1) || CITY_KEYS.some(has), text: () => '鋼材とガラスをつくろう（炉で。鉄インゴット 2・枝 1 → 鋼材、石 2 → ガラス。工房でもつくれる）' },
@@ -174,13 +176,19 @@
   /* 仕事場タブ：仕事場（jobs か makes のある建物）と商店を id の順に。工房には、つくる物のボタン。
      ここが返すのは「一覧の形」だけ（建物の並び・ボタン・えらび）。秒数と状態の文は、各行の <span data-ws="建物 id"> に、
      U.render が textContent だけを書きかえる（形が変わったときだけ innerHTML を作り直す＝押している最中のボタン・スクロールの位置を失わない） */
-  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit;
+  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop;
   /* タブの上の 1 行（町以上）：電気 n／m・学校 n／m、都市からは 交通 n／m（n は人口、m は上限。足りないほうは注意の色） */
   function townLine() {
     const s = MZ.state, I = MZ.town.info;
     if (s.stage < T.townStage) return '';
-    return '<p class="small townl"><span' + (s.pop > I.power ? ' class="low"' : '') + '>電気 ' + s.pop + '／' + I.power + '</span>・<span' + (s.pop > I.school ? ' class="low"' : '') + '>学校 ' + s.pop + '／' + I.school + '</span>'
+    return horseLine() + '<p class="small townl"><span' + (s.pop > I.power ? ' class="low"' : '') + '>電気 ' + s.pop + '／' + I.power + '</span>・<span' + (s.pop > I.school ? ' class="low"' : '') + '>学校 ' + s.pop + '／' + I.school + '</span>'
       + (s.stage >= T.cityStage ? '・<span' + (s.pop > I.transit ? ' class="low"' : '') + '>交通 ' + s.pop + '／' + I.transit + '</span>' : '') + '</p>';
+  }
+  /* 乗合馬車の行（町以上。厩舎か停留所があるときだけ）：乗合馬車 n／m こ（町は移住が x% 速い、都市は交通 +y）。n は数える停留所、m は数えられる上限（厩舎 1 つにつき horseStops） */
+  function horseLine() {
+    const s = MZ.state, I = MZ.town.info;
+    if (!I.hstopCap && !I.hstopsAll) return '';
+    return '<p class="small horsel">乗合馬車 ' + I.hstops + '／' + I.hstopCap + ' こ' + (s.stage >= T.cityStage ? '（交通 +' + I.htransit + '）' : '（移住が ' + Math.round(I.hcut * 100) + '% 速い）') + '</p>';
   }
   /* 店・電気・学校・水・食料・交通・車庫の「何人分」の 1 行（仕事場タブ・近くの 1 行）。人手の仕事場（jobs・makes）には空 */
   function supplyText(b) {
@@ -193,6 +201,11 @@
     if (d.school) return '学校 ' + d.school + ' 人分';
     if (d.water) return '水 ' + d.water + ' 人分';
     if (d.food) return '食料 ' + d.food + ' 人分';
+    if (d.horse) return '乗合馬車 ' + d.omni + ' 台・停留所 ' + d.horseStops + ' こまで数える（いま ' + Tn.info.hstops + '／' + Tn.info.hstopCap + '）';
+    if (d.horseStop) {
+      const on = Tn.facesPaved(b), eff = MZ.state.stage >= T.cityStage ? '交通 ' + d.transit + ' 人分' : '移住が ' + Math.round(d.migrateCut * 100) + '% 速くなる';
+      return eff + (on ? (Tn.info.hstops < Tn.info.hstopsAll ? '（厩舎が足りず数えない分がある。数えるのは ' + Tn.info.hstops + ' こ）' : '') : '（舗装道路に面していないので数えない）');
+    }
     if (d.transit) {
       const on = Tn.facesWide(b);
       return '交通 ' + d.transit + ' 人分' + (on ? (Tn.info.stops < Tn.info.stopsAll ? '（車庫が足りず数えない分がある。数えるのは ' + Tn.info.stops + ' こ）' : '') : '（大通りに面していないので数えない）');
@@ -283,7 +296,7 @@
     return '<h4>持ち物</h4><ul class="inv">' + MZ.ITEM_ORDER.filter(k => !(MZ.ITEM_STAGE[k] > s.stage && !s.inv[k] && !au[k])).map(k => au[k]
       ? '<li class="auto' + (s.inv[k] >= cap ? ' over' : '') + '"><span>' + MZ.ITEMS[k] + '</span><b>' + s.inv[k] + '／上限 ' + cap + '</b></li>'
       : '<li><span>' + MZ.ITEMS[k] + '</span><b>' + s.inv[k] + '</b></li>').join('') + '</ul>'
-      + '<h4>道具</h4><ul class="inv tl"><li><span>斧</span><b>' + (MZ.TOOLS.axe[s.tools.axe] || '素手') + '</b></li><li><span>つるはし</span><b>' + (MZ.TOOLS.pick[s.tools.pick] || '素手') + '</b></li>' + (s.tools.bike >= 1 ? '<li><span>自転車</span><b>' + (MZ.player.riding ? '乗っている' : '持っている') + '</b></li>' : '') + '</ul>'
+      + '<h4>道具</h4><ul class="inv tl"><li><span>斧</span><b>' + (MZ.TOOLS.axe[s.tools.axe] || '素手') + '</b></li><li><span>つるはし</span><b>' + (MZ.TOOLS.pick[s.tools.pick] || '素手') + '</b></li>' + (s.tools.bike >= 1 ? '<li><span>自転車</span><b>' + (MZ.player.riding === 'bike' ? '乗っている' : '持っている') + '</b></li>' : '') + (s.tools.horse >= 1 ? '<li><span>馬</span><b>' + (MZ.player.riding === 'horse' ? '乗っている' : '持っている') + '</b></li>' : '') + '</ul>'
       + '<h4>街</h4><p class="small">' + MZ.STAGES[s.stage].name + '　人口 ' + s.pop + '／上限 ' + MZ.town.info.come + '</p>';
   }
   U.render = function () {
@@ -336,8 +349,15 @@
     const bb = $('#bBike'), hb = s.tools.bike >= 1;
     if (bb) {
       if (bb.classList.contains('show') !== hb) bb.classList.toggle('show', hb);
-      const t = MZ.player.riding ? '降りる' : '乗る'; if (bb.textContent !== t) bb.textContent = t;
+      const t = MZ.player.riding === 'bike' ? '降りる' : '乗る'; if (bb.textContent !== t) bb.textContent = t;
       if (document.body.classList.contains('hasbike') !== hb) document.body.classList.toggle('hasbike', hb);
+    }
+    /* 馬のボタン（スマホ）：馬を持っているときだけ。乗っているときは「降りる」 */
+    const bh = $('#bHorse'), hh = s.tools.horse >= 1;
+    if (bh) {
+      if (bh.classList.contains('show') !== hh) bh.classList.toggle('show', hh);
+      const t = MZ.player.riding === 'horse' ? '降りる' : '馬に乗る'; if (bh.textContent !== t) bh.textContent = t;
+      if (document.body.classList.contains('hashorse') !== hh) document.body.classList.toggle('hashorse', hh);
     }
     /* 近くの仕事場・商店の 1 行（パネルを開いているとき・建築中は出さない） */
     const wk = $('#wk');

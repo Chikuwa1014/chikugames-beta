@@ -2,7 +2,7 @@
    向き：yaw 0 が +z。pitch は正で下向き。 */
 (function () {
   const MZ = window.MZ, B = BABYLON, T = MZ.T;
-  const P = MZ.player = { keys: {}, mv: [0, 0], runStick: false, hitHeld: false, cool: 0, aimT: 0, walkPh: 0, swing: 0, moving: false, riding: false, bikeV: 0, wheelPh: 0, pedPh: 0, lean: 0, camPos: new B.Vector3(), camDir: new B.Vector3(0, 0, 1), lastTool: 'axe' };
+  const P = MZ.player = { keys: {}, mv: [0, 0], runStick: false, hitHeld: false, cool: 0, aimT: 0, walkPh: 0, swing: 0, moving: false, riding: null, bikeV: 0, horseV: 0, horseVd: 0, horsePh: 0, horseT: 0, horseLean: 0.1, wheelPh: 0, pedPh: 0, lean: 0, camPos: new B.Vector3(), camDir: new B.Vector3(0, 0, 1), lastTool: 'axe' };
   MZ.aim = null;
   MZ.touch = false;
   const V = { eye: new B.Vector3(), des: new B.Vector3(), last: new B.Vector3(), q: new B.Vector3() };   // 毎フレーム作らない作業用
@@ -26,21 +26,30 @@
     const fp = new B.TransformNode('bikeFp', scene); fp.parent = MZ.world.camera; fp.setEnabled(false);
     const hm = MZ.getModel('bikeHand'); hm.parent = fp; hm.isVisible = true; hm.renderingGroupId = 1; hm.isPickable = false;
     P.bikeFp = fp; P.bikeHand = hm; P.fpRoot = null;
+    /* 馬（β0.5.1）：三人称は乗った姿の馬 P.horseRide（鞍に主人公が座る）、降りているときは厩舎の前に立つ馬 P.horseIdle、一人称はカメラの子の首と耳 P.horseFp。コードの形（GLB は手順 2） */
+    P.horseRide = MZ.models.horse(); P.horseRide.setEnabled(false);
+    P.horseIdle = MZ.models.horse(); P.horseIdle.setEnabled(false);
+    const hf = new B.TransformNode('horseFp', scene); hf.parent = MZ.world.camera; hf.setEnabled(false);
+    const hh = MZ.getModel('horseHand'); hh.parent = hf; hh.isVisible = true; hh.renderingGroupId = 1; hh.isPickable = false;
+    P.horseFp = hf; HKH.aspect = 0; P.idleAll = null; P.idleB = null;
     P.bindInput();
   };
-  /* ---------- 自転車に乗る・降りる（乗っているかは保存しない。MZ.state には入れない） ---------- */
-  /* on：true で乗る（自転車を持っているときだけ）、false で降りる。いま乗っているかを返す */
+  /* ---------- 乗り物（自転車・馬）に乗る・降りる（乗っているかは保存しない。MZ.state には入れない） ---------- */
+  /* P.riding は null（歩き）・'bike'・'horse'。MZ.ride(on)：'bike'・'horse'（true は 'bike'）でその乗り物に乗る（持っているときだけ。もう片方に乗っていたら降りる）、false・null で降りる。いま乗っているか（真偽）を返す */
+  const VEH = { bike: { tool: 'bike', name: '自転車', lack: '自転車を持っていない（作業台で作る）' }, horse: { tool: 'horse', name: '馬', lack: '馬を持っていない（厩舎を建てると手に入る）' } };
   MZ.ride = function (on) {
-    const s = MZ.state;
-    on = !!on;
-    if (on === P.riding) return P.riding;
-    if (on && !(s.tools.bike >= 1)) { MZ.ui.notice('自転車を持っていない（作業台で作る）', 'warn'); return false; }
-    P.riding = on; P.bikeV = 0;
-    MZ.ui.notice(on ? '自転車に乗った' : '自転車から降りた');
+    const s = MZ.state, kind = on === true ? 'bike' : (on === 'bike' || on === 'horse') ? on : null;
+    if (kind === P.riding) return !!P.riding;
+    if (kind && !(s.tools[VEH[kind].tool] >= 1)) { MZ.ui.notice(VEH[kind].lack, 'warn'); return !!P.riding; }
+    const was = P.riding;
+    P.riding = kind; P.bikeV = 0; P.horseV = 0;
+    if (kind === 'horse') { P.horseVd = 0; P.horsePh = 0; }
+    MZ.ui.notice(kind ? VEH[kind].name + 'に乗った' : VEH[was].name + 'から降りた');
     MZ.ui.dirty = true;
-    return P.riding;
+    return !!P.riding;
   };
-  MZ.toggleBike = () => MZ.ride(!P.riding);
+  MZ.toggleBike = () => MZ.ride(P.riding === 'bike' ? null : 'bike');
+  MZ.toggleHorse = () => MZ.ride(P.riding === 'horse' ? null : 'horse');
   /* 一人称のハンドルの大きさ・位置は、画面の縦横比で決める（縦持ちでも画面の中央のまわりだけ。スマホの丸いボタンと重ならない：棒の半分の長さを画面の幅の 19% にする） */
   const BKH = { half: 0.215, aspect: 0 };
   /* 自転車の姿の選びなおし：低は遠く用、高・中は近く用（読めていなければ下りて、無ければコードの形）。GLB が届いた・片づけたとき（looks.js の vehChanged）は作った根を捨てる */
@@ -75,6 +84,19 @@
     if (P.bikeHand) { P.bikeHand.setEnabled(true); }
   };
   const BIKE_LEAN = 0.3, BIKE_HIP = 0.1;   // 乗った姿：上半身を前へ傾ける角度（ラジアン）、腰（脚の付け根）を seat より上にのせる高さ（m）
+  /* 一人称の馬の首と耳：画面の縦横比で決める（スマホ縦でも画面の下の中央だけ。丸いボタンと重ならない）。耳の先が画面の高さの 17%（丸いボタンの列の下） */
+  const HKH = { aspect: 0 };
+  P.layoutHorse = function () {
+    const e = MZ.world.engine, cam = MZ.world.camera;
+    if (!e || !cam) return;
+    const asp = e.getRenderWidth() / Math.max(1, e.getRenderHeight());
+    if (Math.abs(asp - HKH.aspect) < 1e-3) return;
+    HKH.aspect = asp;
+    const th = Math.tan(cam.fov / 2) * 0.55;
+    P.horseFp.scaling.setAll(0.34 * th / 0.72);
+    P.horseFp.position.set(0, -th, 0.55);
+    P.horseFp.rotation.x = 0.25;
+  };
   P.layoutBike = function () {
     const e = MZ.world.engine, cam = MZ.world.camera;
     if (!e || !cam) return;
@@ -137,10 +159,14 @@
     f += -P.mv[1]; r += P.mv[0];
     const l = Math.hypot(f, r); if (l > 1) { f /= l; r /= l; }
     const run = P.keys.ShiftLeft || P.keys.ShiftRight || P.runStick;
-    /* 自転車に乗っている間は、走るキーが効かず、速さは一定（道の外 T.bike、足もとが舗装道路・大通りのとき T.bikeRoad） */
-    const sp = P.riding ? (l > 0.05 ? (MZ.town.pavedAt(s.x, s.z) ? T.bikeRoad : T.bike) : 0) : (run ? T.run : T.walk) * Math.min(1, l > 0 ? Math.max(l, 0.35) : 0);
+    /* 自転車に乗っている間は、走るキーが効かず、速さは一定（道の外 T.bike、足もとが舗装道路・大通りのとき T.bikeRoad）。馬も同じ（道の外 T.horse、足もとがどの道でも T.horseRoad） */
+    const rd = P.riding;
+    const sp = rd === 'bike' ? (l > 0.05 ? (MZ.town.pavedAt(s.x, s.z) ? T.bikeRoad : T.bike) : 0)
+      : rd === 'horse' ? (l > 0.05 ? (MZ.town.roadAt(s.x, s.z) ? T.horseRoad : T.horse) : 0)
+      : (run ? T.run : T.walk) * Math.min(1, l > 0 ? Math.max(l, 0.35) : 0);
     P.moving = l > 0.05;
-    P.bikeV = P.riding && P.moving ? sp : 0;
+    P.bikeV = rd === 'bike' && P.moving ? sp : 0;
+    P.horseV = rd === 'horse' && P.moving ? sp : 0;
     if (P.moving) {
       const [fx, fz] = fwd(), dx = (fx * f + fz * r) * sp * dt, dz = (fz * f - fx * r) * sp * dt;
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
@@ -178,14 +204,39 @@
     const pm = MZ.gfx.looks.playerModel();
     if (pm !== P.model) { P.model.setEnabled(false); P.model = pm; }
     P.model.setEnabled(third);
-    const rid = P.riding;
-    if (rid) P.pickBike();
-    P.bike.setEnabled(third && rid); P.bikeFp.setEnabled(!third && rid);
+    const rid = P.riding, bk = rid === 'bike', hs = rid === 'horse';
+    if (bk) P.pickBike();
+    P.bike.setEnabled(third && bk); P.bikeFp.setEnabled(!third && bk);
+    P.horseRide.setEnabled(third && hs); P.horseFp.setEnabled(!third && hs);
+    P.horseT += dt;
+    if (hs) {   // 見た目の速さは目標へなめらかに（止まる・走り出すとき脚の振りが飛ばない）。位相は歩いた距離で進める
+      const dv = P.horseV - P.horseVd, mx = 30 * dt; P.horseVd += dv > mx ? mx : dv < -mx ? -mx : dv;
+      P.horsePh += P.horseVd * dt * MZ.horseStride(P.horseVd);
+      P.horseLean += ((P.horseVd >= 6 ? 0.3 : 0.1) - P.horseLean) * Math.min(1, dt * 5);
+    }
+    P.updateIdleHorse(dt);
     if (third) {
       const tn = P.lastTool, tl = MZ.state.tools[tn] || 0;
       MZ.gfx.looks.holdTool(P.model, tn, rid ? 0 : tl);
       const pt = P.model.metadata.parts;
-      if (rid) {
+      if (hs) {
+        /* 馬に乗った姿：馬の鞍 saddle の位置が主人公の足もと（s.x, s.z）。腰を鞍の少し上にのせ、上半身を horseLean だけ前へ傾ける。脚はあぶみ stirrupL/R、手は手綱 reinL/R へ向ける（自転車と同じやり方） */
+        const hm = P.horseRide.metadata, mk = hm.marks, md = P.model.metadata;
+        const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), py = pt.legL.position.y, L = P.horseLean, lc = Math.cos(L), ls = Math.sin(L);
+        const rootY = mk.saddle.y + 0.03 - py * lc, rootZ = mk.saddle.z - py * ls;
+        const hx = s.x - sy * mk.saddle.z, hz = s.z - cy * mk.saddle.z;
+        P.horseRide.position.set(hx, 0, hz); P.horseRide.rotation.y = s.yaw;
+        MZ.horsePose(P.horseRide, P.horsePh, P.horseVd, P.horseT);
+        P.model.position.set(hx + sy * rootZ, rootY, hz + cy * rootZ); P.model.rotation.set(L, s.yaw, 0);
+        const legLen = (md && md.legLen) || 0.78, armLen = (md && md.armLen) || 0.6;
+        const aim = (part, ty, tz, len, lo, hi) => {
+          const dy0 = ty - rootY, dz0 = tz - rootZ, dy = dy0 * lc + dz0 * ls - part.position.y, dz = -dy0 * ls + dz0 * lc - part.position.z, d = Math.hypot(dz, dy);
+          part.rotation.x = Math.atan2(-dz, -dy); part.scaling.y = Math.max(lo, Math.min(hi, d / len));
+        };
+        [pt.legL, pt.legR].forEach(leg => { const m = leg.position.x > 0 ? mk.stirrupR : mk.stirrupL; aim(leg, m.y, m.z, legLen, 0.4, 1.1); });
+        [pt.armL, pt.armR].forEach(arm => { const g = arm.position.x > 0 ? mk.reinR : mk.reinL; aim(arm, g.y, g.z, armLen, 0.6, 1.1); });
+        P.rodeLast = true;
+      } else if (bk) {
         /* 乗った姿：腰（脚の付け根）を自転車の seat の少し上にのせ、上半身を LEAN だけ前へ傾ける。脚は左右で半周ずれたペダル（crank のまわりを回る pedalL/R）を、手は gripL/R を追う。
            脚・腕は 1 つの部品なので、向きと長さ（scaling.y）だけを、付け根から目標へ向けて決める（曲げは無い）。位置は自転車の座標（前が +z）で考えて、最後に向き yaw で回す */
         const bm = P.bike.metadata, mk = bm.marks, bp = bm.parts, md = P.model.metadata;
@@ -214,11 +265,11 @@
         const sw = P.moving ? Math.sin(P.walkPh) * 0.7 : 0;
         pt.legL.rotation.x = sw; pt.legR.rotation.x = -sw; pt.armL.rotation.x = -sw * 0.8; pt.armR.rotation.x = sw * 0.8 - (P.swing > 0 ? Math.sin(P.swing * Math.PI) * 1.4 : 0);
       }
-    } else if (rid) {
+    } else if (bk) {
       P.wheelPh += P.bikeV / 0.34 * dt; P.pedPh += P.bikeV * 0.8 * dt;
       if (P.fpRoot) P.fpRoot.metadata.parts.wheelF.rotation.x = P.wheelPh;
       P.layoutBike();
-    }
+    } else if (hs) P.layoutHorse();
     /* 一人称：手に持つ道具を振る（自転車に乗っている間は持たない） */
     const k = P.lastTool;
     ['axe', 'pick'].forEach(n => P.showHand(n, MZ.state.tools[n] | 0, !third && !rid && MZ.build.mode === 'none' && n === k && MZ.state.tools[n] > 0));
@@ -227,6 +278,24 @@
     const sw = Math.sin(P.swing * Math.PI);   // 振るときは、頭が画面の中央へ来る弧
     P.layoutHand();
     h.rotation.x = 0.7 + sw * 0.9; h.rotation.z = P.HAND_RZ + sw * 0.5; h.position.x = HB.x - sw * 0.14 * Math.min(1, HB.aspect); h.position.y = HB.y + bob;
+  };
+
+  /* 降りている間の馬：いちばん番号の小さい厩舎の正面に、厩舎のほうを向いて立つ（首を少し振る）。馬を持っていて、厩舎が建っていて、馬に乗っていないときだけ出す。
+     厩舎の探し直しは建物の一覧（Tn.all）が作り直されたときだけ */
+  P.updateIdleHorse = function (dt) {
+    const Tn = MZ.town, h = P.horseIdle;
+    if (P.idleAll !== Tn.all) {
+      P.idleAll = Tn.all; P.idleB = Tn.all.find(b => MZ.BUILDS[b.t].horse) || null;
+      if (P.idleB) {
+        const b = P.idleB, c = Tn.center(b), th = b.r * Math.PI / 2, d = MZ.BUILDS[b.t].w * T.cell / 2 + 1.3;   // 正面（向き 0 で −z）の 1.3m 先
+        P.idleX = c[0] - Math.sin(th) * d; P.idleZ = c[1] - Math.cos(th) * d; P.idleYaw = th;
+      }
+    }
+    const show = !!(P.idleB && MZ.state.tools.horse >= 1 && P.riding !== 'horse');
+    h.setEnabled(show);
+    if (!show) return;
+    h.position.set(P.idleX, 0, P.idleZ); h.rotation.y = P.idleYaw;
+    MZ.horsePose(h, 0, 0, P.horseT);
   };
 
   /* ---------- ねらい（数式で選ぶ。scene.pick は使わない） ---------- */
@@ -251,7 +320,7 @@
     P.updateAim();
     const nd = MZ.aim, s = MZ.state;
     if (!nd) return false;
-    if (P.riding) MZ.ride(false);   // 乗っている間にたたくと、降りてからたたく（ねらっている物があるときだけ）
+    if (P.riding) MZ.ride(null);   // 乗っている間にたたくと、降りてからたたく（ねらっている物があるときだけ）
     const d = MZ.NODES[nd.k];
     let dmg = 1;
     if (d.tool) {
@@ -310,6 +379,7 @@
       if (e.code === 'KeyE') primary();
       else if (e.code === 'KeyV') MZ.toggleView();
       else if (e.code === 'KeyB') MZ.toggleBike();   // 自転車に乗る・降りる
+      else if (e.code === 'KeyH') MZ.toggleHorse();   // 馬に乗る・降りる
       else if (e.code === 'KeyL') MZ.ui.openTab('land');   // 土地タブ
       else if (e.code === 'KeyR') MZ.rotate();
       else if (e.code === 'KeyQ' || e.code === 'Escape') MZ.cancelBuild();
@@ -363,6 +433,7 @@
     hold($('#bHit'), () => { P.hitHeld = true; }, () => { P.hitHeld = false; });
     hold($('#bPlace'), () => { if (MZ.build.mode === 'place') MZ.placeHere(); else MZ.removeHere(); });
     hold($('#bBike'), () => MZ.toggleBike());
+    hold($('#bHorse'), () => MZ.toggleHorse());
     hold($('#bRot'), () => MZ.rotate());
     hold($('#bCancel'), () => MZ.cancelBuild());
   };

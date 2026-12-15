@@ -86,6 +86,8 @@
       ['axe', 'pick'].forEach(k => { if (num(d.tools[k])) s.tools[k] = Math.max(0, Math.min(3, Math.floor(d.tools[k]))); });
       /* 自転車（β0.5.0 区切り 3 で作る）：持っていれば 1。無い保存は持たない（tools に bike の欄を作らない）。乗っているかは保存しない */
       if (num(d.tools.bike) && d.tools.bike >= 1) s.tools.bike = 1;
+      /* 馬（β0.5.1。厩舎を建てると 1 頭）：自転車と同じ。乗っているかは保存しない */
+      if (num(d.tools.horse) && d.tools.horse >= 1) s.tools.horse = 1;
       s.pop = num(d.pop) ? Math.max(0, Math.floor(d.pop)) : 0;
       s.stage = num(d.stage) ? Math.max(0, Math.min(MZ.STAGES.length - 1, Math.floor(d.stage))) : 0;
       s.timers.migrate = num(d.timers.migrate) ? d.timers.migrate : 0;
@@ -166,6 +168,20 @@
     if (state.stage >= T.townStage) return MZ.STAGES[T.townStage].banner;
     if (state.stage >= T.villageStage) return MZ.BUILDS.mine.name + 'が作れるようになった';
     return '';
+  };
+
+  /* β0.5.1：もう町以上の街（版 4 の保存）を読んだとき、1 回だけ出す知らせ「厩舎と乗合馬車の停留所が建てられるようになった」。
+     保存データには何も足さず、別のキー（localStorage の machizukuri-note-b051）で 1 回だけにする。出すのは、段階が町以上で、馬も厩舎も無い街だけ
+     （馬か厩舎が有れば出さない。古い街への別の知らせ shown を出したときも出さない）。段階が町より前の街は何もせず、キーも書かない（町になったときの banner に入っている）。
+     「つづきから」のときだけ呼ぶ（さいしょからは呼ばない）。出すなら文を、出さないなら '' を返す */
+  MZ.NOTE_B051 = 'machizukuri-note-b051';
+  MZ.stableNote = function (state, shown) {
+    if (!state || state.stage < T.townStage) return '';
+    if (CG.ls.get(MZ.NOTE_B051, null) !== null) return '';
+    CG.ls.set(MZ.NOTE_B051, '1');
+    const has = state.chunks && Object.keys(state.chunks).some(k => state.chunks[k].layers.ground.some(b => b.t === 'stable'));
+    if (shown || state.tools.horse >= 1 || has) return '';
+    return MZ.BUILDS.stable.name + 'と' + MZ.BUILDS.horsestop.name + 'が建てられるようになった';
   };
 
   /* 保存する（新しい版のデータがあるときは上書きしない） */

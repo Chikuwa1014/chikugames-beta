@@ -86,9 +86,16 @@ body.building #landBtn.show{display:none}
 #bBike{width:66px;height:66px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(134px + env(safe-area-inset-bottom,0px))}
 body.touch #bBike.show{display:block}
 body.building #bBike.show{display:none}
-body.hasbike #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px)}
-@media (orientation:landscape) and (max-height:480px){#bBike{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px);bottom:calc(26px + env(safe-area-inset-bottom,0px))}body.hasbike #landBtn{right:max(16px,env(safe-area-inset-right,0px))}}
+#bHorse{width:66px;height:66px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(134px + env(safe-area-inset-bottom,0px));font-size:13px;line-height:1.15;padding:0}
+body.touch #bHorse.show{display:block}
+body.building #bHorse.show{display:none}
+body.hasbike #bHorse,body.hasbike #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px)}
+body.hashorse #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px)}
+body.hasbike.hashorse #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 156px)}
+@media (orientation:landscape) and (max-height:480px){#bBike{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px);bottom:calc(26px + env(safe-area-inset-bottom,0px))}body.hasbike #landBtn,body.hashorse #landBtn,body.hasbike.hashorse #landBtn{right:max(16px,env(safe-area-inset-right,0px))}#bHorse{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px);bottom:calc(26px + env(safe-area-inset-bottom,0px))}body.hasbike #bHorse{right:calc(max(16px,env(safe-area-inset-right,0px)) + 190px)}}
 body.touch.hasbike #wk{max-width:calc(100vw - 232px)}
+body.touch.hashorse #wk{max-width:calc(100vw - 232px)}
+body.touch.hasbike.hashorse #wk{max-width:calc(100vw - 310px)}
 body.touch #bHit{display:block}
 body.touch.building #bHit{display:none}
 body.touch.building #bPlace,body.touch.building #bRot,body.touch.building #bCancel{display:block}
@@ -188,6 +195,7 @@ body.panelopen .rb{display:none!important}
 <button class="rb" id="bCancel">やめる</button>
 <button class="rb" id="landBtn" aria-label="土地を広げる">土地</button>
 <button class="rb" id="bBike" aria-label="自転車に乗る・降りる">乗る</button>
+<button class="rb" id="bHorse" aria-label="馬に乗る・降りる">馬に乗る</button>
 
 <section id="panel" hidden>
   <div id="tabs">
@@ -224,27 +232,27 @@ body.panelopen .rb{display:none!important}
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
 <!-- 自分のスクリプトは ?v=版 を付けて読む（スマホのブラウザが古い JS を使い続けて、直したはずの不具合が残って見えたため。β0.3.2）。版を上げたら全部そろえて変える -->
-<script src="js/data.js?v=b050c"></script>
-<script src="js/models.js?v=b050c"></script>
-<script src="js/gfx/util.js?v=b050c"></script>
-<script src="js/gfx/air.js?v=b050c"></script>
-<script src="js/gfx/sky.js?v=b050c"></script>
-<script src="js/gfx/photo.js?v=b050c"></script>
-<script src="js/gfx/ground.js?v=b050c"></script>
-<script src="js/gfx/grass.js?v=b050c"></script>
-<script src="js/gfx/assets.js?v=b050c"></script>
-<script src="js/gfx/looks.js?v=b050c"></script>
-<script src="js/gfx/nodes.js?v=b050c"></script>
-<script src="js/gfx/fire.js?v=b050c"></script>
-<script src="js/gfx/bus.js?v=b050c"></script>
-<script src="js/gfx/post.js?v=b050c"></script>
-<script src="js/gfx/quality.js?v=b050c"></script>
-<script src="js/world.js?v=b050c"></script>
-<script src="js/player.js?v=b050c"></script>
-<script src="js/town.js?v=b050c"></script>
-<script src="js/ui.js?v=b050c"></script>
-<script src="js/save.js?v=b050c"></script>
-<script src="js/main.js?v=b050c"></script>
+<script src="js/data.js?v=b051"></script>
+<script src="js/models.js?v=b051"></script>
+<script src="js/gfx/util.js?v=b051"></script>
+<script src="js/gfx/air.js?v=b051"></script>
+<script src="js/gfx/sky.js?v=b051"></script>
+<script src="js/gfx/photo.js?v=b051"></script>
+<script src="js/gfx/ground.js?v=b051"></script>
+<script src="js/gfx/grass.js?v=b051"></script>
+<script src="js/gfx/assets.js?v=b051"></script>
+<script src="js/gfx/looks.js?v=b051"></script>
+<script src="js/gfx/nodes.js?v=b051"></script>
+<script src="js/gfx/fire.js?v=b051"></script>
+<script src="js/gfx/bus.js?v=b051"></script>
+<script src="js/gfx/post.js?v=b051"></script>
+<script src="js/gfx/quality.js?v=b051"></script>
+<script src="js/world.js?v=b051"></script>
+<script src="js/player.js?v=b051"></script>
+<script src="js/town.js?v=b051"></script>
+<script src="js/ui.js?v=b051"></script>
+<script src="js/save.js?v=b051"></script>
+<script src="js/main.js?v=b051"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), MZ = window.MZ;
@@ -260,19 +268,21 @@ body.panelopen .rb{display:none!important}
 
   const box = $('#tbtn'), msg = $('#tmsg');
   const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = txt; b.addEventListener('click', fn); box.appendChild(b); return b; };
-  const start = (state, note, old, from) => {
+  const start = (state, note, old, from, cont) => {
     $('#title').hidden = true; $('#hud').hidden = false; $('#bBag').hidden = false; $('#bView').hidden = false; $('#bQual').hidden = false;
     try { MZ.begin(state); } catch (e) {
       console.error(e); $('#title').hidden = false; $('#hud').hidden = true; box.innerHTML = '';
       msg.hidden = false; msg.textContent = '画面を準備できませんでした（3D に対応していない可能性があります）。'; return;
     }
     if (note) MZ.ui.notice(note, 'warn');
-    if (old) { const t = MZ.migrateNote(state, from); if (t) MZ.ui.banner(t); }   // 古い街への知らせ（1 回だけ。次の保存で今の版になる）
+    let shown = false;
+    if (old) { const t = MZ.migrateNote(state, from); if (t) { MZ.ui.banner(t); shown = true; } }   // 古い街への知らせ（1 回だけ。次の保存で今の版になる）
+    if (cont) { const t = MZ.stableNote(state, shown); if (t) MZ.ui.banner(t); }   // もう町以上の版 4 の街への知らせ（β0.5.1。別のキーで 1 回だけ）
   };
   const G = MZ.gfx;
   const r = MZ.loadSave();
   if (r.status === 'ok') {
-    mk('つづきから', 'go', () => start(r.state, '', r.migrated, r.from));
+    mk('つづきから', 'go', () => start(r.state, '', r.migrated, r.from, true));
     mk('さいしょから', 'go sub', () => MZ.ui.confirm('保存してある街を消して、さいしょからはじめます。よろしいですか？', () => { CG.ls.del(MZ.SAVE_KEY); start(MZ.newState()); }));
   } else if (r.status === 'newer') {
     msg.hidden = false; msg.textContent = '新しい版のデータです。ページを読み直してください';

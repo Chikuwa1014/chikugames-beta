@@ -441,6 +441,105 @@
     return root;
   };
 
+  /* ---- β0.5.1 区切り 1：馬・乗合馬車・厩舎・停留所（コードの形。GLB は手順 2）。足もとが y=0、前が +z、1 単位 = 1m ---- */
+  const HC = '#8A4B2A', HD = '#3B2417';   // 栗毛・たてがみと尾の色
+  /* 馬（体高 1.6m 前後。前が +z）。根の子：body（胴・鞍。メッシュ）・neck（頭ごと。首の付け根が節）・legFL・legFR・legRL・legRR（肩・股が節。x まわりに振る）・tail（付け根が節）。
+     根の metadata：parts（上の名前 → 部品）・marks（鞍 saddle・あぶみ stirrupL/R・手綱 reinL/R。根からの位置）・len・height。MZ.horsePose が脚・首・尾を振る。
+     乗合馬車の 2 頭・主人公の馬・厩舎の前に立つ馬は、これを 1 頭ずつ作る */
+  M.horse = () => {
+    const root = new B.TransformNode('horse', S);
+    const V3 = (x, y, z) => new B.Vector3(x, y, z);
+    const body = merge('horseBody', [
+      box(0.46, 0.56, 1.3, 0, 1.18, 0, HC), box(0.4, 0.58, 0.34, 0, 1.2, 0.66, HC), box(0.44, 0.52, 0.36, 0, 1.15, -0.62, HC), box(0.4, 0.14, 1.2, 0, 0.84, 0, '#6E3A20'),
+      box(0.5, 0.04, 0.5, 0, 1.48, -0.05, '#7A2E2E'), box(0.34, 0.1, 0.42, 0, 1.54, -0.05, '#5A3A22'), box(0.3, 0.12, 0.08, 0, 1.58, -0.28, '#5A3A22'), box(0.3, 0.08, 0.08, 0, 1.58, 0.17, '#5A3A22')]);
+    body.parent = root; body.isVisible = true;
+    const node = (name, x, y, z) => { const n = new B.TransformNode(name, S); n.parent = root; n.position.set(x, y, z); return n; };
+    const attach = (n, parts) => { const m = merge(n.name + 'M', parts); m.parent = n; m.isVisible = true; return n; };
+    const leg = (name, x, z, hind) => attach(node(name, x, 0.92, z), [box(0.15, 0.5, 0.17, 0, -0.25, 0, HC), box(0.1, 0.34, 0.12, 0, -0.67, hind ? -0.02 : 0.01, '#6E3A20'), box(0.13, 0.08, 0.15, 0, -0.88, 0.01, '#2A2018'), box(0.11, 0.1, 0.13, 0, -0.52, 0, '#E6DCC8')]);
+    const neck = attach(node('neck', 0, 1.3, 0.62), [
+      beam(0, -0.05, 0, 0, 0.5, 0.38, 0.26, HC), beam(0, 0.62, 0.42, 0, 0.44, 0.86, 0.17, HC), box(0.13, 0.12, 0.1, 0, 0.42, 0.9, '#3A2A20'),
+      beam(0, 0.56, 0.32, 0, 0.02, -0.08, 0.07, HD), box(0.05, 0.12, 0.05, -0.07, 0.74, 0.42, HC), box(0.05, 0.12, 0.05, 0.07, 0.74, 0.42, HC),
+      box(0.04, 0.04, 0.04, -0.09, 0.62, 0.56, '#1A1410'), box(0.04, 0.04, 0.04, 0.09, 0.62, 0.56, '#1A1410')]);
+    const legs = { legFL: leg('legFL', -0.16, 0.55), legFR: leg('legFR', 0.16, 0.55), legRL: leg('legRL', -0.16, -0.55, true), legRR: leg('legRR', 0.16, -0.55, true) };
+    const tail = attach(node('tail', 0, 1.38, -0.8), [beam(0, 0, 0, 0, -0.55, -0.22, 0.1, HD), beam(0, -0.5, -0.2, 0, -0.85, -0.28, 0.07, HD)]);
+    root.metadata = {
+      parts: Object.assign({ body, neck, tail }, legs),
+      marks: { saddle: V3(0, 1.58, -0.05), stirrupL: V3(-0.3, 0.95, 0.02), stirrupR: V3(0.3, 0.95, 0.02), reinL: V3(-0.13, 1.64, 0.5), reinR: V3(0.13, 1.64, 0.5) },
+      len: 2.4, height: 1.6
+    };
+    return root;
+  };
+  /* 馬の脚・首・尾を振る（毎フレーム。作らない）。ph：歩いた距離から決める位相（ラジアン。MZ.horseStride(v) をかけて足す）、v：速さ m/s、t：時間（止まっているとき首と尾をゆらす）。
+     v が 6 未満は常歩（4 拍。脚の振りは小さい・首が少し前後）、6 以上は駈歩（前脚・後ろ脚をそろえて大きく振る・首が上下）。止まっている（v がほぼ 0）ときは脚を立てて、首を少し振る。 */
+  const HOFF_W = [0, Math.PI * 1.5, Math.PI, Math.PI * 0.5];   // 常歩の脚の位相（FL・FR・RL・RR）：FL → RR → FR → RL の順に着く
+  MZ.horseStride = v => v >= 6 ? 1.75 : 3.14;   // 1m 歩くごとに進める位相（駈歩は 1 歩 3.6m、常歩は 2m）
+  MZ.horsePose = function (h, ph, v, t) {
+    const P = h.metadata.parts;
+    if (v < 0.25) {
+      P.legFL.rotation.x = P.legFR.rotation.x = P.legRL.rotation.x = P.legRR.rotation.x = 0;
+      P.neck.rotation.x = Math.sin(t * 1.3) * 0.07; P.neck.rotation.y = Math.sin(t * 0.7) * 0.12; P.tail.rotation.x = Math.sin(t * 0.9) * 0.1;
+      return;
+    }
+    P.neck.rotation.y = 0;
+    if (v < 6) {
+      const a = 0.5 * Math.min(1, v / 1.5);
+      P.legFL.rotation.x = Math.sin(ph + HOFF_W[0]) * a; P.legFR.rotation.x = Math.sin(ph + HOFF_W[1]) * a; P.legRL.rotation.x = Math.sin(ph + HOFF_W[2]) * a; P.legRR.rotation.x = Math.sin(ph + HOFF_W[3]) * a;
+      P.neck.rotation.x = Math.sin(ph * 2) * 0.06; P.tail.rotation.x = Math.sin(ph) * 0.15;
+    } else {
+      const a = 0.85;
+      P.legRL.rotation.x = Math.sin(ph) * a; P.legRR.rotation.x = Math.sin(ph + 0.35) * a; P.legFL.rotation.x = Math.sin(ph + 2.6) * a; P.legFR.rotation.x = Math.sin(ph + 2.95) * a;
+      P.neck.rotation.x = Math.sin(ph + 1.2) * 0.14 - 0.06; P.tail.rotation.x = Math.sin(ph + 0.8) * 0.3 - 0.15;
+    }
+  };
+  /* 一人称の馬の首と耳（カメラの子。原点が首の根もとの真ん中。上へのびる。画面の下に出す。大きさは player.js の layoutHorse が決める） */
+  M.horseHand = () => merge('horseHand', [
+    beam(0, -0.3, -0.02, 0, 0.5, 0.1, 0.34, HC), beam(0, -0.28, -0.16, 0, 0.52, -0.02, 0.07, HD),
+    box(0.07, 0.17, 0.05, -0.11, 0.62, 0.1, HC, 0), box(0.07, 0.17, 0.05, 0.11, 0.62, 0.1, HC, 0), box(0.04, 0.1, 0.03, -0.11, 0.62, 0.075, '#C99A78'), box(0.04, 0.1, 0.03, 0.11, 0.62, 0.075, '#C99A78')]);
+  /* 乗合馬車（箱馬車に馬 2 頭。前が +z。全長 6.8m・幅 1.9m・高さ 2.6m）。根の子：body・axleF・axleR（前後の車軸の節。x まわりに回す。左右の車輪をまとめて 1 つ＝車輪は 4 つ）と、馬 2 頭（根の metadata.horses。MZ.horsePose で振る）。
+     原点は馬車の前の端（御者台）の少し前。metadata：parts（axleF・axleR）・horses・len・wheelR。gfx/bus.js の G.bus.kinds.omnibus が使う（バスと同じ形） */
+  M.omnibus = () => {
+    const root = new B.TransformNode('omnibus', S), W = '#7A3B2A', C = '#E3D9B4', DK = '#3A2A1C';
+    const P = [
+      box(1.7, 0.2, 3.5, 0, 0.75, -1.85, DK), box(1.7, 0.85, 3.3, 0, 1.28, -1.85, W), box(1.74, 0.1, 3.34, 0, 1.72, -1.85, '#5C2A1E'),
+      box(1.7, 0.9, 3.3, 0, 2.2, -1.85, C), box(1.9, 0.12, 3.6, 0, 2.7, -1.85, '#4A3A2A'), box(1.5, 0.12, 3.3, 0, 2.8, -1.85, '#5A4A38'),
+      box(1.7, 0.75, 0.1, 0, 1.2, 0.0, W), box(1.5, 0.1, 0.55, 0, 1.62, -0.05, '#8B6B3E'), box(1.5, 0.45, 0.08, 0, 1.9, -0.32, '#8B6B3E'),
+      box(0.06, 0.06, 3.3, -0.84, 1.72, -1.85, DK), box(0.06, 0.06, 3.3, 0.84, 1.72, -1.85, DK),
+      box(1.4, 0.7, 0.05, 0, 2.2, -3.52, '#5F7C8C'), box(0.4, 0.45, 0.05, 0, 1.3, -3.52, DK),
+      /* 馬との間（くびき棒・ながえ）と手綱 */
+      beam(-0.2, 0.95, 0.05, -0.2, 1.05, 1.5, 0.07, DK), beam(0.2, 0.95, 0.05, 0.2, 1.05, 1.5, 0.07, DK), beam(-0.55, 1.4, 1.5, 0.55, 1.4, 1.5, 0.06, DK),
+      beam(-0.2, 2.0, 0.2, -0.42, 1.72, 1.4, 0.02, '#2A2018'), beam(0.2, 2.0, 0.2, 0.42, 1.72, 1.4, 0.02, '#2A2018'),
+      /* 御者台の住民 1 人（座った姿。帽子・上着・ひざ・すね・手） */
+      box(0.38, 0.5, 0.24, 0, 1.97, -0.12, '#4E6A8E'), sph(0.24, 0, 2.38, -0.12, '#E0B48E', 1.1, 5), box(0.34, 0.07, 0.34, 0, 2.51, -0.12, '#3A2A1C'), box(0.22, 0.12, 0.2, 0, 2.55, -0.12, '#3A2A1C'),
+      box(0.3, 0.14, 0.5, -0.1, 1.72, 0.18, '#3E4A5C'), box(0.3, 0.14, 0.5, 0.1, 1.72, 0.18, '#3E4A5C'), box(0.13, 0.5, 0.14, -0.12, 1.45, 0.42, '#3E4A5C'), box(0.13, 0.5, 0.14, 0.12, 1.45, 0.42, '#3E4A5C'),
+      box(0.12, 0.12, 0.34, -0.22, 2.0, 0.08, '#4E6A8E'), box(0.12, 0.12, 0.34, 0.22, 2.0, 0.08, '#4E6A8E')];
+    const body = merge('omnibusBody', P); body.parent = root; body.isVisible = true;
+    const axle = (name, z) => {
+      const nd = new B.TransformNode(name, S); nd.parent = root; nd.position.set(0, 0.45, z);
+      const wheel = x => [rotZ(cyl(0.9, 0.9, 0.1, x, 0, 0, DK, 12), Math.PI / 2), rotZ(cyl(0.22, 0.22, 0.16, x, 0, 0, '#8B6B3E', 8), Math.PI / 2),
+        rotX(box(0.06, 0.8, 0.05, x, 0, 0, '#8B6B3E'), 0), rotX(box(0.06, 0.8, 0.05, x, 0, 0, '#8B6B3E'), Math.PI / 4), rotX(box(0.06, 0.8, 0.05, x, 0, 0, '#8B6B3E'), Math.PI / 2), rotX(box(0.06, 0.8, 0.05, x, 0, 0, '#8B6B3E'), Math.PI * 0.75)];
+      const m = merge(name + 'M', wheel(-0.95).concat(wheel(0.95), [box(1.9, 0.07, 0.07, 0, 0, 0, DK)]));
+      m.parent = nd; m.isVisible = true; return nd;
+    };
+    const h1 = M.horse(), h2 = M.horse();
+    h1.parent = root; h1.position.set(-0.42, 0, 1.6); h2.parent = root; h2.position.set(0.42, 0, 1.6);
+    root.metadata = { parts: { axleF: axle('axleF', -0.8), axleR: axle('axleR', -2.8) }, horses: [h1, h2], len: 6.8, wheelR: 0.45 };
+    return root;
+  };
+
+  /* 厩舎：6m 四方（3×3）。木造の切妻の馬屋（高さ 4.1m。正面が −z）に馬房の扉 2 つと屋根裏の干し草の戸、前に干し草と水桶 */
+  M.stable = () => merge('stable', [
+    box(5.8, 0.3, 4.6, 0, 0.15, 0.7, '#7A7268'), box(5.6, 2.6, 4.4, 0, 1.6, 0.7, '#9A6E44'), prism(5.9, 4.7, 1.5, 0, 2.9, 0.7, '#6E4A3A'),
+    box(1.3, 1.9, 0.1, -1.5, 1.25, -1.53, '#5E3E22'), box(1.3, 1.9, 0.1, 1.5, 1.25, -1.53, '#5E3E22'), box(1.0, 0.7, 0.06, -1.5, 1.7, -1.6, '#43301F'), box(1.0, 0.7, 0.06, 1.5, 1.7, -1.6, '#43301F'),
+    box(0.9, 0.9, 0.1, 0, 3.3, -1.55, '#43301F'), box(0.3, 0.06, 0.2, 0, 2.7, -1.6, '#6F5232'),
+    box(0.16, 2.6, 0.16, -2.7, 1.6, -1.5, '#6F5232'), box(0.16, 2.6, 0.16, 2.7, 1.6, -1.5, '#6F5232'), box(0.16, 2.6, 0.16, 0, 1.6, -1.5, '#6F5232'),
+    box(0.7, 0.45, 0.6, -2.3, 0.22, -2.2, '#D9B95B'), box(0.7, 0.45, 0.6, -1.5, 0.22, -2.3, '#CDAA4D'), box(0.7, 0.45, 0.6, -1.9, 0.68, -2.25, '#D9B95B'),
+    box(1.4, 0.4, 0.42, 1.9, 0.2, -2.25, '#6F5232'), box(1.2, 0.06, 0.3, 1.9, 0.38, -2.25, '#6C9AB0')]);
+  /* 乗合馬車の停留所：2m 四方（1×1）。木の柱に丸い看板（馬のひづめの印）と、ベンチ */
+  M.horsestop = () => merge('horsestop', [
+    box(1.8, 0.08, 1.2, 0, 0.04, 0.2, '#8C8A84'), cyl(0.14, 0.16, 2.5, 0.6, 1.25, 0.45, '#6F5435', 8), rotX(cyl(0.7, 0.7, 0.06, 0.6, 2.25, 0.2, '#E6E2D8', 14), Math.PI / 2),
+    rotX(cyl(0.5, 0.5, 0.05, 0.6, 2.25, 0.16, '#8E4A36', 14), Math.PI / 2), box(0.18, 0.32, 0.04, 0.6, 2.27, 0.12, '#E6E2D8'),
+    box(1.1, 0.07, 0.38, -0.25, 0.48, 0.5, '#A98050'), box(1.1, 0.4, 0.05, -0.25, 0.76, 0.7, '#8B6B3E'), box(0.08, 0.46, 0.34, -0.7, 0.23, 0.5, '#6F5232'), box(0.08, 0.46, 0.34, 0.2, 0.23, 0.5, '#6F5232')]);
+
   /* 住民（静止の姿。服の色ちがいが 4 種類） */
   const PEOPLE = [['#7A6A50', '#3E4A5C', '#E2B896', '#3A2A1C'], ['#5C7A5C', '#4A3A2E', '#D9AD8A', '#5A3A22'], ['#9A5A4A', '#33404E', '#E8C2A0', '#1F1812'], ['#4E6A8E', '#5A4A38', '#C99A78', '#6A4A2A']];
   PEOPLE.forEach((p, i) => {

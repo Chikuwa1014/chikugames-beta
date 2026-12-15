@@ -32,6 +32,11 @@
     migrateCity: 0.6, // 段階が cityStage 以上のときの移住の間かく（秒）
     bike: 12,         // 自転車の速さ（m/s。足もとが舗装道路・大通りのときは bikeRoad）
     bikeRoad: 14,
+    horse: 10,        // 馬の速さ（m/s。足もとがどの道でも horseRoad。β0.5.1）
+    horseRoad: 11,
+    omniSpeed: 4,     // 乗合馬車の速さ（m/s。見た目だけの乗り物）
+    omniStop: 4,      // 乗合馬車の停留所の前で止まる秒
+    migrateCutMax: 0.3, // 乗合馬車の停留所で移住の間かくが短くなる割合の上限（町。停留所の migrateCut の合計）
     busSpeed: 8,      // バスの速さ（m/s。見た目だけの乗り物）
     busStop: 5,       // バス停の前で止まる秒
     busGap: 6,        // 前（m）に主人公がいるとバスが止まる距離
@@ -70,6 +75,7 @@
   MZ.TOOLS = {
     axe: ['', 'さびた斧', '石の斧', '鉄の斧'],
     pick: ['', 'さびたつるはし', '石のつるはし', '鉄のつるはし'],
+    horse: ['', '馬'],     // 厩舎を建てると 1 頭（tools に horse の欄ができる。厩舎をこわしても残る）。乗る・降りるは MZ.ride（player.js）
     bike: ['', '自転車']   // 持っているだけ（1 台。tools に bike の欄ができる）。乗る・降りるは MZ.ride（player.js）
   };
 
@@ -110,6 +116,8 @@
      wide：大通りのしるし（面した建物の needWide・商業ビルの店・バス停が見る。paved も持つ）、needWide：wide のある道に面しているときだけ住める家（home）、
      park：面した家（home のある建物）の home に足す割合（floor(home × park)。1 軒に 1 回、いちばん大きい物）、spot：住民が歩くよりどころの重み（公園）、
      transit：数えるバス停が足す交通の人数、depot：車庫 1 つが数えるバス停の数、buses：車庫 1 つで走るバスの数（描く数は画質の Q.buses まで。見た目だけ）、
+     horse：厩舎のしるし（建てると馬を 1 頭持つ）、omni：厩舎 1 つで走る乗合馬車の台数、horseStops：厩舎 1 つが数える停留所の数、
+     horseStop：乗合馬車の停留所のしるし（transit とは別。バス停ではない）、migrateCut：数える停留所 1 つで町の移住の間かくが短くなる割合（合計は T.migrateCutMax まで）、transit：（停留所では）都市で交通がふえる人数、
      craft：工房でつくれる物（MZ.RECIPES の key。1 回ぶんは、そのレシピの cost → give） */
   MZ.BUILDS = {
     hut:    { name: '小屋',       w: 2, solid: true, fixed: true },
@@ -148,10 +156,14 @@
     highschool: { name: '高校', w: 4, solid: true, cost: { concrete: 40, brick: 30, plank: 20, glass: 12 }, lot: 'concrete', stage: 4, school: 600, staff: 4, note: '600 人分の学校' },
     busstop: { name: 'バス停', w: 1, solid: true, cost: { steel: 2, glass: 2 }, lot: 'concrete', stage: 4, transit: 150, note: '大通りに面して置く。交通が 150 人分ふえる（バスの車庫 1 つにつき 12 こまで）' },
     depot: { name: 'バスの車庫', w: 4, solid: true, cost: { concrete: 40, steel: 16 }, lot: 'asphalt', stage: 4, depot: 12, buses: 4, staff: 3, note: 'バスが出る所（4 台）。バス停を 12 こまで数える。大通りに面して置く' },
-    park: { name: '公園', w: 3, solid: false, cost: { plank: 6, stone: 12, log: 4 }, stage: 4, park: 0.1, spot: 20, note: '面した家は、住める人数が 1 割（切り捨て）ふえる。道につながっていなくてよい' }
+    park: { name: '公園', w: 3, solid: false, cost: { plank: 6, stone: 12, log: 4 }, stage: 4, park: 0.1, spot: 20, note: '面した家は、住める人数が 1 割（切り捨て）ふえる。道につながっていなくてよい' },
+    /* β0.5.1：厩舎と乗合馬車の停留所（段階 3＝町）。見た目はコードの形（GLB は手順 2） */
+    stable: { name: '厩舎', w: 3, solid: true, cost: { plank: 30, brick: 12, log: 10, grass: 40 }, stage: 3, horse: true, omni: 1, horseStops: 6, note: '建てると馬を 1 頭手に入れる（H キーで乗る。こわしても馬は残る）。乗合馬車が 1 台走り、停留所を 6 こまで数える' },
+    horsestop: { name: '乗合馬車の停留所', w: 1, solid: true, cost: { plank: 6, brick: 4, ingot: 1 }, stage: 3, horseStop: true, migrateCut: 0.05, transit: 50, note: '舗装道路に面して置く。町では移住が 5% 速くなる（厩舎 1 つにつき 6 こまで。最大 30%）、都市では交通が 50 人分ふえる' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
-    'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park'];
+    'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park',
+    'stable', 'horsestop'];
 
   /* 自動でたまる材料の上限（どの物も同じ）。倉庫の store をたす。建物を数える街の側（town.js）が MZ.autoCap を作る */
 
@@ -180,7 +192,7 @@
     { name: '開拓', pop: 0 },
     { name: '集落', pop: 10, banner: '集落になった！ きこり小屋・れんがの家・鉄の道具が作れる' },
     { name: '村',   pop: 50, banner: '村になった！ 石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑・鉱山が作れる' },
-    { name: '町',   pop: 200, banner: '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' },
+    { name: '町',   pop: 200, banner: '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・厩舎・乗合馬車の停留所・コンクリートが作れる' },
     { name: '都市', pop: 1000, banner: '都市になった！ 大通り・住宅ビル・商業ビル・浄水場・市場・大きな発電所・高校・公園・バス停・バスの車庫・自転車・鋼材・ガラスが作れる' },
     { name: '大都市', pop: 5000, banner: '大都市になった！' }
   ];

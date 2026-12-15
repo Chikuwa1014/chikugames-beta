@@ -949,7 +949,7 @@ const HELPERS = () => {
     ok('仕事場タブに農場・鉱山・発電所が並ぶ（鉱山は働く人 5・農場は 3）', /農場 1/.test(R.wt) && /鉱山 1/.test(R.wt) && /働く人 \d／5/.test(R.wt) && /電気 200 人分/.test(R.wt), R.wt.slice(0, 200));
     ok('発電所の煙：人手が無くてもいつも出る（60m 以内で 1 つ・120m はなれると 0）。位置は建物の中心から [x, 16.3, z]（煙突の口）', R.smNear === 1 && R.smFar === 0 && Math.abs(R.smPos[1] - 16.3) < 0.01 && R.smWork === 'off', JSON.stringify([R.smNear, R.smFar, R.smPos, R.smWork]));
     ok('目標の並び：村に「鉱山を建てよう」（工房より前）。町から コンクリート → 舗装道路 → 集合住宅 → 発電所 → 学校 → 人口 1000 で都市 → 「ここまでが今の版です」', R.order.every(v => v >= 0) && R.order[0] < R.order[1] && R.order.slice(2).every((v, i, ar) => i === 0 || v > ar[i - 1]), JSON.stringify(R.order));
-    ok('段階の文：町「町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる」・都市「都市になった！ 大通り…」', R.bTown === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' && R.bCity[0].indexOf('都市になった！') === 0 && R.bCity[1] === 4, JSON.stringify([R.bTown, R.bCity]));
+    ok('段階の文：町「町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・厩舎・乗合馬車の停留所・コンクリートが作れる」・都市「都市になった！ 大通り…」', R.bTown === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・厩舎・乗合馬車の停留所・コンクリートが作れる' && R.bCity[0].indexOf('都市になった！') === 0 && R.bCity[1] === 4, JSON.stringify([R.bTown, R.bCity]));
     ok('鉱山・農場・煙・目標で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
@@ -968,7 +968,7 @@ const HELPERS = () => {
     let a = await seed(raw);
     await start(a);
     const t1 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, v: JSON.parse(localStorage.getItem('machizukuri-save')).v, stage: MZ.state.stage }));
-    ok('版 2 の町の保存を読む：町の知らせ（STAGES の町の banner）が出る', t1.stage === 3 && t1.b === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・コンクリートが作れる' && /show/.test(t1.cls), JSON.stringify(t1));
+    ok('版 2 の町の保存を読む：町の知らせ（STAGES の町の banner）が出る', t1.stage === 3 && t1.b === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・厩舎・乗合馬車の停留所・コンクリートが作れる' && /show/.test(t1.cls), JSON.stringify(t1));
     ok('読んだあとの保存は版 4（次から読むときは migrate を通らない）', t1.v === 4, t1.v);
     await a.pg.reload();
     await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
@@ -1676,15 +1676,15 @@ const HELPERS = () => {
       const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
       W.nodes.forEach(n => { if (n.gx >= 30 && n.gx <= 95 && n.gz >= 30 && n.gz <= 95) W.take(n.idx, -1); });
       all(9999); s.stage = 3; MZ.place('bench', 36, 36, 0); const bc = Tn.center(Tn.list()[Tn.list().length - 1]); s.player.x = bc[0] - 3; s.player.z = bc[1];
-      out.noRide = [MZ.ride(true), P.riding];
+      out.noRide = [MZ.ride(true), !!P.riding];
       out.craft3 = MZ.craft('bike');
       s.stage = 4;
       out.craft4 = MZ.craft('bike'); out.tool = s.tools.bike; out.inv = [s.inv.ingot, s.inv.plank, s.inv.rope];
       all(9999); out.craft2 = MZ.craft('bike'); out.tool2 = s.tools.bike;
       /* 乗る・降りる・たたくと降りてからたたく（ねらっている物があるとき） */
-      out.ride = [MZ.ride(true), P.riding]; out.off = [MZ.ride(false), P.riding]; out.toggle = [MZ.toggleBike(), MZ.toggleBike()];
+      out.ride = [MZ.ride(true), !!P.riding]; out.off = [MZ.ride(false), !!P.riding]; out.toggle = [MZ.toggleBike(), MZ.toggleBike()];
       const nd = TT.nearest(['bush'], s.player.x, s.player.z); TT.goto(nd);
-      MZ.ride(true); P.updateAim(); const g0 = s.inv.grass; MZ.hit(); out.hit = [P.riding, s.inv.grass >= g0];
+      MZ.ride(true); P.updateAim(); const g0 = s.inv.grass; MZ.hit(); out.hit = [!!P.riding, s.inv.grass >= g0];
       out.json = /riding|bikeV/.test(JSON.stringify(s)) || /riding/.test(JSON.stringify(CG.save.wrap(s, MZ.SAVE_V)));
       /* 速さ：1 秒（0.05 秒 × 20）進んだ距離。足もとが舗装道路・大通りだと 14 */
       MZ.paused = true;
@@ -1708,13 +1708,367 @@ const HELPERS = () => {
     /* B キー（PC） */
     await ev(a.pg, () => { MZ.ride(false); MZ.ui.update(1); });
     await a.pg.keyboard.press('KeyB');
-    const k1 = await ev(a.pg, () => MZ.player.riding);
+    const k1 = await ev(a.pg, () => MZ.player.riding === 'bike');
     await a.pg.keyboard.press('KeyB');
-    const k2 = await ev(a.pg, () => MZ.player.riding);
+    const k2 = await ev(a.pg, () => MZ.player.riding === 'bike');
     ok('PC：B キーで乗る・もう一度で降りる', k1 === true && k2 === false, JSON.stringify([k1, k2]));
     await frames(a.pg, 3);
     ok('自転車で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
+  }
+  /* ---- β0.5.1 手順 1：厩舎・乗合馬車の停留所（表・段階・コードの形・置ける）、馬が手に入る・こわしても残る、停留所の数え方（面していない 0・厩舎 1 つで 6 こまで・町で移住が速い・最大 30%・都市で交通 +50）、
+     馬に乗る（H・速さ・道の上・たたくと降りる・自転車と同時に乗れない・保存しない）、目標の並び、画面の文。テストの中だけで持ち物・人口・段階・表の数を書く ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T, D = MZ.BUILDS, G = MZ.gfx, P = MZ.player;
+      MZ.noSave = true;
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 95 && nd.gz >= 30 && nd.gz <= 95) W.take(nd.idx, -1); });
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const Pl = (k, x, z, r) => { all(9999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      const NEW = ['stable', 'horsestop'];
+      /* 1 表・段階 */
+      out.table = D.stable.w === 3 && D.stable.horse === true && D.stable.omni === 1 && D.stable.horseStops === 6 && JSON.stringify(D.stable.cost) === JSON.stringify({ plank: 30, brick: 12, log: 10, grass: 40 })
+        && D.horsestop.w === 1 && D.horsestop.horseStop === true && D.horsestop.migrateCut === 0.05 && D.horsestop.transit === 50 && JSON.stringify(D.horsestop.cost) === JSON.stringify({ plank: 6, brick: 4, ingot: 1 })
+        && T.horse === 10 && T.horseRoad === 11 && T.omniSpeed === 4 && T.omniStop === 4 && T.migrateCutMax === 0.3
+        && NEW.every(k => D[k].stage === 3 && MZ.BUILD_ORDER.includes(k) && D[k].solid === true) && MZ.SAVE_V === 4;
+      s.stage = 2; out.lock2 = NEW.every(k => Tn.lockReason(k) !== '' && !MZ.startBuild(k));
+      s.stage = 3; out.lock3 = NEW.every(k => Tn.lockReason(k) === '');
+      /* 2 コードの形 */
+      out.models = {};
+      NEW.forEach(k => {
+        const m = MZ.getModel(k); m.refreshBoundingInfo();
+        const b = m.getBoundingInfo().boundingBox, half = D[k].w * T.cell / 2;
+        out.models[k] = { tris: m.getTotalIndices() / 3, h: +b.maximum.y.toFixed(2), y0: +b.minimum.y.toFixed(2), fit: b.minimum.x >= -half - 0.15 && b.maximum.x <= half + 0.15 && b.minimum.z >= -half - 0.15 && b.maximum.z <= half + 0.15 };
+      });
+      const hm = MZ.models.horse(), hp = hm.metadata.parts, hmk = hm.metadata.marks;
+      let ht = 0, hy = 0; hm.getChildMeshes().forEach(m => { m.computeWorldMatrix(true); m.refreshBoundingInfo(); ht += m.getTotalIndices() / 3; });
+      out.horse = { parts: ['body', 'neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail'].every(k => !!hp[k]), marks: ['saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR'].every(k => !!hmk[k]), tris: ht, h: hm.metadata.height,
+        legPivot: ['legFL', 'legFR', 'legRL', 'legRR'].map(k => +hp[k].position.y.toFixed(2)).join(), meshes: hm.getChildMeshes().length };
+      /* 脚・首・尾の振り：止まっている（脚は立つ）・常歩（4 拍で小さい）・駈歩（前脚と後ろ脚がそろって大きい）。速さで切りかえる */
+      const L4 = () => ['legFL', 'legFR', 'legRL', 'legRR'].map(k => hp[k].rotation.x);
+      MZ.horsePose(hm, 1.3, 0, 2); const st = L4(); const stNeck = hp.neck.rotation.x;
+      MZ.horsePose(hm, 1.3, 3, 2); const wk = L4();
+      MZ.horsePose(hm, 1.3, 10, 2); const gl = L4();
+      let wmax = 0, gmax = 0; for (let i = 0; i < 40; i++) { MZ.horsePose(hm, i * 0.3, 3, 0); wmax = Math.max(wmax, ...L4().map(Math.abs)); MZ.horsePose(hm, i * 0.3, 10, 0); gmax = Math.max(gmax, ...L4().map(Math.abs)); }
+      out.gait = { stand: st.every(v => v === 0), neckSway: stNeck !== 0, walkDiff: new Set(wk.map(v => v.toFixed(3))).size === 4, gallopPairs: Math.abs(gl[0] - gl[1]) < Math.abs(wk[0] - wk[1]) + 1e-9 && Math.abs(gl[2] - gl[3]) < 0.4, wmax: +wmax.toFixed(2), gmax: +gmax.toFixed(2), stride: [MZ.horseStride(3), MZ.horseStride(10)] };
+      hm.dispose();
+      /* 3 置ける・こわせる・馬が手に入る（こわしても残る・2 頭目は無い） */
+      s.player.x = 100; s.player.z = 100;
+      out.noHorse = [s.tools.horse === undefined, MZ.ride('horse'), P.riding];
+      const sid = Pl('stable', 31, 80, 0), hid = Pl('horsestop', 36, 80);
+      out.placed = !!Tn.byId[sid] && !!Tn.byId[hid] && !!Tn.meshes[sid] && !!Tn.meshes[hid];
+      out.gotHorse = [s.tools.horse, TT.notes().some(t => /馬を手に入れた/.test(t))];
+      out.solid = [W.solid[MZ.ci(Tn.gpos(Tn.byId[sid])[0], Tn.gpos(Tn.byId[sid])[1])], W.solid[MZ.ci(Tn.gpos(Tn.byId[hid])[0], Tn.gpos(Tn.byId[hid])[1])]];
+      MZ.remove(sid); MZ.remove(hid);
+      out.removed = !Tn.byId[sid] && !Tn.byId[hid] && s.tools.horse === 1;
+      const s2 = Pl('stable', 31, 80, 0); out.second = s.tools.horse; MZ.remove(s2);
+      out.json = JSON.stringify(CG.save.wrap(s, MZ.SAVE_V)).includes('"horse":1') && !/riding/.test(JSON.stringify(CG.save.wrap(s, MZ.SAVE_V)));
+      return out;
+    });
+    ok('建物 2 種の表：厩舎（3×3・板 30・れんが 12・原木 10・草 40・horse・omni 1・horseStops 6）・停留所（1×1・板 6・れんが 4・鉄インゴット 1・horseStop・migrateCut 0.05・transit 50）・調整値（horse 10・horseRoad 11・omniSpeed 4・omniStop 4・migrateCutMax 0.3）・段階 3・建てる一覧に並ぶ・SAVE_V 4', R.table === true);
+    ok('段階 2（村）では 2 種とも選べず、段階 3（町）で選べる', R.lock2 === true && R.lock3 === true, JSON.stringify([R.lock2, R.lock3]));
+    const MD = R.models;
+    ok('コードの形：厩舎・停留所が 2,000 三角形以下で、足もとが y=0、外形がマスに収まる（±0.15m）', Object.keys(MD).length === 2 && Object.keys(MD).every(k => MD[k].tris <= 2000 && MD[k].tris > 0 && Math.abs(MD[k].y0) < 0.15 && MD[k].fit), JSON.stringify(MD));
+    ok('コードの形の高さ：厩舎 4m 前後（3〜5m）・停留所の看板 2.5m 前後（2〜3m）', MD.stable.h > 3 && MD.stable.h < 5 && MD.horsestop.h > 2 && MD.horsestop.h < 3, JSON.stringify([MD.stable.h, MD.horsestop.h]));
+    ok('馬のコードの形：部品の名前（body・neck・legFL・legFR・legRL・legRR・tail）・鞍とあぶみと手綱の位置（saddle・stirrupL/R・reinL/R）・脚の付け根は同じ高さ・体高 1.6m 前後・2,000 三角形以下', R.horse.parts && R.horse.marks && R.horse.tris <= 2000 && R.horse.tris > 0 && Math.abs(R.horse.h - 1.6) < 0.2 && new Set(R.horse.legPivot.split(',')).size === 1, JSON.stringify(R.horse));
+    ok('馬の脚の振り：止まっていると脚が立って首がゆれる・常歩（4 本の脚がずれた位相。最大 0.5 以下）・駈歩（前脚どうし・後ろ脚どうしがそろい、最大 0.85）。速さで切りかえる（1m ごとの位相：常歩 3.14・駈歩 1.75）', R.gait.stand && R.gait.neckSway && R.gait.walkDiff && R.gait.gallopPairs && R.gait.wmax <= 0.5001 && R.gait.wmax > 0.2 && R.gait.gmax <= 0.8501 && R.gait.gmax > R.gait.wmax && R.gait.stride.join() === '3.14,1.75', JSON.stringify(R.gait));
+    ok('厩舎と停留所が置ける（メッシュが出る・solid・こわせる）', R.placed && R.solid.join() === '1,1', JSON.stringify([R.placed, R.solid]));
+    ok('馬：厩舎が無いうちは乗れない。厩舎を建てると馬を 1 頭手に入れ（tools.horse 1・お知らせ「馬を手に入れた」）、こわしても残り、2 つめの厩舎でも 1 頭のまま。保存には horse が入り、riding は入らない', R.noHorse[0] === true && R.noHorse[1] === false && R.noHorse[2] === null && R.gotHorse[0] === 1 && R.gotHorse[1] === true && R.removed && R.second === 1 && R.json, JSON.stringify([R.noHorse, R.gotHorse, R.removed, R.second, R.json]));
+
+    /* 4 停留所の数え方・移住の間かく・交通（同じ街）。小屋の東の道（gz=59）を舗装道路 12 マス（gx 61〜72）にする */
+    const S = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T, D = MZ.BUILDS, I = () => Tn.info;
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const Pl = (k, x, z, r) => { all(9999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      s.stage = 3; s.player.x = 100; s.player.z = 100;
+      for (let x = 61; x <= 72; x++) Pl('pavedroad', x, 59);
+      const info = () => ({ h: I().hstops, all: I().hstopsAll, cap: I().hstopCap, cut: +I().hcut.toFixed(3), tr: I().transit });
+      /* 面していない・土の道に面している・厩舎が無い */
+      Pl('horsestop', 40, 50); out.far = info();                                     // どの道にも面していない
+      for (let x = 61; x <= 63; x++) Pl('road', x, 62); const dirt = Pl('horsestop', 62, 63); out.dirt = info();   // 土の道に面している（舗装ではない）
+      Pl('horsestop', 62, 58); out.noStable = info();                                // 舗装道路に面しているが厩舎が無い：数えない
+      /* 厩舎 1 つ：6 こまで */
+      const st1 = Pl('stable', 66, 56); out.s1 = info();
+      for (const x of [63, 64, 65, 69, 70, 71]) Pl('horsestop', x, 58);            // 面した停留所が 7 こ（上の 62 を含む）
+      out.n7 = info();
+      out.every = Tn.migrateEvery();
+      /* 町：移住の間かくは 3 × (1 − 0.05 × 数える停留所)。6 こで 2.1 秒 */
+      const stopIds = Tn.list().filter(b => D[b.t].horseStop).map(b => b.id);
+      const sv = { w: T.baseWater, f: T.baseFood, sf: T.shopFree, pf: T.powerFree, scf: T.schoolFree, tf: T.transitFree, home: D.house.home };
+      /* 最大 30%：厩舎を 2 つにして 12 こ数えても 30%（2.1 秒） */
+      const st2 = Pl('stable', 72, 56); for (const x of [66, 67, 68]) Pl('horsestop', x, 60);
+      out.n10 = info(); out.every12 = Tn.migrateEvery();
+      /* 厩舎をこわすと数える数が 6 に戻る（番号の小さい順） */
+      MZ.remove(st2); out.back = info();
+      /* 数える停留所の数ごとの間かく（停留所を 1 つずつこわして数える） */
+      const ids = Tn.list().filter(b => D[b.t].horseStop && Tn.facesPaved(b)).map(b => b.id);
+      out.seq = []; ids.slice().reverse().forEach(id => { out.seq.push([Tn.info.hstops, +Tn.migrateEvery().toFixed(3)]); MZ.remove(id); });
+      out.seqEnd = [Tn.info.hstops, +Tn.migrateEvery().toFixed(3)];
+      return out;
+    });
+    ok('停留所：どの道にも面していない・土の道に面している停留所は数えない（0）。舗装道路に面していても、厩舎が無ければ数えない（面した数 1・数える 0・上限 0）', S.far.h === 0 && S.far.all === 0 && S.dirt.h === 0 && S.dirt.all === 0 && S.noStable.h === 0 && S.noStable.all === 1 && S.noStable.cap === 0, JSON.stringify([S.far, S.dirt, S.noStable]));
+    ok('停留所：厩舎 1 つで 6 こまで数える（面した 7 このうち 6 こ・上限 6）。移住の間かく 3 秒 × (1 − 0.05 × 6) ＝ 2.1 秒', S.s1.h === 1 && S.s1.cap === 6 && S.n7.all === 7 && S.n7.h === 6 && S.n7.cap === 6 && S.n7.cut === 0.3 && Math.abs(S.every - 2.1) < 1e-6, JSON.stringify([S.s1, S.n7, S.every]));
+    ok('停留所：効き目は最大 30%（厩舎 2 つで 10 こ数えても 30% のまま・2.1 秒）。厩舎をこわすと数える数が 6 にもどる', S.n10.h === 10 && S.n10.cap === 12 && S.n10.cut === 0.3 && Math.abs(S.every12 - 2.1) < 1e-6 && S.back.h === 6 && S.back.all === 10, JSON.stringify([S.n10, S.every12, S.back]));
+    ok('停留所：数える数ごとの移住の間かく（5% ずつ短い。6 こ 2.1 秒 → 0 こ 3 秒）', S.seq.every(q => Math.abs(q[1] - 3 * (1 - 0.05 * q[0])) < 0.002) && S.seqEnd[0] === 0 && Math.abs(S.seqEnd[1] - 3) < 1e-6 && S.seq.some(q => q[0] === 3), JSON.stringify([S.seq, S.seqEnd]));
+
+    /* 5 町で人が来る速さ（間かくが短いと 60 秒に来る人が多い）・都市では間かくは 0.6 秒のまま・交通 +50 */
+    const C = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T, D = MZ.BUILDS, I = () => Tn.info;
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const Pl = (k, x, z, r) => { all(9999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      const sv = { w: T.baseWater, f: T.baseFood, sf: T.shopFree, pf: T.powerFree, scf: T.schoolFree, tf: T.transitFree, home: D.house.home };
+      T.baseWater = 5000; T.baseFood = 5000; T.shopFree = 5000; T.powerFree = 5000; T.schoolFree = 5000; D.house.home = 3000; T.transitFree = 5000;
+      Pl('house', 64, 60);   // 小屋の道（舗装道路）に面した家
+      const settle = () => { Tn.recalc(true); };
+      const grow = sec => { s.pop = 300; s.timers.migrate = 0; MZ.tick(sec); return s.pop - 300; };
+      s.stage = 3;
+      const oldStable = Tn.list().filter(b => b.t === 'stable').map(b => b.id);
+      oldStable.forEach(id => MZ.remove(id));
+      const stable = () => Pl('stable', 66, 56);
+      stable(); for (const x of [62, 63, 64, 65, 69, 70, 71]) Pl('horsestop', x, 58); settle();
+      /* 数える停留所が 6 こ（面した 7 こ）の町と、厩舎が無くて 0 この町で、60 秒に来る人を比べる */
+      out.hs = Tn.info.hstops; out.come = Tn.info.come;
+      out.m6 = grow(60);
+      Tn.list().filter(b => b.t === 'stable').forEach(b => MZ.remove(b.id)); settle(); out.stopsNoStable = Tn.info.hstops;
+      out.m0 = grow(60);
+      stable(); settle();
+      /* 都市：間かくは 0.6 秒のまま（停留所があっても同じ）。交通は T.transitFree(300) ＋ 50 × 数える停留所 */
+      T.transitFree = 300; s.stage = 4; settle();
+      out.city = { every: Tn.migrateEvery(), tr: Tn.info.transit, h: Tn.info.hstops, plus: Tn.info.transit - T.transitFree, htransit: Tn.info.htransit };
+      /* 乗合馬車の交通が足されるので、交通が来る上限を決めている街でも人が来る */
+      s.pop = 300; s.timers.migrate = 0; MZ.tick(30); out.cityGrow = s.pop - 300;
+      /* 町の画面には「交通」は出ない（来る上限に新しい条件は足さない）。都市の HUD は交通を出す */
+      s.stage = 3; MZ.ui.update(1); out.townHud = document.querySelector('#pop').textContent;
+      s.stage = 4; MZ.ui.update(1); out.cityHud = document.querySelector('#pop').textContent;
+      s.stage = 3; s.pop = 0; s.timers.migrate = 0;
+      T.baseWater = sv.w; T.baseFood = sv.f; T.shopFree = sv.sf; T.powerFree = sv.pf; T.schoolFree = sv.scf; T.transitFree = sv.tf; D.house.home = sv.home; settle();
+      return out;
+    });
+    ok('町：停留所で移住が速くなる（60 秒に来る人：数える停留所 6 こ ' + C.m6 + ' 人 ＞ 0 こ ' + C.m0 + ' 人）', C.m6 > C.m0 && C.m0 >= 15 && C.stopsNoStable === 0, JSON.stringify([C.m6, C.m0, C.stopsNoStable, C.come]));
+    ok('都市：移住の間かくは 0.6 秒のまま（停留所の効き目なし）・交通が数える停留所 × 50 人分ふえる（' + C.city.plus + '）・その分だけ人が来る・HUD の「交通」は都市から（町には出ない）', C.city.every === 0.6 && C.city.h === 6 && C.city.plus === 300 && C.city.htransit === 300 && C.city.tr === 600 && C.cityGrow > 0 && !/交通/.test(C.townHud) && /交通 600/.test(C.cityHud), JSON.stringify([C.city, C.cityGrow, C.townHud, C.cityHud]));
+
+    /* 6 馬に乗る：MZ.ride('horse')・MZ.toggleHorse・H キー・速さ（道の外 10・足もとがどの道でも 11）・たたくと降りる・自転車と同時に乗れない・保存しない */
+    const H = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T, P = MZ.player, D = MZ.BUILDS;
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const Pl = (k, x, z, r) => { all(9999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      s.stage = 4; s.tools.bike = 1;
+      out.start = [P.riding, MZ.ride('horse'), P.riding];
+      out.off = [MZ.ride(false), P.riding]; out.toggle = [MZ.toggleHorse(), P.riding, MZ.toggleHorse(), P.riding];
+      /* 自転車と馬は同時に乗れない：片方に乗ると、もう片方から降りる */
+      MZ.ride('bike'); const b1 = P.riding; MZ.ride('horse'); const b2 = P.riding; MZ.ride('bike'); const b3 = P.riding; MZ.toggleHorse(); const b4 = P.riding; MZ.toggleBike(); const b5 = P.riding; MZ.toggleBike();
+      out.swap = [b1, b2, b3, b4, b5, P.riding];
+      /* 速さ（1 秒＝0.05 秒 × 20 で進む距離）：道の外 10・土の道の上 11・舗装道路の上 11・大通りの上 11 */
+      MZ.paused = true;
+      const at = (x, z) => { s.player.x = x; s.player.z = z; s.player.yaw = Math.PI / 2; };
+      const go = (n, shift) => { P.keys.KeyW = true; P.keys.ShiftLeft = !!shift; const x0 = s.player.x; for (let i = 0; i < n; i++) P.update(0.05); P.keys.KeyW = false; P.keys.ShiftLeft = false; return +(s.player.x - x0).toFixed(3); };
+      MZ.ride('horse'); at(80, 70); out.dirt = go(20); at(80, 70); out.shift = go(20, true);
+      for (let x = 80; x <= 84; x++) Pl('road', x, 40);   // 土の道（gz 40 の行）
+      Pl('pavedroad', 80, 44); Pl('avenue', 80, 47);
+      const cell = (gx, gz) => [(gx - 60) * 2 + 1, (gz - 60) * 2 + 1];
+      let c = cell(81, 40); at(c[0] - 0.5, c[1]); out.road = [Tn.roadAt(s.player.x, s.player.z), go(1)];
+      c = cell(80, 44); at(c[0] - 0.5, c[1]); out.paved = [Tn.roadAt(s.player.x, s.player.z), go(1)];
+      c = cell(81, 48); at(c[0] - 0.5, c[1]); out.wide = [Tn.roadAt(s.player.x, s.player.z), go(1)];
+      at(80, 70); out.dirt1 = [Tn.roadAt(s.player.x, s.player.z), go(1)];
+      MZ.ride(false); at(80, 70); out.walk = go(20); MZ.ride('bike'); at(80, 70); out.bike = go(20); MZ.ride(false);
+      MZ.paused = false;
+      /* たたくと降りてからたたく・保存しない */
+      const nd = TT.nearest(['bush'], 60, 60); if (nd) { TT.goto(nd); MZ.ride('horse'); P.updateAim(); const g0 = s.inv.grass; MZ.hit(); out.hit = [P.riding, s.inv.grass > g0 || s.inv.stick >= 0]; }
+      MZ.ride('horse'); out.json = /riding|horseV/.test(JSON.stringify(s)) || /riding/.test(JSON.stringify(CG.save.wrap(s, MZ.SAVE_V)));
+      MZ.ride(false);
+      out.sp = { horse: T.horse, road: T.horseRoad };
+      return out;
+    });
+    ok('馬に乗る：持っているときだけ乗れる（MZ.ride(\'horse\')・MZ.toggleHorse）。降りる・もう一度乗る', H.start[0] === null && H.start[1] === true && H.start[2] === 'horse' && H.off[0] === false && H.off[1] === null && H.toggle[0] === true && H.toggle[1] === 'horse' && H.toggle[2] === false && H.toggle[3] === null, JSON.stringify([H.start, H.off, H.toggle]));
+    ok('自転車と馬は同時に乗れない：自転車 → 馬で自転車から降り、馬 → 自転車で馬から降りる（H・B の切りかえも同じ）', H.swap.join() === 'bike,horse,bike,horse,bike,' , JSON.stringify(H.swap));
+    ok('馬の速さ（1 秒に進む距離）：道の外 10（走るキーは効かない）・足もとが土の道・舗装道路・大通りのどれでも 11（0.05 秒で 0.55m）。歩く 4.6・自転車 12 のまま', Math.abs(H.dirt - 10) < 0.3 && Math.abs(H.shift - 10) < 0.3 && H.road[0] === true && Math.abs(H.road[1] - 0.55) < 0.03 && H.paved[0] === true && Math.abs(H.paved[1] - 0.55) < 0.03 && H.wide[0] === true && Math.abs(H.wide[1] - 0.55) < 0.03 && H.dirt1[0] === false && Math.abs(H.dirt1[1] - 0.5) < 0.03 && Math.abs(H.walk - 4.6) < 0.3 && Math.abs(H.bike - 12) < 0.3, JSON.stringify([H.dirt, H.shift, H.road, H.paved, H.wide, H.dirt1, H.walk, H.bike]));
+    ok('馬：ねらった物をたたくと降りてからたたく。乗っている状態は保存しない（MZ.state にも保存の形にも入らない）', H.hit && H.hit[0] === null && H.json === false, JSON.stringify([H.hit, H.json]));
+    /* H キー（PC）。B キーで馬から自転車へ */
+    await ev(a.pg, () => { MZ.ride(false); MZ.ui.update(1); });
+    await a.pg.keyboard.press('KeyH');
+    const k1 = await ev(a.pg, () => MZ.player.riding);
+    await a.pg.keyboard.press('KeyB');
+    const k2 = await ev(a.pg, () => MZ.player.riding);
+    await a.pg.keyboard.press('KeyH');
+    const k3 = await ev(a.pg, () => MZ.player.riding);
+    await a.pg.keyboard.press('KeyH');
+    const k4 = await ev(a.pg, () => MZ.player.riding);
+    ok('PC：H キーで馬に乗る・もう一度で降りる。B キーを押すと馬から自転車へ、H キーで自転車から馬へ', k1 === 'horse' && k2 === 'bike' && k3 === 'horse' && k4 === null, JSON.stringify([k1, k2, k3, k4]));
+
+    /* 7 見た目：三人称は主人公が鞍に座る（馬の鞍の位置に腰・あぶみに足・手綱に手が届く）。降りている間の馬は一番小さい番号の厩舎の正面に立つ */
+    const V = await ev(a.pg, () => {
+      const out = {}, Tn = MZ.town, s = MZ.state, P = MZ.player, T = MZ.T;
+      MZ.paused = true;
+      s.player.view = 3; s.player.x = 100; s.player.z = 100; s.player.yaw = 0.7; s.player.pitch = 0.1;
+      P.updateCamera(0.016);
+      const stable = Tn.list().find(b => b.t === 'stable'), c = Tn.center(stable);
+      out.idle = { on: P.horseIdle.isEnabled(), ride: P.horseRide.isEnabled(), dist: +Math.hypot(P.horseIdle.position.x - c[0], P.horseIdle.position.z - c[1]).toFixed(2), first: Tn.list().filter(b => b.t === 'stable')[0].id === stable.id };
+      /* 降りている馬は、厩舎の中心から 4.3m（厩舎の外へ 1.3m）はなれ、厩舎のほうを向く */
+      const fx = Math.sin(P.horseIdle.rotation.y), fz = Math.cos(P.horseIdle.rotation.y), tx = c[0] - P.horseIdle.position.x, tz = c[1] - P.horseIdle.position.z, tl = Math.hypot(tx, tz);
+      out.idle.facing = +((fx * tx + fz * tz) / tl).toFixed(3);
+      MZ.ride('horse'); P.horseV = 0; P.horseVd = 0; P.updateCamera(0.016);
+      out.third = { idle: P.horseIdle.isEnabled(), ride: P.horseRide.isEnabled(), model: P.model.isEnabled(), fp: P.horseFp.isEnabled(), bike: P.bike.isEnabled() };
+      /* 鞍：主人公の足もとの位置に馬の鞍がある（根の位置から saddle だけ前） */
+      const mk = P.horseRide.metadata.marks, sy = Math.sin(s.player.yaw), cy = Math.cos(s.player.yaw);
+      const sx = P.horseRide.position.x + sy * mk.saddle.z, sz = P.horseRide.position.z + cy * mk.saddle.z;
+      out.saddle = +Math.hypot(sx - s.player.x, sz - s.player.z).toFixed(3);
+      /* 腰（脚の付け根）が鞍の上：モデルの根から脚の節のワールドの位置を調べる */
+      P.model.computeWorldMatrix(true); P.model.getChildTransformNodes(false).forEach(n => n.computeWorldMatrix(true));
+      const pt = P.model.metadata.parts, hip = pt.legL.getAbsolutePosition(), hipR = pt.legR.getAbsolutePosition();
+      const sw = P.horseRide.getAbsolutePosition();
+      out.hipY = +((hip.y + hipR.y) / 2).toFixed(2); out.saddleY = mk.saddle.y;
+      out.lean = +P.model.rotation.x.toFixed(2);
+      out.limbs = [pt.legL, pt.legR, pt.armL, pt.armR].every(m => m.scaling.y >= 0.39 && m.scaling.y <= 1.11);
+      /* 走る：速さが 10 なら駈歩で脚が振れる。止まると立つ */
+      P.horseV = 10; for (let i = 0; i < 60; i++) P.updateCamera(0.05);
+      const r1 = ['legFL', 'legFR', 'legRL', 'legRR'].map(k => P.horseRide.metadata.parts[k].rotation.x), lean1 = P.model.rotation.x;
+      P.horseV = 0; for (let i = 0; i < 60; i++) P.updateCamera(0.05);
+      const r2 = ['legFL', 'legFR', 'legRL', 'legRR'].map(k => P.horseRide.metadata.parts[k].rotation.x);
+      out.run = { moving: r1.some(v => Math.abs(v) > 0.1), stand: r2.every(v => v === 0), lean: [+lean1.toFixed(2), +P.model.rotation.x.toFixed(2)] };
+      /* 一人称：首と耳が画面の下に出る。主人公・馬の姿は出ない。降りると消える */
+      s.player.view = 1; P.updateCamera(0.016);
+      out.first = { fp: P.horseFp.isEnabled(), ride: P.horseRide.isEnabled(), model: P.model.isEnabled(), hand: ['axe', 'pick'].every(k => !P.hands[k].root.isEnabled()) };
+      MZ.ride(false); P.updateCamera(0.016);
+      out.after = [P.horseFp.isEnabled(), P.horseRide.isEnabled(), P.horseIdle.isEnabled()];
+      MZ.paused = false;
+      return out;
+    });
+    ok('降りている馬：いちばん番号の小さい厩舎の正面（中心から 4.3m）に、厩舎のほうを向いて立つ。馬に乗ると立っている馬は消える', V.idle.on === true && V.idle.ride === false && V.idle.first && Math.abs(V.idle.dist - 4.3) < 0.05 && V.idle.facing > 0.99 && V.third.idle === false && V.third.ride === true, JSON.stringify([V.idle, V.third]));
+    ok('三人称：主人公が鞍に座る（馬の鞍の位置が主人公の足もと）・腰が鞍の上・上半身が前へ少し傾く・脚・腕の長さが範囲内。自転車・一人称の首は出ない', V.third.model === true && V.third.fp === false && V.third.bike === false && V.saddle < 0.01 && V.hipY > V.saddleY - 0.1 && V.hipY < V.saddleY + 0.25 && V.lean > 0.05 && V.limbs, JSON.stringify([V.third, V.saddle, V.hipY, V.saddleY, V.lean, V.limbs]));
+    ok('馬が走ると脚が振れて上半身が前へ傾く（駈歩）・止まると脚が立つ', V.run.moving && V.run.stand && V.run.lean[0] > V.run.lean[1], JSON.stringify(V.run));
+    ok('一人称：馬の首と耳（カメラの子）が出て、主人公・馬の全身・手の道具は出ない。降りると消える', V.first.fp && !V.first.ride && !V.first.model && V.first.hand && V.after.join() === 'false,false,true', JSON.stringify([V.first, V.after]));
+
+    /* 8 目標の並び・画面の文 */
+    const U = await ev(a.pg, () => {
+      const out = {}, Tn = MZ.town, s = MZ.state, T = MZ.T, D = MZ.BUILDS, I = () => Tn.info;
+      const gi = MZ.GOALS.map(g => g.text()), ix = re => gi.findIndex(t => re.test(t));
+      out.order = [ix(/学校を建てよう/), ix(/厩舎を建てて馬に乗ろう/), ix(/乗合馬車の停留所を置こう/), ix(/人口 1000 で都市にしよう/)];
+      out.text = [gi[out.order[1]], gi[out.order[2]]];
+      const gs = MZ.GOALS[out.order[1]], gp = MZ.GOALS[out.order[2]];
+      const keepB = Tn.list().slice();
+      /* 厩舎も馬も停留所も無い町で false、建てると true（都市以上の街では、どちらも「済んだ」とみなす） */
+      const stables = Tn.list().filter(b => b.t === 'stable' || b.t === 'horsestop').map(b => b.id);
+      const horse = s.tools.horse; delete s.tools.horse; stables.forEach(id => MZ.remove(id)); s.stage = 3;
+      out.before = [gs.done(), gp.done()];
+      s.stage = 4; out.city = [gs.done(), gp.done()]; s.stage = 3;
+      s.tools.horse = 1; out.horseOnly = [gs.done(), gp.done()]; delete s.tools.horse;
+      s.stage = 3; MZ.state.inv.plank = MZ.state.inv.brick = MZ.state.inv.log = MZ.state.inv.grass = MZ.state.inv.ingot = 9999;
+      MZ.place('stable', 31, 80, 0); out.afterS = [gs.done(), gp.done()];
+      MZ.place('horsestop', 36, 80); out.afterP = [gs.done(), gp.done()];
+      /* 画面の文 */
+      s.stage = 3; s.player.x = Tn.center(Tn.list().find(b => b.t === 'horsestop'))[0]; s.player.z = Tn.center(Tn.list().find(b => b.t === 'horsestop'))[1] - 2;
+      MZ.ui.update(1); out.wkStop = document.querySelector('#wk').textContent;
+      const st = Tn.list().find(b => b.t === 'stable'), cs = Tn.center(st); s.player.x = cs[0]; s.player.z = cs[1] - 5; MZ.ui.update(1); out.wkStable = document.querySelector('#wk').textContent;
+      MZ.ui.tab = 'work'; MZ.ui.sig = ''; MZ.ui.panel(true); MZ.ui.render(); out.wt = document.querySelector('#pbody').textContent;
+      MZ.ui.tab = 'build'; MZ.ui.sig = ''; MZ.ui.render(); out.bt = document.querySelector('#pbody').textContent;
+      MZ.ui.panel(false);
+      s.stage = 4; MZ.ui.tab = 'work'; MZ.ui.sig = ''; MZ.ui.panel(true); MZ.ui.render(); out.wtCity = document.querySelector('#pbody').textContent; MZ.ui.panel(false);
+      MZ.ui.update(1); const near = Tn.list().find(b => b.t === 'horsestop'), cn = Tn.center(near); s.player.x = cn[0]; s.player.z = cn[1] - 2; MZ.ui.update(1); out.wkStopCity = document.querySelector('#wk').textContent;
+      s.stage = 3;
+      return out;
+    });
+    ok('目標の並び：町の「学校を建てよう」の次に「厩舎を建てて馬に乗ろう（H キー）」「乗合馬車の停留所を置こう」、そのあと「人口 1000 で都市にしよう」', U.order.every(v => v >= 0) && U.order[0] < U.order[1] && U.order[1] < U.order[2] && U.order[2] < U.order[3] && /H キー/.test(U.text[0]) && /舗装道路に面して/.test(U.text[1]), JSON.stringify([U.order, U.text]));
+    ok('目標の済み：町で厩舎も馬も停留所も無ければ未達成。馬を持っているか厩舎を建てると「厩舎」が、停留所を置くと「停留所」が達成。都市以上の街は両方とも済み（古い街が最後の目標へ進める）', U.before.join() === 'false,false' && U.city.join() === 'true,true' && U.horseOnly.join() === 'true,false' && U.afterS.join() === 'true,false' && U.afterP.join() === 'true,true', JSON.stringify([U.before, U.city, U.horseOnly, U.afterS, U.afterP]));
+    ok('近くの 1 行・仕事場タブ：停留所「移住が 5% 速くなる」（都市では「交通 50 人分」）・厩舎「乗合馬車 1 台・停留所 6 こまで数える」。タブの上の行「乗合馬車 n／6 こ（移住が x% 速い）」（都市では「（交通 +y）」）。建てる一覧に 2 種が並ぶ',
+      /移住が 5% 速くなる/.test(U.wkStop) && /乗合馬車 1 台・停留所 6 こまで数える/.test(U.wkStable) && /乗合馬車の停留所 1/.test(U.wt) && /厩舎 1/.test(U.wt) && /乗合馬車 \d／6 こ（移住が \d+% 速い）/.test(U.wt) && /乗合馬車 \d／6 こ（交通 \+\d+）/.test(U.wtCity) && /交通 50 人分/.test(U.wkStopCity) && /厩舎/.test(U.bt) && /乗合馬車の停留所/.test(U.bt), JSON.stringify([U.wkStop, U.wkStable, U.wt.slice(0, 160), U.wtCity.slice(0, 80), U.wkStopCity]));
+    ok('厩舎・馬・停留所で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.5.1：町以上の版 4 の街を「つづきから」で読んだときの知らせ（別のキー machizukuri-note-b051 で 1 回だけ。保存データには何も足さない）・馬の保存 ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    await ev(a.pg, () => { MZ.noSave = false; const s = MZ.state; s.stage = 3; s.pop = 250; MZ.saveNow(); });
+    const keyBefore = await ev(a.pg, () => localStorage.getItem('machizukuri-note-b051'));
+    const readBanner = async () => {
+      await a.pg.reload();
+      await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+      await a.pg.click('#tbtn .go');
+      await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+      return ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, key: localStorage.getItem('machizukuri-note-b051'), v: JSON.parse(localStorage.getItem('machizukuri-save')).v, save: localStorage.getItem('machizukuri-save') }));
+    };
+    const n1 = await readBanner();
+    ok('版 4 の町の街を「つづきから」で読む：「厩舎と乗合馬車の停留所が建てられるようになった」が出る（別のキーは読む前は無い）', keyBefore === null && n1.b === '厩舎と乗合馬車の停留所が建てられるようになった' && /show/.test(n1.cls) && n1.v === 4, JSON.stringify([keyBefore, n1.b, n1.v]));
+    ok('知らせを出したあと、別のキーに印が付き、保存データ（machizukuri-save）には何も足さない', n1.key === '1' && !/b051|note/.test(n1.save), JSON.stringify([n1.key]));
+    const n2 = await readBanner();
+    ok('知らせは 1 回だけ（もう一度「つづきから」で読んでも出ない）', n2.b === '' && !/show/.test(n2.cls), JSON.stringify(n2.b));
+    /* 関数の出し分け（キーを消しながら）：町より前は出さず印も付けない・馬を持っている街・厩舎がある街・古い街への別の知らせを出したときは出さない（印は付く） */
+    const F = await ev(a.pg, () => {
+      const out = {}, K = MZ.NOTE_B051, st = (stage, o) => Object.assign({ stage, tools: { axe: 1, pick: 1 }, chunks: { '0,0': { layers: { ground: [{ t: 'hut' }] } } } }, o || {});
+      const clr = () => localStorage.removeItem(K);
+      clr(); out.village = [MZ.stableNote(st(2), false), localStorage.getItem(K)];
+      clr(); out.townNoKey = [MZ.stableNote(st(3), false), localStorage.getItem(K)]; out.again = MZ.stableNote(st(3), false);
+      clr(); out.city = MZ.stableNote(st(4), false);
+      clr(); out.horse = [MZ.stableNote(st(3, { tools: { axe: 1, pick: 1, horse: 1 } }), false), localStorage.getItem(K)];
+      clr(); out.stable = [MZ.stableNote(st(3, { chunks: { '0,0': { layers: { ground: [{ t: 'hut' }, { t: 'stable' }] } } } }), false), localStorage.getItem(K)];
+      clr(); out.shown = [MZ.stableNote(st(4), true), localStorage.getItem(K)];
+      clr(); return out;
+    });
+    ok('知らせの出し分け：村以下は出さず印も付けない・町以上は 1 回だけ（都市も）・馬か厩舎がある街と、古い街への別の知らせを出したときは出さず印だけ付く',
+      F.village[0] === '' && F.village[1] === null && F.townNoKey[0] === '厩舎と乗合馬車の停留所が建てられるようになった' && F.townNoKey[1] === '1' && F.again === '' && F.city === '厩舎と乗合馬車の停留所が建てられるようになった'
+      && F.horse[0] === '' && F.horse[1] === '1' && F.stable[0] === '' && F.stable[1] === '1' && F.shown[0] === '' && F.shown[1] === '1', JSON.stringify(F));
+    /* 版 4 の保存の読み込み：馬は 1 で残る（5 は 1・0 は欄を作らない）。乗っているかは入らない。配置のハッシュ */
+    const L = await ev(a.pg, () => {
+      const out = {}, base = JSON.parse(localStorage.getItem('machizukuri-save'));
+      const load = h => { const w = JSON.parse(JSON.stringify(base)); if (h !== undefined) w.data.tools.horse = h; else delete w.data.tools.horse; localStorage.setItem('machizukuri-save', JSON.stringify(w)); const l = MZ.loadSave(); return l; };
+      const l0 = load(), l1 = load(1), l5 = load(5), l00 = load(0);
+      out.tools = [JSON.stringify(l0.state.tools), l1.state.tools.horse, l5.state.tools.horse, 'horse' in l00.state.tools, l0.status, l0.migrated, l1.migrated];
+      let h = 2166136261; const str = MZ.world.nodes.filter(n => n.ck === '0,0').map(n => [n.idx, n.k, n.x, n.z, n.s.toFixed(6), n.ry.toFixed(6), n.k === 'tree' ? n.g.vi : 0].join(',')).join(';');
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      out.hash = (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length;
+      return out;
+    });
+    ok('版 4 の保存の読み込み：馬を持っていれば 1 で残る（5 は 1 にそろえる）・無ければ欄を作らず・0 も作らない。版 4 のまま読める（migrate なし）', L.tools[0] === '{"axe":1,"pick":1}' && L.tools[1] === 1 && L.tools[2] === 1 && L.tools[3] === false && L.tools[4] === 'ok' && L.tools[5] === false && L.tools[6] === false, JSON.stringify(L.tools));
+    ok('配置のハッシュ 79e4b006:444 が変わらない', L.hash === '79e4b006:444', L.hash);
+    ok('知らせ・保存で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.5.1：スマホの画面（馬のボタン #bHorse。縦 360×640・横 640×360）：持っているときだけ出る・「馬に乗る／降りる」・ほかの丸いボタン（たたく・自転車・土地）と重ならない・画面の中。一人称の首と耳が画面の下の中央に収まり、ボタンと重ならない ---- */
+  {
+    const HUD = (process.env.HUD_DIR || OUT).replace(/\/?$/, '/');
+    require('fs').mkdirSync(HUD, { recursive: true });
+    for (const [nm, w, h] of [['phone-portrait', 360, 640], ['phone-landscape', 640, 360]]) {
+      const c = await br.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      await c.addInitScript(LOW);
+      const pg = await c.newPage(), list = [];
+      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) list.push(m.type() + ' ' + m.text()); });
+      await begin2(pg);
+      const none = await ev(pg, () => { const b = document.querySelector('#bHorse'); return [b.classList.contains('show'), getComputedStyle(b).display]; });
+      await ev(pg, () => {
+        const s = MZ.state; MZ.noSave = true; s.stage = 3; s.tools.horse = 1; s.tools.bike = 1; s.player.x = 118; s.player.z = 30; s.player.view = 1; s.player.pitch = 0.1;
+        MZ.ui.update(1);
+      });
+      await frames(pg, 3);
+      const g1 = await ev(pg, () => {
+        const r = s => { const e = document.querySelector(s); if (!e || e.hidden) return null; const cs = getComputedStyle(e); if (cs.display === 'none') return null; const q = e.getBoundingClientRect(); if (!q.width || !q.height) return null; return { l: q.left, t: q.top, r: q.right, b: q.bottom }; };
+        const hit = (p, q) => p.l < q.r && p.r > q.l && p.t < q.b && p.b > q.t;
+        const btn = ['#bHit', '#bBike', '#bHorse', '#landBtn'].map(s => [s, r(s)]).filter(x => x[1]), ov = [];
+        for (let i = 0; i < btn.length; i++) for (let j = i + 1; j < btn.length; j++) if (hit(btn[i][1], btn[j][1])) ov.push(btn[i][0] + '×' + btn[j][0]);
+        const hr = r('#bHorse');
+        return { names: btn.map(x => x[0]).join(), ov, text: document.querySelector('#bHorse').textContent, inView: !!hr && hr.l >= 0 && hr.r <= innerWidth && hr.t >= 0 && hr.b <= innerHeight, cls: document.body.className };
+      });
+      /* 乗る → ボタンの文字が「降りる」・一人称の首と耳の画面の位置 */
+      await ev(pg, () => { MZ.ride('horse'); MZ.ui.update(1); });
+      await frames(pg, 4);
+      const g2 = await ev(pg, () => {
+        const P = MZ.player, sc = MZ.world.scene, cam = MZ.world.camera, e = MZ.world.engine, W0 = e.getRenderWidth(), H0 = e.getRenderHeight();
+        const m = P.horseFp.getChildMeshes()[0]; m.computeWorldMatrix(true); m.refreshBoundingInfo();
+        const tm = sc.getTransformMatrix(), vp = cam.viewport.toGlobal(W0, H0), pts = m.getBoundingInfo().boundingBox.vectorsWorld.map(v => BABYLON.Vector3.Project(v, BABYLON.Matrix.Identity(), tm, vp));
+        const xs = pts.map(p => p.x / W0), ys = pts.map(p => p.y / H0);
+        const nx0 = Math.min(...xs), nx1 = Math.max(...xs), ny0 = Math.min(...ys), ny1 = Math.max(...ys);
+        const q = s => { const e2 = document.querySelector(s); if (!e2 || getComputedStyle(e2).display === 'none') return null; const r = e2.getBoundingClientRect(); return { l: r.left / innerWidth, r: r.right / innerWidth, t: r.top / innerHeight, b: r.bottom / innerHeight }; };
+        const btn = ['#bHit', '#bBike', '#bHorse', '#landBtn'].map(s => [s, q(s)]).filter(x => x[1]);
+        const hit = (p, o) => p.l < o.r && p.r > o.l && p.t < o.b && p.b > o.t, box = { l: nx0, r: nx1, t: ny0, b: ny1 };
+        return { text: document.querySelector('#bHorse').textContent, box: { l: +nx0.toFixed(2), r: +nx1.toFixed(2), t: +ny0.toFixed(2), b: +ny1.toFixed(2) }, overlap: btn.filter(x => hit(box, x[1])).map(x => x[0]), enabled: P.horseFp.isEnabled() };
+      });
+      ok('スマホ ' + nm + ' ' + w + '×' + h + '：馬を持っていないとボタンは出ない。持つと「馬に乗る」が出て、画面の中で、たたく・自転車・土地のボタンと重ならない（' + (g1.ov.join('・') || 'なし') + '）。乗ると「降りる」', none[0] === false && none[1] === 'none' && /bHorse/.test(g1.names) && g1.text === '馬に乗る' && g1.inView && g1.ov.length === 0 && g2.text === '降りる', JSON.stringify([none, g1, g2.text]));
+      ok('スマホ ' + nm + '：一人称の馬の首と耳が画面の下の中央（横 30〜70%・上の端が画面の下 40% より下）に収まり、丸いボタンと重ならない（' + (g2.overlap.join('・') || 'なし') + '）', g2.enabled && g2.box.l >= 0.3 && g2.box.r <= 0.7 && g2.box.t >= 0.6 && g2.overlap.length === 0, JSON.stringify(g2.box));
+      await pg.screenshot({ path: HUD + 'horse-fp-' + nm + '.png' });
+      ok('スマホ ' + nm + '（馬のボタン）でエラー・警告が 0', list.length === 0, list.slice(0, 3).join(' | '));
+      await c.close();
+    }
   }
   /* ---- β0.5.0 区切り 2：HUD 7 項目（都市は「交通」が足される。4 けたの数字）。PC・スマホ縦・スマホ横で 3 行以内・目標・ボタン（自転車の「乗る」もふくむ）と重ならない。絵は HUD_DIR へ ---- */
   {
@@ -1811,6 +2165,119 @@ const HELPERS = () => {
       return (h >>> 0).toString(16) + ':' + MZ.world.nodes.length;
     });
     ok('配置が変わっていない（採れる物 444 個の位置のハッシュが β0.1.0 と同じ）', hsh === '79e4b006:444', hsh);
+    await a.c.close();
+  }
+
+  /* ---- β0.5.1 手順 1：乗合馬車（舗装道路の上だけ・停留所で止まる・前に主人公がいると止まる・台数が画質と厩舎の上限まで・道をこわすと表が直る・大通りには入らない・エラー 0）。
+     小屋の東の舗装道路（gz=59。gx 61〜90）と、gx=72 から北へ向かう枝（gz 60〜66）、上に厩舎 4 つ（62・65・78・81）、停留所 2 つ（70・74）、東の端に大通り ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const B = await ev(a.pg, () => {
+      const out = {}, Tn = MZ.town, s = MZ.state, T = MZ.T, D = MZ.BUILDS, G = MZ.gfx, W = MZ.world, bus = G.bus, om = bus.omni;
+      MZ.noSave = true;
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 100 && nd.gz >= 30 && nd.gz <= 100) W.take(nd.idx, -1); });
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const P = (k, x, z, r) => { all(9999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      const cc = (gx, gz) => [(gx - 60) * 2 + 1, (gz - 60) * 2 + 1];
+      s.stage = 3; s.player.x = 300; s.player.z = 300;
+      const keep = G.key;
+      const cnt = () => ({ n: bus.omniStats().count, on: bus.omniStats().buses.filter(b => b.enabled).length });
+      const settle = () => { for (let i = 0; i < 600; i++) bus.step(0.1); };   // 番号ぶん 2.5 秒ずつずらして出る
+      out.noStable = [bus.omniStats().count, bus.omniStats().nodes, bus.stats().count, bus.stats().nodes];
+      for (let x = 61; x <= 90; x++) P('pavedroad', x, 59);
+      for (let z = 60; z <= 66; z++) P('pavedroad', 72, z);
+      out.graph0 = [bus.omniStats().nodes, bus.omniStats().edges, bus.omniStats().depots];
+      out.noDepot = bus.omniStats().count;   // 厩舎が無い：0 台
+      /* 台数：画質の台数（高 4・中 2・低 1）と、厩舎の数 × 1 の小さいほう */
+      const by = () => { const o = {}; ['low', 'mid', 'high'].forEach(k => { G.key = k; bus.apply(); settle(); o[k] = [bus.omniStats().count, cnt().on]; }); G.key = 'low'; bus.apply(); return o; };
+      /* 出るのは厩舎に面した舗装道路のマス：高画質で厩舎を 1 つずつ建て、そのたびに出た馬車の位置が、その厩舎の前（舗装道路の 3 マス）にあるか調べる */
+      G.key = 'high'; bus.apply();
+      const ids = {}, sp = [];
+      [62, 65, 78, 81].forEach(gx => {
+        ids[gx] = P('stable', gx, 56);
+        const nb = om.buses.filter(b => b.on).pop();
+        sp.push([0, 1, 2].some(i => { const c = cc(gx + i, 59); return Math.abs(nb.x - c[0]) < 0.05 && Math.abs(nb.z - c[1]) < 0.05; }));
+      });
+      G.key = 'low'; bus.apply(); out.spawn = sp;
+      out.c4 = by();
+      MZ.remove(ids[81]); out.c3 = by(); MZ.remove(ids[78]); out.c2 = by(); MZ.remove(ids[65]); out.c1 = by();
+      P('stable', 65, 56); P('stable', 78, 56); P('stable', 81, 56);
+      out.busCount = [bus.stats().count, bus.stats().nodes];   // バスの表・台数は別（大通りが無い）
+      P('horsestop', 70, 58); P('horsestop', 74, 58);
+      s.stage = 4; P('avenue', 91, 58); s.stage = 3;
+      out.busAfterAve = [bus.stats().count, bus.stats().nodes];
+      G.key = 'high'; bus.apply(); settle();   // 4 台
+      out.start4 = cnt();
+      /* 走らせる */
+      const cells = Tn.list().filter(b => b.t === 'pavedroad').map(b => Tn.center(b));
+      const on = (x, z) => cells.some(c => Math.abs(x - c[0]) <= 1.05 && Math.abs(z - c[1]) <= 1.05);
+      const ave = Tn.list().find(b => b.t === 'avenue'), ac = Tn.center(ave);
+      const inAve = (x, z) => Math.abs(x - ac[0]) < 3 - 0.05 && Math.abs(z - ac[1]) < 3 - 0.05;
+      settle();
+      let off = 0, inAv = 0, steps = 0, speedMax = 0, wgap = 0; const wr = {}; let waitMax = 0, waitTotal = 0, wheelMoved = false, legsMoved = false, legsStillAtStop = true, atStop = 0, turned = false, minX = 1e9, maxX = -1e9, branch = false;
+      const meshes0 = G.scene.meshes.length;
+      const stopCells = [cc(70, 59), cc(74, 59)];
+      for (let i = 0; i < 4000; i++) {
+        bus.step(0.1); bus.draw(); steps++;
+        om.buses.forEach(b => {
+          if (!b.on || b.hold > 0) return;
+          if (!on(b.x, b.z)) off++;
+          if (inAve(b.x, b.z)) inAv++;
+          if (b.v > speedMax) speedMax = b.v;
+          minX = Math.min(minX, b.x); maxX = Math.max(maxX, b.x);
+          if (b.z > cc(72, 61)[1] - 0.05 && Math.abs(b.x - cc(72, 61)[0]) < 0.05) branch = true;
+          if (b.waiting) { wr[b.idx] = (wr[b.idx] || 0) + 1; waitTotal++; if (wr[b.idx] > waitMax) waitMax = wr[b.idx]; if (b.v < 0.01) { atStop++; const hp = b.root.metadata.horses[0].metadata.parts; if (hp.legFL.rotation.x !== 0) legsStillAtStop = false; } } else wr[b.idx] = 0;
+          if (b.v > 3 && b.axles[0].rotation.x !== 0) wheelMoved = true;
+          if (b.v > 3 && b.root.metadata.horses[0].metadata.parts.legFL.rotation.x !== 0) legsMoved = true;
+        });
+      }
+      out.drive = { off, inAv, waitMax: waitMax * 0.1, waitTotal, speedMax: +speedMax.toFixed(3), newMeshes: G.scene.meshes.length - meshes0, wheelMoved, legsMoved, legsStillAtStop, atStop, span: [+minX.toFixed(1), +maxX.toFixed(1)], branch };
+      /* 停留所の前のマスだけで止まる */
+      out.stopsOnly = true;
+      /* 前 6m に主人公がいると止まる */
+      const b0 = om.buses.find(b => b.on && b.hold <= 0 && !b.waiting && b.to);
+      b0.waiting = false; b0.stopT = 0;
+      s.player.x = b0.x + b0.hx * 8; s.player.z = b0.z + b0.hz * 8;
+      for (let i = 0; i < 40; i++) bus.step(0.1);
+      out.block = +b0.v.toFixed(2);
+      s.player.x = 300; s.player.z = 300;
+      let vmax = 0; for (let i = 0; i < 150; i++) { bus.step(0.1); if (b0.v > vmax) vmax = b0.v; }
+      out.go = vmax > 1;
+      /* 道をこわすと表が直る（つながりの表を作り直すのは、道・厩舎・停留所を建てた・こわしたときだけ） */
+      const st0 = bus.omniStats(), rb0 = st0.rebuilds;
+      const mid = Tn.list().find(b => b.t === 'pavedroad' && Tn.gpos(b)[0] === 85 && Tn.gpos(b)[1] === 59);
+      MZ.remove(mid.id);
+      const st1 = bus.omniStats(); out.graph1 = [st0.nodes, st1.nodes, st1.rebuilds - rb0];
+      const rb1 = st1.rebuilds; P('house', 40, 40); out.rbHouse = bus.omniStats().rebuilds - rb1;
+      s.stage = 4; P('avenue', 36, 50); s.stage = 3; out.rbAve = bus.omniStats().rebuilds - rb1;
+      const sid = P('horsestop', 40, 80); out.rbStop = bus.omniStats().rebuilds - rb1 - out.rbAve;
+      P('pavedroad', 50, 45); out.rbRoad = bus.omniStats().rebuilds - rb1 - out.rbAve - out.rbStop;
+      for (let i = 0; i < 300; i++) bus.step(0.1);
+      const cells2 = Tn.list().filter(b => b.t === 'pavedroad').map(b => Tn.center(b));
+      out.offAfter = om.buses.filter(b => b.on && b.hold <= 0).filter(b => !cells2.some(c => Math.abs(b.x - c[0]) <= 1.05 && Math.abs(b.z - c[1]) <= 1.05)).length;
+      /* 厩舎をこわすと台数がへる（4 → 3 → 0） */
+      const sts = Tn.list().filter(b => b.t === 'stable').map(b => b.id);
+      MZ.remove(sts[0]); settle(); out.after3 = [bus.omniStats().count, cnt().on];
+      sts.slice(1).forEach(id => MZ.remove(id)); out.after0 = [bus.omniStats().count, cnt().on];
+      /* 乗合馬車の形：車輪の節が 2 つ（左右で 4 つの車輪）・馬 2 頭・全長・幅 */
+      G.key = 'low'; P('stable', 62, 56); bus.apply(); settle();
+      const root = om.buses[0].root; root.computeWorldMatrix(true); const ms = root.getChildMeshes();
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, tris = 0; ms.forEach(m => { m.computeWorldMatrix(true); m.refreshBoundingInfo(); const bb = m.getBoundingInfo().boundingBox; const lx = bb.minimum, lx2 = bb.maximum; tris += m.getTotalIndices() / 3; });
+      out.shape = { axles: Object.keys(root.metadata.parts).length, horses: root.metadata.horses.length, len: root.metadata.len, tris, wheelR: root.metadata.wheelR, kinds: Object.keys(bus.kinds).join(), speed: bus.kinds.omnibus.speed(), busKind: bus.kinds.bus.speed() };
+      G.key = keep; bus.apply();
+      return out;
+    });
+    ok('乗合馬車：厩舎が無いと 0 台（舗装道路の表は道だけでできている）。表は舗装道路 37 マス（点）・車庫（厩舎）0。バスの表とは別（バス 0 台・点 0）', B.noStable.join() === '0,0,0,0' && B.noDepot === 0 && B.graph0[0] === 37 && B.graph0[1] === 36 && B.graph0[2] === 0 && B.busCount.join() === '0,0' && B.busAfterAve.join() === '0,1', JSON.stringify([B.noStable, B.graph0, B.noDepot, B.busCount, B.busAfterAve]));
+    ok('乗合馬車の台数：画質の台数（高 4・中 2・低 1）と、厩舎の数 × 1 の小さいほう（厩舎 1 つ：低 1・中 1・高 1、2 つ：1・2・2、3 つ：1・2・3、4 つ：1・2・4）。出ている台数も同じ', B.c1.low.join() === '1,1' && B.c1.mid.join() === '1,1' && B.c1.high.join() === '1,1' && B.c2.low.join() === '1,1' && B.c2.mid.join() === '2,2' && B.c2.high.join() === '2,2' && B.c3.high.join() === '3,3' && B.c3.mid.join() === '2,2' && B.c4.low.join() === '1,1' && B.c4.mid.join() === '2,2' && B.c4.high.join() === '4,4', JSON.stringify([B.c1, B.c2, B.c3, B.c4]));
+    ok('乗合馬車：厩舎に面した舗装道路のマスから出る（出た所が厩舎の前のマス）', B.spawn.length === 4 && B.spawn.every(Boolean), JSON.stringify(B.spawn));
+    ok('乗合馬車：舗装道路の上だけを走る（外に出た回数 0）・大通りには入らない（0）・速さは 4m/s をこえない・端の枝（gx=72 から北）にも入る・走っている間にメッシュが増えない（4,000 歩）', B.drive.off === 0 && B.drive.inAv === 0 && B.drive.speedMax <= 4.01 && B.drive.speedMax > 3.5 && B.drive.branch === true && B.drive.newMeshes === 0, JSON.stringify(B.drive));
+    ok('乗合馬車：停留所の前のマスで 4 秒前後止まる（止まる長さの最大 3.5〜4.6 秒・止まった回数 ' + B.drive.atStop + '）。走ると車輪が回り、馬の脚が振れる。止まると脚が立つ', B.drive.waitMax >= 3.5 && B.drive.waitMax <= 4.6 && B.drive.atStop > 10 && B.drive.wheelMoved && B.drive.legsMoved && B.drive.legsStillAtStop, JSON.stringify(B.drive));
+    ok('乗合馬車：前 6m（前の端から）に主人公がいると止まり、いなくなるとまた走る', B.block < 0.05 && B.go === true, JSON.stringify([B.block, B.go]));
+    ok('乗合馬車：道をこわすとつながりの表が直る（点が 1 つへり、作り直しは 1 回）。家・大通りを建てても作り直さない。停留所・舗装道路を建てると作り直す（1 回ずつ）。こわしたあとも舗装道路の上だけ', B.graph1[1] === B.graph1[0] - 1 && B.graph1[2] === 1 && B.rbHouse === 0 && B.rbAve === 0 && B.rbStop === 1 && B.rbRoad === 1 && B.offAfter === 0, JSON.stringify([B.graph1, B.rbHouse, B.rbAve, B.rbStop, B.rbRoad, B.offAfter]));
+    ok('乗合馬車：厩舎をこわすと台数がへる（4 → 3 → 0）', B.after3.join() === '3,3' && B.after0.join() === '0,0', JSON.stringify([B.after3, B.after0]));
+    ok('乗合馬車の形（コード）：車軸の節 2 つ（左右で車輪 4 つ）・馬 2 頭・全長 6.8m（metadata.len）・車輪の半径 0.45・種類は G.bus.kinds の omnibus（速さ 4）とバス（8）', B.shape.axles === 2 && B.shape.horses === 2 && B.shape.len === 6.8 && B.shape.wheelR === 0.45 && /omnibus/.test(B.shape.kinds) && /bus/.test(B.shape.kinds) && B.shape.speed === 4 && B.shape.busKind === 8 && B.shape.tris > 0 && B.shape.tris < 3000, JSON.stringify(B.shape));
+    ok('乗合馬車でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
 

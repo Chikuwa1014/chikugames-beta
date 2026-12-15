@@ -5,15 +5,24 @@
      前 T.busGap m に主人公がいると止まる。主人公・住民とはぶつからない（通りぬける）。前に同じ向きのバスがいると、そのうしろで止まる。
    - バスの姿（β0.5.0 区切り 5）：GLB（b_bus・_far・_xfar。looks.js の vehicle）の近く用・遠く用・最遠を、バスごとに先に作らず必要になったときだけ作って切りかえる（0.5 秒に 1 回、主人公からの距離で）。GLB が無い・読めないときはコードの形。
    - 描く台数は min(画質の Q.buses（高 8・中 4・低 1）, 車庫の数 × buses)。バスの形は毎フレーム作らず、台数ぶんの入れ物を使い回す（有効・無効だけ切りかえる）。車輪（車軸の節）を回す。
-   - 乗り物の種類は G.bus.kinds に登録する（今は bus だけ。次の版の乗合馬車は、同じ形で足す）：make() は根（TransformNode。前が +z、metadata.parts に車軸の節 axle…、metadata.len と wheelR）、speed() は m/s、len は全長。 */
+   - 乗合馬車（β0.5.1。kinds.omnibus）：舗装道路（paved で wide でない道＝舗装道路 1 マス）のマスを点、となりのマスを辺にした表（rebuildOmni。道・厩舎・停留所を建てた・こわしたときだけ）。
+     厩舎（horse の欄）に面した舗装道路のマスから出て、T.omniSpeed m/s で、マスの中心から中心へ（車線は中心）。停留所（horseStop の欄）の前のマスで T.omniStop 秒止まる。台数は min(画質の Q.omnis（高 4・中 2・低 1）, 厩舎の数 × omni)。
+     バスとは別の「組」（fleet）で数える。バス用の関数をそのまま使い回す（組を引数に取る）。
+   - 乗り物の種類は G.bus.kinds に登録する（bus・omnibus）：make() は根（TransformNode。前が +z、metadata.parts に車軸の節 axle…、metadata.len と wheelR）、speed() は m/s、len は全長。 */
 (function () {
   const MZ = window.MZ, B = BABYLON, G = MZ.gfx, T = MZ.T, C = T.cell;
-  const S = { nodes: [], byId: {}, depots: [], buses: [], count: 0, kind: 'bus', rebuilds: 0, acc: 0, lodAcc: 9 };
+  const mkFleet = kind => ({ nodes: [], byId: {}, depots: [], buses: [], count: 0, kind, rebuilds: 0, acc: 0, lodAcc: 9 });
+  const S = mkFleet('bus'), O = mkFleet('omnibus');   // 組：バス（大通り）と乗合馬車（舗装道路）。S は今までどおり（試験が G.bus.state で見る）
+  const FLEETS = [S, O];
+  /* 組ごとの決まり：lane＝車線（部品の中心からの m）、stopSec＝停留所で止まる秒、q＝画質の表の台数の欄 */
+  const lane = F => F === O ? 0 : T.busLane, stopSec = F => F === O ? T.omniStop : T.busStop;
+  const qCount = (q, F) => F === O ? (q.omnis || 0) : (q.buses || 0);
 
   /* 乗り物の種類（差しかえられる形）。make：根を作る、speed：速さ m/s、len：全長（前に主人公がいるかの測りに使う） */
   /* GLB のバスは幅 2.9m ほどで、大通りの車線（片側 2.25m）と歩道の縁にかかるので、横（x）だけ T.busWidth（2.5m）に縮める（車輪の回る向きは x 軸なので、縮めてもそのまま回る）。
      make(level)：level は 'near'|'far'|'xfar'|''（読めている GLB の姿。'' はコードの形）。len：GLB のバスの全長（コードの形は 8m。前の人・バスとの間の測りは長いほうに合わせる） */
   const kinds = {
+    omnibus: { make: () => MZ.models.omnibus(), level: () => '', speed: () => T.omniSpeed, len: 7.0, anim: (r, v, ph, t) => { const hs = r.metadata.horses; for (let i = 0; i < hs.length; i++) MZ.horsePose(hs[i], ph + i * 0.7, v, t + i * 1.9); } },
     bus: { make: lv => { const r = lv && G.looks.vehicle('bus', lv); if (r) { const w = r.metadata.width; if (w > T.busWidth) r.scaling.x = T.busWidth / w; return r; } return MZ.models.bus(); }, level: want => G.looks.vehicleLevel('bus', want), speed: () => T.busSpeed, len: 10.0 }
   };
   /* 近く用で描くのは、主人公に近い NEAR_N 台だけ。ほかは遠く用、xfarDist m（高・中 45m）より先は最遠。低はいつも最遠。 */
@@ -26,28 +35,29 @@
     return (h >>> 0) / 4294967296;
   }
 
-  /* ---------- 大通りのつながりの表 ---------- */
-  function rebuild() {
+  /* ---------- つながりの表 ---------- */
+  /* F の表を作る。isNode(建物の表)：点にする部品、stopOf(建物の表)：その前の部品で止まる建物、depotOf(建物の表)：出る所になる建物（出せる台数を返す）。道を建てた・こわしたときだけ呼ぶ */
+  function build(F, isNode, stopOf, depotOf) {
     if (!MZ.state || !MZ.town || !MZ.town.list) return;
     const Tn = MZ.town, W = MZ.world, D = MZ.BUILDS, list = Tn.list();
-    S.rebuilds++;
-    const oldIds = {}; S.buses.forEach(b => { oldIds[b.idx] = b; });
+    F.rebuilds++;
+    const oldIds = {}; F.buses.forEach(b => { oldIds[b.idx] = b; });
     const nodes = [], byId = {};
     list.forEach(b => {
-      if (!D[b.t].wide) return;
+      if (!isNode(D[b.t])) return;
       const c = Tn.center(b), g = Tn.gpos(b), n = { id: b.id, x: c[0], z: c[1], g, w: D[b.t].w, nb: [], stop: false };
       nodes.push(n); byId[b.id] = n;
     });
-    /* 辺：4 つの辺のすぐ外のマスのうち、2 マス以上が同じ大通りなら、その部品とつながる（中心から中心へ走れる所だけ） */
+    /* 辺：4 つの辺のすぐ外のマスのうち、2 マス以上（1 マス幅の部品どうしは 1 マス）が同じ部品なら、その部品とつながる（中心から中心へ走れる所だけ） */
     const ownerAt = (gx, gz) => { const ci = MZ.ci(gx, gz); return ci < 0 ? 0 : W.owner[ci]; };
     nodes.forEach(n => {
       const cnt = {};
       for (let k = 0; k < n.w; k++) {
         [ownerAt(n.g[0] + n.w, n.g[1] + k), ownerAt(n.g[0] - 1, n.g[1] + k), ownerAt(n.g[0] + k, n.g[1] + n.w), ownerAt(n.g[0] + k, n.g[1] - 1)].forEach(id => { if (id && byId[id] && id !== n.id) cnt[id] = (cnt[id] || 0) + 1; });
       }
-      Object.keys(cnt).forEach(id => { const m = byId[id]; if (cnt[id] >= 2 && n.nb.indexOf(m) < 0) { n.nb.push(m); if (m.nb.indexOf(n) < 0) m.nb.push(n); } });
+      Object.keys(cnt).forEach(id => { const m = byId[id]; if (cnt[id] >= Math.min(2, n.w, m.w) && n.nb.indexOf(m) < 0) { n.nb.push(m); if (m.nb.indexOf(n) < 0) m.nb.push(n); } });
     });
-    /* 建物（b）のまわり 1 マスにある大通りの部品 */
+    /* 建物（b）のまわり 1 マスにある部品 */
     const ringNodes = b => {
       const w = D[b.t].w, g = Tn.gpos(b), out = [];
       for (let gz = g[1] - 1; gz <= g[1] + w; gz++) for (let gx = g[0] - 1; gx <= g[0] + w; gx++) {
@@ -61,46 +71,50 @@
     const depots = [];
     list.forEach(b => {
       const d = D[b.t];
-      if (d.transit) ringNodes(b).forEach(n => { n.stop = true; });
-      if (d.depot) { const ns = ringNodes(b); depots.push({ id: b.id, nodes: ns, buses: d.buses || 4 }); }
+      if (stopOf(d)) ringNodes(b).forEach(n => { n.stop = true; });
+      const k = depotOf(d);
+      if (k) depots.push({ id: b.id, nodes: ringNodes(b), buses: k });
     });
-    S.nodes = nodes; S.byId = byId; S.depots = depots;
-    setCount(oldIds);
+    F.nodes = nodes; F.byId = byId; F.depots = depots;
+    setCount(F, oldIds);
   }
+  /* 大通りの表（バス）：大通り（wide）の部品、バス停（transit。乗合馬車の停留所 horseStop はのぞく）の前で止まる、車庫（depot） */
+  function rebuild() { build(S, d => d.wide, d => d.transit && !d.horseStop, d => d.depot ? (d.buses || 4) : 0); }
+  /* 舗装道路の表（乗合馬車）：paved で wide でない道の部品、停留所（horseStop）の前で止まる、厩舎（horse。omni 台） */
+  function rebuildOmni() { build(O, d => d.paved && !d.wide, d => d.horseStop, d => d.horse ? (d.omni || 1) : 0); }
 
-  /* 描く台数：画質の Q.buses と、大通りに面した車庫の数 × buses の小さいほう */
-  function wantCount() {
+  /* 描く台数：画質の台数と、道に面した車庫・厩舎の台数の合計の小さいほう */
+  function wantCount(F) {
     const q = G.Q[G.key] || G.Q.low;
-    let cap = 0; S.depots.forEach(d => { if (d.nodes.length) cap += d.buses; });
-    return Math.min(q.buses || 0, cap);
+    let cap = 0; F.depots.forEach(d => { if (d.nodes.length) cap += d.buses; });
+    return Math.min(qCount(q, F), cap);
   }
   /* 台数を合わせる。残せるバス（いまの道の上にまだいる）は残し、残せないバスは車庫に面した部品から出し直す */
-  function setCount(old) {
-    const want = wantCount(), usable = S.depots.filter(d => d.nodes.length);
-    S.count = want;
-    const kind = kinds[S.kind];
-    while (S.buses.length < want) {
-      S.buses.push({ idx: S.buses.length, root: null, rootKey: '', roots: {}, axles: [], wr: 0.5, from: null, to: null, s: 0, v: 0, stopT: 0, waiting: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, hx: 0, hz: 1, n: 0, on: false, dep: 0, ph: 0 });
+  function setCount(F, old) {
+    const want = wantCount(F), usable = F.depots.filter(d => d.nodes.length);
+    F.count = want;
+    while (F.buses.length < want) {
+      F.buses.push({ idx: F.buses.length, root: null, rootKey: '', roots: {}, axles: [], wr: 0.5, from: null, to: null, s: 0, v: 0, stopT: 0, waiting: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, hx: 0, hz: 1, n: 0, on: false, dep: 0, ph: 0, hph: 0 });
     }
-    S.buses.forEach((b, i) => {
+    F.buses.forEach((b, i) => {
       const on = i < want && usable.length > 0;
       if (on) {
         /* いまの道にまだいるか（点が残っていて、いまも線でつながっている）。残っていなければ出し直す */
-        const f = b.from && S.byId[b.from.id], t = b.to && S.byId[b.to.id];
+        const f = b.from && F.byId[b.from.id], t = b.to && F.byId[b.to.id];
         if (f && t && f.nb.indexOf(t) >= 0) { b.from = f; b.to = t; }
-        else spawn(b, usable);
+        else spawn(F, b, usable);
       }
-      if (!b.root) pick(b, 'far');
+      if (!b.root) pick(F, b, 'far');
       if (on !== b.on) { b.on = on; show(b); }
       else if (on && b.hold > 0 && b.root.isEnabled()) show(b);
     });
-    S.lodAcc = 9;
+    F.lodAcc = 9;
   }
   /* 出す・隠す（出ているのは、使っていて、まだ出る時間が来ていない間でないとき） */
   function show(b) { if (b.root) b.root.setEnabled(b.on && !(b.hold > 0)); }
   /* バスの姿を want（'near'|'far'|'xfar'）に切りかえる。読めている姿に下りながら選び（無ければコードの形）、根は 1 度作ったら使い回す */
-  function pick(b, want) {
-    const kind = kinds[S.kind], lv = kind.level ? kind.level(want) : '', key = lv || 'code';
+  function pick(F, b, want) {
+    const kind = kinds[F.kind], lv = kind.level ? kind.level(want) : '', key = lv || 'code';
     if (b.root && b.rootKey === key) return;
     let r = b.roots[key];
     if (!r) { r = b.roots[key] = kind.make(lv); r.setEnabled(false); }
@@ -110,41 +124,44 @@
     show(b);
   }
   /* 主人公からの距離で姿を決める（0.5 秒に 1 回）。近い NEAR_N 台だけ近く用、xfarDist m より先は最遠、低はいつも最遠 */
-  function lodTick() {
+  function lodTick(F) {
+    if (!F) { lodTick(S); lodTick(O); return; }
     const q = G.Q[G.key] || G.Q.low, p = MZ.state && MZ.state.player;
     if (!p) return;
     const xd = q.xfarDist, near = [];
-    S.buses.forEach(b => { if (b.on) { b.d = Math.hypot(b.x - p.x, b.z - p.z); near.push(b); } });
+    F.buses.forEach(b => { if (b.on) { b.d = Math.hypot(b.x - p.x, b.z - p.z); near.push(b); } });
     near.sort((a, c) => a.d - c.d);
-    S.buses.forEach(b => {
+    F.buses.forEach(b => {
       if (!b.on) return;
       let want = 'xfar';
       if (xd) { const lim = xd + (b.rootKey === 'far' || b.rootKey === 'near' ? 3 : 0); if (b.d <= lim) want = q.nearMax > 0 && near.indexOf(b) < NEAR_N ? 'near' : 'far'; }
-      pick(b, want);
+      pick(F, b, want);
     });
   }
   /* GLB が届いた・片づけたとき：作った根を捨てて、姿を選び直す */
   function relook() {
-    S.buses.forEach(b => { Object.keys(b.roots).forEach(k => b.roots[k].dispose(false, false)); b.roots = {}; b.root = null; b.rootKey = ''; b.axles = []; });
-    S.buses.forEach(b => { pick(b, 'far'); });
-    S.lodAcc = 9;
+    FLEETS.forEach(F => {
+      F.buses.forEach(b => { Object.keys(b.roots).forEach(k => b.roots[k].dispose(false, false)); b.roots = {}; b.root = null; b.rootKey = ''; b.axles = []; });
+      F.buses.forEach(b => { pick(F, b, 'far'); });
+      F.lodAcc = 9;
+    });
   }
   /* 車庫（番号は、バスの番号を使える車庫の数で割った余り）に面した部品から、決まった乱数で出す */
-  function spawn(b, usable) {
-    const dp = usable[b.idx % usable.length], cand = dp.nodes.filter(m => !m.stop), pool = cand.length ? cand : dp.nodes, nd = pool[Math.floor(hash3(T.seed, b.idx, 999) * pool.length) % pool.length];   // バス停の前の部品（止まる所）はさける
+  function spawn(F, b, usable) {
+    const dp = usable[b.idx % usable.length], cand = dp.nodes.filter(m => !m.stop), pool = cand.length ? cand : dp.nodes, nd = pool[Math.floor(hash3(T.seed, b.idx, F === O ? 4999 : 999) * pool.length) % pool.length];   // 停留所の前の部品（止まる所）はさける
     b.from = nd; b.to = null; b.prev = null; b.s = 0; b.v = 0; b.stopT = 0; b.waiting = false; b.n = 0; b.dep = b.idx;
     b.hold = b.idx * 2.5; b.wait = 0;   // 同じ所から出るバスが重ならないよう、番号ぶん時間をずらして出す（出る所があくまで待つ）
-    chooseNext(b, nd, null);
+    chooseNext(F, b, nd, null);
     b.x = nd.x; b.z = nd.z;
-    const dx = b.to ? b.to.x - nd.x : 0, dz = b.to ? b.to.z - nd.z : 1, L = Math.hypot(dx, dz) || 1;
-    b.hx = dx / L; b.hz = dz / L; b.yaw = Math.atan2(b.hx, b.hz); b.ox = b.hz * T.busLane; b.oz = -b.hx * T.busLane;
+    const dx = b.to ? b.to.x - nd.x : 0, dz = b.to ? b.to.z - nd.z : 1, L = Math.hypot(dx, dz) || 1, ln = lane(F);
+    b.hx = dx / L; b.hz = dz / L; b.yaw = Math.atan2(b.hx, b.hz); b.ox = b.hz * ln; b.oz = -b.hx * ln;
     place(b);
   }
   /* 点 nd にいるバスの次の行き先（来た点 prev 以外から、決まった乱数で。行き止まりは prev へ折り返す。つながりが無ければ止まったまま） */
-  function chooseNext(b, nd, prev) {
+  function chooseNext(F, b, nd, prev) {
     const c = nd.nb.filter(m => m !== prev);
     let nx = null;
-    if (c.length) nx = c[c.length === 1 ? 0 : Math.floor(hash3(T.seed, b.idx, b.n++ + 1) * c.length) % c.length];
+    if (c.length) nx = c[c.length === 1 ? 0 : Math.floor(hash3(T.seed + (F === O ? 4999 : 0), b.idx, b.n++ + 1) * c.length) % c.length];
     else if (prev) nx = prev;
     b.from = nd; b.to = nx; b.s = 0;
     if (nx) { const dx = nx.x - nd.x, dz = nx.z - nd.z, L = Math.hypot(dx, dz) || 1; b.hx = dx / L; b.hz = dz / L; }
@@ -158,17 +175,18 @@
 
   /* ---------- 動かす ---------- */
   const ACC = 8, BRAKE = 14;
-  function step(dt) {
-    if (!S.count) return;
-    const kind = kinds[S.kind], p = MZ.state && MZ.state.player, len = kind.len, sp = kind.speed();
-    for (let i = 0; i < S.buses.length; i++) {
-      const b = S.buses[i]; if (!b.on) continue;
+  function step(dt, F) {
+    if (!F) { step(dt, S); step(dt, O); return; }
+    if (!F.count) return;
+    const kind = kinds[F.kind], p = MZ.state && MZ.state.player, len = kind.len, sp = kind.speed(), ln = lane(F), buses = F.buses;
+    for (let i = 0; i < buses.length; i++) {
+      const b = buses[i]; if (!b.on) continue;
       if (b.hold > 0) {
         /* まだ出ていない：時間が来て、出る所に（長さのぶん）ほかのバスがいなければ出る */
         b.hold -= dt;
         if (b.hold <= 0) {
           let clear = true;
-          for (let j = 0; j < S.buses.length; j++) { const o = S.buses[j]; if (o !== b && o.on && !(o.hold > 0) && Math.hypot(o.x - b.x, o.z - b.z) < len * 0.75) { clear = false; break; } }
+          for (let j = 0; j < buses.length; j++) { const o = buses[j]; if (o !== b && o.on && !(o.hold > 0) && Math.hypot(o.x - b.x, o.z - b.z) < len * 0.75) { clear = false; break; } }
           b.wait += 0.5;
           if (clear || b.wait > 12) show(b); else b.hold = 0.5;   // あかないときは 12 秒まで待って出る
         }
@@ -176,14 +194,14 @@
       }
       let vt = sp;
       if (!b.to) vt = 0;
-      if (b.waiting) { b.stopT -= dt; vt = 0; if (b.stopT <= 0) { b.waiting = false; chooseNext(b, b.from, b.prev || null); } }
+      if (b.waiting) { b.stopT -= dt; vt = 0; if (b.stopT <= 0) { b.waiting = false; chooseNext(F, b, b.from, b.prev || null); } }
       /* 前 T.busGap m に主人公がいると止まる（前の端から測る。横は車線ぶんの幅） */
       if (p && vt > 0) {
         const rx = p.x - b.x, rz = p.z - b.z, f = rx * b.hx + rz * b.hz, lat = rx * b.hz - rz * b.hx;
         if (f > 0 && f - len / 2 < T.busGap && Math.abs(lat) < 2.0) vt = 0;
         /* 同じ向きの前のバスの、うしろで止まる（番号の小さいほうが先に行く） */
-        for (let j = 0; j < S.buses.length && vt > 0; j++) {
-          const o = S.buses[j]; if (o === b || !o.on || o.hold > 0) continue;
+        for (let j = 0; j < buses.length && vt > 0; j++) {
+          const o = buses[j]; if (o === b || !o.on || o.hold > 0) continue;
           const ox = o.x - b.x, oz = o.z - b.z, fo = ox * b.hx + oz * b.hz, la = ox * b.hz - oz * b.hx;
           if (b.hx * o.hx + b.hz * o.hz > 0.7 && Math.abs(la) < 1.6 && (fo > 0.05 || (fo > -0.05 && o.idx < b.idx)) && fo < len + 2.5) vt = 0;
         }
@@ -193,43 +211,50 @@
         b.s += b.v * dt;
         const L = Math.hypot(b.to.x - b.from.x, b.to.z - b.from.z) || 1;
         if (b.s >= L) {
-          /* 点に着いた：バス停の前の部品なら T.busStop 秒止まる。そうでなければそのまま次の線へ */
+          /* 点に着いた：停留所の前の部品なら止まる（バス T.busStop 秒・乗合馬車 T.omniStop 秒）。そうでなければそのまま次の線へ */
           const nd = b.to, prev = b.from;
           b.from = nd; b.prev = prev; b.s = 0;
-          if (nd.stop) { b.waiting = true; b.stopT = T.busStop; b.v = 0; }
-          else chooseNext(b, nd, prev);
+          if (nd.stop) { b.waiting = true; b.stopT = stopSec(F); b.v = 0; }
+          else chooseNext(F, b, nd, prev);
         }
       }
       /* 向き・車線の寄り・位置・車輪 */
-      const tx = b.hz * T.busLane, tz = -b.hx * T.busLane, k = Math.min(1, dt * 4);
+      const tx = b.hz * ln, tz = -b.hx * ln, k = Math.min(1, dt * 4);
       b.ox += (tx - b.ox) * k; b.oz += (tz - b.oz) * k;
       let dy = Math.atan2(b.hx, b.hz) - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       b.yaw += dy * Math.min(1, dt * 6);
       place(b);
       b.ph += b.v * dt / (b.wr || 0.5);
+      b.hph += b.v * dt * MZ.horseStride(b.v);
     }
   }
   /* 描く物の位置を書く（毎フレーム。作らない） */
-  function draw() {
-    for (let i = 0; i < S.buses.length; i++) {
-      const b = S.buses[i]; if (!b.on || b.hold > 0) continue;
+  function draw(F) {
+    if (!F) { draw(S); draw(O); return; }
+    const kind = kinds[F.kind], t = G.time || 0;
+    for (let i = 0; i < F.buses.length; i++) {
+      const b = F.buses[i]; if (!b.on || b.hold > 0) continue;
       b.root.position.set(b.x, 0, b.z); b.root.rotation.y = b.yaw;
       for (let a = 0; a < b.axles.length; a++) b.axles[a].rotation.x = b.ph;
+      if (kind.anim) kind.anim(b.root, b.v, b.hph, t);
     }
   }
   /* メインループから：決まった絵を撮る間（MZ.timeFix）は世界の時間と同じく止める */
   function update(dt) {
-    if (!S.count) return;
-    S.lodAcc += dt; if (S.lodAcc >= 0.5) { S.lodAcc = 0; lodTick(); }
-    if (MZ.timeFix == null) step(dt);
-    draw();
+    FLEETS.forEach(F => {
+      if (!F.count) return;
+      F.lodAcc += dt; if (F.lodAcc >= 0.5) { F.lodAcc = 0; lodTick(F); }
+      if (MZ.timeFix == null) step(dt, F);
+      draw(F);
+    });
   }
-  function apply() { if (MZ.state && MZ.town && MZ.town.list) setCount({}); }
+  function apply() { if (MZ.state && MZ.town && MZ.town.list) FLEETS.forEach(F => setCount(F, {})); }
   /* 試験・手元の確かめ用 */
-  function stats() {
-    return { nodes: S.nodes.length, edges: S.nodes.reduce((a, n) => a + n.nb.length, 0) / 2, depots: S.depots.length, count: S.count, rebuilds: S.rebuilds, kind: S.kind,
-      buses: S.buses.filter(b => b.on).map(b => ({ idx: b.idx, x: +b.x.toFixed(2), z: +b.z.toFixed(2), v: +b.v.toFixed(2), waiting: b.waiting, from: b.from && b.from.id, to: b.to && b.to.id, enabled: b.root.isEnabled(), look: b.rootKey })) };
+  function statsOf(F) {
+    return { nodes: F.nodes.length, edges: F.nodes.reduce((a, n) => a + n.nb.length, 0) / 2, depots: F.depots.length, count: F.count, rebuilds: F.rebuilds, kind: F.kind,
+      buses: F.buses.filter(b => b.on).map(b => ({ idx: b.idx, x: +b.x.toFixed(2), z: +b.z.toFixed(2), v: +b.v.toFixed(2), waiting: b.waiting, from: b.from && b.from.id, to: b.to && b.to.id, enabled: b.root.isEnabled(), look: b.rootKey })) };
   }
+  const stats = () => statsOf(S);
 
-  G.bus = { rebuild, apply, update, step, draw, stats, kinds, relook, lodTick, state: S };
+  G.bus = { rebuild, rebuildOmni, apply, update, step, draw, stats, omniStats: () => statsOf(O), kinds, relook, lodTick, state: S, omni: O };
 })();
