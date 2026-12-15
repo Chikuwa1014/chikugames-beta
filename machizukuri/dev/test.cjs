@@ -4,6 +4,7 @@
    Playwright の Chromium は WebGL のために --use-gl=angle --use-angle=swiftshader を付ける（FPS は 2〜3。速さは見ない）。
    ゲームの中は window.MZ の関数（MZ.hit・MZ.craft・MZ.place・MZ.remove・MZ.tick）で進める。 */
 const { chromium } = require('playwright');
+/* 機械の GL ドライバが出す「GL Driver Message（GPU stall due to ReadPixels など）」はゲームのエラーではないので数えない（2026-12-15。クラウドの機械が変わって出はじめた） */
 const path = require('path');
 const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-7]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-7]$/.test(a));
 const OUT = (DIR || path.join(require('os').tmpdir(), 'machizukuri-shots')) + '/';
@@ -69,7 +70,7 @@ const HELPERS = () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const watch = page => {
     page.on('pageerror', e => errs.push('pageerror ' + e.message));
-    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ' ' + m.text()); });
+    page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) errs.push(m.type() + ' ' + m.text()); });
   };
   const ev = (page, f, a) => page.evaluate(f, a);
   const frames = (page, n) => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n || 3);
@@ -347,7 +348,7 @@ const HELPERS = () => {
     if (opt.route) await opt.route(c);
     const pg = await c.newPage(), list = [];
     pg.on('pageerror', e => list.push('pageerror ' + e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 3).join(' ').trim()));
-    pg.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.type() + ' ' + m.text()); });
+    pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) list.push(m.type() + ' ' + m.text()); });
     return { c, pg, list };
   };
   const begin2 = async (pg) => {
@@ -1004,7 +1005,7 @@ const HELPERS = () => {
       const c = await br.newContext({ viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
       await c.addInitScript(LOW);
       const pg = await c.newPage(), list = [];
-      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.type() + ' ' + m.text()); });
+      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) list.push(m.type() + ' ' + m.text()); });
       await begin2(pg);
       /* 数字を 4 けたにする（テストの中だけ。表の数を大きくして、家・水・食料・店・電気・学校がどれも 4 けた） */
       await ev(pg, () => {
@@ -1724,7 +1725,7 @@ const HELPERS = () => {
       const c = await br.newContext({ viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
       await c.addInitScript(LOW);
       const pg = await c.newPage(), list = [];
-      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.type() + ' ' + m.text()); });
+      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) list.push(m.type() + ' ' + m.text()); });
       await begin2(pg);
       await ev(pg, () => {
         const T = MZ.T, D = MZ.BUILDS, s = MZ.state, Tn = MZ.town;
@@ -2744,7 +2745,7 @@ const HELPERS = () => {
       const c = await br.newContext({ viewport: vp, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1 });
       await c.addInitScript(qq => { try { localStorage.setItem('machizukuri-gfx', qq); } catch (e) { /* なし */ } }, q);
       const pg = await c.newPage(), list = [];
-      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.type() + ' ' + m.text()); });
+      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) list.push(m.type() + ' ' + m.text()); });
       await begin2(pg); await loaded(pg);
       await ev(pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
       await pg.waitForFunction(q => { const v = MZ.gfx.looks.vehicles; return v.bike && (q === 'low' ? v.bike.far : v.bike.near); }, q, { timeout: 240000 });

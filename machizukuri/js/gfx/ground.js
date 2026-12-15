@@ -42,7 +42,7 @@
      A の値：舗装道路 110・大通り 120〜135（120 ＋ ビット）・公園 20〜35（20 ＋ ビット）・石畳 255・無し 0 */
   const AV_A = 120, PK_A = 20;
   /* 敷地の地面（β0.5.0 の直し。建物の表の lot）：建物のマスと、そのまわり LOT_R マスの空いたマスに敷く。A＝42 コンクリートの打ちっぱなし・44 アスファルト・46 玉砂利・48 芝生（公園の 20〜35 と舗装道路の 110 の間。写真の sampler は足さない） */
-  const LOT_R = 2;   // 建物のまわりに敷くマスの数（4m）
+  const LOT_R = T.lotR;   // 建物のまわりに敷くマスの数（2 マス＝4m。town.js もこの範囲の木・岩を片づける）
   const LOT_A = { concrete: 42, asphalt: 44, gravel: 46, lawn: 48 };
   const lotOfCell = (gx, gz) => { const ci = MZ.ci(gx, gz); if (ci < 0) return 0; const id = MZ.world.owner[ci]; if (!id) return 0; const b = MZ.town.byId[id], d = b && MZ.BUILDS[b.t]; return (d && d.lot && LOT_A[d.lot]) || 0; };
   const lotAt = ci => { const a = mark.data[ci * 4 + 3]; return a >= 41 && a <= 50; };

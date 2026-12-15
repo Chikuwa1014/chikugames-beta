@@ -57,6 +57,16 @@
     if (!bulk) MZ.gfx.ground.mark(b);                                   // 道・畑・踏み固めの塗り分け、草のマス
     /* 建物と重なる採れる物は、二度と出ない */
     cellsOf(b, ci => { const ni = W.cellNode[ci]; if (ni >= 0 && W.takenOf(ni) !== undefined) W.forbid(ni); });
+    /* 敷地の地面（lot）を敷く建物：まわり T.lotR マスの空いたマスの木・岩などを片づける（二度と出ない。持ち物には入れない）。
+       古い保存を読んだとき（bulk）も同じに片づける */
+    if (d.lot) {
+      const g = Tn.gp[b.id], R = T.lotR, w = d.w;
+      for (let gz = g[1] - R; gz < g[1] + w + R; gz++) for (let gx = g[0] - R; gx < g[0] + w + R; gx++) {
+        const ci = MZ.ci(gx, gz); if (ci < 0 || W.owner[ci]) continue;
+        const ni = W.cellNode[ci]; if (ni < 0 || W.takenOf(ni) === -1) continue;
+        if (W.nodeActive(ni)) W.take(ni, -1); else W.forbid(ni);
+      }
+    }
   }
   const has = t => list().some(b => b.t === t);
   Tn.has = has;
