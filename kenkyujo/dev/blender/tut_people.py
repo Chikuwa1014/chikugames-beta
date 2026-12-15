@@ -31,8 +31,8 @@ TRIS = {'gatasu': 15000, 'chinko': 15000}
 # 骨の位置は Meshy のもとの形（身長 1.89 m・足の裏 Z=0・正面 -Y）での値。左（+X）だけ書く
 J = {
     'gatasu': dict(H=1.72, sit_z=.215, hip=(.09, .06, .98), knee=(.105, .07, .545), ankle=(.105, .09, .09), toe=(.11, -.14, .03),
-                   pelvis_top=1.10, spine_top=1.30, neck0=1.53, neck1=1.64, head1=1.89, clav=(.03, .02, 1.50), shoulder=(.19, .02, 1.47),
-                   elbow=(.255, .04, 1.19), wrist=(.245, .06, .90), tip=(.235, .05, .79)),
+                   pelvis_top=1.10, spine_top=1.30, neck0=1.53, neck1=1.64, head1=1.89, clav=(.03, .03, 1.50), shoulder=(.19, .05, 1.47),
+                   elbow=(.25, .045, 1.18), wrist=(.24, -.005, .92), tip=(.235, -.03, .80)),
     'chinko': dict(H=1.75, sit_z=.235, hip=(.10, .06, 1.00), knee=(.13, .07, .565), ankle=(.15, .09, .09), toe=(.16, -.12, .03),
                    pelvis_top=1.12, spine_top=1.34, neck0=1.55, neck1=1.66, head1=1.89, clav=(.03, .02, 1.52), shoulder=(.18, .02, 1.48),
                    elbow=(.255, .04, 1.14), wrist=(.285, .06, .91), tip=(.295, .05, .80)),
@@ -66,7 +66,7 @@ def _save_raw(im, path, q):
 
 # ---------- 骨 ----------
 BONES = ['pelvis', 'spine', 'chest', 'neck', 'head']
-def build_armature(j, s):
+def build_armature(j, s, split=False):
     """j の関節の位置から骨を作る（s＝ここまでの倍率はもう形にかけてあるので、位置にもかける）"""
     bpy.ops.object.armature_add(enter_editmode=True, location=(0, 0, 0)); ar = bpy.context.active_object; ar.name = 'rig'
     A = ar.data; A.name = 'rig'
@@ -85,8 +85,14 @@ def build_armature(j, s):
     for k, sx in (('L', 1), ('R', -1)):
         bone('clav.' + k, V(j['clav'], sx), V(j['shoulder'], sx), 'chest')
         bone('uarm.' + k, V(j['shoulder'], sx), V(j['elbow'], sx), 'clav.' + k, True)
-        bone('farm.' + k, V(j['elbow'], sx), V(j['wrist'], sx), 'uarm.' + k, True)
-        bone('hand.' + k, V(j['wrist'], sx), V(j['tip'], sx), 'farm.' + k, True)
+        if split:      # 前腕を 2 つに分けて、ひねり（手首の回転）を肘から手首へ少しずつ配る
+            mid = [(a + b) / 2 for a, b in zip(j['elbow'], j['wrist'])]
+            bone('farm.' + k, V(j['elbow'], sx), V(mid, sx), 'uarm.' + k, True)
+            bone('farm2.' + k, V(mid, sx), V(j['wrist'], sx), 'farm.' + k, True)
+            bone('hand.' + k, V(j['wrist'], sx), V(j['tip'], sx), 'farm2.' + k, True)
+        else:
+            bone('farm.' + k, V(j['elbow'], sx), V(j['wrist'], sx), 'uarm.' + k, True)
+            bone('hand.' + k, V(j['wrist'], sx), V(j['tip'], sx), 'farm.' + k, True)
         bone('thigh.' + k, V(j['hip'], sx), V(j['knee'], sx), 'pelvis')
         bone('shin.' + k, V(j['knee'], sx), V(j['ankle'], sx), 'thigh.' + k, True)
         bone('foot.' + k, V(j['ankle'], sx), V(j['toe'], sx), 'shin.' + k, True)
@@ -129,8 +135,9 @@ def solve_arm(S, W, a, b, pole):
 
 POSE = {
     # lean＝背骨・胸・首・頭の前へのかたむき（度）、thigh＝ももの向き（開き）、wrist＝手首の目標（左 L の位置。右は x を反転）
-    'gatasu': dict(hy=-.12, pelvis=2, spine=14, chest=28, neck=46, head=16, clav=(-.14, -.10), thigh=.10, shin=(.04, -.30), foot=(.22, -.55, .75),
-                   wrist_L=(.17, -.80, .445), wrist_R=(-.17, -.80, .445), pole_L=(.6, .35, -.75), pole_R=(-.6, .35, -.75), handpitch=-.12),
+    # がたす：ノート PC（こたつの上。キーボードの手前のふちが人から約 .72 m、キーの面 z≈.417）で原稿を打つ。上腕は体のそば（ひじは下・うしろ）、前腕を前へ
+    'gatasu': dict(split=True, hy=-.14, pelvis=2, spine=20, chest=36, neck=42, head=28, clav=(-.05, -.14), thigh=.10, shin=(.04, -.30), foot=(.22, -.55, .75),
+                   wrist_L=(.09, -.76, .50), wrist_R=(-.09, -.76, .50), pole_L=(.15, .6, -.8), pole_R=(-.15, .6, -.8), handpitch=.08),
     'chinko': dict(hy=-.10, pelvis=0, spine=9, chest=19, neck=22, head=6, clav=(.0, .0), thigh=.28, shin=(.10, -.34), foot=(.30, -.5, .8),
                    wrist_L=(.20, -.74, .445), wrist_R=(-.22, -.30, .39), pole_L=(.7, .3, -.7), pole_R=(-.8, .4, -.5), handpitch=-.10),
 }
@@ -150,17 +157,20 @@ def pose(ar, key, j, s):
     # 腕：手首を目標に合わせ、手のひらは下へ（天板）か内がわ（もも）
     for k, sx in (('L', 1), ('R', -1)):
         S = ar.pose.bones['clav.' + k].tail.copy()
-        a = bone_len(ar, 'uarm.' + k); b = bone_len(ar, 'farm.' + k)
+        a = bone_len(ar, 'uarm.' + k); b = bone_len(ar, 'farm.' + k) + (bone_len(ar, 'farm2.' + k) if 'farm2.' + k in ar.pose.bones else 0)
         Wt = Vector(P['wrist_' + k]); E, W = solve_arm(S, Wt, a, b, P['pole_' + k])
         on_thigh = abs(Wt.y) < .5
         aim(ar, 'uarm.' + k, E - S)
         palm_rest = ar.data.bones['hand.' + k].matrix_local.to_3x3().inverted() @ Vector((-sx, 0, 0))
         palm_w = Vector((0, 0, -1)) if not on_thigh else Vector((-sx * .5, 0, -.9))
-        farm_n = ar.data.bones['farm.' + k].matrix_local.to_3x3().inverted() @ Vector((-sx, 0, 0))
-        aim(ar, 'farm.' + k, W - E, face=(farm_n, palm_w), roll=.45)
+        segs = ('farm', 'farm2') if 'farm2.' + k in ar.pose.bones else ('farm',)
+        fr = (.25, .6) if len(segs) == 2 else (.45,)
+        for sn, f in zip(segs, fr):
+            fn_ = ar.data.bones[sn + '.' + k].matrix_local.to_3x3().inverted() @ Vector((-sx, 0, 0))
+            aim(ar, sn + '.' + k, W - E, face=(fn_, palm_w), roll=f)
         hd = (W - E).normalized(); hd = Vector((hd.x * .6, hd.y, P['handpitch'])).normalized() if not on_thigh else Vector((sx * .0, -.9, -.4)).normalized()
         aim(ar, 'hand.' + k, hd, face=(palm_rest, palm_w))
-        log(k, 'wrist err', round((ar.pose.bones['farm.' + k].tail - Wt).length, 3), 'reach', round((Wt - S).length, 3), 'a+b', round(a + b, 3))
+        log(k, 'wrist err', round((ar.pose.bones[('farm2.' if 'farm2.' + k in ar.pose.bones else 'farm.') + k].tail - Wt).length, 3), 'reach', round((Wt - S).length, 3), 'a+b', round(a + b, 3))
 
 # ---------- 取りこみ ----------
 def import_person(path, key):
@@ -226,7 +236,7 @@ def build_one(key):
     j = J[key]
     # 骨の位置はもとの 1.89 m の値なので、かけた倍率 s をかける
     s0 = s
-    ar = build_armature(j, s0)
+    ar = build_armature(j, s0, split=bool(POSE[key].get('split')))
     ob.data.materials.clear(); ob.data.materials.append(make_material(key, bcs, nms))
     weld(ob)
     n0, n1 = decimate(ob, TRIS[key]); log(key, 'tris', n0, '->', n1)
@@ -252,6 +262,10 @@ def build_one(key):
     for g in list(ob.vertex_groups): ob.vertex_groups.remove(g)
     bpy.ops.object.shade_smooth()
     me = ob.data; me.update()
+    if key == 'gatasu':      # 手の位置（キーボードの面 z=.417・手前のふち y=-.76・キー y=-.775〜-.895・横 ±.14）に合っているか
+        for nm, sg in (('L(+x)', 1), ('R(-x)', -1)):
+            H = np.array([v.co[:] for v in me.vertices if v.co.y < -.62 and v.co.z < .56 and v.co.x * sg > 0 and v.co.z > .3])
+            if len(H): log('hand', nm, 'n', len(H), 'x', H[:, 0].min().round(3), H[:, 0].max().round(3), 'y', H[:, 1].min().round(3), H[:, 1].max().round(3), 'z', H[:, 2].min().round(3), H[:, 2].max().round(3))
     # 書き出し
     C.OUT = A_OUT
     objs = [ob] + cush
@@ -293,12 +307,32 @@ def img_scene(path, loc, rot):
         r.rotation_mode = 'XYZ'; r.location = loc; r.rotation_euler = (r.rotation_euler.x, r.rotation_euler.y, rot)
     return new
 
+def drop_laptop(ob):
+    """確認用：tut_clutter.glb のノート PC の面を消す（画面が相棒の反対を向いているので、向きを直した PC（FLIPLAP=<glb>）に置きかえて見るため）"""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    fs = [f for f in bm.faces if abs(f.calc_center_median().x - 3.02) < .17 and abs(f.calc_center_median().y - 2.9) < .13 and .399 < f.calc_center_median().z < .65
+          and all(abs(v.co.x - 3.02) < .2 and abs(v.co.y - 2.9) < .16 for v in f.verts)]
+    bmesh.ops.delete(bm, geom=fs, context='FACES'); bm.to_mesh(ob.data); bm.free(); log('dropped laptop faces', len(fs))
+
+def clutter_scene(path, dx):
+    """こたつの上の小物（ノート PC・原稿）。部屋の座標（相棒は x=2.15・z=2.9 で東＝+x を向く）を、人の座標（正面 -Y）へ回して置く"""
+    before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    if os.environ.get('FLIPLAP'):
+        drop_laptop([o for o in new if o.type == 'MESH'][0])
+        b2 = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.environ['FLIPLAP']); new += [o for o in bpy.data.objects if o not in b2]
+    R = Euler((0, 0, math.radians(-90))).to_matrix().to_4x4()
+    for o in new:
+        if o.parent is None:
+            o.rotation_mode = 'XYZ'; o.matrix_world = Matrix.Translation((dx, 0, 0)) @ R @ Matrix.Translation((-2.15, -2.9, 0)) @ o.matrix_world
+
 def previews(keys):
     """古い人物（左）と新しい人物（右）を、こたつ（ゲームと同じ置き方：人の原点から正面へ 1.05 m が天板の中心）といっしょに並べて描く。
     ONLYNEW=1 なら新しい人物だけ大きく"""
     models = os.path.join(HERE, '../../assets/models'); old_dir = os.environ.get('OLD_DIR', '')
     only_new = bool(os.environ.get('ONLYNEW'))
-    views = (('q', -35, 22, 3.0, 60), ('s', -90, 10, 3.0, 55), ('f', 0, 28, 2.6, 55), ('t', -35, 55, 2.6, 55))
+    views = (('q', -35, 22, 3.0, 60), ('s', -90, 10, 3.0, 55), ('f', 0, 28, 2.6, 55), ('t', -35, 55, 2.6, 55), ('h', -25, 38, 1.5, 55))
     if not only_new: views = (('q', -14, 20, 3.4, 40), ('s', -90, 8, 3.4, 40), ('t', -8, 60, 3.0, 40))
     for key in keys:
         for view, az, el, dist, lens in views:
@@ -308,9 +342,10 @@ def previews(keys):
                 if not os.path.exists(src): continue
                 img_scene(src, (dx, 0, 0), 0)
                 img_scene(f'{models}/tut_kotatsu.glb', (dx, -1.05, 0), 0)
+                if not os.environ.get('NOCLUTTER'): clutter_scene(f'{models}/tut_clutter.glb', dx)
             C.floor_plane(size=9, col='#8a735a')
             cx = 0 if only_new else 0
-            C.lights_and_cam((cx, -.45, .45), dist * (.8 if only_new else 2.0), az, el, 1000 if only_new else 1500, 760, lens=lens)
+            C.lights_and_cam((cx, -.7 if view == 'h' else -.45, .45), dist * (.8 if only_new else 2.0), az, el, 1000 if only_new else 1500, 760, lens=lens)
             C.render(f'{A_PREV}/{"new" if only_new else "cmp"}_{key}_{view}.png'); log('wrote', view)
 
 # ---------- ざぶとんの画像 ----------

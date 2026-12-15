@@ -382,9 +382,9 @@ if __name__ == '__main__':
     only = os.environ.get('ONLY', '')
     make_textures(); tex_extra()
     if only == 'clutter' or only == '':
-        # ノート PC は部屋の座標へ置く（こたつの西がわ、画面が西＝相棒のほうを向く）
+        # ノート PC は部屋の座標へ置く（こたつの西がわ。がたすが入稿している）
         new_scene()
-        la = mk(b_laptop); place(la, (3.02, 2.9, .40), (0, 0, math.pi / 2 * 1))
+        la = mk(b_laptop); place(la, (3.02, 2.9, .40), (0, 0, -math.pi / 2))   # 画面とキーボードが西（がたすの席）を向く
         for fn in (b_rug, b_doormat, b_manga_set, b_mikan_basket, b_tissue_remote, b_boots, b_clock, b_tree, b_rucksack, b_snack_floor): mk(fn)   # まき・コートかけ・ペンダント・棚・段ボール・ポスターは、モダンな内装にあわせてやめた
         export_glb('tut_clutter', q=70)
         C.PREV = sys.argv[2] if len(sys.argv) > 2 else '/tmp/bl/prev'
