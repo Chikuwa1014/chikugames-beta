@@ -238,32 +238,6 @@ add({
 });
 
 add({
-  order: 111,
-  kicker: '3D脱出ホラー', title: 'サイレント夜（仮）', sub: '研究施設の地下から脱出せよ',
-  desc: 'クリスマスの夜、キャンプで飲みすぎたがたすと雲紅亭珍光は、山の中の古い研究施設の地下で目をさます。懐中電灯ひとつで、暗い施設を逃げて、隠れて、脱出をめざす一人称ホラー。',
-  tags: ['ホラー', '3D', 'ひとりで遊ぶ'], version: 'β0.4.0', updated: '2026-11-30',
-  /* 開発に公開：ぼかして「開発中」。リンクは貼らない（URL は会話の中でだけ共有する） */
-  dev: true,
-  /* 160×90 のサムネイル。t は秒 */
-  draw(c, t) {
-    c.fillStyle = '#050607'; c.fillRect(0, 0, 160, 90);
-    // 廊下（奥へすぼまる壁）
-    c.fillStyle = '#15180f'; c.beginPath(); c.moveTo(0, 0); c.lineTo(62, 30); c.lineTo(62, 62); c.lineTo(0, 90); c.fill();
-    c.beginPath(); c.moveTo(160, 0); c.lineTo(98, 30); c.lineTo(98, 62); c.lineTo(160, 90); c.fill();
-    // 懐中電灯の光（ゆれる）
-    const fx = 80 + Math.sin(t * 1.3) * 10, fy = 50 + Math.sin(t * 2.1) * 3;
-    const g = c.createRadialGradient(fx, fy, 2, fx, fy, 40);
-    g.addColorStop(0, 'rgba(255,238,200,.55)'); g.addColorStop(1, 'rgba(255,238,200,0)');
-    c.fillStyle = g; c.fillRect(0, 0, 160, 90);
-    // 奥の培養槽の緑
-    c.fillStyle = 'rgba(93,255,122,' + (0.25 + Math.sin(t * 1.6) * 0.1).toFixed(2) + ')'; c.fillRect(72, 34, 16, 24);
-    // 奥に立つ何か（ときどき目が光る）
-    c.fillStyle = '#000'; c.fillRect(77, 38, 6, 18); c.beginPath(); c.arc(80, 36, 4, 0, 7); c.fill();
-    if ((t % 3) < 1.6) { c.fillStyle = '#ff3020'; c.fillRect(78, 35, 1, 1); c.fillRect(81, 35, 1, 1); }
-  }
-});
-
-add({
   order: 112,
   kicker: '3Dまちづくり', title: '荒野開拓記（仮）', sub: '荒野の小屋から、街をつくろう',
   desc: '荒野にぽつんと建つ小屋から、木を切り、鉱脈を掘り、道具と材料をつくって道と家を建てよう。移住者がやってきて、集落から村へ。工房と商店、石畳の道、土地を広げて、町から都市へ。大通りにビルを建て、バスを走らせ、自転車で街を走りまわる3Dまちづくり。',
@@ -297,5 +271,64 @@ add({
   }
 });
 
+add({
+  order: 113,
+  kicker: '3D猫さんぽ', title: 'ローポリ猫パラダイス', sub: 'デュエット版',
+  desc: '小さな島を猫になって歩こう。走って、跳んで、木やツタをよじ登って、屋根の上や見晴らし台へ。海に落ちても大丈夫。',
+  tags: ['3D', 'ひとりで遊ぶ'], version: 'β0.1.2', updated: '2026-12-12',
+  /* 開発に公開：ぼかして「開発中」。URL は会話の中でだけ共有する（2026-12-12） */
+  dev: true,
+  /* 160×90 のサムネイル。t は秒 */
+  draw(c, t) {
+    /* 海に浮かぶ島と、木の上へ跳ぶ茶トラ */
+    const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+    const g = c.createLinearGradient(0, 0, 0, 50); g.addColorStop(0, '#8FD3F0'); g.addColorStop(1, '#D9F1FA');
+    c.fillStyle = g; c.fillRect(0, 0, 160, 50);
+    r(0, 50, 160, 40, '#2A7CA8');
+    for (let k = 0; k < 6; k++) r(((k * 31 + t * 12) % 180) - 10, 56 + (k % 3) * 9, 10, 1, '#5FA9C4');
+    c.fillStyle = '#E8D7A6'; c.beginPath(); c.moveTo(14, 62); c.lineTo(40, 44); c.lineTo(122, 44); c.lineTo(148, 62); c.closePath(); c.fill();
+    c.fillStyle = '#7CC36A'; c.beginPath(); c.moveTo(24, 58); c.lineTo(44, 46); c.lineTo(118, 46); c.lineTo(138, 58); c.closePath(); c.fill();
+    r(100, 28, 4, 22, '#8A5A36');
+    c.fillStyle = '#4FA35B'; c.beginPath(); c.moveTo(102, 8); c.lineTo(116, 30); c.lineTo(88, 30); c.closePath(); c.fill();
+    r(56, 34, 18, 14, '#F3E7D3'); c.fillStyle = '#C9574A'; c.beginPath(); c.moveTo(53, 35); c.lineTo(65, 25); c.lineTo(77, 35); c.closePath(); c.fill();
+    const ph = (t * 0.7) % 1, jx = 70 + ph * 26, jy = 46 - Math.sin(ph * Math.PI) * 16 - ph * 6;
+    r(jx, jy - 5, 9, 5, '#E58A3A'); r(jx + 7, jy - 8, 5, 5, '#E58A3A'); r(jx + 7, jy - 10, 2, 2, '#E58A3A'); r(jx + 10, jy - 10, 2, 2, '#E58A3A');
+    r(jx + 2, jy - 4, 2, 1, '#B85E22'); r(jx + 5, jy - 4, 2, 1, '#B85E22'); r(jx - 3, jy - 7, 3, 2, '#E58A3A');
+  }
+});
+
+
+add({
+  order: 114,
+  kicker: '3Dアクション', title: 'ローポリ猫パラダイス', sub: '猫になって、島をのぼって探検',
+  desc: '1匹の猫になって、ローポリの小さな島を歩き回り、木箱や屋根や木の枝へ跳び移って高い所をめざす3D探検ゲーム。灯台のてっぺんまで登って、島のあちこちで光る「にぼし」を集めよう。',
+  tags: ['3D', 'アクション', 'ひとりで遊ぶ'], version: 'β0.1.0', updated: '2026-12-10',
+  /* 開発に公開：トップではぼかして「開発中」と出し、リンクは貼らない */
+  dev: true,
+  /* 160×90 のサムネイル。t は秒 */
+  draw(c, t) {
+    const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+    const g = c.createLinearGradient(0, 0, 0, 56); g.addColorStop(0, '#9ED2F2'); g.addColorStop(1, '#DDF1F7');
+    c.fillStyle = g; c.fillRect(0, 0, 160, 56);
+    // 海
+    r(0, 56, 160, 34, '#5AB5CC'); for (let i = 0; i < 6; i++) r(((i * 31 + t * 6) % 170) - 10, 62 + i * 5, 14, 1, '#CDEFF5');
+    // 雲
+    const cx = (t * 4) % 200 - 30; r(cx, 12, 22, 5, '#FFFFFF'); r(cx + 5, 8, 12, 5, '#FFFFFF');
+    // 島（砂浜と草）
+    r(28, 66, 104, 8, '#F2DFA8'); r(36, 62, 88, 6, '#F2DFA8'); r(34, 58, 92, 5, '#9BDD94'); r(42, 55, 76, 4, '#9BDD94');
+    // 灯台
+    r(76, 22, 10, 34, '#FFFDF6'); r(76, 30, 10, 6, '#F28B82'); r(76, 44, 10, 6, '#F28B82'); r(73, 19, 16, 3, '#F5E6C8'); r(77, 13, 8, 6, '#CFEFFF'); r(76, 10, 10, 3, '#F28B82'); r(80, 6, 2, 4, '#4A4660');
+    const b = 0.5 + Math.sin(t * 3) * 0.5; c.globalAlpha = 0.25 + b * 0.35; r(70, 10, 22, 12, '#FFF3B0'); c.globalAlpha = 1;
+    // 木箱と小屋（足場）
+    r(52, 49, 8, 7, '#E8B887'); r(46, 52, 7, 4, '#E8B887'); r(96, 44, 18, 12, '#FFF1D2'); r(94, 41, 22, 4, '#F28B82');
+    // 木
+    r(120, 46, 3, 10, '#B98A62'); r(116, 38, 11, 9, '#6FCB8B'); r(14, 52, 0, 0, '#000');
+    // にぼし（光る）
+    const fy = 33 + Math.sin(t * 2.4) * 1.5; r(100, fy, 6, 2, '#FFE08A'); r(98, fy - 1, 2, 4, '#FFD66B'); c.globalAlpha = 0.4; r(102, fy - 22, 2, 22, '#FFF3B0'); c.globalAlpha = 1;
+    // 猫（木箱の上）
+    const jy = Math.max(0, Math.sin(t * 2.2)) * 6;
+    r(55, 41 - jy, 8, 4, '#E8964E'); r(61, 38 - jy, 4, 4, '#E8964E'); r(61, 36 - jy, 1, 2, '#E8964E'); r(64, 36 - jy, 1, 2, '#E8964E'); r(54, 38 - jy, 2, 4, '#C9712F'); r(56, 45 - jy, 1, 3, '#E8964E'); r(61, 45 - jy, 1, 3, '#E8964E');
+  }
+});
 
 })();

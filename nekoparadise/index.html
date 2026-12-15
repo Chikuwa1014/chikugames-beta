@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#CFEAF5">
+<meta name="robots" content="noindex">
+<title>ローポリ猫パラダイス</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ちくわゲームズβ">
+<meta property="og:title" content="ローポリ猫パラダイス">
+<meta property="og:description" content="1匹の猫になって、ローポリの島を歩き回り、登って、光るにぼしを集める3D探検ゲーム。">
+<style>
+:root{--ink:#3A3550;--sub:#6B6683;--accent:#F2A65A;--panel:rgba(255,255,255,.82);--line:rgba(58,53,80,.18)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;touch-action:none}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#CFEAF5;color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+button{font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+
+/* 上のバー */
+header{position:fixed;left:0;right:0;top:0;z-index:11;display:flex;align-items:center;gap:8px;pointer-events:none;
+  padding:calc(6px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px))}
+header a{pointer-events:auto;color:var(--ink);text-decoration:none;font-size:13px;background:var(--panel);border-radius:8px;padding:6px 10px}
+header .sp{flex:1}
+#nibo{pointer-events:none;background:var(--panel);border-radius:999px;padding:5px 14px;font-size:15px;font-weight:800;border:2px solid #FFD66B;display:flex;gap:6px;align-items:baseline}
+#nibo small{font-size:11px;font-weight:700;color:var(--sub)}
+#nibo.bump{animation:bump .5s}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.28);background:#FFF3B0}100%{transform:scale(1)}}
+
+/* タイトル */
+.scr{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;
+  padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:linear-gradient(rgba(207,234,245,.55),rgba(255,247,230,.35) 60%,rgba(207,234,245,.55))}
+.scr h1{margin:0;font-size:clamp(28px,6.4vw,54px);letter-spacing:.08em;font-weight:900;color:#fff;text-shadow:0 3px 0 #E58F4C,0 0 14px rgba(58,53,80,.45),2px 2px 0 #3A3550,-2px -2px 0 #3A3550,2px -2px 0 #3A3550,-2px 2px 0 #3A3550}
+.scr h1 small{display:block;font-size:clamp(11px,2.4vw,15px);letter-spacing:.3em;color:#fff;margin-top:6px;font-weight:700;text-shadow:0 1px 6px rgba(58,53,80,.8)}
+.tbtn{display:flex;flex-direction:column;gap:10px;align-items:center}
+.go{border:0;border-radius:999px;padding:13px 44px;font-size:18px;font-weight:800;background:var(--accent);color:#fff;cursor:pointer;min-width:200px;box-shadow:0 4px 0 #C97A33}
+.go:active{transform:translateY(3px);box-shadow:0 1px 0 #C97A33}
+.go.sub{background:rgba(255,255,255,.85);color:var(--ink);font-weight:700;font-size:14px;padding:9px 26px;min-width:160px;box-shadow:none}
+.go:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.how{font-size:12px;line-height:1.9;color:var(--ink);margin:0;background:var(--panel);padding:8px 16px;border-radius:12px;max-width:620px}
+.tmsg{margin:0;font-size:13px;color:#B03A2E;font-weight:700;max-width:520px;background:var(--panel);padding:6px 12px;border-radius:10px}
+.ver{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:12px;color:#fff;text-shadow:0 1px 4px rgba(58,53,80,.9);font-weight:700}
+.touch-only{display:none}body.touch .touch-only{display:inline}body.touch .pc-only{display:none}
+
+/* 遊んでいる間 */
+#notes{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:calc(48px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:4px;max-width:60vw;pointer-events:none;z-index:4}
+.note{background:var(--panel);border-left:4px solid #FFD66B;border-radius:6px;padding:4px 10px;font-size:13px;font-weight:700;animation:fade 3.6s forwards}
+@keyframes fade{0%{opacity:0;transform:translateX(-8px)}8%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
+#keys{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-size:12px;background:var(--panel);border-radius:999px;padding:5px 14px;pointer-events:none;z-index:4;white-space:nowrap;transition:opacity 1.5s}
+body.touch #keys{display:none}
+#stick{position:fixed;left:max(26px,env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:128px;height:128px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(58,53,80,.14);pointer-events:none;z-index:6;display:none}
+#stick i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 6px rgba(58,53,80,.35)}
+body.touch.playing #stick{display:block}
+.rb{position:fixed;display:none;border-radius:50%;border:3px solid rgba(255,255,255,.85);color:#fff;font-weight:800;touch-action:none;-webkit-user-select:none;user-select:none;z-index:6;cursor:pointer;text-shadow:0 1px 2px rgba(58,53,80,.6)}
+#bJump{width:104px;height:104px;right:max(26px,env(safe-area-inset-right,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));background:rgba(242,166,90,.88);font-size:17px}
+#bAct{width:60px;height:60px;right:calc(max(26px,env(safe-area-inset-right,0px)) + 124px);bottom:calc(30px + env(safe-area-inset-bottom,0px));background:rgba(125,160,222,.85);font-size:13px}
+.rb:active{filter:brightness(1.15);transform:scale(.96)}
+body.touch.playing .rb{display:block}
+#cele{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(255,247,214,.82);text-align:center;padding:16px}
+#cele h2{margin:0;font-size:clamp(26px,6vw,44px);color:#E58F4C;text-shadow:0 2px 0 #fff}
+#cele p{margin:0;font-size:15px;line-height:1.8}
+#cele .go{font-size:16px;padding:10px 34px}
+
+/* 横にしてください（縦持ちのタッチ端末） */
+#rotate{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#CFEAF5;color:var(--ink);text-align:center;font-size:20px;font-weight:800;padding:20px}
+#rotate .ph{width:54px;height:92px;border:5px solid var(--ink);border-radius:12px;animation:rot 2.4s ease-in-out infinite}
+@keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){body.touch #rotate{display:flex}}
+@media (prefers-reduced-motion:reduce){.note,.ph{animation-duration:.01s}}
+@media (orientation:landscape) and (max-height:480px){.how{font-size:11px;line-height:1.7;padding:5px 12px}.scr{gap:8px}.go{padding:10px 36px;font-size:16px}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="猫の島"></canvas>
+<header>
+  <a href="../">← ちくわゲームズ</a>
+  <span class="sp"></span>
+  <div id="nibo" hidden>にぼし <span><span id="niboN">0</span>/<span id="niboT">12</span></span></div>
+</header>
+<div id="notes"></div>
+<div id="keys" hidden>WASD 移動 ・ Shift 走る ・ Space ジャンプ ・ E 座る ・ ドラッグ でカメラ</div>
+<div id="stick"><i></i></div>
+<button class="rb" id="bJump" aria-label="ジャンプ">ジャンプ</button>
+<button class="rb" id="bAct" aria-label="座る・立つ">座る</button>
+
+<section class="scr" id="title">
+  <h1>ローポリ猫パラダイス<small>CAT ISLAND ADVENTURE</small></h1>
+  <div class="tbtn" id="tbtn"></div>
+  <p class="tmsg" id="tmsg" hidden></p>
+  <p class="how">
+    <span class="pc-only">WASD／矢印キーで歩く ・ Shift で走る ・ Space でジャンプ ・ E で座る ・ マウスのドラッグでカメラ</span>
+    <span class="touch-only">左下をなぞって歩く（大きく倒すと走る）・右下の大きなボタンでジャンプ ・ 画面の右側をなぞってカメラ</span><br>
+    高い所へ跳び移って、島のあちこちで光る「にぼし」を12個さがそう。
+  </p>
+  <div class="ver" id="ver"></div>
+</section>
+
+<section id="cele" hidden>
+  <h2>にぼし ぜんぶ あつめた！</h2>
+  <p>島のてっぺんまで、よくがんばったね。<br>この島は、これからもっとにぎやかになるよ。</p>
+  <button class="go" id="celeOk">島をあるく</button>
+</section>
+
+<div id="rotate"><div class="ph"></div><div>よこ向きにしてあそんでね</div></div>
+
+<script src="../common/v1/core.js"></script>
+<script src="../common/lib/babylon/7.54.3/babylon.js"></script>
+<script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
+<!-- 自分のスクリプトは ?v=版 を付けて読む（古い JS が残らないように）。版を上げたら全部そろえて変える -->
+<script src="js/data.js?v=b010"></script>
+<script src="js/physics.js?v=b010"></script>
+<script src="js/cat.js?v=b010"></script>
+<script src="js/world.js?v=b010"></script>
+<script src="js/input.js?v=b010"></script>
+<script src="js/player.js?v=b010"></script>
+<script src="js/ui.js?v=b010"></script>
+<script src="js/main.js?v=b010"></script>
+<script>
+(function () {
+  const $ = s => document.querySelector(s), NP = window.NP;
+  CG.init({ game: 'nekoparadise', title: 'ローポリ猫パラダイス', version: NP.VERSION });
+  $('#ver').textContent = NP.VERSION;
+  document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches);
+
+  /* 画面の拡大・縮小を止める（machizukuri と同じ） */
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
+  const box = $('#tbtn'), msg = $('#tmsg');
+  const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = txt; b.addEventListener('click', fn); box.appendChild(b); return b; };
+  const enter = nibo => {
+    $('#title').hidden = true; $('#nibo').hidden = false; $('#keys').hidden = false;
+    document.body.classList.add('playing');
+    NP.begin(nibo);
+    setTimeout(() => { $('#keys').style.opacity = 0.0; }, 9000);
+  };
+  try { NP.boot($('#cv')); } catch (e) {
+    console.error(e); msg.hidden = false; msg.textContent = '画面を準備できませんでした（3D に対応していない可能性があります）。'; return;
+  }
+  const r = NP.ui.load();
+  if (r.status === 'broken') { msg.hidden = false; msg.textContent = '保存データを読めなかったので、さいしょからはじめます'; }
+  if (r.status === 'ok' && r.nibo.length) {
+    mk('つづきから（にぼし ' + r.nibo.length + '/' + NP.T.NIBO_N + '）', 'go', () => enter(r.nibo));
+    mk('さいしょから', 'go sub', () => { NP.ui.reset(); enter([]); });
+  } else mk('はじめる', 'go', () => enter([]));
+  $('#celeOk').addEventListener('click', () => { $('#cele').hidden = true; });
+  /* 縦持ちのタッチ端末では止める（「よこ向きに」の画面が出る） */
+  const orient = () => { NP.paused = document.body.classList.contains('touch') && innerHeight > innerWidth; };
+  addEventListener('resize', orient); addEventListener('orientationchange', orient); orient();
+})();
+</script>
+</body>
+</html>
