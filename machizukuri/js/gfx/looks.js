@@ -64,7 +64,7 @@
     if (sep) one('xfar', d.xfar, true);
   }
   /* 町の建物の GLB を読みはじめる（村になったとき。assets.js の loadTown から） */
-  function loadTown() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].town) loadBuild(k); }); }
+  function loadTown() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].town) loadBuild(k); }); loadVehicles(); }   // 馬・乗合馬車（β0.5.1。town: true の乗り物）もここから
   /* 都市の建物・バス・自転車の GLB を読みはじめる（町になったとき。assets.js の cityCheck から） */
   function loadCity() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].city) loadBuild(k); }); loadVehicles(); }
   /* ---------- 乗り物（バス・自転車）：b_bus・b_bike の GLB ---------- */
@@ -73,9 +73,11 @@
   const VH = {};   // 種類 → { near, far, xfar }（読めた物の meshes の配列。_rot は回した印）
   const _vr = B.Matrix.RotationY(Math.PI);
   function loadVehicles() {
-    if (!A.cityOn()) return;
     Object.keys(G.VEHICLE_MODELS).forEach(key => {
-      const d = G.VEHICLE_MODELS[key], g = VH[key] = VH[key] || {};
+      const d = G.VEHICLE_MODELS[key];
+      if (d.town ? !A.townOn() : !A.cityOn()) return;   // 町の組（馬・乗合馬車）は村から、都市の組（バス・自転車）は町から
+      if (d.noLow && L.key === 'low') return;           // 低は GLB を読まない（コードの形のまま）
+      const g = VH[key] = VH[key] || {};
       L.pend = L.pend || {};
       [['near', d.near], ['far', d.far], ['xfar', d.xfar]].forEach(a => {
         const slot = a[0], name = a[1], pk = 'v:' + key + ':' + slot;
@@ -119,15 +121,19 @@
       if (level === 'near' && G.post) G.post.addCaster(c);
     });
     /* 長さ・車輪の半径（バス）：メッシュの範囲から */
-    let zmin = 1e9, zmax = -1e9, xmin = 1e9, xmax = -1e9, wr = 0;
-    ms.forEach(m => { const b = m.getBoundingInfo().boundingBox; zmin = Math.min(zmin, b.minimum.z); zmax = Math.max(zmax, b.maximum.z); xmin = Math.min(xmin, b.minimum.x); xmax = Math.max(xmax, b.maximum.x); if (inPart(m) && /^wheel/.test(inPart(m))) wr = Math.max(wr, (b.maximum.y - b.minimum.y) / 2); });
-    root.metadata = { parts, marks, len: zmax - zmin, width: xmax - xmin, wheelR: wr || 0.5, glb: level };
+    let zmin = 1e9, zmax = -1e9, xmin = 1e9, xmax = -1e9, wr = 0; const wrs = {};
+    ms.forEach(m => { const b = m.getBoundingInfo().boundingBox; zmin = Math.min(zmin, b.minimum.z); zmax = Math.max(zmax, b.maximum.z); xmin = Math.min(xmin, b.minimum.x); xmax = Math.max(xmax, b.maximum.x); if (inPart(m) && /^wheel/.test(inPart(m))) { const r = (b.maximum.y - b.minimum.y) / 2; wr = Math.max(wr, r); wrs[inPart(m)] = Math.max(wrs[inPart(m)] || 0, r); } });
+    /* 車輪の半径：車軸の高さ（回す中心の y。地面に立っているので半径に等しい）があればそれ。無ければ範囲から（フランジの分だけ大きい） */
+    Object.keys(wrs).forEach(k => { if (marks[k] && marks[k].y > 0.1) wrs[k] = marks[k].y; });
+    wr = Object.keys(wrs).reduce((a, k) => Math.max(a, wrs[k]), 0);
+    root.metadata = { parts, marks, len: zmax - zmin, width: xmax - xmin, wheelR: wr || 0.5, wheelRs: wrs, glb: level };
     root.setEnabled(false);
     return root;
   }
   /* 読めている level（想定の level から、近く用 → 遠く用 → 最遠の順に下りながら探す）。無ければ ''（コードの形） */
   function vehicleLevel(key, want) {
     const g = VH[key]; if (!g) return '';
+    if (L.key === 'low' && (G.VEHICLE_MODELS[key] || {}).noLow) return '';
     const order = want === 'near' ? ['near', 'far', 'xfar'] : want === 'far' ? ['far', 'xfar'] : ['xfar', 'far'];
     for (const l of order) if (g[l] && g[l].length) return l;
     return '';
@@ -340,20 +346,22 @@
       A.model('b_' + key + '_far').then(ms => { g.far = ms; g.farPiv = pivots(key, ms); onChars(); }, () => { L.pend[key + ':f'] = false; });
     }
   }
-  function onChars() { peopleRefresh(); if (G.looks && G.looks.onPlayer) G.looks.onPlayer(); }
+  function onChars() { peopleRefresh(); if (G.looks && G.looks.onPlayer) G.looks.onPlayer(); if (L.drvMissing) { L.drvMissing = false; vehChanged(); } }   // 御者が間に合わなかった馬車は、人が届いたら作り直す
 
   /* 主人公の根：GLB の部品を複製して、足もとの根（TransformNode）の下に並べる。metadata.parts に legL・legR・armL・armR（コードの形と同じ） */
-  function buildPlayer(kind) {
-    const g = L.chr.player, ms = g && g[kind];
+  function buildPlayer(kind) { return buildChar('player', kind); }
+  /* key：'player'・'person_a' など（L.chr の名前）。乗合馬車の御者（sitter）も同じ作り方 */
+  function buildChar(key, kind) {
+    const g = L.chr[key], ms = g && g[kind];
     if (!ms || !ms.length) return null;
     const pv = kind === 'near' ? g.piv : g.farPiv, tag = kind === 'near' ? 'n' : 'f';
-    const root = new B.TransformNode('player_' + tag, G.scene), parts = {};
+    const root = new B.TransformNode(key + '_' + tag, G.scene), parts = {};
     root.metadata = { parts, glb: kind, tools: {} };
     PARTS.forEach(nm => {
       const src = partOf(ms, nm); if (!src) return;
       let holder = root;
       if (pv[nm]) { holder = new B.TransformNode(nm + '_' + tag, G.scene); holder.parent = root; holder.position.copyFrom(pv[nm]); parts[nm] = holder; }
-      const c = src.clone('player_' + nm + '_' + tag, holder);
+      const c = src.clone(key + '_' + nm + '_' + tag, holder);
       c.setEnabled(true); c.isVisible = true; c.isPickable = false; c.receiveShadows = true;
       if (pv[nm]) c.position.set(-pv[nm].x, -pv[nm].y, -pv[nm].z);
       if (kind === 'near' && G.post) G.post.addCaster(c);
@@ -364,6 +372,17 @@
     root.metadata.legLen = ln('legL') || 0.8; root.metadata.armLen = ln('armL') || 0.6;
     root.setEnabled(false);
     return root;
+  }
+  /* 乗合馬車の御者（座った姿）：住民 a の部品から作る。level は馬車の姿（'near'・'far'・'xfar'）。near は近く用、それ以外は遠く用（無ければ読めているほう）。
+     根の足もと（足の裏）が原点、metadata.hip が腰の高さ。脚は前へ、腕は少し前へ向けて座らせる。読めていなければ null（そのとき L.drvMissing を立て、人が届いたら馬車を作り直す） */
+  function sitter(level) {
+    const g = L.chr.person_a, kind = g && ((level === 'near' && g.near) ? 'near' : g.far ? 'far' : g.near ? 'near' : null);
+    if (!kind) { L.drvMissing = true; return null; }
+    const r = buildChar('person_a', kind); if (!r) { L.drvMissing = true; return null; }
+    const pt = r.metadata.parts;
+    pt.legL.rotation.x = pt.legR.rotation.x = -1.25; pt.armL.rotation.x = pt.armR.rotation.x = -0.75;
+    r.metadata.hip = pt.legL.position.y;
+    return r;
   }
   /* いまの画質で使う主人公の根。低は遠く用（無ければコードの形）、高・中は近く用 → 遠く用 → コードの形の順 */
   function playerModel() {
@@ -517,6 +536,6 @@
   }
 
   G.look = look; G.put = put; G.preview = preview; G.setPreviewOk = setPreviewOk; G.repose = repose;
-  G.looks = { apply, loadTown, loadCity, vehicle, vehicleLevel, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, holdTool, toolClones, onPlayer: null };
+  G.looks = { apply, loadTown, loadCity, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

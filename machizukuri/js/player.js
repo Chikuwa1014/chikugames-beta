@@ -29,6 +29,7 @@
     /* 馬（β0.5.1）：三人称は乗った姿の馬 P.horseRide（鞍に主人公が座る）、降りているときは厩舎の前に立つ馬 P.horseIdle、一人称はカメラの子の首と耳 P.horseFp。コードの形（GLB は手順 2） */
     P.horseRide = MZ.models.horse(); P.horseRide.setEnabled(false);
     P.horseIdle = MZ.models.horse(); P.horseIdle.setEnabled(false);
+    P.horseCode = { ride: P.horseRide, idle: P.horseIdle }; P.horseGlb = {}; P.horseKey = 'code';   // GLB の馬（β0.5.1 手順 2）は pickHorse が切りかえる
     const hf = new B.TransformNode('horseFp', scene); hf.parent = MZ.world.camera; hf.setEnabled(false);
     const hh = MZ.getModel('horseHand'); hh.parent = hf; hh.isVisible = true; hh.renderingGroupId = 1; hh.isPickable = false;
     P.horseFp = hf; HKH.aspect = 0; P.idleAll = null; P.idleB = null;
@@ -76,7 +77,25 @@
     }
     BKH.aspect = 0;   // 画面の大きさに合わせる計算をやりなおす
   };
+  /* 馬の姿の選びなおし：高・中は近く用（読めていなければ下りて、無ければコードの形）、低はコードの形。GLB が届いた・片づけたとき（looks.js の vehChanged）は作った根を捨てる。
+     乗った姿 P.horseRide と降りている姿 P.horseIdle は別の根（片方だけが出る） */
+  P.pickHorse = function () {
+    const key = MZ.gfx.looks.vehicleLevel('horse', 'near') || 'code';
+    if (key === P.horseKey) return;
+    P.horseRide.setEnabled(false); P.horseIdle.setEnabled(false);
+    P.horseKey = key;
+    if (key === 'code') { P.horseRide = P.horseCode.ride; P.horseIdle = P.horseCode.idle; return; }
+    if (!P.horseGlb[key]) P.horseGlb[key] = { ride: MZ.gfx.looks.vehicle('horse', key), idle: MZ.gfx.looks.vehicle('horse', key) };
+    P.horseRide = P.horseGlb[key].ride; P.horseIdle = P.horseGlb[key].idle;
+  };
+  P.relookHorse = function () {
+    if (!P.horseGlb) return;   // まだ準備前
+    Object.keys(P.horseGlb).forEach(k => { P.horseGlb[k].ride.dispose(false, false); P.horseGlb[k].idle.dispose(false, false); delete P.horseGlb[k]; });
+    P.horseRide.setEnabled(false); P.horseIdle.setEnabled(false);
+    P.horseRide = P.horseCode.ride; P.horseIdle = P.horseCode.idle; P.horseKey = 'code';
+  };
   P.relookBike = function () {
+    P.relookHorse();
     if (!P.bikeRoots) return;   // まだ準備前
     [P.bikeRoots, P.fpRoots].forEach(o => Object.keys(o).forEach(k => { o[k].dispose(false, false); delete o[k]; }));
     P.bikeKey = ''; P.fpRoot = null;
@@ -206,6 +225,7 @@
     P.model.setEnabled(third);
     const rid = P.riding, bk = rid === 'bike', hs = rid === 'horse';
     if (bk) P.pickBike();
+    P.pickHorse();
     P.bike.setEnabled(third && bk); P.bikeFp.setEnabled(!third && bk);
     P.horseRide.setEnabled(third && hs); P.horseFp.setEnabled(!third && hs);
     P.horseT += dt;
@@ -229,18 +249,22 @@
         MZ.horsePose(P.horseRide, P.horsePh, P.horseVd, P.horseT);
         P.model.position.set(hx + sy * rootZ, rootY, hz + cy * rootZ); P.model.rotation.set(L, s.yaw, 0);
         const legLen = (md && md.legLen) || 0.78, armLen = (md && md.armLen) || 0.6;
-        const aim = (part, ty, tz, len, lo, hi) => {
-          const dy0 = ty - rootY, dz0 = tz - rootZ, dy = dy0 * lc + dz0 * ls - part.position.y, dz = -dy0 * ls + dz0 * lc - part.position.z, d = Math.hypot(dz, dy);
-          part.rotation.x = Math.atan2(-dz, -dy); part.scaling.y = Math.max(lo, Math.min(hi, d / len));
+        /* 目標（高さ ty・前 tz・横 tx）へ、付け根から部品を向けて伸び縮みさせる。前後は rotation.x、横（脚は外へ開く・腕は内へ）は rotation.z（Babylon は z を先に回してから x を回す）。
+           馬の背は幅があるので、脚がまっすぐだと胴にめり込む。あぶみ・手綱の横の位置まで開く */
+        const aim = (part, ty, tz, tx, len, lo, hi) => {
+          const dy0 = ty - rootY, dz0 = tz - rootZ, dy = dy0 * lc + dz0 * ls - part.position.y, dz = -dy0 * ls + dz0 * lc - part.position.z, dx = tx - part.position.x, d = Math.sqrt(dz * dz + dy * dy + dx * dx);
+          part.rotation.x = Math.atan2(-dz, -dy); part.rotation.z = d > 1e-4 ? Math.asin(Math.max(-0.9, Math.min(0.9, dx / d))) : 0; part.scaling.y = Math.max(lo, Math.min(hi, d / len));
         };
-        [pt.legL, pt.legR].forEach(leg => { const m = leg.position.x > 0 ? mk.stirrupR : mk.stirrupL; aim(leg, m.y, m.z, legLen, 0.4, 1.1); });
-        [pt.armL, pt.armR].forEach(arm => { const g = arm.position.x > 0 ? mk.reinR : mk.reinL; aim(arm, g.y, g.z, armLen, 0.6, 1.1); });
+        const side = (a, b, leg) => (a.x > 0) === (leg.position.x > 0) ? a : b;   // 付け根と同じ側（x の符号）の印
+        [pt.legL, pt.legR].forEach(leg => { const m = side(mk.stirrupR, mk.stirrupL, leg); aim(leg, m.y, m.z, m.x, legLen, 0.4, 1.1); });
+        [pt.armL, pt.armR].forEach(arm => { const g = side(mk.reinR, mk.reinL, arm); aim(arm, g.y, g.z, g.x, armLen, 0.6, 1.1); });
         P.rodeLast = true;
       } else if (bk) {
         /* 乗った姿：腰（脚の付け根）を自転車の seat の少し上にのせ、上半身を LEAN だけ前へ傾ける。脚は左右で半周ずれたペダル（crank のまわりを回る pedalL/R）を、手は gripL/R を追う。
            脚・腕は 1 つの部品なので、向きと長さ（scaling.y）だけを、付け根から目標へ向けて決める（曲げは無い）。位置は自転車の座標（前が +z）で考えて、最後に向き yaw で回す */
         const bm = P.bike.metadata, mk = bm.marks, bp = bm.parts, md = P.model.metadata;
         P.wheelPh += P.bikeV / 0.34 * dt; P.pedPh += P.bikeV * 0.8 * dt;
+        pt.legL.rotation.z = pt.legR.rotation.z = pt.armL.rotation.z = pt.armR.rotation.z = 0;   // 馬から乗りかえたとき、開いた脚・腕をもどす
         const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), py = pt.legL.position.y, lc = Math.cos(BIKE_LEAN), ls = Math.sin(BIKE_LEAN);
         const rootY = mk.seat.y + BIKE_HIP - py * lc, rootZ = mk.seat.z - py * ls;
         const bx = s.x - sy * mk.seat.z, bz = s.z - cy * mk.seat.z;
@@ -260,7 +284,7 @@
         [pt.armL, pt.armR].forEach(arm => { const g = arm.position.x > 0 ? mk.gripR : mk.gripL; aim(arm, g.y, g.z, armLen, 0.6, 1.1); });
         P.rodeLast = true;
       } else {
-        if (P.rodeLast) { P.rodeLast = false; P.model.rotation.x = 0; [pt.legL, pt.legR, pt.armL, pt.armR].forEach(m => { m.scaling.y = 1; }); }
+        if (P.rodeLast) { P.rodeLast = false; P.model.rotation.x = 0; [pt.legL, pt.legR, pt.armL, pt.armR].forEach(m => { m.scaling.y = 1; m.rotation.z = 0; }); }
         P.model.position.set(s.x, 0, s.z); P.model.rotation.y = s.yaw;
         const sw = P.moving ? Math.sin(P.walkPh) * 0.7 : 0;
         pt.legL.rotation.x = sw; pt.legR.rotation.x = -sw; pt.armL.rotation.x = -sw * 0.8; pt.armR.rotation.x = sw * 0.8 - (P.swing > 0 ? Math.sin(P.swing * Math.PI) * 1.4 : 0);

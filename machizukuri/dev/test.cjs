@@ -3267,6 +3267,173 @@ const HELPERS = () => {
     }
   }
 
+  /* β0.5.1 手順 2：厩舎・乗合馬車の停留所・馬・乗合馬車の GLB（中）。外形・足もと・三角形・部品の名前・空ノード・左右（左は −x）・前が +z。段階が町のとき（村から）読む。低は馬・乗合馬車の GLB を読まない（厩舎・停留所は最遠だけ） */
+  {
+    const a = await open2({ pref: 'mid' });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.townStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles; return ['stable', 'horsestop'].every(k => g[k] && g[k].near && g[k].far && g[k].xfar) && ['horse', 'omnibus'].every(k => v[k] && v[k].near && v[k].far && v[k].xfar); }, null, { timeout: 240000 });
+    const r = await ev(a.pg, () => {
+      const L = MZ.gfx.looks, o = {}, f = p => p ? [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3)] : null;
+      ['stable', 'horsestop'].forEach(k => {
+        const half = MZ.BUILDS[k].w * MZ.T.cell / 2, g = L.state.glb[k];
+        const bb = ms => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; ms.forEach(m => { m.refreshBoundingInfo(); const b = m.getBoundingInfo().boundingBox; x0 = Math.min(x0, b.minimum.x); x1 = Math.max(x1, b.maximum.x); z0 = Math.min(z0, b.minimum.z); z1 = Math.max(z1, b.maximum.z); y0 = Math.min(y0, b.minimum.y); y1 = Math.max(y1, b.maximum.y); }); return { x: [x0, x1], z: [z0, z1], y0, y1 }; };
+        const fit = b => b.x[0] >= -half && b.x[1] <= half && b.z[0] >= -half && b.z[1] <= half && Math.abs(b.y0) < 0.03;   // 敷地（1×1＝±1m・3×3＝±3m）から出ない
+        const nb = bb(g.near), fb = bb(g.far), xb = bb(g.xfar);
+        o[k] = { fit: [fit(nb), fit(fb), fit(xb)], h: +nb.y1.toFixed(2), xmax: +Math.max(nb.x[1], fb.x[1], xb.x[1]).toFixed(2), tris: [g.near, g.far, g.xfar].map(ms => Math.round(ms.reduce((t, m) => t + m.getTotalIndices() / 3, 0))), src: L.look(k).src, front: nb.z[0] };
+      });
+      ['near', 'far', 'xfar'].forEach(l => {
+        const h = L.vehicle('horse', l), m = h.metadata; o['horse_' + l] = { parts: Object.keys(m.parts).sort().join(), marks: Object.fromEntries(Object.keys(m.marks).map(k => [k, f(m.marks[k])])), glb: m.glb };
+        h.dispose();
+        const w = L.vehicle('omnibus', l), n = w.metadata; o['omni_' + l] = { parts: Object.keys(n.parts).sort().join(), marks: Object.fromEntries(Object.keys(n.marks).map(k => [k, f(n.marks[k])])), len: +n.len.toFixed(2), wrs: Object.fromEntries(Object.keys(n.wheelRs).map(k => [k, +n.wheelRs[k].toFixed(3)])) };
+        w.dispose();
+      });
+      const tr = k => ['near', 'far', 'xfar'].map(l => Math.round(L.vehicles[k][l].reduce((t, m) => t + m.getTotalIndices() / 3, 0)));
+      o.vt = { horse: tr('horse'), omnibus: tr('omnibus') };
+      o.level = [L.vehicleLevel('horse', 'near'), L.vehicleLevel('horse', 'xfar'), L.vehicleLevel('omnibus', 'far')].join();
+      return o;
+    });
+    ok('厩舎・停留所の GLB（中）：近く用・遠く用・最遠が敷地（厩舎 ±3m・停留所 ±1m）から出ない・足もとが y=0。停留所の看板は x ≤ 0.95。高さ（厩舎 4.25m・停留所 2.36m）。三角形（厩舎 12,000・600・250 以下、停留所 2,000・150・60 以下）。GLB が使われる', ['stable', 'horsestop'].every(k => r[k].fit.every(Boolean) && r[k].src === 'glb') && r.horsestop.xmax <= 0.95 && Math.abs(r.stable.h - 4.25) < 0.1 && Math.abs(r.horsestop.h - 2.36) < 0.1 && r.stable.tris[0] <= 12000 && r.stable.tris[1] <= 600 && r.stable.tris[2] <= 250 && r.horsestop.tris[0] <= 2000 && r.horsestop.tris[1] <= 150 && r.horsestop.tris[2] <= 60, JSON.stringify([r.stable, r.horsestop]));
+    const hn = r.horse_near, hm = hn.marks;
+    ok('馬の GLB（近く用・遠く用）：根の子 neck・legFL/FR/RL/RR・tail・tack（最遠は 1 メッシュで部品なし）、空ノード saddle・stirrupL/R・reinL/R・hitch。前が +z（首の付け根・手綱が +z、尾が −z）・左は −x（legFL・stirrupL・reinL が x<0）。節の位置は GLB のまま', ['near', 'far'].every(l => r['horse_' + l].parts === 'legFL,legFR,legRL,legRR,neck,tack,tail') && r.horse_xfar.parts === '' && ['near', 'far', 'xfar'].every(l => { const m = r['horse_' + l].marks; return m.saddle && m.stirrupL && m.stirrupR && m.reinL && m.reinR && m.hitch && m.stirrupL[0] < 0 && m.stirrupR[0] > 0 && m.reinL[0] < 0 && m.hitch[2] > 0.5; }) && hm.neck[2] > 0 && hm.tail[2] < 0 && hm.legFL[0] < 0 && hm.legFR[0] > 0 && hm.legFL[2] > 0 && hm.legRL[2] < 0 && Math.abs(hm.saddle[1] - 1.615) < 0.01 && Math.abs(hm.hitch[1] - 1.05) < 0.01 && Math.abs(hm.legFL[1] - 1.15) < 0.01 && Math.abs(hm.neck[1] - 1.3) < 0.01, JSON.stringify([r.horse_near, r.horse_xfar.parts]));
+    ok('馬の GLB：三角形は 近く用 > 遠く用 > 最遠（8,000・800・150 以下）。姿の選びは 近く用 → 遠く用 → 最遠 の順に下りる', r.vt.horse[0] > r.vt.horse[1] && r.vt.horse[1] > r.vt.horse[2] && r.vt.horse[0] <= 8000 && r.vt.horse[1] <= 800 && r.vt.horse[2] <= 150 && r.level === 'near,xfar,far', JSON.stringify([r.vt, r.level]));
+    const on = r.omni_near, om = on.marks;
+    ok('乗合馬車の GLB：根の子 wheelFL/FR/RL/RR（回す中心の印つき）、空ノード horseL/R（x ±0.5・z +3.1。馬の hitch が合うように前の端）・driver（0, 1.72, +1.4）。前が +z。前輪の半径 0.46・後輪 0.62。全長（ながえまで）約 6.3m（近く用・遠く用・最遠）', ['near', 'far', 'xfar'].every(l => { const q = r['omni_' + l]; return q.parts === 'wheelFL,wheelFR,wheelRL,wheelRR' && q.len > 5.9 && q.len < 6.5 && Math.abs(q.wrs.wheelFL - 0.46) < 0.01 && Math.abs(q.wrs.wheelRR - 0.62) < 0.01 && Math.abs(q.marks.horseL[0] + 0.5) < 0.01 && Math.abs(q.marks.horseR[0] - 0.5) < 0.01 && Math.abs(q.marks.horseL[2] - 3.1) < 0.01 && Math.abs(q.marks.driver[1] - 1.72) < 0.01 && Math.abs(q.marks.driver[2] - 1.4) < 0.01 && q.marks.wheelFL[2] > 0 && q.marks.wheelRL[2] < 0; }), JSON.stringify([r.omni_near, r.omni_far.len, r.omni_xfar.len]));
+    ok('乗合馬車の GLB：三角形は 近く用 > 遠く用 > 最遠（8,000・600・150 以下）', r.vt.omnibus[0] > r.vt.omnibus[1] && r.vt.omnibus[1] > r.vt.omnibus[2] && r.vt.omnibus[0] <= 8000 && r.vt.omnibus[1] <= 600 && r.vt.omnibus[2] <= 150, JSON.stringify(r.vt));
+    ok('厩舎・停留所・馬・乗合馬車の GLB を調べてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.5.1 手順 2：乗合馬車（GLB・中）。2 つの厩舎から 2 台が出て、近い台は近く用（馬 2 頭は同じ姿・鞍 tack は隠す・御者が座る）、45m より先は最遠。前輪は後輪より多く回る（半径 0.46 と 0.62）・馬の脚が振れる。relook で作り直す */
+  {
+    const a = await open2({ pref: 'mid' });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.townStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles, c = MZ.gfx.looks.state.chr; return v.omnibus && v.omnibus.near && v.omnibus.far && v.omnibus.xfar && v.horse && v.horse.near && v.horse.far && v.horse.xfar && c.person_a && c.person_a.near && c.person_a.far; }, null, { timeout: 240000 });
+    await loaded(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, s = MZ.state, G = MZ.gfx, W = MZ.world, bus = G.bus, om = bus.omni;
+      Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 100 && nd.gz >= 30 && nd.gz <= 100) W.take(nd.idx, -1); });
+      s.player.x = 300; s.player.z = 300;
+      for (let x = 61; x <= 90; x++) MZ.place('pavedroad', x, 59, 0);
+      MZ.place('stable', 64, 56, 2); MZ.place('stable', 80, 56, 2);
+      bus.apply(); for (let i = 0; i < 700; i++) bus.step(0.1);
+      bus.lodTick(); bus.draw();
+      const live = () => om.buses.filter(b => b.on && b.root.isEnabled());
+      out.count = [om.count, live().length]; out.far0 = live().map(b => b.rootKey).join();
+      /* 主人公が 1 台のそば（12m 手前）：近い台は近く用 */
+      const b0 = live()[0];
+      s.player.x = b0.x - b0.hx * 12; s.player.z = b0.z - b0.hz * 12; bus.lodTick(); bus.draw();
+      out.near = live().map(b => b.rootKey).join(); out.d = live().map(b => Math.round(Math.hypot(b.x - s.player.x, b.z - s.player.z)));
+      const r = b0.root, md = r.metadata, hs = md.horses || [];
+      out.glb = md.glb; out.horses = hs.map(h => [h.metadata.glb, h.metadata.parts.tack ? h.metadata.parts.tack.isEnabled() : null, !!h.metadata.parts.legFL, +h.position.z.toFixed(2), +Math.abs(h.position.x).toFixed(2)]);
+      out.driver = r.getChildren().filter(c => /^person_a_/.test(c.name)).map(c => [c.name, +c.position.y.toFixed(2), +c.position.z.toFixed(2), c.metadata && c.metadata.hip > 0, c.isEnabled()]);
+      out.wheels = Object.keys(md.parts).sort().join();
+      /* 走る：前輪は後輪より多く回る（比 0.62/0.46＝1.35）・馬の脚が振れる */
+      let maxLeg = 0, ratio = 0, v = 0;
+      for (let i = 0; i < 40; i++) { bus.step(0.1); bus.draw(); const lg = hs[0].metadata.parts.legFL.rotation.x; maxLeg = Math.max(maxLeg, Math.abs(lg)); v = Math.max(v, b0.v); }
+      const pf = md.parts.wheelFL.rotation.x, pr = md.parts.wheelRL.rotation.x;
+      ratio = pr ? pf / pr : 0;
+      out.run = { v: +v.toFixed(2), maxLeg: +maxLeg.toFixed(2), ratio: +ratio.toFixed(3), pf: +pf.toFixed(2), pr: +pr.toFixed(2), sameSide: md.parts.wheelFL.rotation.x === md.parts.wheelFR.rotation.x && md.parts.wheelRL.rotation.x === md.parts.wheelRR.rotation.x };
+      /* 300m はなれると最遠（馬も最遠。脚は振らなくても止まらない） */
+      s.player.x = 300; s.player.z = 300; bus.lodTick(); bus.draw();
+      out.xfar = live().map(b => [b.rootKey, b.root.metadata.glb, (b.root.metadata.horses || []).map(h => h.metadata.glb).join('+')]);
+      for (let i = 0; i < 20; i++) { bus.step(0.1); bus.draw(); }
+      /* relook：台数は変わらず姿を選び直す */
+      s.player.x = b0.x - b0.hx * 12; s.player.z = b0.z - b0.hz * 12;
+      const n0 = live().length; bus.relook(); bus.lodTick(); bus.draw(); out.relook = [n0, live().length, live().map(b => b.rootKey).join()];
+      return out;
+    });
+    const nearN = R.near.split(',').filter(x => x === 'near').length;
+    ok('乗合馬車（GLB・中）：2 つの厩舎から 2 台が出る（' + R.count.join('・') + '）。遠くのときは最遠（' + R.far0 + '）、台のそばでは近い台が近く用（' + R.near + '）', R.count[0] === 2 && R.count[1] === 2 && R.far0 === 'xfar,xfar' && nearN >= 1 && nearN <= 2, JSON.stringify([R.count, R.far0, R.near, R.d]));
+    ok('乗合馬車（近く用）：根は GLB（部品 wheelFL・FR・RL・RR）、馬 2 頭は同じ近く用で脚（legFL）があり、鞍 tack は隠れる・馬の位置は車体の前の端（z 3.1・x ±0.5）。御者が座る（住民 a・腰 driver の位置）', R.glb === 'near' && R.wheels === 'wheelFL,wheelFR,wheelRL,wheelRR' && R.horses.length === 2 && R.horses.every(h => h[0] === 'near' && h[1] === false && h[2] === true && Math.abs(h[3] - 3.1) < 0.01 && Math.abs(h[4] - 0.5) < 0.01) && R.driver.length === 1 && R.driver[0][3] && R.driver[0][4] && Math.abs(R.driver[0][2] - 1.4) < 0.01, JSON.stringify([R.glb, R.wheels, R.horses, R.driver]));
+    ok('乗合馬車：走る（速さ ' + R.run.v + '）と、前輪は後輪の 1.35 倍（0.62/0.46）回り、左右の車輪は同じ角度・馬の脚（legFL）が振れる（最大 ' + R.run.maxLeg + ' ラジアン）', R.run.v > 1 && Math.abs(R.run.ratio - 0.62 / 0.46) < 0.03 && R.run.sameSide && R.run.maxLeg > 0.1, JSON.stringify(R.run));
+    ok('乗合馬車：300m はなれると全部最遠（馬も最遠。止まらず動く）。relook で台数は変わらず姿を選び直す（' + R.relook[2] + '）', R.xfar.length === 2 && R.xfar.every(x => x[0] === 'xfar' && x[1] === 'xfar' && x[2] === 'xfar+xfar') && R.relook[0] === 2 && R.relook[1] === 2, JSON.stringify([R.xfar, R.relook]));
+    ok('乗合馬車（GLB）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.5.1 手順 2：馬に乗った主人公（GLB・中）。三人称は腰が鞍の上（saddle）、足があぶみ（stirrupL/R）・手が手綱（reinL/R）に届く。脚は外へ開く（rotation.z）。降りている馬は厩舎の前。一人称の首と耳は今のまま。降りると脚・腕がもどる */
+  {
+    const a = await open2({ pref: 'mid', viewport: { width: 640, height: 400 } });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.townStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const v = MZ.gfx.looks.vehicles, g = MZ.gfx.looks.state.glb; return v.horse && v.horse.near && v.horse.far && g.stable && g.stable.near; }, null, { timeout: 240000 });
+    await loaded(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, s = MZ.state, P = MZ.player, B = BABYLON, W = MZ.world, Tn = MZ.town;
+      Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 100 && nd.gz >= 30 && nd.gz <= 100) W.take(nd.idx, -1); });
+      s.player.x = 100; s.player.z = 100;
+      MZ.place('stable', 64, 56, 2);
+      MZ.paused = true; s.player.view = 3; s.player.yaw = 0.7; s.player.pitch = 0.1; s.player.x = 20; s.player.z = 20;
+      P.updateCamera(0.016);
+      out.idle = { key: P.horseKey, glb: P.horseIdle.metadata.glb, on: P.horseIdle.isEnabled(), tack: P.horseIdle.metadata.parts.tack && P.horseIdle.metadata.parts.tack.isEnabled(), ride: P.horseRide.isEnabled() };
+      MZ.ride('horse'); P.horseV = 4; P.horseVd = 4; P.horsePh = 0.9; P.updateCamera(0.016);
+      const hm = P.horseRide.metadata, mk = hm.marks, pt = P.model.metadata.parts, md = P.model.metadata;
+      out.ride = { key: P.horseKey, glb: hm.glb, on: P.horseRide.isEnabled(), idle: P.horseIdle.isEnabled(), model: P.model.isEnabled() };
+      P.horseRide.computeWorldMatrix(true); P.model.computeWorldMatrix(true); P.model.getChildTransformNodes(false).forEach(n => n.computeWorldMatrix(true));
+      const hw = P.horseRide.getWorldMatrix(), at = v => B.Vector3.TransformCoordinates(v, hw);
+      const sad = at(mk.saddle), hip = pt.legL.getAbsolutePosition().add(pt.legR.getAbsolutePosition()).scale(0.5);
+      out.hip = { up: +(hip.y - sad.y).toFixed(3), dxz: +Math.hypot(hip.x - sad.x, hip.z - sad.z).toFixed(3), saddleFoot: +Math.hypot(sad.x - s.player.x, sad.z - s.player.z).toFixed(3) };
+      const tip = (part, len) => B.Vector3.TransformCoordinates(new B.Vector3(0, -len, 0), part.computeWorldMatrix(true));
+      const side = (a, b, p) => (a.x > 0) === (p.position.x > 0) ? a : b;
+      out.legs = [pt.legL, pt.legR].map(l => { const m = side(mk.stirrupR, mk.stirrupL, l); return { right: l.position.x > 0, d: +B.Vector3.Distance(tip(l, md.legLen || 0.78), at(m)).toFixed(3), sc: +l.scaling.y.toFixed(2), z: +l.rotation.z.toFixed(2) }; });
+      out.arms = [pt.armL, pt.armR].map(l => { const m = side(mk.reinR, mk.reinL, l); return { right: l.position.x > 0, d: +B.Vector3.Distance(tip(l, md.armLen || 0.6), at(m)).toFixed(3), sc: +l.scaling.y.toFixed(2), z: +l.rotation.z.toFixed(2) }; });
+      out.lean = +P.model.rotation.x.toFixed(2);
+      /* 走る：脚が振れる（駈歩）・止まると立つ。馬の脚の節は GLB の節の位置のまま */
+      P.horseV = 10; for (let i = 0; i < 60; i++) P.updateCamera(0.05);
+      const r1 = ['legFL', 'legFR', 'legRL', 'legRR'].map(k => P.horseRide.metadata.parts[k].rotation.x);
+      P.horseV = 0; for (let i = 0; i < 60; i++) P.updateCamera(0.05);
+      const r2 = ['legFL', 'legFR', 'legRL', 'legRR'].map(k => P.horseRide.metadata.parts[k].rotation.x);
+      out.run = { moving: r1.some(v => Math.abs(v) > 0.1), stand: r2.every(v => v === 0) };
+      /* 一人称：首と耳（コードの形のまま）。降りる：脚・腕がもどる・乗った馬は消えて、立つ馬が出る */
+      s.player.view = 1; P.updateCamera(0.016);
+      out.first = { fp: P.horseFp.isEnabled(), ride: P.horseRide.isEnabled(), model: P.model.isEnabled() };
+      s.player.view = 3; P.updateCamera(0.016);
+      MZ.ride(false); P.updateCamera(0.016);
+      out.off = { lean: P.model.rotation.x, z: [pt.legL, pt.legR, pt.armL, pt.armR].map(m => m.rotation.z), sc: [pt.legL, pt.legR, pt.armL, pt.armR].map(m => m.scaling.y), ride: P.horseRide.isEnabled(), idle: P.horseIdle.isEnabled() };
+      /* 自転車に乗りかえても、開いた脚はもどる */
+      s.tools.bike = 1; MZ.ride('horse'); P.updateCamera(0.016); MZ.ride('bike'); P.updateCamera(0.016);
+      out.bike = [pt.legL, pt.legR, pt.armL, pt.armR].map(m => m.rotation.z);
+      MZ.ride(false);
+      /* relook：作った根を捨てて、姿を選び直す（GLB が片づいた・届いたとき） */
+      const k0 = P.horseKey; P.relookHorse(); const k1 = P.horseKey; P.updateCamera(0.016);
+      out.relook = [k0, k1, P.horseKey, P.horseIdle.metadata.glb];
+      MZ.paused = false;
+      return out;
+    });
+    ok('降りている馬（GLB・中）：近く用の馬が厩舎の前に立つ（鞍つき）。馬に乗ると立つ馬は消えて、乗った馬（近く用）が出る', R.idle.key === 'near' && R.idle.glb === 'near' && R.idle.on && R.idle.tack === true && !R.idle.ride && R.ride.key === 'near' && R.ride.glb === 'near' && R.ride.on && !R.ride.idle && R.ride.model, JSON.stringify([R.idle, R.ride]));
+    ok('馬に乗った主人公（三人称・GLB）：腰が鞍 saddle の真上（高さ ' + R.hip.up + 'm・水平 ' + R.hip.dxz + 'm）・鞍が主人公の足もと。足があぶみ（脚の長さ ' + R.legs.map(l => l.sc).join('・') + ' 倍・先とのずれ ' + R.legs.map(l => l.d).join('・') + 'm）・手が手綱（ずれ ' + R.arms.map(l => l.d).join('・') + 'm）に届く', R.hip.saddleFoot < 0.01 && R.hip.up > -0.02 && R.hip.up < 0.1 && R.hip.dxz < 0.1 && R.legs.every(l => l.d < 0.05 && l.sc >= 0.4 && l.sc <= 1.1) && R.arms.every(l => l.d < 0.08 && l.sc >= 0.6 && l.sc <= 1.1), JSON.stringify([R.hip, R.legs, R.arms]));
+    ok('馬に乗った主人公：脚は外へ開く（右脚は +z 回り・左脚は −z 回り。0.15〜0.6 ラジアン）・上半身が前へ傾く（' + R.lean + '）。馬が走ると脚が振れ、止まると立つ', R.legs.every(l => (l.right ? l.z > 0.15 && l.z < 0.6 : l.z < -0.15 && l.z > -0.6)) && R.lean > 0.05 && R.run.moving && R.run.stand, JSON.stringify([R.legs, R.lean, R.run]));
+    ok('一人称（馬）：首と耳が出て、主人公・馬の全身は出ない。降りると、脚・腕の傾き（x・z）と長さがもどり、乗った馬は消えて立つ馬が出る。自転車に乗りかえても開いた脚はもどる', R.first.fp && !R.first.ride && !R.first.model && R.off.lean === 0 && R.off.z.every(v => v === 0) && R.off.sc.every(v => v === 1) && !R.off.ride && R.off.idle && R.bike.every(v => v === 0), JSON.stringify([R.first, R.off, R.bike]));
+    ok('馬の根の作り直し（relook）：コードの形にもどり、次のフレームで GLB を選び直す', R.relook[0] === 'near' && R.relook[1] === 'code' && R.relook[2] === 'near' && R.relook[3] === 'near', JSON.stringify(R.relook));
+    ok('馬に乗った主人公（GLB）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.5.1 手順 2：低は馬・乗合馬車の GLB を読まない（コードの形のまま）。厩舎・停留所は最遠だけ */
+  {
+    const a = await open2({});
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.townStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return g.stable && g.stable.xfar && g.horsestop && g.horsestop.xfar; }, null, { timeout: 240000 });
+    await loaded(a.pg);
+    const R = await ev(a.pg, () => {
+      const L = MZ.gfx.looks, A = MZ.gfx.assets, g = L.state.glb, out = {};
+      out.veh = [!!L.vehicles.horse, !!L.vehicles.omnibus, L.vehicleLevel('horse', 'near'), L.vehicleLevel('omnibus', 'xfar')];
+      out.b = ['stable', 'horsestop'].map(k => [!!g[k].near, !!g[k].far, !!g[k].xfar]);
+      out.asked = Object.keys(A.okMap).filter(p => /b_(horse|omnibus)(_|\.)/.test(p));
+      out.src = [L.look('stable').src, L.look('horsestop').src];
+      MZ.player.updateCamera(0.016); out.pk = MZ.player.horseKey;
+      return out;
+    });
+    ok('低：馬・乗合馬車の GLB は取りに行かず（' + R.asked.length + ' 本）、馬・乗合馬車はコードの形。厩舎・停留所は最遠だけ読んで GLB を使う', R.veh.join() === 'false,false,,' && R.asked.length === 0 && R.b.every(x => !x[0] && !x[1] && x[2]) && R.src.join() === 'glb,glb' && R.pk === 'code', JSON.stringify(R));
+    ok('低（馬・乗合馬車）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
   /* β0.5.0 区切り 4：重い場面（9 区画・建物 370 軒＝β0.4.0 の 260 軒 ＋ 都市の建物 110 軒・大通り 100 片ほど・人口 5000・バスは中の 4 台を実際に走らせる・自転車に乗った主人公）。本物の GLB で、中の一人称・三人称（混んだ所・ビルの固まり・集合住宅の固まり）が上限 90 万以下。
      ビルの見えなくなる距離 1.5 倍（BUILD_MODELS の farMul）あり。高・低も入れた表は dev/heavy-b050.cjs（claude/測定-b050-4.md） */
   {

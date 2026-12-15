@@ -93,3 +93,12 @@ large_pebbles      石畳の道（assets/tex/cobble_*） 丸い自然石の敷�
 --- 舗装道路のアスファルト（assets/tex/asphalt_*.jpg。β0.4.0） ---
 assetId            使った建物                       用途                                       作者（Poly Haven の表記）  ライセンス  URL
 clean_asphalt      舗装道路（assets/tex/asphalt_*）  アスファルトの写真（色・法線・ORM。1 マス 1 枚）。色は灰色寄りに暗くした   Dimitrios Savva            CC0  https://polyhaven.com/a/clean_asphalt
+
+--- 馬と乗合馬車（β0.5.1。b_horse・b_stable・b_omnibus・b_horsestop：b_<種類>.glb・_far.glb・_xfar.glb） ---
+形はすべて自作（Blender の Python。馬は頂点色の鹿毛で写真なし）。近く用の GLB には、前から使っている下の写真素材（assets/models/tex/m_*.jpg の使い回し。新しい写真は足していない）を入れている。遠く用・最遠は Cycles で近く用から焼いた絵（頂点色）。
+assetId            使った物                                 用途                         作者（Poly Haven の表記）     ライセンス  URL
+rough_wood         厩舎・乗合馬車・停留所                   板壁・板屋根・車体・ベンチ     Rob Tuytel                    CC0  https://polyhaven.com/a/rough_wood
+red_brick_03       厩舎                                     れんがの土台                   Rob Tuytel                    CC0  https://polyhaven.com/a/red_brick_03
+rusty_metal_02     厩舎・乗合馬車・停留所                   鉄の金具・車輪の鉄輪           Rob Tuytel                    CC0  https://polyhaven.com/a/rusty_metal_02
+reed_roof_04       厩舎                                     干し草・わら                   Rob Tuytel                    CC0  https://polyhaven.com/a/reed_roof_04
+brown_leather      馬（鞍・手綱・おもがい）・乗合馬車        革                             Rob Tuytel                    CC0  https://polyhaven.com/a/brown_leather

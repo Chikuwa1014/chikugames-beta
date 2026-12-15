@@ -475,6 +475,7 @@
   MZ.horseStride = v => v >= 6 ? 1.75 : 3.14;   // 1m 歩くごとに進める位相（駈歩は 1 歩 3.6m、常歩は 2m）
   MZ.horsePose = function (h, ph, v, t) {
     const P = h.metadata.parts;
+    if (!P.legFL) return;   // 最遠の GLB（1 つのメッシュ。脚・首・尾は振らない）
     if (v < 0.25) {
       P.legFL.rotation.x = P.legFR.rotation.x = P.legRL.rotation.x = P.legRR.rotation.x = 0;
       P.neck.rotation.x = Math.sin(t * 1.3) * 0.07; P.neck.rotation.y = Math.sin(t * 0.7) * 0.12; P.tail.rotation.x = Math.sin(t * 0.9) * 0.1;

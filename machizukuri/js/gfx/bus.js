@@ -22,9 +22,26 @@
   /* GLB のバスは幅 2.9m ほどで、大通りの車線（片側 2.25m）と歩道の縁にかかるので、横（x）だけ T.busWidth（2.5m）に縮める（車輪の回る向きは x 軸なので、縮めてもそのまま回る）。
      make(level)：level は 'near'|'far'|'xfar'|''（読めている GLB の姿。'' はコードの形）。len：GLB のバスの全長（コードの形は 8m。前の人・バスとの間の測りは長いほうに合わせる） */
   const kinds = {
-    omnibus: { make: () => MZ.models.omnibus(), level: () => '', speed: () => T.omniSpeed, len: 7.0, anim: (r, v, ph, t) => { const hs = r.metadata.horses; for (let i = 0; i < hs.length; i++) MZ.horsePose(hs[i], ph + i * 0.7, v, t + i * 1.9); } },
+    omnibus: { make: lv => (lv && makeOmnibusGlb(lv)) || MZ.models.omnibus(), level: want => G.looks.vehicleLevel('omnibus', want), speed: () => T.omniSpeed, len: 7.0, anim: (r, v, ph, t) => { const hs = r.metadata.horses; for (let i = 0; i < hs.length; i++) MZ.horsePose(hs[i], ph + i * 0.7, v, t + i * 1.9); } },
     bus: { make: lv => { const r = lv && G.looks.vehicle('bus', lv); if (r) { const w = r.metadata.width; if (w > T.busWidth) r.scaling.x = T.busWidth / w; return r; } return MZ.models.bus(); }, level: want => G.looks.vehicleLevel('bus', want), speed: () => T.busSpeed, len: 10.0 }
   };
+  /* 乗合馬車の GLB（b_omnibus。根の子 body・wheelFL/FR/RL/RR と空ノード horseL/R・driver）。馬（b_horse。鞍 tack は隠す）を horseL/R の位置に 2 頭、御者（座った人）を driver の位置に置く。
+     馬の姿は馬車の姿と同じ段（読めていなければ下りる。馬が全く無いときはコードの馬）。根の metadata.horses に馬の根（MZ.horsePose で脚を振る） */
+  function makeOmnibusGlb(lv) {
+    const r = G.looks.vehicle('omnibus', lv); if (!r) return null;
+    const mk = r.metadata.marks, hl = G.looks.vehicleLevel('horse', lv), horses = [];
+    ['horseL', 'horseR'].forEach(n => {
+      const h = hl ? G.looks.vehicle('horse', hl) : MZ.models.horse(), at = mk[n];
+      if (!h) return;
+      if (h.metadata.parts.tack) h.metadata.parts.tack.setEnabled(false);
+      h.parent = r; if (at) h.position.set(at.x, at.y, at.z);
+      h.setEnabled(true); horses.push(h);
+    });
+    const d = G.looks.sitter(lv);
+    if (d && mk.driver) { d.parent = r; d.position.set(mk.driver.x, mk.driver.y - d.metadata.hip + 0.04, mk.driver.z); d.setEnabled(true); }
+    r.metadata.horses = horses;
+    return r;
+  }
   /* 近く用で描くのは、主人公に近い NEAR_N 台だけ。ほかは遠く用、xfarDist m（高・中 45m）より先は最遠。低はいつも最遠。 */
   const NEAR_N = 2;
 
@@ -94,7 +111,7 @@
     const want = wantCount(F), usable = F.depots.filter(d => d.nodes.length);
     F.count = want;
     while (F.buses.length < want) {
-      F.buses.push({ idx: F.buses.length, root: null, rootKey: '', roots: {}, axles: [], wr: 0.5, from: null, to: null, s: 0, v: 0, stopT: 0, waiting: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, hx: 0, hz: 1, n: 0, on: false, dep: 0, ph: 0, hph: 0 });
+      F.buses.push({ idx: F.buses.length, root: null, rootKey: '', roots: {}, axles: [], axleK: [], wr: 0.5, from: null, to: null, s: 0, v: 0, stopT: 0, waiting: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, hx: 0, hz: 1, n: 0, on: false, dep: 0, ph: 0, hph: 0 });
     }
     F.buses.forEach((b, i) => {
       const on = i < want && usable.length > 0;
@@ -120,7 +137,9 @@
     if (!r) { r = b.roots[key] = kind.make(lv); r.setEnabled(false); }
     if (b.root && b.root !== r) b.root.setEnabled(false);
     b.root = r; b.rootKey = key; b.wr = r.metadata.wheelR || 0.5;
-    b.axles = Object.keys(r.metadata.parts).map(k => r.metadata.parts[k]);
+    const pk = Object.keys(r.metadata.parts), wrs = r.metadata.wheelRs || {};
+    b.axles = pk.map(k => r.metadata.parts[k]);
+    b.axleK = pk.map(k => { const q = wrs[k] ? b.wr / wrs[k] : 1; return Math.abs(q - 1) < 0.03 ? 1 : q; });   // 半径の小さい車輪（乗合馬車の前輪）は、同じ距離で多く回る
     show(b);
   }
   /* 主人公からの距離で姿を決める（0.5 秒に 1 回）。近い NEAR_N 台だけ近く用、xfarDist m より先は最遠、低はいつも最遠 */
@@ -141,7 +160,7 @@
   /* GLB が届いた・片づけたとき：作った根を捨てて、姿を選び直す */
   function relook() {
     FLEETS.forEach(F => {
-      F.buses.forEach(b => { Object.keys(b.roots).forEach(k => b.roots[k].dispose(false, false)); b.roots = {}; b.root = null; b.rootKey = ''; b.axles = []; });
+      F.buses.forEach(b => { Object.keys(b.roots).forEach(k => b.roots[k].dispose(false, false)); b.roots = {}; b.root = null; b.rootKey = ''; b.axles = []; b.axleK = []; });
       F.buses.forEach(b => { pick(F, b, 'far'); });
       F.lodAcc = 9;
     });
@@ -235,7 +254,7 @@
     for (let i = 0; i < F.buses.length; i++) {
       const b = F.buses[i]; if (!b.on || b.hold > 0) continue;
       b.root.position.set(b.x, 0, b.z); b.root.rotation.y = b.yaw;
-      for (let a = 0; a < b.axles.length; a++) b.axles[a].rotation.x = b.ph;
+      for (let a = 0; a < b.axles.length; a++) b.axles[a].rotation.x = b.ph * b.axleK[a];
       if (kind.anim) kind.anim(b.root, b.v, b.hph, t);
     }
   }

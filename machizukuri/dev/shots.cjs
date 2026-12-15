@@ -284,7 +284,71 @@ SETUP['bike-side'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 
 SETUP['bike-back34'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 3; window.__cam = [-2.2, 1.5, -1.9, 0.2]; });
 SETUP['bike-front34'] = chain(cityStreet, bikeBase, () => { MZ.state.player.view = 3; window.__cam = [2.2, 1.4, -1.9, 0.0]; });
 SETUP['bike-fp'] = chain(cityStreet, bikeBase, () => { window.__cam = null; const s = MZ.state.player; s.view = 1; s.pitch = 0.05; });
-const ORDER = ['ci-tower-10m', 'ci-tower-60m', 'ci-office-10m', 'ci-office-60m', 'ci-waterworks-10m', 'ci-waterworks-60m', 'ci-market-10m', 'ci-market-60m', 'ci-bigpower-10m', 'ci-bigpower-60m', 'ci-highschool-10m', 'ci-highschool-60m', 'ci-busstop-10m', 'ci-busstop-60m', 'ci-depot-10m', 'ci-depot-60m', 'ci-park-10m', 'ci-park-60m', 'city-avenue', 'city-view', 'city-far', 'bus-run', 'bus-lane', 'bike-side', 'bike-back34', 'bike-front34', 'bike-fp', 'tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-powerplant-60m', 'tn-school-10m', 'tn-school-60m', 'tn-watertower-10m', 'tn-watertower-60m', 'tn-farm-10m', 'tn-farm-60m', 'tn-mine-10m', 'tn-mine-60m', 'paved', 'aptview', 'start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
+/* β0.5.1 手順 2：町の厩舎・乗合馬車の停留所・乗合馬車・馬（hs-…。段階 3＝町）。東西の舗装道路（gz=59。gx 61〜90）の北に厩舎（向き 2＝正面が南の道を向く。gx 64・gz 56）、南に停留所 2 つ（向き 0＝正面が北の道を向く。gx 70・74、gz 60）。
+   馬は厩舎の前（道の上）に立つ。乗合馬車は道を走らせてから近くの 1 台を撮る。馬に乗った絵は window.__camH（主人公からのずれ x・y・z と、見る高さ）でカメラを直接置く */
+const townHs = () => {
+  MZ.cancelBuild(); MZ.noSave = true; MZ.ui.panel(false);
+  MZ.town.list().filter(b => b.t !== 'hut').forEach(b => MZ.remove(b.id));
+  const s = MZ.state; s.stage = 3; s.pop = 12; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+  MZ.world.nodes.forEach(nd => { if (nd.gx >= 20 && nd.gx <= 130 && nd.gz >= 30 && nd.gz <= 110) MZ.world.take(nd.idx, -1); });
+  s.player.x = 300; s.player.z = 300;
+  for (let g = 61; g <= 90; g++) MZ.place('pavedroad', g, 59, 0);
+  MZ.place('stable', 64, 56, 2); MZ.place('stable', 80, 56, 2); MZ.place('horsestop', 70, 60, 0); MZ.place('horsestop', 74, 60, 0);
+  MZ.place('house', 84, 63, 0); MZ.place('house', 88, 63, 0);   // 撮る場所（厩舎・停留所の前後）をふさがない所
+  s.timers.migrate = -1e6; MZ.town.resDirty = true;
+};
+SETUP['hs-stable-10m'] = `(() => {
+  (${townHs.toString()})();
+  const s = MZ.state.player, o = MZ.town.list().find(b => b.t === 'stable'), c = MZ.town.center(o);
+  s.view = 1; s.x = c[0] + 1.5; s.z = c[1] + 12; s.yaw = Math.PI + 0.12; s.pitch = 0.0;   // 向き 2 の厩舎：正面は +z（南）
+  MZ.gfx.bus.omni.buses.forEach(b => { b.on = false; if (b.root) b.root.setEnabled(false); }); MZ.gfx.bus.omni.count = 0;   // 乗合馬車は隠す（厩舎と立つ馬を撮る）
+})()`;
+SETUP['hs-stable-60m'] = SETUP['hs-stable-10m'].replace('c[1] + 12', 'c[1] + 60').replace('s.pitch = 0.0', 's.pitch = 0.02');
+SETUP['hs-stop-10m'] = `(() => {
+  (${townHs.toString()})();
+  const s = MZ.state.player, o = MZ.town.list().find(b => b.t === 'horsestop'), c = MZ.town.center(o);
+  s.view = 1; s.x = c[0] + 0.6; s.z = c[1] - 9; s.yaw = -0.05; s.pitch = 0.08;   // 向き 0 の停留所：正面は −z（北。道の側）…道の上から見る
+})()`;
+SETUP['hs-stop-60m'] = SETUP['hs-stop-10m'].replace('c[1] - 9', 'c[1] - 60').replace('s.pitch = 0.08', 's.pitch = 0.02');
+const omniBase = () => {
+  const G = MZ.gfx; G.bus.apply();
+  for (let i = 0; i < 900; i++) G.bus.step(0.1);
+  G.bus.lodTick(); G.bus.draw(); MZ.timeFix = 5;
+};
+SETUP['hs-omni-run'] = chain(townHs, omniBase, () => {
+  const G = MZ.gfx, bs = G.bus.omni.buses.filter(q => q.on && q.root.isEnabled()), s = MZ.state.player, b = bs[0] || G.bus.omni.buses[0];
+  s.view = 1; s.x = b.x - b.hx * 10 + b.hz * 2.5; s.z = b.z - b.hz * 10 - b.hx * 2.5; s.yaw = Math.atan2(b.hx, b.hz) - 0.2; s.pitch = 0.08;
+  G.bus.lodTick(); G.bus.draw();
+});
+SETUP['hs-omni-side'] = chain(townHs, omniBase, () => {
+  const G = MZ.gfx, bs = G.bus.omni.buses.filter(q => q.on && q.root.isEnabled()), s = MZ.state.player, b = bs[0] || G.bus.omni.buses[0];
+  s.view = 1; s.x = b.x; s.z = b.z; s.yaw = 0; s.pitch = 0;
+  G.bus.lodTick(); G.bus.draw(); if (G.looks.nearTick) G.looks.nearTick(1, true);
+  if (!window.__camHook2) { window.__camHook2 = true; MZ.world.scene.onBeforeRenderObservable.add(() => { const c = window.__cam2; if (!c) return; const p = MZ.state.player, cam = MZ.world.camera; cam.position.set(p.x + c[0], c[1], p.z + c[2]); cam.setTarget(new BABYLON.Vector3(p.x + (c[3] || 0), c[4] || 1.3, p.z + (c[5] || 0))); }); }
+  const dirx = Math.abs(b.hx) > Math.abs(b.hz);   // 東西に走っていれば南側から横を見る
+  window.__cam2 = dirx ? [0, 2.2, -9, 0, 1.3, 0] : [-9, 2.2, 0, 0, 1.3, 0];
+});
+SETUP['hs-omni-60m'] = chain(townHs, omniBase, () => {
+  const G = MZ.gfx, bs = G.bus.omni.buses.filter(q => q.on && q.root.isEnabled()), s = MZ.state.player, b = bs[0] || G.bus.omni.buses[0];
+  s.view = 1; s.x = b.x - b.hx * 60; s.z = b.z - b.hz * 60; s.yaw = Math.atan2(b.hx, b.hz); s.pitch = 0.02;
+  G.bus.lodTick(); G.bus.draw();
+});
+/* 馬に乗った主人公：舗装道路の上で、速さを常歩（4）にして脚の位相を決める。カメラは window.__camH */
+const rideBase = () => {
+  MZ.timeFix = 5;
+  const s = MZ.state.player; s.x = 2 * (74 - 60) + 1; s.z = 2 * (59 - 60) + 1; s.yaw = Math.PI / 2; s.pitch = 0.1;
+  MZ.ride('horse'); const P = MZ.player; P.horseV = 4; P.horseVd = 4; P.horsePh = 0.9;
+  if (!window.__camHookH) { window.__camHookH = true; MZ.world.scene.onBeforeRenderObservable.add(() => { const c = window.__camH; if (!c) return; const p = MZ.state.player, cam = MZ.world.camera; cam.position.set(p.x + c[0], c[1], p.z + c[2]); cam.setTarget(new BABYLON.Vector3(p.x + (c[3] || 0), c[4] || 1.3, p.z)); }); }
+};
+SETUP['hs-ride-side'] = chain(townHs, rideBase, () => { MZ.state.player.view = 3; window.__camH = [0.4, 1.4, -4.2, 0.0, 1.3]; });
+SETUP['hs-ride-back34'] = chain(townHs, rideBase, () => { MZ.state.player.view = 3; window.__camH = [-3.2, 2.3, -3.4, 0.0, 1.5]; });
+SETUP['hs-ride-front34'] = chain(townHs, rideBase, () => { MZ.state.player.view = 3; window.__camH = [3.0, 1.9, 3.8, 0.0, 1.4]; });
+SETUP['hs-ride-fp'] = chain(townHs, rideBase, () => { window.__camH = null; const s = MZ.state.player; s.view = 1; s.pitch = 0.05; });
+SETUP['hs-town'] = chain(townHs, omniBase, () => {
+  MZ.ride(false); MZ.T.view3 = { back: 30, up: 14 };
+  const s = MZ.state.player; s.view = 3; s.x = 2 * (70 - 60); s.z = 2 * (59 - 60) + 14; s.yaw = Math.PI; s.pitch = 0.35;
+});
+const ORDER = ['hs-town', 'hs-stable-10m', 'hs-stable-60m', 'hs-stop-10m', 'hs-stop-60m', 'hs-omni-run', 'hs-omni-side', 'hs-omni-60m', 'hs-ride-side', 'hs-ride-back34', 'hs-ride-front34', 'hs-ride-fp', 'ci-tower-10m', 'ci-tower-60m', 'ci-office-10m', 'ci-office-60m', 'ci-waterworks-10m', 'ci-waterworks-60m', 'ci-market-10m', 'ci-market-60m', 'ci-bigpower-10m', 'ci-bigpower-60m', 'ci-highschool-10m', 'ci-highschool-60m', 'ci-busstop-10m', 'ci-busstop-60m', 'ci-depot-10m', 'ci-depot-60m', 'ci-park-10m', 'ci-park-60m', 'city-avenue', 'city-view', 'city-far', 'bus-run', 'bus-lane', 'bike-side', 'bike-back34', 'bike-front34', 'bike-fp', 'tn-apartment-10m', 'tn-apartment-60m', 'tn-powerplant-10m', 'tn-powerplant-60m', 'tn-school-10m', 'tn-school-60m', 'tn-watertower-10m', 'tn-watertower-60m', 'tn-farm-10m', 'tn-farm-60m', 'tn-mine-10m', 'tn-mine-60m', 'paved', 'aptview', 'start', 'wide', 'near', 'near2', 'build', 'town', 'panel', 'work', 'cobble', 'newb', 'newbnear', 'newbfar', 'smoke', 'bigsoil', 'village', 'lshape', 'land9', 'landtab', 'landedge', 'kindrock', 'kindforest', 'kindclay'];
 
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -315,6 +379,7 @@ const ORDER = ['ci-tower-10m', 'ci-tower-60m', 'ci-office-10m', 'ci-office-60m',
         const G = window.MZ.gfx, A = G && G.assets; if (!A || !A.townOn) return true;
         if (A.done < A.total) return false; if (!A.townOn()) return true;
         const g = G.looks.state.glb, low = G.key === 'low';
+        if (A.townOn() && !['stable', 'horsestop'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far)) || (A.townOn() && !low && !(G.looks.vehicles.horse && G.looks.vehicles.horse.near && G.looks.vehicles.omnibus && G.looks.vehicles.omnibus.near && G.looks.vehicles.omnibus.far && G.looks.vehicles.horse.far))) return false;   // β0.5.1：厩舎・停留所・馬・乗合馬車
         const okT = ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far)) && !!G.ground.plugin.asp;
         if (!okT || !A.cityOn || !A.cityOn()) return okT;
         const v = G.looks.vehicles;   // β0.5.0：都市の組（建物 9 種・バス・自転車）
