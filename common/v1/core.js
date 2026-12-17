@@ -19,7 +19,26 @@
     CG.info = { game: '', title: '', version: '' };
     CG.init = function (o) {
         Object.assign(CG.info, o || {});
+        CG.countPlay();
         return CG;
+    };
+
+    /** プレイ回数を 1 回送る（2026-12-17）。同じタブでの再読み込みは数えない（sessionStorage）。失敗しても遊べる */
+    CG.countPlay = function () {
+        const g = CG.info.game;
+        if (!/^[a-z0-9-]+$/.test(g || '')) return;
+        try {
+            const k = 'cg-played-' + g;
+            if (sessionStorage.getItem(k)) return;
+            sessionStorage.setItem(k, '1');
+        }
+        catch (e) {
+            return;
+        }
+        try {
+            fetch(location.origin + '/' + g + '/play', { method: 'POST', keepalive: true }).catch(() => {});
+        }
+        catch (e) { }
     };
 
     /** localStorage の読み書き（失敗しても止まらない。プライベートモードなど） */

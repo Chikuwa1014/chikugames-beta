@@ -29,10 +29,29 @@ export default {
       return env.ROOMS.get(id).fetch(fwd);
     }
 
+    // プレイ回数の受け口（例：/machizukuri/play）。common/v1/core.js の CG.init() が開いたときに 1 回送る
+    const pm = url.pathname.match(/^\/([a-z0-9-]+)\/play$/);
+    if (pm) return countPlay(request, env, url, pm[1]);
+
     // それ以外は通常の静的配信（見つからなければ 404）
     return env.ASSETS.fetch(request);
   },
 };
+
+// プレイ回数（2026-12-17）。D1 の play_counts に「環境・ゲーム・日付（日本時間）」ごとの回数を足していく。
+// 個人を特定する情報（IP・UA）は保存しない。実在するゲームのフォルダ（<フォルダ>/index.html がある）だけ数える。
+async function countPlay(request, env, url, game) {
+  const res = (s) => new Response(null, { status: s, headers: { "Cache-Control": "no-store" } });
+  if (request.method !== "POST") return res(405);
+  if (!env.DEBUG_DB) return res(503);
+  const page = await env.ASSETS.fetch(new Request(url.origin + "/" + game + "/index.html"));
+  if (!page.ok) return res(404);
+  await env.DEBUG_DB.prepare(
+    "INSERT INTO play_counts (env, game, day, n) VALUES (?, ?, date('now', '+9 hours'), 1) " +
+    "ON CONFLICT (env, game, day) DO UPDATE SET n = n + 1"
+  ).bind(env.PLAY_ENV || "main", game).run();
+  return res(204);
+}
 
 // 2026-10-31 追加（common/v1/room.js の新しい版が使う。古い版や、ルーレット・バトルオセロの自前の処理には影響しない）
 //   ・{"type":"ping"} には {"type":"pong"} を返す（親の生存確認。部屋を起こさずに返す）

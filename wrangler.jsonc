@@ -15,6 +15,11 @@
     "directory": ".",
     "binding": "ASSETS"
   },
+  // プレイ回数の保存先（D1：chikuwa-debug。テーブル play_counts。号口と同じ DB に env='beta' で記録する。2026-12-17）
+  "d1_databases": [
+    { "binding": "DEBUG_DB", "database_name": "chikuwa-debug", "database_id": "85202db5-5844-4a6e-963c-e4b4778011fe" }
+  ],
+  "vars": { "PLAY_ENV": "beta" },
   // マルチプレイの部屋（WebRTC の接続情報を交換するだけ）。本番と同じ仕組み
   "durable_objects": {
     "bindings": [

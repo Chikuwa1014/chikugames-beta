@@ -17,6 +17,7 @@
 - `horimogu/`：2026-10-28 に号口へ昇格した。号口の `/horimogu/` へ移動するページ（`index.html`。`?room=` などは引き継ぐ）と、センサーの向きを調べる開発用ページ `calib/`（どこからもリンクしない）だけを残す。開発は号口リポジトリで行う。
 - `ugokase-chikuwa/`：うごかせ！ちくわくん。2026-10-28 に「開発に公開」から直接 1.0.0 で号口へ昇格した。号口の `/ugokase-chikuwa/` へ移動するページ（`index.html`）だけを残す。開発は号口リポジトリで行う。
 - `common/v1/move.js`：号口と同じ中身にそろえた（2026-10-28）。
+- **プレイ回数**（2026-12-17、β で試作中・号口にはまだ無い）：`common/v1/core.js` の `CG.init()` が開いたときに `/<フォルダ>/play` へ 1 回送り（同じタブの再読み込みは数えない）、`worker/index.js` が D1 `chikuwa-debug` の `play_counts` に `env='beta'` で足す。β の `wrangler.jsonc` に D1 と `PLAY_ENV` を足した。
 - `kenkyujo/`：サイレント夜。3D脱出ホラー（Babylon.js）。2026-12-15 に β0.23.3 から 1.0.0 で号口へ昇格した（開発者の指示で鍵なし）。号口の `/kenkyujo/` へ移動するページ（`index.html`）だけを残す。開発は号口リポジトリで行う。β の `cards.js` は 2026-12-10 の鍵付けのときに、ほかの開発中のカード 5 枚にまで kenkyujo の `href`・`lock` が入っていたので、昇格のときに `dev: true` へもどした。
 - `nukadoko/`：ぬか床そだて。2026-11-09 に β0.3.0 から 1.0.0 で号口へ昇格した。号口の `/nukadoko/` へ移動するページ（`index.html`）だけを残す。開発は号口リポジトリで行う。
 - `common/lib/`：外部ライブラリ（号口 `CLAUDE.md` 8 章）。いまは Babylon.js 7.54.3 と three.js 0.170.0（`gomibako-shooter/` で使用。2026-11-08。2026-11-09 に同じものを号口にも置いた）。Babylon の `babylonjs.loaders.min.js`（glTF の読み込み。npm の `babylonjs-loaders@7.54.3` そのまま）を 2026-11-14 に足した（`machizukuri/` で使用）。Babylon.js 7.54.3（本体・loaders）は 2026-12-15 の kenkyujo の昇格で号口にも置いた。号口のゲームで使うときは号口にも同じものを置く。
