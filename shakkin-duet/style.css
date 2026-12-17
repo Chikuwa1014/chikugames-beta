@@ -1,0 +1,133 @@
+/* 残債ローグライク（仮）— 見た目。渋く、暗く、紙と裸電球の色 */
+:root{
+  --bg:#141311; --wall:#22211d; --panel:#1d1c19; --line:#3a372f;
+  --paper:#e9e0c9; --ink:#2b2620; --text:#e6dfcf; --dim:#9d968a; --mute:#6f695f;
+  --bulb:#f2c86b; --red:#c0392b; --red2:#e0604f; --green:#7fae7a; --blue:#7f9fc6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;touch-action:pan-x pan-y;background:var(--bg)}
+body{-webkit-touch-callout:none;background:var(--bg);color:var(--text);
+  font-family:'Noto Serif JP','Hiragino Mincho ProN','Yu Mincho',serif;font-size:15px;line-height:1.7;min-height:100vh;
+  display:flex;justify-content:center}
+button,.modal{-webkit-user-select:none;user-select:none;touch-action:pan-x pan-y}
+.mbox,.mbox *{touch-action:pan-y}
+input,textarea,select{font-size:16px!important}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+#app{width:100%;max-width:480px;min-height:100vh;padding:10px 12px 40px;position:relative}
+.back{display:inline-block;color:var(--dim);font-size:13px;text-decoration:none;padding:4px 2px;font-family:system-ui,sans-serif}
+.back:hover{color:var(--bulb)}
+
+/* 上の帯（日・残債・所持金・体力） */
+.hud{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 85%,transparent);padding:6px 0 10px}
+.hud .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hud .day{font-size:13px;color:var(--dim)}
+.hud .day b{font-size:20px;color:var(--text)}
+.hud .place{font-size:12px;color:var(--mute);border:1px solid var(--line);padding:0 6px;border-radius:2px}
+.tag{font-family:system-ui,sans-serif}
+.debt{margin-top:4px;background:var(--paper);color:var(--ink);border-radius:2px;padding:4px 10px;display:flex;justify-content:space-between;align-items:baseline;
+  box-shadow:0 2px 0 #00000055;position:relative}
+.debt .lbl{font-size:12px;letter-spacing:.2em}
+.debt .num{font-size:22px;font-weight:700;color:var(--red);font-family:'Noto Serif JP',serif}
+.debt .rate{font-size:11px;color:#6b5e4a}
+.stats{display:flex;gap:10px;margin-top:6px;font-size:13px;align-items:center}
+.stats .cash b{color:var(--bulb)}
+.hp{flex:1;display:flex;align-items:center;gap:6px}
+.hp .bar{flex:1;height:8px;background:#2c2a25;border-radius:4px;overflow:hidden}
+.hp .bar i{display:block;height:100%;background:var(--green);transition:width .4s}
+.hp .bar i.low{background:var(--red2)}
+.hp span{font-size:12px;color:var(--dim);min-width:52px;text-align:right}
+
+/* 場面の絵 */
+.scene{width:100%;aspect-ratio:320/140;display:block;image-rendering:pixelated;border:1px solid var(--line);border-radius:3px;background:#000}
+.radio{font-size:12px;color:var(--dim);margin:6px 2px 2px;font-style:italic}
+h2{font-size:15px;font-weight:700;margin:14px 2px 6px;color:var(--bulb);letter-spacing:.08em}
+h2 small{font-weight:400;color:var(--mute);font-size:11px;letter-spacing:0;margin-left:6px}
+p.note{font-size:12px;color:var(--mute);margin:2px 2px 8px}
+
+/* 仕事のカード */
+.jobs{display:grid;gap:8px}
+.job{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:4px solid #6b5e4a;border-radius:3px;padding:8px 10px;
+  transition:transform .1s,border-color .2s}
+.job:active{transform:scale(.98)}
+.job:hover{border-color:#5b564b}
+.job .t{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.job .name{font-weight:700;font-size:15px}
+.job .pay{color:var(--bulb);font-weight:700}
+.job .sub{display:flex;gap:8px;font-size:12px;color:var(--dim);margin-top:2px;flex-wrap:wrap}
+.job .txt{font-size:12px;color:var(--mute);margin-top:3px}
+.job.k-te{border-left-color:#C9772E}.job.k-ri{border-left-color:#8a6a52}.job.k-yo{border-left-color:#5a5f8a}.job.k-ku{border-left-color:#5E9C6A}
+.job .rush{color:var(--red2);font-size:11px;border:1px solid var(--red2);padding:0 4px;border-radius:2px;margin-left:4px}
+.job .warn{color:var(--red2)}
+.job[disabled]{opacity:.35;cursor:default}
+
+/* 汎用 */
+.btn{display:block;width:100%;padding:12px;border-radius:3px;background:#3a2f22;border:1px solid #6b5e4a;color:var(--text);font-size:15px;margin-top:10px;text-align:center}
+.btn.main{background:var(--bulb);color:#22190c;border-color:var(--bulb);font-weight:700}
+.btn.door{background:#2b2f2c;border-color:#59625a}
+.btn.small{display:inline-block;width:auto;padding:4px 10px;font-size:13px;margin:0}
+.btn:disabled{opacity:.4}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:10px 12px;margin-top:8px}
+.paper{background:var(--paper);color:var(--ink);border-radius:2px;padding:10px 12px;margin-top:8px;font-size:14px;box-shadow:0 2px 0 #00000066}
+.intercom{border-left:3px solid var(--red);background:#241c1a;padding:8px 10px;margin-top:8px;font-size:14px}
+.intercom .who{font-size:11px;color:var(--red2);letter-spacing:.15em;display:block}
+.good{color:var(--green)} .bad{color:var(--red2)}
+.story p{margin:10px 2px;opacity:0;animation:fadein .8s forwards}
+@keyframes fadein{to{opacity:1}}
+.center{text-align:center}
+.big{font-size:28px;font-weight:700;letter-spacing:.15em}
+.title{margin:40px 0 10px;text-align:center}
+.title .tt{font-size:44px;letter-spacing:.3em;font-weight:700;color:var(--paper);text-shadow:0 0 18px #f2c86b33}
+.title .ss{font-size:13px;color:var(--dim);letter-spacing:.1em}
+.title .beta{font-size:11px;color:var(--mute);font-family:system-ui,sans-serif}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px}
+dl.kv dt{color:var(--dim)} dl.kv dd{text-align:right}
+
+/* 得意 */
+.traits{display:grid;gap:8px}
+.trait{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:8px 10px}
+.trait.on{border-color:var(--bulb);background:#2a2416}
+.trait .n{font-weight:700}
+.trait .d{font-size:12px;color:var(--dim)}
+.trait .c{color:var(--red2);font-size:13px;white-space:nowrap}
+
+/* お守り */
+.charms{display:flex;flex-wrap:wrap;gap:6px}
+.charm{display:inline-flex;align-items:center;gap:4px;padding:3px 8px 3px 4px;background:#26241f;border:1px solid var(--line);border-radius:12px;font-size:12px}
+.mark{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;font-size:10px;color:#fff;font-family:system-ui,sans-serif;flex:none}
+.sets{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:11px;color:var(--dim)}
+.sets span{border:1px solid var(--line);border-radius:2px;padding:0 5px}
+.sets span.on{color:var(--text);border-color:var(--bulb)}
+.offer{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:8px 10px;margin-top:6px}
+.offer .i{flex:1}
+.offer .n{font-weight:700;font-size:14px}
+.offer .d{font-size:12px;color:var(--dim)}
+.offer .p{color:var(--bulb);font-size:13px;white-space:nowrap}
+.offer.sold{opacity:.35}
+
+/* 夜の選択 */
+.meals{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.meal{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:6px 4px;text-align:center;font-size:13px}
+.meal.on{border-color:var(--bulb);background:#2a2416}
+.meal small{display:block;color:var(--dim);font-size:11px}
+.pay{margin-top:4px}
+.pay input[type=range]{width:100%;accent-color:var(--bulb)}
+.pay .q{display:flex;gap:6px;margin-top:4px}
+.pay .q .btn{flex:1;text-align:center}
+.calc{font-size:13px;margin-top:6px}
+.calc div{display:flex;justify-content:space-between}
+
+/* 扉の場面転換 */
+#door{position:fixed;inset:0;z-index:50;pointer-events:none;display:flex;align-items:center;justify-content:center;opacity:0;background:#000;transition:opacity .45s}
+#door.on{opacity:1;pointer-events:auto}
+#door span{color:var(--dim);font-size:14px;letter-spacing:.3em}
+
+/* モーダル */
+.modal{position:fixed;inset:0;z-index:40;background:#000c;display:flex;align-items:center;justify-content:center;padding:16px}
+.mbox{background:var(--wall);border:1px solid var(--line);border-radius:4px;padding:14px;width:100%;max-width:420px;max-height:85vh;overflow:auto}
+.mbox h3{font-size:15px;color:var(--bulb);margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000d;color:var(--text);padding:8px 14px;border-radius:4px;font-size:13px;z-index:60}
+.hist{font-size:12px;color:var(--dim)}
+.hist li{margin-left:1.2em}
+.foot{margin-top:24px;font-size:11px;color:var(--mute);text-align:center;font-family:system-ui,sans-serif}
+.foot button{color:var(--dim);text-decoration:underline;font-size:11px}

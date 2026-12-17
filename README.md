@@ -23,6 +23,7 @@
 - `chikunator/`：チクネーター。2026-11-09 に号口へ昇格（1.0.0）。号口の `/chikunator/` へ移動するページだけ残している。開発は号口リポジトリで行う
 - `kenkyujo/`：サイレント夜。2026-12-15 に β0.23.3 から 1.0.0 で号口へ昇格した。号口の `/kenkyujo/` へ移動するページだけ
 - `nekoparadise-duet/`：ローポリ猫パラダイス（デュエット版）（`β0.1.2`。開発に公開。3D猫さんぽ。Babylon.js。仕様と引き継ぎは `CLAUDE.md`）
+- `shakkin-duet/`：残債（仮）〜雑居ビルとドヤの三十日〜（デュエット版）（`β0.1.0`。開発に公開。借金返済のローグライク。仕様と引き継ぎは `CLAUDE.md`）
 - `nekoparadise/`：ローポリ猫パラダイス（`β0.1.0`。開発に公開。3Dアクション。Babylon.js。仕様と引き継ぎは `CLAUDE.md`）
 - `common/v1/`：共通部品（本番と同じ中身）
 - `common/lib/`：外部ライブラリ（Babylon.js・three.js など。`common/lib/README.md`）
