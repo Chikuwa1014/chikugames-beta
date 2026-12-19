@@ -351,28 +351,29 @@
   /* 主人公の根：GLB の部品を複製して、足もとの根（TransformNode）の下に並べる。metadata.parts に legL・legR・armL・armR（コードの形と同じ） */
   function buildPlayer(kind) { return buildChar('player', kind); }
   /* key：'player'・'person_a' など（L.chr の名前）。乗合馬車の御者（sitter）も同じ作り方 */
-  function buildChar(key, kind) {
+  function buildChar(key, kind, armsOnly) {
     const g = L.chr[key], ms = g && g[kind];
     if (!ms || !ms.length) return null;
     const pv = kind === 'near' ? g.piv : g.farPiv, tag = kind === 'near' ? 'n' : 'f';
     const root = new B.TransformNode(key + '_' + tag, G.scene), parts = {}, clones = {};
     root.metadata = { parts, glb: kind, tools: {}, shins: {} };
     PARTS.forEach(nm => {
+      if (armsOnly && nm !== 'armL' && nm !== 'armR') return;   // 一人称の腕だけ（馬・自転車に乗った手）
       const src = partOf(ms, nm); if (!src) return;
       let holder = root;
       if (pv[nm]) { holder = new B.TransformNode(nm + '_' + tag, G.scene); holder.parent = root; holder.position.copyFrom(pv[nm]); parts[nm] = holder; }
       const c = src.clone(key + '_' + nm + '_' + tag, holder);
       c.setEnabled(true); c.isVisible = true; c.isPickable = false; c.receiveShadows = true;
       if (pv[nm]) c.position.set(-pv[nm].x, -pv[nm].y, -pv[nm].z);
-      if (kind === 'near' && G.post) G.post.addCaster(c);
+      if (kind === 'near' && G.post && !armsOnly) G.post.addCaster(c);
       clones[nm] = c;
     });
-    if (!parts.legL || !parts.legR || !parts.armL || !parts.armR) { root.dispose(false, false); return null; }
+    if ((!armsOnly && (!parts.legL || !parts.legR)) || !parts.armL || !parts.armR) { root.dispose(false, false); return null; }
     /* 脚・腕の長さ（付け根から先まで。自転車に乗せるとき伸び縮みの基準にする） */
     const ln = nm => { const src = partOf(ms, nm); return src && pv[nm] ? pv[nm].y - src.getBoundingInfo().boundingBox.minimum.y : 0; };
-    root.metadata.legLen = ln('legL') || 0.8; root.metadata.armLen = ln('armL') || 0.6;
+    root.metadata.legLen = armsOnly ? 0.8 : (ln('legL') || 0.8); root.metadata.armLen = ln('armL') || 0.6;
     /* 主人公の脚は、膝（股から脚の長さの半分）で太もも・すねの 2 つに分ける（β0.5.2。馬に乗ったとき膝を曲げる）。すねは太ももの子（metadata.shins）。歩く・自転車では回転 0・伸び縮み 1 で 1 本に見える */
-    if (key === 'player') ['legL', 'legR'].forEach(nm => { root.metadata.shins[nm] = splitLeg(parts[nm], clones[nm], root.metadata.legLen * 0.5, tag); });
+    if (key === 'player' && !armsOnly) ['legL', 'legR'].forEach(nm => { root.metadata.shins[nm] = splitLeg(parts[nm], clones[nm], root.metadata.legLen * 0.5, tag); });
     root.setEnabled(false);
     return root;
   }
@@ -401,6 +402,14 @@
     const pt = r.metadata.parts;
     pt.legL.rotation.x = pt.legR.rotation.x = -1.25; pt.armL.rotation.x = pt.armR.rotation.x = -0.75;
     r.metadata.hip = pt.legL.position.y;
+    return r;
+  }
+  /* 一人称（馬・自転車に乗った手）用の腕だけの根。kind：'near'・'far'（主人公の GLB の段）。GLB が無いとき（kind が別）はコードの形から腕以外を消して返す。metadata.parts に armL・armR、metadata.armLen */
+  function fpArms(kind) {
+    if (kind === 'near' || kind === 'far') { const r = buildChar('player', kind, true); if (r) { r.setEnabled(true); return r; } }
+    const r = MZ.models.player(), pt = r.metadata.parts;
+    r.getChildren().forEach(c => { if (c !== pt.armL && c !== pt.armR) c.setEnabled(false); });
+    r.metadata.armLen = 0.6; r.setEnabled(true);
     return r;
   }
   /* いまの画質で使う主人公の根。低は遠く用（無ければコードの形）、高・中は近く用 → 遠く用 → コードの形の順 */
@@ -555,6 +564,6 @@
   }
 
   G.look = look; G.put = put; G.preview = preview; G.setPreviewOk = setPreviewOk; G.repose = repose;
-  G.looks = { apply, loadTown, loadCity, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, holdTool, toolClones, onPlayer: null };
+  G.looks = { apply, loadTown, loadCity, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, fpArms, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

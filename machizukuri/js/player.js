@@ -32,8 +32,7 @@
     P.horseIdle = MZ.models.horse(); P.horseIdle.setEnabled(false);
     P.horseCode = { ride: P.horseRide, idle: P.horseIdle }; P.horseGlb = {}; P.horseKey = 'code';   // GLB の馬（β0.5.1 手順 2）は pickHorse が切りかえる
     const hf = new B.TransformNode('horseFp', scene); hf.parent = MZ.world.camera; hf.setEnabled(false);
-    const hh = MZ.getModel('horseHand'); hh.parent = hf; hh.isVisible = true; hh.renderingGroupId = 1; hh.isPickable = false;
-    P.horseFp = hf; HKH.aspect = 0; P.idleAll = null; P.idleB = null;
+    P.horseFp = hf; FPH.key = ''; P.idleAll = null; P.idleB = null;
     P.bindInput();
   };
   /* ---------- 乗り物（自転車・馬）に乗る・降りる（乗っているかは保存しない。MZ.state には入れない） ---------- */
@@ -53,7 +52,8 @@
   MZ.toggleBike = () => MZ.ride(P.riding === 'bike' ? null : 'bike');
   MZ.toggleHorse = () => MZ.ride(P.riding === 'horse' ? null : 'horse');
   /* 一人称のハンドルの大きさ・位置は、画面の縦横比で決める（縦持ちでも画面の中央のまわりだけ。スマホの丸いボタンと重ならない：棒の半分の長さを画面の幅の 19% にする） */
-  const BKH = { half: 0.215, aspect: 0 };
+  const BKH = { half: 0.215, aspect: 0, tilt: -0.3, py: 0.6 };
+  P.BKH = BKH;
   /* 自転車の姿の選びなおし：低は遠く用、高・中は近く用（読めていなければ下りて、無ければコードの形）。GLB が届いた・片づけたとき（looks.js の vehChanged）は作った根を捨てる */
   const bikeKeyNow = () => { const lv = MZ.gfx.looks.vehicleLevel('bike', MZ.gfx.key === 'low' ? 'far' : 'near'); return lv || 'code'; };
   P.pickBike = function () {
@@ -94,41 +94,134 @@
     Object.keys(P.horseGlb).forEach(k => { P.horseGlb[k].ride.dispose(false, false); P.horseGlb[k].idle.dispose(false, false); delete P.horseGlb[k]; });
     P.horseRide.setEnabled(false); P.horseIdle.setEnabled(false);
     P.horseRide = P.horseCode.ride; P.horseIdle = P.horseCode.idle; P.horseKey = 'code';
+    P.disposeHorseFp();
   };
   P.relookBike = function () {
     P.relookHorse();
     if (!P.bikeRoots) return;   // まだ準備前
     [P.bikeRoots, P.fpRoots].forEach(o => Object.keys(o).forEach(k => { o[k].dispose(false, false); delete o[k]; }));
     P.bikeKey = ''; P.fpRoot = null;
+    if (P.bikeArms && P.bikeArms.root) { P.bikeArms.root.dispose(false, false); P.bikeArms.root = null; P.bikeArms.key = ''; }
     P.bike = MZ.getModel('bike');
     if (P.bikeHand) { P.bikeHand.setEnabled(true); }
   };
   /* すねを太ももと 1 本にもどす（歩く・自転車。回転 0・伸び縮み 1） */
   P.straightLegs = function (md) { const sh = md && md.shins; if (sh) [sh.legL, sh.legR].forEach(n => { if (n) { n.rotation.set(0, 0, 0); n.scaling.y = 1; } }); };
   const BIKE_LEAN = 0.3, BIKE_HIP = 0.1;   // 乗った姿：上半身を前へ傾ける角度（ラジアン）、腰（脚の付け根）を seat より上にのせる高さ（m）
-  /* 一人称の馬の首と耳：画面の縦横比で決める（スマホ縦でも画面の下の中央だけ。丸いボタンと重ならない）。耳の先が画面の高さの 17%（丸いボタンの列の下） */
-  const HKH = { aspect: 0 };
+  /* 一人称の馬（β0.5.2）：カメラの子 P.horseFp の下に、馬の首と頭（GLB の neck＝たてがみ・耳・おもがい付き。無ければコードの馬の首）の複製 1 つ、主人公の腕の先（手）2 本、手綱 2 本を置く。
+     首は「鞍の上の目の高さ（FPH.eyeUp）から見下ろした本当の位置」に置く（目は鞍より FPH.eyeUp 上。カメラはそのままなので、馬を −eyeUp 下げて置く）。耳の先が画面の高さの下から約 27%・首の根もとは画面の下の外。
+     手は画面の下の左右（高さは画面の下から 14%・左右は画面の縦横比で決める。丸いボタンと重ならない）。手綱は馬の口（はみ）から手へ。歩き・駈歩で首が上下する（MZ.horsePose。脚の振りの位相）。描く順は手前（renderingGroupId 1） */
+  const FPH = { key: '', hr: null, arms: null, reins: [], bits: [], eyeUp: 0.66 };
+  P.fpHorse = FPH;
+  const fpMesh = r => r.getChildMeshes().forEach(m => { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; });
+  P.disposeHorseFp = function () {
+    if (FPH.hr) FPH.hr.dispose(false, false);
+    if (FPH.arms) FPH.arms.dispose(false, false);
+    FPH.reins.forEach(m => m.dispose(false, false));
+    FPH.hr = FPH.arms = null; FPH.reins = []; FPH.bits = []; FPH.key = '';
+  };
+  const buildHorseFp = function () {
+    const gl = MZ.gfx.looks, kind = P.model && P.model.metadata && P.model.metadata.glb || 'code', key = P.horseKey + '|' + kind;
+    if (key === FPH.key && FPH.hr) return;
+    P.disposeHorseFp(); FPH.key = key;
+    FPH.hr = P.horseKey === 'code' ? null : gl.vehicle('horse', P.horseKey);
+    if (FPH.hr && !FPH.hr.metadata.parts.neck) { FPH.hr.dispose(false, false); FPH.hr = null; }   // 最遠の GLB は 1 つのメッシュ（首が無い）。コードの首にする
+    const code = !FPH.hr;
+    if (code) FPH.hr = MZ.models.horse();
+    const hr = FPH.hr, neck = hr.metadata.parts.neck;
+    hr.getChildren().forEach(c => { if (c !== neck) c.setEnabled(false); });
+    hr.setEnabled(true); neck.setEnabled(true); hr.parent = P.horseFp; hr.position.set(0, -FPH.eyeUp - hr.metadata.marks.saddle.y - 0.03, -hr.metadata.marks.saddle.z - 0.04);
+    fpMesh(hr);
+    /* はみ（口）の位置：首の節からの位置（GLB は口の先の少し手前、コードの形は鼻の先の下） */
+    FPH.bits = [-1, 1].map(sg => { const n = new B.TransformNode('fpBit', MZ.world.scene); n.parent = neck; n.position.set(sg * 0.085, code ? 0.44 : -0.01, code ? 0.88 : 0.875); return n; });
+    FPH.arms = gl.fpArms(kind); FPH.arms.parent = P.horseFp; fpMesh(FPH.arms);
+    const pa = FPH.arms.metadata.parts;
+    [pa.armL, pa.armR].forEach(a => { a.metadata = { sg: a.position.x > 0 ? 1 : -1 }; });   // 腕のメッシュのある側（右が +x）
+    FPH.side = [pa.armL, pa.armR].sort((a, b) => a.metadata.sg - b.metadata.sg);   // 左（−x）・右（+x）の順
+    FPH.grips = FPH.side.map(a => { const n = new B.TransformNode('fpGrip', MZ.world.scene); n.parent = a; const h = handOf(a); n.position.set(h.x, h.y, h.z); return n; });
+    if (!P.reinMat) { const m = P.reinMat = new B.StandardMaterial('reinMat', MZ.world.scene); m.diffuseColor = new B.Color3(0.2, 0.11, 0.06); m.emissiveColor = new B.Color3(0.26, 0.15, 0.08); m.specularColor = new B.Color3(0, 0, 0); }
+    FPH.reins = [0, 1].map(i => { const c = B.MeshBuilder.CreateCylinder('fpRein' + i, { height: 1, diameter: 0.011, tessellation: 5 }, MZ.world.scene); c.material = P.reinMat; c.parent = P.horseFp; c.rotationQuaternion = new B.Quaternion(); c.renderingGroupId = 1; c.isPickable = false; c.alwaysSelectAsActiveMesh = true; return c; });
+  };
+  const FV = { up: new B.Vector3(0, 1, 0), a: new B.Vector3(), b: new B.Vector3(), d: new B.Vector3(), ax: new B.Vector3(), inv: new B.Matrix() };
+  /* 腕（肩の節 arm。メッシュは下へのび、手は少し外へ開いている）の「手の中心」を、目標 H に合わせる。t は肩から手への向き（単位ベクトル）。肩の位置・回転 x・z を決める（伸び縮みは 1）。
+     手の中心 a は、メッシュの下から 12cm の頂点の平均（節からの位置。キャッシュする）。z まわり → x まわりの順に回す（Babylon の rotation）：z で x 成分を t.x に合わせ、x で y・z を t に合わせる */
+  const handOf = arm => {
+    if (arm.handC) return arm.handC;
+    let ymin = 1e9; const ms = arm.getChildMeshes(), data = ms.map(m => { const v = m.getVerticesData('position'); if (v) for (let i = 1; i < v.length; i += 3) ymin = Math.min(ymin, v[i] + m.position.y); return v; });
+    let n = 0, x = 0, y = 0, z = 0;
+    ms.forEach((m, k) => { const v = data[k]; if (v) for (let i = 0; i < v.length; i += 3) if (v[i + 1] + m.position.y < ymin + 0.12) { x += v[i] + m.position.x; y += v[i + 1] + m.position.y; z += v[i + 2] + m.position.z; n++; } });
+    return (arm.handC = n ? { x: x / n, y: y / n, z: z / n } : { x: 0, y: -0.6, z: 0 });
+  };
+  P.aimArm = function (arm, hx, hy, hz, tx, ty, tz) {
+    const a = handOf(arm), A = Math.hypot(a.x, a.y, a.z), rr = Math.hypot(a.x, a.y), ph = Math.atan2(a.y, a.x);
+    let tz_ = Math.acos(Math.max(-1, Math.min(1, A * tx / rr))) - ph, t2 = -Math.acos(Math.max(-1, Math.min(1, A * tx / rr))) - ph;
+    const wrap = v => { while (v > Math.PI) v -= 2 * Math.PI; while (v < -Math.PI) v += 2 * Math.PI; return v; };
+    tz_ = wrap(tz_); t2 = wrap(t2); const bz = Math.abs(tz_) < Math.abs(t2) ? tz_ : t2, cz = Math.cos(bz), sz = Math.sin(bz);
+    const uy = a.x * sz + a.y * cz, uz = a.z, bx = Math.atan2(tz, ty) - Math.atan2(uz, uy);
+    arm.rotation.set(bx, 0, bz); arm.scaling.y = 1;
+    arm.position.set(hx - A * tx, hy - A * ty, hz - A * tz);
+  };
   P.layoutHorse = function () {
     const e = MZ.world.engine, cam = MZ.world.camera;
     if (!e || !cam) return;
-    const asp = e.getRenderWidth() / Math.max(1, e.getRenderHeight());
-    if (Math.abs(asp - HKH.aspect) < 1e-3) return;
-    HKH.aspect = asp;
-    const th = Math.tan(cam.fov / 2) * 0.55;
-    P.horseFp.scaling.setAll(0.34 * th / 0.72);
-    P.horseFp.position.set(0, -th, 0.55);
-    P.horseFp.rotation.x = 0.25;
+    buildHorseFp();
+    const asp = e.getRenderWidth() / Math.max(1, e.getRenderHeight()), th = Math.tan(cam.fov / 2), hz = 0.62;
+    const mv = P.horseVd > 0.25, bob = mv ? Math.sin(P.horsePh * (P.horseVd >= 6 ? 1 : 2)) * 0.008 : Math.sin(P.horseT * 1.3) * 0.002;
+    MZ.horsePose(FPH.hr, P.horsePh, P.horseVd, P.horseT);
+    const hx = Math.min(0.17, th * hz * asp * 0.4), hy = -th * hz * 0.74 + bob;
+    FPH.hands = FPH.hands || [{}, {}];
+    FPH.side.forEach((arm, i) => {
+      const sg = arm.metadata.sg, sx = sg * 0.2, sy = hy - 0.18, sz = hz - 0.62, dx = sg * hx - sx, dy = hy - sy, dz = hz - sz, d = Math.hypot(dx, dy, dz);
+      P.aimArm(arm, sg * hx, hy, hz, dx / d, dy / d, dz / d);
+      FPH.hands[i].x = sg * hx; FPH.hands[i].y = hy; FPH.hands[i].z = hz;
+    });
+    /* 手綱：はみ → 手（カメラの子の座標。首の節が動くので毎フレーム） */
+    P.horseFp.computeWorldMatrix(true); P.horseFp.getWorldMatrix().invertToRef(FV.inv);
+    FPH.reins.forEach((c, i) => {
+      FPH.bits[i].computeWorldMatrix(true);
+      B.Vector3.TransformCoordinatesFromFloatsToRef(0, 0, 0, FPH.bits[i].getWorldMatrix(), FV.a); B.Vector3.TransformCoordinatesToRef(FV.a, FV.inv, FV.a);
+      FPH.grips[i].computeWorldMatrix(true); B.Vector3.TransformCoordinatesFromFloatsToRef(0, 0, 0, FPH.grips[i].getWorldMatrix(), FV.b); B.Vector3.TransformCoordinatesToRef(FV.b, FV.inv, FV.b);
+      FV.b.subtractToRef(FV.a, FV.d); const len = FV.d.length(); FV.d.scaleInPlace(1 / Math.max(len, 1e-4));
+      c.position.set((FV.a.x + FV.b.x) / 2, (FV.a.y + FV.b.y) / 2, (FV.a.z + FV.b.z) / 2); c.scaling.y = len;
+      B.Vector3.CrossToRef(FV.up, FV.d, FV.ax); const sn = FV.ax.length();
+      if (sn < 1e-5) c.rotationQuaternion.set(0, 0, 0, 1); else { FV.ax.scaleInPlace(1 / sn); B.Quaternion.RotationAxisToRef(FV.ax, Math.atan2(sn, B.Vector3.Dot(FV.up, FV.d)), c.rotationQuaternion); }
+    });
+  };
+  /* 一人称の自転車の手（β0.5.2）：GLB のハンドル（fpRoot）と同じ位置（ハンドルの真ん中が原点）に、主人公の腕（肩から手）2 本を、肩（乗った姿の肩の高さ）からグリップ gripL/R まで向けて置く。
+     腕は bikeFp の子の別の節 P.bikeArms（fpRoot の子にはしない）。主人公の GLB の段（near・far・コードの形）が変わったら作り直す */
+  const bikeArms = function () {
+    const r = P.fpRoot, ba = P.bikeArms = P.bikeArms || { holder: null, root: null, key: '' };
+    if (!r) { if (ba.root) { ba.root.dispose(false, false); ba.root = null; ba.key = ''; } return; }
+    const kind = P.model && P.model.metadata && P.model.metadata.glb || 'code', key = P.bikeKey + '|' + kind;
+    if (ba.key === key && ba.root && ba.tilt === BKH.tilt) return;
+    if (ba.root) ba.root.dispose(false, false);
+    if (!ba.holder) { ba.holder = new B.TransformNode('bikeFpArms', MZ.world.scene); ba.holder.parent = P.bikeFp; }
+    const mk = r.metadata.marks, ar = ba.root = MZ.gfx.looks.fpArms(kind), pt = ar.metadata.parts;
+    ba.key = key; ar.parent = ba.holder; ba.holder.position.set(-mk.bar.x, -mk.bar.y, -mk.bar.z);
+    ar.getChildMeshes().forEach(m => { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; });
+    /* 腕は、グリップから「画面の下の外・うしろ」（カメラの座標で (±0.15, −0.55, −0.82)）へ向かって肩までのびる。bikeFp の傾き（BKH.tilt）を戻して、ハンドルの座標の向きにする */
+    const ct = Math.cos(BKH.tilt), st = Math.sin(BKH.tilt);
+    [pt.armL, pt.armR].forEach(arm => {
+      const g = arm.position.x > 0 ? mk.gripR : mk.gripL, sg = g.x > 0 ? 1 : -1;
+      const cx = sg * 0.15, cy = -0.55, cz = -0.82, cl = Math.hypot(cx, cy, cz), bx = cx / cl, by = (cy * ct + cz * st) / cl, bz = (-cy * st + cz * ct) / cl;
+      P.aimArm(arm, g.x, g.y, g.z, -bx, -by, -bz);
+    });
+    ba.tilt = BKH.tilt;
   };
   P.layoutBike = function () {
     const e = MZ.world.engine, cam = MZ.world.camera;
     if (!e || !cam) return;
+    bikeArms();
+    if (P.bikeArms && P.bikeArms.holder) P.bikeArms.holder.setEnabled(!!P.fpRoot);
+    /* 走っているとき、ペダルの位相で左右へ小さくゆれる（1〜2°） */
+    P.bikeFp.rotation.z = P.bikeV > 0.3 ? Math.sin(P.pedPh) * 0.03 : 0;
     const asp = e.getRenderWidth() / Math.max(1, e.getRenderHeight());
     if (Math.abs(asp - BKH.aspect) < 1e-3) return;
     BKH.aspect = asp;
     const th = Math.tan(cam.fov / 2) * 0.55, hw = th * asp;   // 手前 0.55m での画面の半分の高さ・幅
     P.bikeFp.scaling.setAll(Math.max(0.0473, Math.min(0.2365, 0.38 * hw)) / BKH.half);   // 棒の半分の長さ（m）を画面の半幅の 38%（画面の幅の 19%）に。0.0473〜0.2365m の間（コードのハンドルは half 0.215＝今までの 0.22〜1.1 倍）
-    P.bikeFp.position.set(0, -0.78 * th, 0.55);
-    P.bikeFp.rotation.x = 0.35;
+    P.bikeFp.position.set(0, -BKH.py * th, 0.55);
+    P.bikeFp.rotation.x = BKH.tilt;
   };
   /* 手の道具を、段（lv）と読み込みに合わせて出す。lv 0 や建築中は隠す */
   P.showHand = function (k, lv, on) {
