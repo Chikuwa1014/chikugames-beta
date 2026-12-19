@@ -64,11 +64,11 @@ const HELPERS = () => {
     },
     notes() { return [...document.querySelectorAll('.note')].map(e => e.textContent); },
     /* meshes の頂点を画面に映し、画面の中に入った点の箱（画面の幅・高さに対する 0〜1）を返す。見えている点が無ければ null（β0.5.2。一人称の首・手・手綱が画面のどこに出るかを調べる） */
-    visRect(meshes) {
+    visRect(meshes, rects) {
       const e = MZ.world.engine, cam = MZ.world.camera, sc = MZ.world.scene, B = BABYLON, W0 = e.getRenderWidth(), H0 = e.getRenderHeight();
       sc.render();
       const tm = sc.getTransformMatrix(), vp = cam.viewport.toGlobal(W0, H0), I = B.Matrix.Identity(), v3 = new B.Vector3(), q = new B.Vector3();
-      let l = 9, r = -9, t = 9, b = -9, n = 0;
+      let l = 9, r = -9, t = 9, b = -9, n = 0; const hits = new Set();
       meshes.forEach(m => {
         const v = m.getVerticesData('position'); if (!v) return;
         const wm = m.computeWorldMatrix(true);
@@ -77,9 +77,10 @@ const HELPERS = () => {
           const fx = q.x / W0, fy = q.y / H0;
           if (q.z < 0 || q.z > 1 || fx < 0 || fx > 1 || fy < 0 || fy > 1) continue;
           if (fx < l) l = fx; if (fx > r) r = fx; if (fy < t) t = fy; if (fy > b) b = fy; n++;
+          if (rects) rects.forEach((o, k) => { if (o && fx > o.l && fx < o.r && fy > o.t && fy < o.b) hits.add(k); });
         }
       });
-      return n ? { l: +l.toFixed(3), r: +r.toFixed(3), t: +t.toFixed(3), b: +b.toFixed(3), n } : null;
+      return n ? { l: +l.toFixed(3), r: +r.toFixed(3), t: +t.toFixed(3), b: +b.toFixed(3), n, hits: [...hits] } : null;
     }
   };
 };
@@ -2075,9 +2076,10 @@ const HELPERS = () => {
         const q = s => { const e2 = document.querySelector(s); if (!e2 || getComputedStyle(e2).display === 'none') return null; const r = e2.getBoundingClientRect(); return { l: r.left / innerWidth, r: r.right / innerWidth, t: r.top / innerHeight, b: r.bottom / innerHeight }; };
         const btn = ['#bHit', '#bBike', '#bHorse', '#landBtn'].map(s => [s, q(s)]).filter(x => x[1]);
         const hit = (p, o) => p && p.l < o.r && p.r > o.l && p.t < o.b && p.b > o.t;
-        const head = TT.visRect(on(F.hr.getChildMeshes())), hands = TT.visRect(on(F.arms.getChildMeshes())), reins = TT.visRect(F.reins);
-        const all = [head, hands, reins];
-        return { text: document.querySelector('#bHorse').textContent, box: head, hands, reins, overlap: btn.filter(x => all.some(r => hit(r, x[1]))).map(x => x[0]), enabled: P.horseFp.isEnabled(),
+        const rects = btn.map(x => x[1]);   // 画面に映った点（頂点）が 1 つでもボタンの四角の中に入ったら重なり
+        const head = TT.visRect(on(F.hr.getChildMeshes()), rects), hands = TT.visRect(on(F.arms.getChildMeshes()), rects), reins = TT.visRect(F.reins, rects);
+        const all = [head, hands, reins], hs = new Set(); all.forEach(r => r && r.hits.forEach(k => hs.add(k)));
+        return { text: document.querySelector('#bHorse').textContent, box: head, hands, reins, overlap: [...hs].map(k => btn[k][0]), enabled: P.horseFp.isEnabled(),
           rg: [].concat(F.hr.getChildMeshes(), F.arms.getChildMeshes(), F.reins).every(m => m.renderingGroupId === 1), cnt: [on(F.hr.getChildMeshes()).length, on(F.arms.getChildMeshes()).length, F.reins.length], key: F.key };
       });
       ok('スマホ ' + nm + ' ' + w + '×' + h + '：馬を持っていないとボタンは出ない。持つと「馬に乗る」が出て、画面の中で、たたく・自転車・土地のボタンと重ならない（' + (g1.ov.join('・') || 'なし') + '）。乗ると「降りる」', none[0] === false && none[1] === 'none' && /bHorse/.test(g1.names) && g1.text === '馬に乗る' && g1.inView && g1.ov.length === 0 && g2.text === '降りる', JSON.stringify([none, g1, g2.text]));
@@ -3270,10 +3272,11 @@ const HELPERS = () => {
         pts.forEach(v => { const q = B.Vector3.Project(v, B.Matrix.Identity(), tm, vp); x0 = Math.min(x0, q.x * k); x1 = Math.max(x1, q.x * k); y0 = Math.min(y0, q.y * k); y1 = Math.max(y1, q.y * k); });
         out.rect = { l: x0, r: x1, t: y0, b: y1, w: innerWidth, h: innerHeight };
         /* β0.5.2：一人称の手（腕のメッシュ）。画面に映った点の箱が、丸いボタンと重ならない */
-        const ba = P.bikeArms, am = ba && ba.root ? ba.root.getChildMeshes().filter(m => m.isEnabled()) : [], ar = am.length ? TT.visRect(am) : null;
-        out.hand = { has: !!(ba && ba.root), n: am.length, rg: am.every(m => m.renderingGroupId === 1), rect: ar, sway: P.bikeFp.rotation.z };
+        const ba = P.bikeArms, am = ba && ba.root ? ba.root.getChildMeshes().filter(m => m.isEnabled()) : [];
         const rr2 = sel => { const el = document.querySelector(sel); if (!el || el.hidden) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? { l: b.left / innerWidth, t: b.top / innerHeight, r: b.right / innerWidth, b: b.bottom / innerHeight } : null; };
-        out.handHits = ar ? ['#bHit', '#bPlace', '#bRot', '#bCancel', '#bBike', '#bHorse', '#landBtn', '#stick', '#bBag', '#bView', '#bQual'].map(sel => [sel, rr2(sel)]).filter(x => x[1] && ar.l < x[1].r && ar.r > x[1].l && ar.t < x[1].b && ar.b > x[1].t).map(x => x[0]) : [];
+        const bsel = ['#bHit', '#bPlace', '#bRot', '#bCancel', '#bBike', '#bHorse', '#landBtn', '#stick', '#bBag', '#bView', '#bQual'], brs = bsel.map(rr2), ar = am.length ? TT.visRect(am, brs) : null;
+        out.hand = { has: !!(ba && ba.root), n: am.length, rg: am.every(m => m.renderingGroupId === 1), rect: ar, sway: P.bikeFp.rotation.z };
+        out.handHits = ar ? ar.hits.map(k => bsel[k]) : [];
         const rr = sel => { const el = document.querySelector(sel); if (!el || el.hidden) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
         const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
         out.hits = ['#bHit', '#bPlace', '#bRot', '#bCancel', '#bBike', '#landBtn', '#stick', '#bBag', '#bView', '#bQual'].map(sel => [sel, rr(sel)]).filter(x => x[1] && hit({ l: x0, r: x1, t: y0, b: y1 }, x[1])).map(x => x[0]);
@@ -3408,7 +3411,7 @@ const HELPERS = () => {
       /* β0.5.2：脚は太もも（legL/R）とすね（metadata.shins）に分かれる。膝＝太ももの先、足＝すねの先。足はあぶみの少し下・後ろ（足の裏がのる位置。馬の座標で y −0.04・z −0.1）を目指す。膝・足は馬の胴（body のメッシュ）の外 */
       const sh = md.shins, ll = md.legLen || 0.78, tl = ll * 0.5, hwI = hw.clone().invert(), toH = p => B.Vector3.TransformCoordinates(p, hwI);
       const bodyMs = P.horseRide.getChildren().filter(c => c.getClassName && c.getClassName() === 'Mesh' && c.getTotalVertices() > 0);
-      let bx0 = 9, bx1 = -9; bodyMs.forEach(m => { m.computeWorldMatrix(true); const bb = m.getBoundingInfo().boundingBox, l0 = toH(bb.minimumWorld), l1 = toH(bb.maximumWorld); bx0 = Math.min(bx0, l0.x, l1.x); bx1 = Math.max(bx1, l0.x, l1.x); });
+      let bx0 = 9, bx1 = -9; bodyMs.forEach(m => { m.computeWorldMatrix(true); m.refreshBoundingInfo(); m.getBoundingInfo().boundingBox.vectorsWorld.forEach(v => { const l0 = toH(v); bx0 = Math.min(bx0, l0.x); bx1 = Math.max(bx1, l0.x); }); });
       out.bodyHw = +Math.max(-bx0, bx1).toFixed(3);
       out.legs = [pt.legL, pt.legR].map((l, i) => {
         const m = side(mk.stirrupR, mk.stirrupL, l), shin = sh[i === 0 ? 'legL' : 'legR'], knee = toH(tip(l, tl)), foot = toH(tip(shin, ll - tl));
