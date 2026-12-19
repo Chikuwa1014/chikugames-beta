@@ -152,13 +152,14 @@
     ms.forEach((m, k) => { const v = data[k]; if (v) for (let i = 0; i < v.length; i += 3) if (v[i + 1] + m.position.y < ymin + 0.12) { x += v[i] + m.position.x; y += v[i + 1] + m.position.y; z += v[i + 2] + m.position.z; n++; } });
     return (arm.handC = n ? { x: x / n, y: y / n, z: z / n } : { x: 0, y: -0.6, z: 0 });
   };
-  P.aimArm = function (arm, hx, hy, hz, tx, ty, tz) {
-    const a = handOf(arm), A = Math.hypot(a.x, a.y, a.z), rr = Math.hypot(a.x, a.y), ph = Math.atan2(a.y, a.x);
+  P.aimArm = function (arm, hx, hy, hz, tx, ty, tz, sc) {
+    sc = sc || 1;
+    const h0 = handOf(arm), a = { x: h0.x * sc, y: h0.y * sc, z: h0.z * sc }, A = Math.hypot(a.x, a.y, a.z), rr = Math.hypot(a.x, a.y), ph = Math.atan2(a.y, a.x);
     let tz_ = Math.acos(Math.max(-1, Math.min(1, A * tx / rr))) - ph, t2 = -Math.acos(Math.max(-1, Math.min(1, A * tx / rr))) - ph;
     const wrap = v => { while (v > Math.PI) v -= 2 * Math.PI; while (v < -Math.PI) v += 2 * Math.PI; return v; };
     tz_ = wrap(tz_); t2 = wrap(t2); const bz = Math.abs(tz_) < Math.abs(t2) ? tz_ : t2, cz = Math.cos(bz), sz = Math.sin(bz);
     const uy = a.x * sz + a.y * cz, uz = a.z, bx = Math.atan2(tz, ty) - Math.atan2(uz, uy);
-    arm.rotation.set(bx, 0, bz); arm.scaling.y = 1;
+    arm.rotation.set(bx, 0, bz); arm.scaling.setAll(sc);
     arm.position.set(hx - A * tx, hy - A * ty, hz - A * tz);
   };
   P.layoutHorse = function () {
@@ -168,11 +169,11 @@
     const asp = e.getRenderWidth() / Math.max(1, e.getRenderHeight()), th = Math.tan(cam.fov / 2), hz = 0.62;
     const mv = P.horseVd > 0.25, bob = mv ? Math.sin(P.horsePh * (P.horseVd >= 6 ? 1 : 2)) * 0.008 : Math.sin(P.horseT * 1.3) * 0.002;
     MZ.horsePose(FPH.hr, P.horsePh, P.horseVd, P.horseT);
-    const hx = Math.min(0.17, th * hz * asp * 0.4), hy = -th * hz * 0.74 + bob;
+    const hx = Math.min(0.17, th * hz * asp * (asp < 1 ? 0.28 : 0.4)), sc = Math.max(0.62, Math.min(1, asp * 1.3)), hy = -th * hz * 0.74 + bob;
     FPH.hands = FPH.hands || [{}, {}];
     FPH.side.forEach((arm, i) => {
       const sg = arm.metadata.sg, sx = sg * 0.2, sy = hy - 0.18, sz = hz - 0.62, dx = sg * hx - sx, dy = hy - sy, dz = hz - sz, d = Math.hypot(dx, dy, dz);
-      P.aimArm(arm, sg * hx, hy, hz, dx / d, dy / d, dz / d);
+      P.aimArm(arm, sg * hx, hy, hz, dx / d, dy / d, dz / d, sc);
       FPH.hands[i].x = sg * hx; FPH.hands[i].y = hy; FPH.hands[i].z = hz;
     });
     /* 手綱：はみ → 手（カメラの子の座標。首の節が動くので毎フレーム） */
@@ -199,11 +200,11 @@
     const mk = r.metadata.marks, ar = ba.root = MZ.gfx.looks.fpArms(kind), pt = ar.metadata.parts;
     ba.key = key; ar.parent = ba.holder; ba.holder.position.set(-mk.bar.x, -mk.bar.y, -mk.bar.z);
     ar.getChildMeshes().forEach(m => { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; });
-    /* 腕は、グリップから「画面の下の外・うしろ」（カメラの座標で (±0.15, −0.55, −0.82)）へ向かって肩までのびる。bikeFp の傾き（BKH.tilt）を戻して、ハンドルの座標の向きにする */
+    /* 腕は、グリップから「画面の下の外・うしろ」（カメラの座標で (∓0.1, −0.55, −0.82)＝内側へ）へ向かって肩までのびる。bikeFp の傾き（BKH.tilt）を戻して、ハンドルの座標の向きにする */
     const ct = Math.cos(BKH.tilt), st = Math.sin(BKH.tilt);
     [pt.armL, pt.armR].forEach(arm => {
       const g = arm.position.x > 0 ? mk.gripR : mk.gripL, sg = g.x > 0 ? 1 : -1;
-      const cx = sg * 0.15, cy = -0.55, cz = -0.82, cl = Math.hypot(cx, cy, cz), bx = cx / cl, by = (cy * ct + cz * st) / cl, bz = (-cy * st + cz * ct) / cl;
+      const cx = -sg * 0.1, cy = -0.55, cz = -0.82, cl = Math.hypot(cx, cy, cz), bx = cx / cl, by = (cy * ct + cz * st) / cl, bz = (-cy * st + cz * ct) / cl;
       P.aimArm(arm, g.x, g.y, g.z, -bx, -by, -bz);
     });
     ba.tilt = BKH.tilt;
@@ -219,7 +220,7 @@
     if (Math.abs(asp - BKH.aspect) < 1e-3) return;
     BKH.aspect = asp;
     const th = Math.tan(cam.fov / 2) * 0.55, hw = th * asp;   // 手前 0.55m での画面の半分の高さ・幅
-    P.bikeFp.scaling.setAll(Math.max(0.0473, Math.min(0.2365, 0.38 * hw)) / BKH.half);   // 棒の半分の長さ（m）を画面の半幅の 38%（画面の幅の 19%）に。0.0473〜0.2365m の間（コードのハンドルは half 0.215＝今までの 0.22〜1.1 倍）
+    P.bikeFp.scaling.setAll(Math.max(0.0473, Math.min(0.2365, (asp > 1.5 ? 0.28 : 0.38) * hw)) / BKH.half);   // 棒の半分の長さ（m）を画面の半幅の 38%（画面の幅の 19%）に。横長（縦横比 1.5 より上）は 28%（右の丸いボタンに手がかからない）。0.0473〜0.2365m の間（コードのハンドルは half 0.215＝今までの 0.22〜1.1 倍）
     P.bikeFp.position.set(0, -BKH.py * th, 0.55);
     P.bikeFp.rotation.x = BKH.tilt;
   };
