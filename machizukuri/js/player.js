@@ -111,7 +111,7 @@
   /* 一人称の馬（β0.5.2）：カメラの子 P.horseFp の下に、馬の首と頭（GLB の neck＝たてがみ・耳・おもがい付き。無ければコードの馬の首）の複製 1 つ、主人公の腕の先（手）2 本、手綱 2 本を置く。
      首は「鞍の上の目の高さ（FPH.eyeUp）から見下ろした本当の位置」に置く（目は鞍より FPH.eyeUp 上。カメラはそのままなので、馬を −eyeUp 下げて置く）。耳の先が画面の高さの下から約 27%・首の根もとは画面の下の外。
      手は画面の下の左右（高さは画面の下から 14%・左右は画面の縦横比で決める。丸いボタンと重ならない）。手綱は馬の口（はみ）から手へ。歩き・駈歩で首が上下する（MZ.horsePose。脚の振りの位相）。描く順は手前（renderingGroupId 1） */
-  const FPH = { key: '', hr: null, arms: null, reins: [], bits: [], eyeUp: 0.66, eyeUpPort: 0.72 };
+  const FPH = { key: '', hr: null, arms: null, reins: [], bits: [], eyeUp: 0.66, eyeUpPort: 0.77 };
   P.fpHorse = FPH;
   const fpMesh = r => r.getChildMeshes().forEach(m => { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; });
   P.disposeHorseFp = function () {
@@ -172,7 +172,7 @@
     MZ.horsePose(FPH.hr, P.horsePh, P.horseVd, P.horseT);
     const tight = MZ.touch;   // スマホは、右下に丸いボタンが並ぶので、首も手も画面の中央へ寄せて小さくする（首のゆれも小さく）
     const nk = FPH.hr.metadata.parts.neck; nk.scaling.setAll(tight ? (asp < 1 ? 0.8 : 0.75) : 1); if (tight) nk.rotation.y *= 0.4;
-    const eu = (asp < 1 ? (tight ? 0.57 : FPH.eyeUpPort) : (tight ? 0.475 : FPH.eyeUp)) + (FPH.code ? 0.06 : 0);   // コードの首は耳が 6cm 高いので下げる。首を縮めた分（耳が下がる）だけ目を低くして、耳の高さをそろえる   // 縦持ちは、首を下げて、画面の下の丸いボタンの列（画面の高さの 69〜79%）の下に耳を出す
+    const eu = (asp < 1 ? (tight ? 0.62 : FPH.eyeUpPort) : (tight ? 0.475 : FPH.eyeUp)) + (FPH.code ? 0.06 : 0);   // コードの首は耳が 6cm 高いので下げる。首を縮めた分（耳が下がる）だけ目を低くして、耳の高さをそろえる   // 縦持ちは、首を下げて、画面の下の丸いボタンの列（画面の高さの 69〜79%）の下に耳を出す
     FPH.hr.position.y = -eu - FPH.hr.metadata.marks.saddle.y - 0.03;
     const hx = Math.min(0.17, th * hz * asp * (tight ? (asp < 1 ? 0.2 : 0.07) : asp < 1 ? 0.28 : 0.4)), sc = tight ? (asp < 1 ? 0.6 : 0.62) : Math.max(0.62, Math.min(1, asp * 1.3)), hy = -th * hz * 0.74 + bob;
     FPH.hands = FPH.hands || [{}, {}];
