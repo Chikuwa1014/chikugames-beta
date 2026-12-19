@@ -355,8 +355,8 @@
     const g = L.chr[key], ms = g && g[kind];
     if (!ms || !ms.length) return null;
     const pv = kind === 'near' ? g.piv : g.farPiv, tag = kind === 'near' ? 'n' : 'f';
-    const root = new B.TransformNode(key + '_' + tag, G.scene), parts = {};
-    root.metadata = { parts, glb: kind, tools: {} };
+    const root = new B.TransformNode(key + '_' + tag, G.scene), parts = {}, clones = {};
+    root.metadata = { parts, glb: kind, tools: {}, shins: {} };
     PARTS.forEach(nm => {
       const src = partOf(ms, nm); if (!src) return;
       let holder = root;
@@ -365,13 +365,32 @@
       c.setEnabled(true); c.isVisible = true; c.isPickable = false; c.receiveShadows = true;
       if (pv[nm]) c.position.set(-pv[nm].x, -pv[nm].y, -pv[nm].z);
       if (kind === 'near' && G.post) G.post.addCaster(c);
+      clones[nm] = c;
     });
     if (!parts.legL || !parts.legR || !parts.armL || !parts.armR) { root.dispose(false, false); return null; }
     /* 脚・腕の長さ（付け根から先まで。自転車に乗せるとき伸び縮みの基準にする） */
     const ln = nm => { const src = partOf(ms, nm); return src && pv[nm] ? pv[nm].y - src.getBoundingInfo().boundingBox.minimum.y : 0; };
     root.metadata.legLen = ln('legL') || 0.8; root.metadata.armLen = ln('armL') || 0.6;
+    /* 主人公の脚は、膝（股から脚の長さの半分）で太もも・すねの 2 つに分ける（β0.5.2。馬に乗ったとき膝を曲げる）。すねは太ももの子（metadata.shins）。歩く・自転車では回転 0・伸び縮み 1 で 1 本に見える */
+    if (key === 'player') ['legL', 'legR'].forEach(nm => { root.metadata.shins[nm] = splitLeg(parts[nm], clones[nm], root.metadata.legLen * 0.5, tag); });
     root.setEnabled(false);
     return root;
+  }
+  /* 脚のメッシュ c（holder の子。頂点は holder から見た位置 + c.position）を、holder の原点から kd 下で上下に分ける。三角形の重心の高さで分ける。下は新しい節 shin（holder の子。位置 (0, −kd, 0)）の下へ */
+  function splitLeg(holder, c, kd, tag) {
+    const pos = c.getVerticesData('position'), ind = c.getIndices(), oy = c.position.y, up = [], lo = [];
+    c.makeGeometryUnique();
+    for (let i = 0; i < ind.length; i += 3) {
+      const a = ind[i], b = ind[i + 1], d = ind[i + 2], y = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[d * 3 + 1]) / 3 + oy;
+      (y < -kd ? lo : up).push(a, b, d);
+    }
+    const shin = new B.TransformNode('shin_' + holder.name, G.scene); shin.parent = holder; shin.position.set(0, -kd, 0);
+    const c2 = c.clone(c.name + '_shin', shin); c2.makeGeometryUnique();
+    c.setIndices(up); c2.setIndices(lo);
+    c2.position.set(c.position.x, c.position.y + kd, c.position.z);
+    c.refreshBoundingInfo(); c2.refreshBoundingInfo();
+    if (tag === 'n' && G.post) G.post.addCaster(c2);
+    return shin;
   }
   /* 乗合馬車の御者（座った姿）：住民 a の部品から作る。level は馬車の姿（'near'・'far'・'xfar'）。near は近く用、それ以外は遠く用（無ければ読めているほう）。
      根の足もと（足の裏）が原点、metadata.hip が腰の高さ。脚は前へ、腕は少し前へ向けて座らせる。読めていなければ null（そのとき L.drvMissing を立て、人が届いたら馬車を作り直す） */

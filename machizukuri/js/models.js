@@ -451,7 +451,8 @@
     const V3 = (x, y, z) => new B.Vector3(x, y, z);
     const body = merge('horseBody', [
       box(0.46, 0.56, 1.3, 0, 1.18, 0, HC), box(0.4, 0.58, 0.34, 0, 1.2, 0.66, HC), box(0.44, 0.52, 0.36, 0, 1.15, -0.62, HC), box(0.4, 0.14, 1.2, 0, 0.84, 0, '#6E3A20'),
-      box(0.5, 0.04, 0.5, 0, 1.48, -0.05, '#7A2E2E'), box(0.34, 0.1, 0.42, 0, 1.54, -0.05, '#5A3A22'), box(0.3, 0.12, 0.08, 0, 1.58, -0.28, '#5A3A22'), box(0.3, 0.08, 0.08, 0, 1.58, 0.17, '#5A3A22')]);
+      box(0.5, 0.04, 0.5, 0, 1.48, -0.05, '#7A2E2E'), box(0.34, 0.1, 0.42, 0, 1.54, -0.05, '#5A3A22'), box(0.3, 0.12, 0.08, 0, 1.58, -0.28, '#5A3A22'), box(0.3, 0.08, 0.08, 0, 1.58, 0.17, '#5A3A22'),
+      beam(-0.24, 1.5, 0.02, -0.44, 1.0, 0.02, 0.03, '#3A2414'), beam(0.24, 1.5, 0.02, 0.44, 1.0, 0.02, 0.03, '#3A2414'), box(0.14, 0.03, 0.06, -0.44, 0.93, 0.02, '#2A2018'), box(0.14, 0.03, 0.06, 0.44, 0.93, 0.02, '#2A2018')]);
     body.parent = root; body.isVisible = true;
     const node = (name, x, y, z) => { const n = new B.TransformNode(name, S); n.parent = root; n.position.set(x, y, z); return n; };
     const attach = (n, parts) => { const m = merge(n.name + 'M', parts); m.parent = n; m.isVisible = true; return n; };
@@ -464,7 +465,7 @@
     const tail = attach(node('tail', 0, 1.38, -0.8), [beam(0, 0, 0, 0, -0.55, -0.22, 0.1, HD), beam(0, -0.5, -0.2, 0, -0.85, -0.28, 0.07, HD)]);
     root.metadata = {
       parts: Object.assign({ body, neck, tail }, legs),
-      marks: { saddle: V3(0, 1.58, -0.05), stirrupL: V3(-0.3, 0.95, 0.02), stirrupR: V3(0.3, 0.95, 0.02), reinL: V3(-0.13, 1.64, 0.5), reinR: V3(0.13, 1.64, 0.5) },
+      marks: { saddle: V3(0, 1.58, -0.05), stirrupL: V3(-0.44, 0.95, 0.02), stirrupR: V3(0.44, 0.95, 0.02), reinL: V3(-0.13, 1.64, 0.5), reinR: V3(0.13, 1.64, 0.5) },
       len: 2.4, height: 1.6
     };
     return root;
@@ -562,10 +563,19 @@
       const piv = new B.TransformNode(name, S); piv.parent = root; piv.position.set(x, y, z);
       const m = merge(name + 'M', parts); m.parent = piv; m.isVisible = true; return piv;
     };
+    /* 脚は太もも（股から膝まで 0.39m）とすね（膝から先。足つき）の 2 つ。すねは太ももの子の節（metadata.shins）。歩く・自転車では回転 0 で 1 本に見える */
+    const legP = (name, x) => {
+      const th = limb(name, [box(0.17, 0.39, 0.2, 0, -0.195, 0, '#2F3E56')], x, 0.8, 0);
+      const sh = new B.TransformNode(name + 'Shin', S); sh.parent = th; sh.position.set(0, -0.39, 0);
+      const m = merge(name + 'ShinM', [box(0.17, 0.39, 0.2, 0, -0.195, 0, '#2F3E56'), box(0.18, 0.1, 0.27, 0, -0.36, 0.03, '#2B2018')]); m.parent = sh; m.isVisible = true;
+      return [th, sh];
+    };
+    const lL = legP('legL', -0.1), lR = legP('legR', 0.1);
     root.metadata = {
+      shins: { legL: lL[1], legR: lR[1] },
       parts: {
-        legL: limb('legL', h.leg(), -0.1, 0.8, 0),
-        legR: limb('legR', [box(0.17, 0.78, 0.2, 0, -0.39, 0, '#2F3E56'), box(0.18, 0.1, 0.27, 0, -0.75, 0.03, '#2B2018')], 0.1, 0.8, 0),
+        legL: lL[0],
+        legR: lR[0],
         armL: limb('armL', h.arm(), -0.29, 1.38, 0),
         armR: limb('armR', [box(0.13, 0.55, 0.15, 0, -0.27, 0, '#8A6A44'), box(0.12, 0.12, 0.13, 0, -0.6, 0, '#E0B48E')], 0.29, 1.38, 0)
       }

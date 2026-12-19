@@ -5,7 +5,8 @@
   const P = MZ.player = { keys: {}, mv: [0, 0], runStick: false, hitHeld: false, cool: 0, aimT: 0, walkPh: 0, swing: 0, moving: false, riding: null, bikeV: 0, horseV: 0, horseVd: 0, horsePh: 0, horseT: 0, horseLean: 0.1, wheelPh: 0, pedPh: 0, lean: 0, camPos: new B.Vector3(), camDir: new B.Vector3(0, 0, 1), lastTool: 'axe' };
   MZ.aim = null;
   MZ.touch = false;
-  const V = { eye: new B.Vector3(), des: new B.Vector3(), last: new B.Vector3(), q: new B.Vector3() };   // 毎フレーム作らない作業用
+  const V = { eye: new B.Vector3(), des: new B.Vector3(), last: new B.Vector3(), q: new B.Vector3(), a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 } };
+  const HR = { out: 0.6, fwd: 0.55, sole: -0.04, toe: -0.1 };   // 馬の上の脚：太ももの開く角・前へ出る角（ラジアン）、足の裏をあぶみの高さ・前後からずらす量（m）   // 毎フレーム作らない作業用
 
   /* ---------- 準備 ---------- */
   P.init = function () {
@@ -102,6 +103,8 @@
     P.bike = MZ.getModel('bike');
     if (P.bikeHand) { P.bikeHand.setEnabled(true); }
   };
+  /* すねを太ももと 1 本にもどす（歩く・自転車。回転 0・伸び縮み 1） */
+  P.straightLegs = function (md) { const sh = md && md.shins; if (sh) [sh.legL, sh.legR].forEach(n => { if (n) { n.rotation.set(0, 0, 0); n.scaling.y = 1; } }); };
   const BIKE_LEAN = 0.3, BIKE_HIP = 0.1;   // 乗った姿：上半身を前へ傾ける角度（ラジアン）、腰（脚の付け根）を seat より上にのせる高さ（m）
   /* 一人称の馬の首と耳：画面の縦横比で決める（スマホ縦でも画面の下の中央だけ。丸いボタンと重ならない）。耳の先が画面の高さの 17%（丸いボタンの列の下） */
   const HKH = { aspect: 0 };
@@ -256,7 +259,24 @@
           part.rotation.x = Math.atan2(-dz, -dy); part.rotation.z = d > 1e-4 ? Math.asin(Math.max(-0.9, Math.min(0.9, dx / d))) : 0; part.scaling.y = Math.max(lo, Math.min(hi, d / len));
         };
         const side = (a, b, leg) => (a.x > 0) === (leg.position.x > 0) ? a : b;   // 付け根と同じ側（x の符号）の印
-        [pt.legL, pt.legR].forEach(leg => { const m = side(mk.stirrupR, mk.stirrupL, leg); aim(leg, m.y, m.z, m.x, legLen, 0.4, 1.1); });
+        /* 脚（β0.5.2）：太ももは股から胴の外側に沿って前下へ（横へ HR.out・前へ HR.fwd ラジアン）、すねは膝からあぶみの足の位置へ（長さは伸び縮みで合わせる）。膝は胴の横の外に出る */
+        const sh = md.shins;
+        [pt.legL, pt.legR].forEach(leg => {
+          const m = side(mk.stirrupR, mk.stirrupL, leg), sg = leg.position.x > 0 ? 1 : -1, tl = legLen * 0.5, shin = sh && sh[leg === pt.legL ? 'legL' : 'legR'];
+          let ux = sg * Math.tan(HR.out), uy = -1, uz = Math.tan(HR.fwd); const un = Math.hypot(ux, uy, uz); ux = ux / un * tl; uy = uy / un * tl; uz = uz / un * tl;
+          const kx = leg.position.x + ux, ky = mk.saddle.y + 0.03 + uy, kz = mk.saddle.z + uz;   // 膝（馬の座標）
+          const lean = (x, y, z, o) => { o.x = x; o.y = y * lc + z * ls; o.z = -y * ls + z * lc; return o; };   // 馬の座標の向きを、傾けた上半身の座標へ
+          const a = lean(ux, uy, uz, V.a);
+          const ta = Math.atan2(-a.z, -a.y), tb = Math.asin(Math.max(-0.9, Math.min(0.9, a.x / tl)));
+          leg.rotation.x = ta; leg.rotation.z = tb; leg.scaling.y = 1;
+          if (!shin) return;
+          const w = lean(m.x - kx, m.y + HR.sole - ky, m.z + HR.toe - kz, V.b), wl = Math.hypot(w.x, w.y, w.z);
+          /* 太ももの座標へ：z まわり（−tb）と x まわり（−ta）の逆 */
+          const y1 = w.y * Math.cos(ta) + w.z * Math.sin(ta), z1 = -w.y * Math.sin(ta) + w.z * Math.cos(ta);
+          const x2 = w.x * Math.cos(tb) + y1 * Math.sin(tb), y2 = -w.x * Math.sin(tb) + y1 * Math.cos(tb);
+          shin.rotation.x = Math.atan2(-z1, -y2); shin.rotation.z = Math.asin(Math.max(-0.9, Math.min(0.9, x2 / Math.max(wl, 1e-4))));
+          shin.scaling.y = Math.max(0.6, Math.min(1.25, wl / (legLen - tl)));
+        });
         [pt.armL, pt.armR].forEach(arm => { const g = side(mk.reinR, mk.reinL, arm); aim(arm, g.y, g.z, g.x, armLen, 0.6, 1.1); });
         P.rodeLast = true;
       } else if (bk) {
@@ -265,6 +285,7 @@
         const bm = P.bike.metadata, mk = bm.marks, bp = bm.parts, md = P.model.metadata;
         P.wheelPh += P.bikeV / 0.34 * dt; P.pedPh += P.bikeV * 0.8 * dt;
         pt.legL.rotation.z = pt.legR.rotation.z = pt.armL.rotation.z = pt.armR.rotation.z = 0;   // 馬から乗りかえたとき、開いた脚・腕をもどす
+        P.straightLegs(md);
         const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), py = pt.legL.position.y, lc = Math.cos(BIKE_LEAN), ls = Math.sin(BIKE_LEAN);
         const rootY = mk.seat.y + BIKE_HIP - py * lc, rootZ = mk.seat.z - py * ls;
         const bx = s.x - sy * mk.seat.z, bz = s.z - cy * mk.seat.z;
@@ -284,7 +305,7 @@
         [pt.armL, pt.armR].forEach(arm => { const g = arm.position.x > 0 ? mk.gripR : mk.gripL; aim(arm, g.y, g.z, armLen, 0.6, 1.1); });
         P.rodeLast = true;
       } else {
-        if (P.rodeLast) { P.rodeLast = false; P.model.rotation.x = 0; [pt.legL, pt.legR, pt.armL, pt.armR].forEach(m => { m.scaling.y = 1; m.rotation.z = 0; }); }
+        if (P.rodeLast) { P.rodeLast = false; P.model.rotation.x = 0; [pt.legL, pt.legR, pt.armL, pt.armR].forEach(m => { m.scaling.y = 1; m.rotation.z = 0; }); P.straightLegs(P.model.metadata); }
         P.model.position.set(s.x, 0, s.z); P.model.rotation.y = s.yaw;
         const sw = P.moving ? Math.sin(P.walkPh) * 0.7 : 0;
         pt.legL.rotation.x = sw; pt.legR.rotation.x = -sw; pt.armL.rotation.x = -sw * 0.8; pt.armR.rotation.x = sw * 0.8 - (P.swing > 0 ? Math.sin(P.swing * Math.PI) * 1.4 : 0);
