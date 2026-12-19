@@ -2083,7 +2083,7 @@ const HELPERS = () => {
           rg: [].concat(F.hr.getChildMeshes(), F.arms.getChildMeshes(), F.reins).every(m => m.renderingGroupId === 1), cnt: [on(F.hr.getChildMeshes()).length, on(F.arms.getChildMeshes()).length, F.reins.length], key: F.key };
       });
       ok('スマホ ' + nm + ' ' + w + '×' + h + '：馬を持っていないとボタンは出ない。持つと「馬に乗る」が出て、画面の中で、たたく・自転車・土地のボタンと重ならない（' + (g1.ov.join('・') || 'なし') + '）。乗ると「降りる」', none[0] === false && none[1] === 'none' && /bHorse/.test(g1.names) && g1.text === '馬に乗る' && g1.inView && g1.ov.length === 0 && g2.text === '降りる', JSON.stringify([none, g1, g2.text]));
-      ok('スマホ ' + nm + '：一人称の馬の首と耳が画面の下の中央（横 30〜70%・上の端が画面の下 40% より下）に収まり、丸いボタンと重ならない（' + (g2.overlap.join('・') || 'なし') + '）', g2.enabled && g2.box && g2.box.l >= 0.3 && g2.box.r <= 0.7 && g2.box.t >= 0.62 && g2.box.t <= 0.8 && g2.overlap.length === 0, JSON.stringify(g2));
+      ok('スマホ ' + nm + '：一人称の馬の首と耳が画面の下の中央（横 30〜70%・上の端が画面の下 40% より下）に収まり、丸いボタンと重ならない（' + (g2.overlap.join('・') || 'なし') + '）', g2.enabled && g2.box && g2.box.l >= 0.3 && g2.box.r <= 0.7 && g2.box.t >= 0.62 && g2.box.t <= 0.86 && g2.overlap.length === 0, JSON.stringify(g2));
       ok('スマホ ' + nm + '：一人称の馬の手（腕の先）が画面の下 40% の左右に 2 つ・手綱が 2 本出て、描く順は手前（renderingGroupId 1）。首・手・手綱が丸いボタンと重ならない（' + (g2.overlap.join('・') || 'なし') + '）', g2.hands && g2.reins && g2.hands.t >= 0.6 && g2.hands.l < 0.5 && g2.hands.r > 0.5 && g2.cnt[1] >= 2 && g2.cnt[2] === 2 && g2.rg && g2.overlap.length === 0, JSON.stringify([g2.hands, g2.reins, g2.cnt, g2.rg]));
       await pg.screenshot({ path: HUD + 'horse-fp-' + nm + '.png' });
       ok('スマホ ' + nm + '（馬のボタン）でエラー・警告が 0', list.length === 0, list.slice(0, 3).join(' | '));

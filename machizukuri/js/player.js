@@ -174,7 +174,7 @@
     const nk = FPH.hr.metadata.parts.neck; nk.scaling.setAll(tight ? (asp < 1 ? 0.8 : 0.75) : 1); if (tight) nk.rotation.y *= 0.4;
     const eu = (asp < 1 ? (tight ? 0.62 : FPH.eyeUpPort) : (tight ? 0.475 : FPH.eyeUp)) + (FPH.code ? 0.06 : 0);   // コードの首は耳が 6cm 高いので下げる。首を縮めた分（耳が下がる）だけ目を低くして、耳の高さをそろえる   // 縦持ちは、首を下げて、画面の下の丸いボタンの列（画面の高さの 69〜79%）の下に耳を出す
     FPH.hr.position.y = -eu - FPH.hr.metadata.marks.saddle.y - 0.03;
-    const hx = Math.min(0.17, th * hz * asp * (tight ? (asp < 1 ? 0.2 : 0.07) : asp < 1 ? 0.28 : 0.4)), sc = tight ? (asp < 1 ? 0.6 : 0.62) : Math.max(0.62, Math.min(1, asp * 1.3)), hy = -th * hz * 0.74 + bob;
+    const hx = Math.min(0.17, th * hz * asp * (tight ? (asp < 1 ? 0.3 : 0.07) : asp < 1 ? 0.28 : 0.4)), sc = tight ? (asp < 1 ? 0.5 : 0.62) : Math.max(0.62, Math.min(1, asp * 1.3)), hy = -th * hz * 0.74 + bob;
     FPH.hands = FPH.hands || [{}, {}];
     FPH.side.forEach((arm, i) => {
       const sg = arm.metadata.sg, sx = sg * (tight ? hx * 0.8 : asp < 1 ? 0.1 : 0.2), sy = hy - 0.18, sz = hz - 0.62, dx = sg * hx - sx, dy = hy - sy, dz = hz - sz, d = Math.hypot(dx, dy, dz);
