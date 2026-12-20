@@ -63,8 +63,9 @@ const ORDER = ['bld-skyapt', 'bld-skyoffice', 'bld-waterplant', 'bld-logistics',
     const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);
     for (const name of ORDER) {
       if (ONLY.length && !ONLY.includes(name)) continue;
-      await page.evaluate(() => { window.__camC = null; MZ.ride(null); MZ.T.view3 = { back: 4.5, up: 1.4 }; });
+      await page.evaluate(() => { window.__camC = null; MZ.paused = false; MZ.ride(null); MZ.T.view3 = { back: 4.5, up: 1.4 }; });
       await page.evaluate(SETUP[name]);
+      if (/^car-(fp|tp)/.test(name)) await page.evaluate(() => { MZ.paused = true; });   // 運転の入力で舵・速さがもどらないように止める（絵だけ）
       await page.evaluate(() => { MZ.gfx.nodes.flush(); MZ.gfx.looks.nearTick(1, true); MZ.gfx.fire.smokeTick(MZ.state.player.x, MZ.state.player.z); });
       await frames(q === 'high' ? 3 : 5);
       const file = OUT + dev + '-' + name + '-' + q + '.png';

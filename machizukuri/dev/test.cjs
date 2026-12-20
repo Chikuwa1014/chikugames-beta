@@ -222,9 +222,10 @@ const HELPERS = () => {
   ok('置いた物を置き直せる（こわした所に建つ）', await ev(page, () => TT.build('road', 59, 47, 0)));
 
   /* 移住 */
-  await ev(page, () => { MZ.tick(9.1); });
-  ok('時間を進めると人が 1 人ずつ来る', (await ev(page, () => MZ.state.pop)) === 1);
-  await ev(page, () => { MZ.tick(100); });
+  /* 実時間に左右されないように、世界の時間は止めて（MZ.timeFix）、移住の時計を 0 にして 9.1 秒だけ手で進める（この機械は 1 フレームが重く、ゲームの時間も進むため） */
+  const pop0 = await ev(page, () => { MZ.timeFix = 5; MZ.state.timers.migrate = 0; const p = MZ.state.pop; MZ.tick(9.1); return p; });
+  { const pp = await ev(page, () => [MZ.state.pop, MZ.town.info.come, MZ.town.info.live, MZ.state.timers.migrate]); ok('時間を進めると人が 1 人ずつ来る', pp[0] - pop0 === 1, JSON.stringify([pop0, pp])); }
+  await ev(page, () => { MZ.tick(100); MZ.timeFix = null; });
   const pop = await ev(page, () => ({ pop: MZ.state.pop, stage: MZ.state.stage }));
   ok('人口が上限（10）まで増える', pop.pop === 10, JSON.stringify(pop));
   ok('人口 10 で集落（段階 1）になる', pop.stage === 1);
@@ -682,6 +683,21 @@ const HELPERS = () => {
     ok('版 4 の大都市の見本：建物（2 区画の id・t・x・z・r の並び）・採った物のキー・番号が見本と同じ・建物がそろって描かれる', ['0,0', '1,0'].every(k => JSON.stringify(sd.chunks[k].layers.ground) === JSON.stringify(fd.chunks[k].layers.ground)) && Object.keys(sd.chunks['0,0'].taken).join() === Object.keys(fd.chunks['0,0'].taken).join() && sd.nextId === fd.nextId && st.meshes === nb, JSON.stringify([sd.nextId, fd.nextId, st.meshes, nb]));
     ok('版 4 の大都市の見本：配置のハッシュ 79e4b006:444 が変わらない・保存し直すと版 5', st.hash === '79e4b006:444' && st.v === 5, JSON.stringify([st.hash, st.v]));
     ok('migrate[4]：形を変えない（何も足さず、元の物は書きかえない）。migrate は 1・2・3・4', st.mig && st.keys === '1,2,3,4', JSON.stringify([st.mig, st.keys]));
+    /* 知らせ（β0.6.0）：もう大都市の版 4 の街を「つづきから」で読むと、別のキー machizukuri-note-b060 で 1 回だけ「高層ビル・自動車などが建てられるようになった」。保存データには足さない */
+    const nm60 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, key: localStorage.getItem('machizukuri-note-b060') }));
+    ok('版 4 の大都市の街を「つづきから」で読む：「高層ビル・自動車などが建てられるようになった」が出て、別のキーに印が付く（保存データには足さない）', nm60.b === '高層ビル・自動車などが建てられるようになった' && /show/.test(nm60.cls) && nm60.key === '1', JSON.stringify(nm60));
+    const nf = await ev(a.pg, () => {
+      const out = {}, K = MZ.NOTE_B060, st = (stage, o) => Object.assign({ stage, tools: { axe: 1, pick: 1 }, chunks: { '0,0': { layers: { ground: [{ t: 'hut' }] } } } }, o || {});
+      const clr = () => localStorage.removeItem(K);
+      clr(); out.city = [MZ.metroNote(st(4), false), localStorage.getItem(K)];
+      clr(); out.metro = [MZ.metroNote(st(5), false), localStorage.getItem(K)]; out.again = MZ.metroNote(st(5), false);
+      clr(); out.car = [MZ.metroNote(st(5, { tools: { axe: 1, pick: 1, car: 1 } }), false), localStorage.getItem(K)];
+      clr(); out.dealer = [MZ.metroNote(st(5, { chunks: { '0,0': { layers: { ground: [{ t: 'hut' }, { t: 'dealer' }] } } } }), false), localStorage.getItem(K)];
+      clr(); out.shown = [MZ.metroNote(st(5), true), localStorage.getItem(K)];
+      localStorage.setItem(K, '1'); return out;
+    });
+    ok('知らせの出し分け（大都市）：都市以前は出さず印も付けない・大都市は 1 回だけ・自動車か販売店か高層マンションがある街と、別の知らせを出したときは出さず印だけ付く',
+      nf.city[0] === '' && nf.city[1] === null && nf.metro[0] === '高層ビル・自動車などが建てられるようになった' && nf.metro[1] === '1' && nf.again === '' && nf.car[0] === '' && nf.car[1] === '1' && nf.dealer[0] === '' && nf.dealer[1] === '1' && nf.shown[0] === '' && nf.shown[1] === '1', JSON.stringify(nf));
     ok('版 4 の大都市の見本の読み込みで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
@@ -1607,6 +1623,7 @@ const HELPERS = () => {
       out.parkPaint = [A(72, 64), A(69, 62)];
       /* 6 交通：車庫が無いとバス停は数えない。表の数は小さくして、交通だけが足りない街にする */
       const sv = { w: T.baseWater, f: T.baseFood, sf: T.shopFree, pf: T.powerFree, scf: T.schoolFree, tf: T.transitFree, home: D.house.home };
+      const rest = () => { T.baseWater = sv.w; T.baseFood = sv.f; T.shopFree = sv.sf; T.powerFree = sv.pf; T.schoolFree = sv.scf; T.transitFree = sv.tf; D.house.home = sv.home; Tn.recalc(true); };
       T.baseWater = 5000; T.baseFood = 5000; T.shopFree = 5000; T.powerFree = 5000; T.schoolFree = 5000; D.house.home = 1000; T.transitFree = 300;
       s.stage = 4; Tn.recalc(true);
       P('busstop', 73, 61); Tn.recalc(true);
@@ -1639,7 +1656,7 @@ const HELPERS = () => {
       s.pop = MZ.STAGES[5].pop; Tn.stageCheck(); out.bBig = [document.querySelector('#banner').textContent, s.stage, MZ.STAGES[5].name, MZ.STAGES[5].pop];
       out.note = [MZ.migrateNote({ stage: 4 }, 3), MZ.migrateNote({ stage: 3 }, 3), MZ.migrateNote({ stage: 2 }, 3), MZ.migrateNote({ stage: 3 }, 2)];
       out.noteExp = [MZ.STAGES[4].banner, '', '', MZ.STAGES[3].banner];
-      T.baseWater = sv.w; T.baseFood = sv.f; T.shopFree = sv.sf; T.powerFree = sv.pf; T.schoolFree = sv.scf; T.transitFree = sv.tf; D.house.home = sv.home; Tn.recalc(true);
+      rest();
       return out;
     });
     ok('建物 10 種の表：大きさ・欄（road・pave・paved・wide・home・needWide・shop・water・food・power・smoke 2 か所・school・transit・depot・park）・調整値（transitFree 2000・migrateCity 0.6）・都市の段階・建てる一覧に並ぶ', R.table === true, R.costs);
@@ -1656,7 +1673,7 @@ const HELPERS = () => {
     ok('移住の間かく：町は 3 秒に 1 人（30 秒で 10 人）・都市は 0.6 秒に 1 人（30 秒で 50 人）', R.m3 === 10 && R.m4 >= 45 && R.m4 <= 51, JSON.stringify([R.m3, R.m4]));
     ok('仕事場タブ：「水 600 人分」「食料 500 人分」「電気 1000 人分」「学校 600 人分」「店 300 人分（大通りに面している）」「交通 150 人分」と、「交通 n／m」の行、バスの車庫の行', /水 600 人分/.test(R.wt2) && /食料 500 人分/.test(R.wt2) && /電気 1000 人分/.test(R.wt2) && /学校 600 人分/.test(R.wt2) && /店 300 人分（大通りに面している）/.test(R.wt) && /交通 150 人分/.test(R.wt) && /交通 \d+／\d+/.test(R.wt) && /バス停 12 こまで/.test(R.wt), JSON.stringify([R.wt.slice(0, 160), R.wt2.slice(0, 120)]));
     ok('目標の並び：鋼材とガラス → 大通り → 住宅ビル → 商業ビル → 浄水場 → 市場 → 大きな発電所 → 高校 → 公園 → 車庫とバス停 → 自転車 → 人口 5000 で大都市 → 「ここまでが今の版です」（最後）', R.order.every(v => v >= 0) && R.order.every((v, i, ar) => i === 0 || v > ar[i - 1]) && R.lastGoal === 'ここまでが今の版です', JSON.stringify(R.order));
-    ok('段階の文：都市「都市になった！ …」・5000 で大都市「大都市になった！」（段階 5）', /^都市になった！/.test(R.bCity) && R.bBig[0] === '大都市になった！' && R.bBig[1] === 5 && R.bBig[2] === '大都市' && R.bBig[3] === 5000, JSON.stringify([R.bCity, R.bBig]));
+    ok('段階の文：都市「都市になった！ …」・5000 で大都市「大都市になった！ 高層マンション・…・自動車の販売店が作れる」（段階 5）', /^都市になった！/.test(R.bCity) && /^大都市になった！ 高層マンション.*自動車の販売店が作れる$/.test(R.bBig[0]) && R.bBig[1] === 5 && R.bBig[2] === '大都市' && R.bBig[3] === 5000, JSON.stringify([R.bCity, R.bBig]));
     ok('版 3 の保存の知らせ：都市の街には都市の知らせ・町の街（版 3）には何も出さない・版 2 の町には町の知らせ', R.note.join('|') === R.noteExp.join('|'), JSON.stringify(R.note));
     ok('都市の遊び（建物・大通り・公園・交通）で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     /* ---- バス（区切り 3）：同じ街（大通り 4 つ・車庫を 2 つ建てる）。道をこわすとつながりの表が直る ---- */
@@ -2162,6 +2179,329 @@ const HELPERS = () => {
     }
   }
 
+  /* ---- β0.6.0 区切り 2：大都市の遊び（建物 8 種・大通りに面したときだけ・交通の内わけと上限・出ていかない・移住 0.25 秒・販売店と自動車・仕事場の文・目標と段階の文）。テストの中だけで持ち物・人口・段階・表の数を書く ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T, D = MZ.BUILDS, G = MZ.gfx;
+      MZ.noSave = true;
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 119 && nd.gz >= 30 && nd.gz <= 95) W.take(nd.idx, -1); });
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const P = (k, x, z, r) => { all(99999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      const NEW = ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'];
+      /* 1 表・段階・コードの形 */
+      const cost = k => JSON.stringify(D[k].cost);
+      out.table = JSON.stringify(NEW.map(k => D[k].w)) === '[8,6,6,6,6,8,4,4]'
+        && cost('skyapt') === '{"concrete":160,"steel":40,"glass":40}' && cost('skyoffice') === '{"concrete":100,"steel":30,"glass":50}' && cost('waterplant') === '{"concrete":120,"stone":60,"steel":20}'
+        && cost('logistics') === '{"concrete":80,"steel":40,"plank":20}' && cost('gasplant') === '{"concrete":100,"steel":60,"brick":20}' && cost('university') === '{"concrete":120,"brick":60,"glass":30,"plank":30}'
+        && cost('parking') === '{"concrete":60,"steel":20}' && cost('dealer') === '{"concrete":30,"glass":20,"steel":10}'
+        && D.skyapt.home === 400 && D.skyapt.needWide && D.skyoffice.shop === 1200 && D.skyoffice.needWide && D.waterplant.water === 3000 && D.logistics.food === 3000 && D.logistics.needWide
+        && D.gasplant.power === 3000 && D.gasplant.smoke && D.gasplant.steam && D.university.school === 3000 && D.parking.parking === 400 && D.parking.needWide && D.dealer.car === true && D.dealer.shop === 300
+        && ['skyapt', 'skyoffice', 'university', 'waterplant', 'gasplant'].every(k => D[k].lot === 'concrete') && ['logistics', 'parking', 'dealer'].every(k => D[k].lot === 'asphalt')
+        && NEW.every(k => D[k].stage === T.metroStage && T.metroStage === 5 && MZ.BUILD_ORDER.includes(k) && MZ.BUILD_ORDER.indexOf(k) >= MZ.BUILD_ORDER.indexOf('horsestop'));
+      s.stage = 4; out.lock4 = NEW.every(k => Tn.lockReason(k) !== '' && !MZ.startBuild(k));
+      s.stage = 5; out.lock5 = NEW.every(k => Tn.lockReason(k) === '');
+      out.models = {};
+      NEW.forEach(k => {
+        const m = MZ.getModel(k); m.refreshBoundingInfo();
+        const b = m.getBoundingInfo().boundingBox, half = D[k].w * T.cell / 2;
+        out.models[k] = { tris: m.getTotalIndices() / 3, h: +b.maximum.y.toFixed(1), y0: +b.minimum.y.toFixed(2), fit: b.minimum.x >= -half - 1.2 && b.maximum.x <= half + 1.2 && b.minimum.z >= -half - 1.2 && b.maximum.z <= half + 1.2 };
+      });
+      /* 2 大通り（小屋の東の道につなぐ）と、北に高層マンション・高層オフィスなど、南に立体駐車場 11・販売店 */
+      for (let x = 61; x <= 69; x++) P('road', x, 59);
+      for (let i = 0; i < 16; i++) P('avenue', 70 + i * 3, 58);
+      const hs = () => Tn.info.homeSum, sh = () => Tn.info.shop, fd = () => Tn.info.food;
+      const h0 = hs(); const farApt = P('skyapt', 72, 30); out.aptFar = hs() - h0;               // 面していない：0
+      const h1 = hs(); const apt = P('skyapt', 72, 50, 2); out.aptNear = hs() - h1;              // 面している：400
+      const s0 = sh(); const of = P('skyoffice', 80, 52, 2); out.offNear = sh() - s0;           // 1200
+      const s1 = sh(); P('skyoffice', 86, 38); out.offFar = sh() - s1;
+      const f0 = fd(); P('logistics', 86, 52, 2); out.logNear = fd() - f0;                      // 3000
+      const f1 = fd(); P('logistics', 92, 38); out.logFar = fd() - f1;
+      const w0 = Tn.info.water; P('waterplant', 92, 52, 2); out.water = Tn.info.water - w0;
+      const p0 = Tn.info.power; const gp = P('gasplant', 98, 52, 2); out.power = Tn.info.power - p0;
+      const c0 = Tn.info.school; P('university', 104, 50, 2); out.school = Tn.info.school - c0;
+      out.facing = [Tn.facesWide(Tn.byId[apt]), Tn.facesWide(Tn.byId[farApt]), Tn.facesWide(Tn.byId[of])];
+      /* 3 交通の内わけ：何もなくても 2000＋バス＋車。立体駐車場は大通りに面したものだけ・10 こまで */
+      out.t0 = [Tn.info.transit, Tn.info.tBus, Tn.info.tCar, Tn.info.tHwy, Tn.info.tSub];
+      const pk = []; for (let i = 0; i < 11; i++) pk.push(P('parking', 70 + i * 4, 61));
+      const farPk = P('parking', 100, 90);
+      out.pk = [Tn.info.tCar, Tn.info.parks, Tn.info.parksAll, Tn.info.transit === T.transitFree + Tn.info.tBus + Tn.info.tCar + Tn.info.tHwy + Tn.info.tSub, T.parkMax, T.busCap];
+      const dl = P('dealer', 114, 61);
+      out.car1 = s.tools.car;
+      /* バス・停留所の上限：停留所 1 つ 1000 に（表を書きかえる）。8 つで 8000 → 6000 まで */
+      const dsave = D.busstop.transit; D.busstop.transit = 1000;
+      const dp = P('depot', 112, 53); const bs = [70, 71, 112, 113, 114, 115, 116, 117].map(x => P('busstop', x, 57));
+      out.bus = [Tn.info.tBus, Tn.info.stops, Tn.info.transit];
+      bs.forEach(i => MZ.remove(i)); MZ.remove(dp); D.busstop.transit = dsave;
+      /* 4 自動車：販売店で 1 台・こわしても残る・2 台目は無い */
+      MZ.remove(dl); out.car2 = s.tools.car; P('dealer', 114, 61); out.car3 = s.tools.car;
+      /* 5 出ていかない：交通が人口より小さくても、人は減らない（来なくなるだけ） */
+      pk.slice(0, 8).forEach(i => MZ.remove(i));
+      /* 住める家・水・食料・店・電気・学校は十分にして、交通だけが人口より小さい街にする */
+      const sv = { w: T.baseWater, f: T.baseFood, sf: T.shopFree, pf: T.powerFree, scf: T.schoolFree, tf: T.transitFree, home: D.house.home, apt: D.skyapt.home };
+      const rest = () => { T.baseWater = sv.w; T.baseFood = sv.f; T.shopFree = sv.sf; T.powerFree = sv.pf; T.schoolFree = sv.scf; T.transitFree = sv.tf; D.house.home = sv.home; D.skyapt.home = sv.apt; Tn.recalc(true); };
+      T.baseWater = 99999; T.baseFood = 99999; T.shopFree = 99999; T.powerFree = 99999; T.schoolFree = 99999; D.skyapt.home = 99999; Tn.recalc(true);
+      const pop0 = Tn.info.transit + 600; s.pop = pop0; Tn.recalc(true); s.timers.migrate = 0; MZ.tick(60);
+      out.stay = [pop0, s.pop, Tn.info.transit, Tn.info.come];
+      /* 6 移住の間かく：大都市は 0.25 秒（30 秒で 120 人。都市は 0.6 秒で 50 人） */
+      T.transitFree = 99999; Tn.recalc(true);
+      s.pop = 300; s.timers.migrate = 0; for (let i = 0; i < 600; i++) MZ.tick(0.05); out.m5 = s.pop - 300;
+      s.stage = 4; s.pop = 300; s.timers.migrate = 0; for (let i = 0; i < 600; i++) MZ.tick(0.05); out.m4 = s.pop - 300; s.stage = 5;
+      rest();
+      out.mm = [T.migrateMetro, T.migrateCity];
+      /* 7 仕事場タブの文・近くの 1 行・交通の内わけの行 */
+      s.pop = 6000; MZ.ui.tab = 'work'; MZ.ui.sig = ''; MZ.ui.panel(true); MZ.ui.render(); const wt = document.querySelector('#pbody').textContent; MZ.ui.panel(false);
+      out.wt = ['交通 400 人分', '自動車 1 台', '電気 3000 人分', '学校 3000 人分', '1200 人分', '食料 3000 人分（大通りに面している）'].map(t => wt.includes(t));
+      MZ.ui.tab = 'work'; MZ.ui.sig = ''; MZ.ui.panel(true); MZ.ui.render(); out.split = /交通の内わけ：基本 \d+・バス \d+・車 \d+/.test(document.querySelector('#pbody').textContent); MZ.ui.panel(false);
+      /* 8 目標・段階の文 */
+      const gi = MZ.GOALS.map(g => g.text()), ix = re => gi.findIndex(t => re.test(t));
+      out.order = [ix(/人口 5000 で大都市/), ix(/高層マンションを建てよう/), ix(/高層オフィスを建てよう/), ix(/浄水センターを建てよう/), ix(/物流センターを建てよう/), ix(/ガス発電所を建てよう/), ix(/大学を建てよう/), ix(/立体駐車場を建てよう/), ix(/自動車の販売店を建てて/), ix(/人口 10000 にしよう/), gi.length - 1];
+      out.last = gi[gi.length - 1];
+      out.banner = MZ.STAGES[5].banner;
+      /* 来られる上限に当たっているときの目標（needGoal）：電気だけが足りないとき「ガス発電所」。人口が 1 万に届いたら出さない */
+      T.baseWater = 50000; T.baseFood = 50000; T.shopFree = 50000; T.powerFree = 0; T.schoolFree = 50000; T.transitFree = 50000; D.skyapt.home = 50000; Tn.recalc(true);
+      s.pop = Tn.info.come; out.need1 = MZ.currentGoal(); out.need1i = [Tn.info.power, Tn.info.come, Tn.info.live];
+      s.pop = T.metroGoal; out.need2 = MZ.currentGoal();
+      T.baseWater = sv.w; T.baseFood = sv.f; T.shopFree = sv.sf; T.powerFree = sv.pf; T.schoolFree = sv.scf; T.transitFree = sv.tf; D.house.home = sv.home; Tn.recalc(true);
+      return out;
+    });
+    ok('大都市の建物 8 種：表（マス・材料・はたらき・敷地の地面）が要件どおり・段階 5・BUILD_ORDER の終わり・段階 4 では建てられない・5 で建てられる', R.table && R.lock4 && R.lock5, JSON.stringify([R.table, R.lock4, R.lock5]));
+    ok('大都市の建物 8 種のコードの形：高さ（マンション 70〜95m・オフィス 60〜85m・駐車場 10〜16m・ほか 5〜40m）・足もとが y=0・マスの中に収まる・三角形は 3500 以下', ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].every(k => R.models[k].tris > 20 && R.models[k].tris <= 3500 && Math.abs(R.models[k].y0) < 0.2 && R.models[k].fit) && R.models.skyapt.h >= 70 && R.models.skyapt.h <= 95 && R.models.skyoffice.h >= 60 && R.models.skyoffice.h <= 85 && R.models.parking.h >= 10 && R.models.parking.h <= 16 && R.models.gasplant.h >= 28 && R.models.gasplant.h <= 40, JSON.stringify(R.models));
+    ok('大通りに面しているときだけ：高層マンション 家 +400（面した大通りの pave 2 が足されて +402。面していない 0）・高層オフィス 店 +1200（0）・物流センター 食料 +3000（0）', R.aptNear === 402 && R.aptFar === 0 && R.offNear === 1200 && R.offFar === 0 && R.logNear === 3000 && R.logFar === 0 && R.facing.join() === 'true,false,true', JSON.stringify([R.aptNear, R.aptFar, R.offNear, R.offFar, R.logNear, R.logFar, R.facing]));
+    ok('浄水センター 水 +3000・ガス発電所 電気 +3000・大学 学校 +3000', R.water === 3000 && R.power === 3000 && R.school === 3000, JSON.stringify([R.water, R.power, R.school]));
+    ok('交通の内わけ：はじめは 2000（バス 0・車 0・高速 0・地下鉄 0）。立体駐車場は大通りに面した 10 こまで 400 ずつ（11 こ建てても 4000・面していない 1 こは数えない）・合計 ＝ 基本＋バス＋車＋高速＋地下鉄', R.t0.join() === '2000,0,0,0,0' && R.pk[0] === 4000 && R.pk[1] === 10 && R.pk[2] === 11 && R.pk[3] === true && R.pk[4] === 10 && R.pk[5] === 6000, JSON.stringify([R.t0, R.pk]));
+    ok('バスと停留所は合わせて 6000 まで（停留所 1 つ 1000 を 8 つ建てて、バス 6000）', R.bus[0] === 6000 && R.bus[1] === 8, JSON.stringify(R.bus));
+    ok('自動車の販売店：建てると自動車 1 台（tools.car）・こわしても残る・2 つ目を建てても 1 台のまま', R.car1 === 1 && R.car2 === 1 && R.car3 === 1, JSON.stringify([R.car1, R.car2, R.car3]));
+    ok('交通が足りなくなっても出ていかない（人口 ' + R.stay[0] + ' → ' + R.stay[1] + '。交通 ' + R.stay[2] + '・来られる ' + R.stay[3] + '）', R.stay[1] === R.stay[0] && R.stay[2] < R.stay[0], JSON.stringify(R.stay));
+    ok('移住の間かく：大都市は 0.25 秒（30 秒で ' + R.m5 + ' 人。都市は 0.6 秒で ' + R.m4 + ' 人）', R.mm.join() === '0.25,0.6' && R.m5 >= 110 && R.m5 <= 125 && R.m4 >= 45 && R.m4 <= 52, JSON.stringify([R.mm, R.m5, R.m4]));
+    ok('仕事場タブ：立体駐車場「交通 400 人分」・販売店「自動車 1 台」・ガス発電所・大学・高層オフィス・物流センターの文。タブの上の行に「交通の内わけ」', R.wt.every(x => x) && R.split, JSON.stringify([R.wt, R.split]));
+    ok('目標：大都市で 高層マンション → 高層オフィス → 浄水センター → 物流センター → ガス発電所 → 大学 → 立体駐車場 → 販売店 → 人口 10000 → 「ここまでが今の版です」。大都市の banner に作れる物', R.order.every((x, i) => x > 0 && (i === 0 || x > R.order[i - 1])) && R.last === 'ここまでが今の版です' && /高層マンション.*自動車の販売店/.test(R.banner), JSON.stringify([R.order, R.last, R.banner]));
+    ok('来られる上限の目標（大都市）：電気が足りないときは「ガス発電所を建てよう」。人口 1 万（最後の目標）では出さない', /ガス発電所を建てよう（電気が足りない/.test(R.need1) && !/足りない/.test(R.need2), JSON.stringify([R.need1, R.need1i, R.need2]));
+    ok('大都市の遊びで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.6.0 区切り 3：主人公の自動車（手に入る・乗る・降りる・速さ・ハンドル・2 つの円の当たり・止める・100m・ほかの乗り物と同時に乗れない・保存しない・たたくと降りる・C キー・一人称の目と手とハンドル・三人称の座った姿と車輪） ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T, D = MZ.BUILDS, P = MZ.player, G = MZ.gfx, B = BABYLON;
+      MZ.noSave = true; MZ.paused = true;
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 119 && nd.gz >= 30 && nd.gz <= 95) W.take(nd.idx, -1); });
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const Pl = (k, x, z, r) => { all(99999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      s.stage = 5; s.player.view = 1;
+      out.no = [MZ.ride('car'), P.riding];                                  // 持っていない：乗れない
+      for (let x = 61; x <= 69; x++) Pl('road', x, 59);
+      for (let i = 0; i < 8; i++) Pl('avenue', 70 + i * 3, 58);
+      Pl('skyapt', 72, 50, 2); for (let x = 100; x < 120; x++) Pl('pavedroad', x, 70);
+      const dl = Pl('dealer', 76, 61);
+      out.has = s.tools.car;
+      const sp = P.carIdleSpot(); out.idle = [+sp.x.toFixed(2), +sp.z.toFixed(2), +sp.yaw.toFixed(2)];
+      const step = (n, dt) => { for (let i = 0; i < n; i++) { P.update(dt || 0.05); } };
+      const at = (x, z, yaw) => { s.player.x = x; s.player.z = z; P.carHead = yaw; s.player.yaw = yaw; P.carV = 0; P.carSteer = 0; };
+      const key = (k, on) => { P.keys[k] = on; };
+      /* 1 乗る：15m 先の販売店の前の車に乗る（止めた車が 100m 以内なら、その場所で） */
+      s.player.x = 50; s.player.z = -1; s.player.yaw = 0;
+      out.ride = [MZ.ride('car'), P.riding, +s.player.x.toFixed(2), +s.player.z.toFixed(2)];
+      out.cam = null;
+      /* 2 速さ：足もとごと。道の外 6・土の道 12・舗装道路 16・大通り 18（W を押し続けて加速） */
+      const run = (x, z, yaw, n) => { at(x, z, yaw); key('KeyW', true); step(n); key('KeyW', false); return +P.carV.toFixed(2); };
+      out.kinds = [Tn.roadKind(-58, 40), Tn.roadKind(2, -1), Tn.roadKind(90, 21), Tn.roadKind(30, -1)];
+      out.vGrass = run(-58, 40, Math.PI / 2, 30);
+      out.vDirt = run(5, -1, Math.PI / 2, 36);
+      out.vPaved = run(81, 21, Math.PI / 2, 42);
+      const x0 = 21; at(x0, -1, Math.PI / 2); key('KeyW', true); step(52); key('KeyW', false);
+      out.vAve = +P.carV.toFixed(2); out.aveMove = [+(s.player.x - x0).toFixed(1), +s.player.z.toFixed(3)];
+      /* 3 ハンドル：止まっていると向きは変わらない・走りながら D で右（向きが増える）・A で左・横には動かない（まっすぐなら z が変わらない） */
+      at(30, -1, Math.PI / 2); key('KeyD', true); step(20); key('KeyD', false); out.steerStop = +(P.carHead - Math.PI / 2).toFixed(4);
+      at(24, -1, Math.PI / 2); key('KeyW', true); step(30); key('KeyD', true); step(10); key('KeyD', false); const hR = P.carHead - Math.PI / 2;
+      key('KeyA', true); step(40); key('KeyA', false); key('KeyW', false); out.steer = [+hR.toFixed(3), +(P.carHead - Math.PI / 2).toFixed(3)];
+      at(24, -1, Math.PI / 2); key('KeyW', true); step(30); key('KeyW', false); out.straightZ = +Math.abs(s.player.z + 1).toFixed(4);
+      /* 後ろ：S だけで下がる（大通り 18 の 0.4 倍＝約 7.2m/s） */
+      at(40, -1, Math.PI / 2); key('KeyS', true); step(50); key('KeyS', false); out.vBack = +P.carV.toFixed(2);
+      /* 4 当たり：高層マンション（南の面 z=-4）へ向かって北へ。前の円（車の中心から前へ 1.3m・半径 0.9m）で止まる＝中心は壁から 2.2m 手前（単純な 1 つの円なら 0.9m） */
+      at(32, 1, Math.PI); key('KeyW', true); step(60); key('KeyW', false); out.wall = [+s.player.z.toFixed(2), +P.carV.toFixed(2)];
+      const hz = Math.cos(P.carHead), cf = W.collide(s.player.x, s.player.z + hz * 1.3, T.carCircle).slice(), cr = W.collide(s.player.x, s.player.z - hz * 1.3, T.carCircle).slice();   // collide は返す配列を使い回すので写す
+      out.noOverlap = Math.hypot(cf[0] - s.player.x, cf[1] - (s.player.z + hz * 1.3)) < 0.06 && Math.hypot(cr[0] - s.player.x, cr[1] - (s.player.z - hz * 1.3)) < 0.06;
+      /* 5 降りる：その場に止めて描く（車の根が降りた場所・向き）。主人公は右へ約 1.8m。止めた車へはもう一度乗れる（100m 以内） */
+      at(40, -1, Math.PI / 2); P.carV = 10;
+      out.off = [MZ.ride(null), P.riding, JSON.stringify(P.carSpot && [P.carSpot.x, P.carSpot.z, +P.carSpot.yaw.toFixed(3)]), +Math.hypot(s.player.x - 40, s.player.z + 1).toFixed(2), P.carV];
+      P.updateCamera(0.016);
+      out.parked = [P.car.isEnabled(), +P.car.position.x.toFixed(2), +P.car.position.z.toFixed(2), +P.car.rotation.y.toFixed(3)];
+      s.player.x = 80; s.player.z = 10;
+      out.re = [MZ.ride('car'), +s.player.x.toFixed(2), +s.player.z.toFixed(2), P.carSpot];
+      MZ.ride(null);
+      /* 100m より遠く：いちばん近い道の上に出して乗る */
+      s.player.x = -60; s.player.z = 60;
+      out.far = [MZ.ride('car'), Tn.roadAt(s.player.x, s.player.z), +Math.hypot(s.player.x + 60, s.player.z - 60).toFixed(0), P.carSpot];
+      /* 6 ほかの乗り物と同時には乗れない・保存しない・たたくと降りる */
+      s.tools.bike = 1; s.tools.horse = 1;
+      out.excl = [MZ.ride('bike'), P.riding, !!P.carSpot, MZ.ride('car'), P.riding, MZ.ride('horse'), P.riding, MZ.toggleCar(), P.riding, MZ.toggleCar(), P.riding];
+      out.json = /riding|carSpot|carHead|carV/.test(JSON.stringify(s)) || /riding|carSpot|carHead/.test(JSON.stringify(CG.save.wrap(s, MZ.SAVE_V)));
+      MZ.ride('car'); s.player.x = -50; s.player.z = 40;
+      const nd = TT.nearest(['bush'], -50, 40); if (nd) { s.player.x = nd.x; s.player.z = nd.z - 1.4; s.player.yaw = 0; s.player.pitch = 0; P.updateAim(); const g0 = s.inv.grass; MZ.hit(); out.hit = [P.riding, s.inv.grass >= g0, !!nd]; }
+      /* 7 一人称：カメラは運転席の目（右ハンドル）・ハンドルは切った角度に回り、握る手もいっしょに回る・両手が別の側にある */
+      MZ.ride('car'); at(30, -1, Math.PI / 2); s.player.view = 1; P.carSteer = 0; P.carV = 0; P.updateCamera(0.016);
+      const mk = P.car.metadata.marks, w = P.carWorld(P.carHead, s.player.x, s.player.z, mk.eye.x, mk.eye.z), cp = W.camera.position;
+      out.eye = [+Math.hypot(cp.x - w[0], cp.z - w[1]).toFixed(3), +cp.y.toFixed(2), +mk.eye.x.toFixed(2), +mk.eye.y.toFixed(2)];
+      const g00 = P.carGrips.map(g => g.clone());
+      P.carSteer = 0.5; P.updateCamera(0.016);
+      const q = P.car.metadata.parts.wheel.rotationQuaternion, ang = 2 * Math.acos(Math.min(1, q.w)), ax = new B.Vector3(q.x, q.y, q.z).normalize(), A = P.car.metadata.wheelAxis;
+      out.wheel = [+ang.toFixed(3), +B.Vector3.Dot(ax, A).toFixed(3)];
+      out.grip = [+B.Vector3.Distance(g00[0], P.carGrips[0]).toFixed(3), +B.Vector3.Distance(g00[1], P.carGrips[1]).toFixed(3), +B.Vector3.Distance(P.carGrips[0], mk.wheel).toFixed(3), +B.Vector3.Distance(g00[0], mk.wheel).toFixed(3)];
+      const ar = P.carArms; out.arms = !!ar && ar.isEnabled() && ar.getChildMeshes().filter(m => m.isEnabled()).length >= 2 && Math.abs(ar.metadata.parts.armL.metadata.sg - ar.metadata.parts.armR.metadata.sg) === 2;
+      /* 8 三人称：主人公が運転席（seat）に座る・前輪がハンドルの向きに切れる・車輪が走った距離で回る */
+      s.player.view = 3; P.carV = 8; P.carSteer = 0.5; P.carWph = 1.25; P.updateCamera(0.016);
+      const ps = P.car.metadata.parts, md = P.model.metadata, sw = P.carWorld(P.carHead, s.player.x, s.player.z, mk.seat.x, mk.seat.z);
+      out.tp = [P.model.isEnabled(), +Math.hypot(P.model.position.x - sw[0], P.model.position.z - sw[1]).toFixed(3), +ps.wheelFL.rotation.y.toFixed(3), +ps.wheelFR.rotation.y.toFixed(3), +ps.wheelRL.rotation.y.toFixed(3), +ps.wheelFL.rotation.x.toFixed(2), +ps.wheelRR.rotation.x.toFixed(2), +md.parts.legL.rotation.x.toFixed(2)];
+      out.cu = +(0.5 * T.carSteer / (1 + 64 / (T.carSteerV * T.carSteerV))).toFixed(3);
+      MZ.ride(null); P.keys = {};
+      MZ.paused = false;
+      return out;
+    });
+    ok('自動車：持っていないと乗れない。販売店を建てると 1 台（tools.car）・降りている車は販売店の前に立つ', R.no.join() === 'false,' && R.has === 1 && R.idle[2] === 3.14 && Math.abs(R.idle[0] - 36) < 0.1, JSON.stringify([R.no, R.has, R.idle]));
+    ok('乗る：止めた車（販売店の前）が 100m 以内ならその場所で乗る（riding は \'car\'）', R.ride[0] === true && R.ride[1] === 'car' && Math.abs(R.ride[2] - R.idle[0]) < 0.05 && Math.abs(R.ride[3] - R.idle[1]) < 0.05, JSON.stringify(R.ride));
+    ok('足もとの道の種類 roadKind：道の外 0・土の道 1・舗装道路 2・大通り 3', R.kinds.join() === '0,1,2,3', R.kinds.join());
+    ok('速さ：道の外 6・土の道 12・舗装道路 16・大通り 18（m/s。W を押し続けて加速して届く）', Math.abs(R.vGrass - 6) < 0.15 && Math.abs(R.vDirt - 12) < 0.3 && Math.abs(R.vPaved - 16) < 0.3 && Math.abs(R.vAve - 18) < 0.3, JSON.stringify([R.vGrass, R.vDirt, R.vPaved, R.vAve]));
+    ok('加速はなめらか（大通り 2.6 秒で 18 に届き、走った距離は ' + R.aveMove[0] + 'm。急に飛ばない）', R.aveMove[0] > 25 && R.aveMove[0] < 40, JSON.stringify(R.aveMove));
+    ok('ハンドル：止まっていると向きは変わらない・走りながら D で右（向きが増える）・A で左にもどる・まっすぐなら横にずれない（z のずれ ' + R.straightZ + '）', Math.abs(R.steerStop) < 0.005 && R.steer[0] > 0.1 && R.steer[1] < R.steer[0] - 0.1 && R.straightZ < 0.01, JSON.stringify([R.steerStop, R.steer, R.straightZ]));
+    ok('下がる：S だけで下がる（大通りで約 7.2m/s＝18 × 0.4）', R.vBack < -6.4 && R.vBack > -7.5, R.vBack);
+    ok('当たり：前の円（中心から前へ 1.3m・半径 0.9m）で止まる（壁の手前 2.2m ＝ z がおよそ −1.8。いま ' + R.wall[0] + '）・止まる・前と後ろの円とも壁にめり込まない', R.wall[0] > -2.0 && R.wall[0] < -1.55 && Math.abs(R.wall[1]) < 1.0 && R.noOverlap, JSON.stringify([R.wall, R.noOverlap]));
+    ok('降りる：その場に止めて描く（車の根が降りた場所・向きに出る）・主人公は右へ約 1.8m・止まる。もう一度乗ると、止めた車の場所に乗る', R.off[0] === false && R.off[1] === null && R.off[2] === '[40,-1,1.571]' && Math.abs(R.off[3] - 1.8) < 0.5 && R.off[4] === 0 && R.parked[0] === true && R.parked[1] === 40 && R.parked[2] === -1 && R.parked[3] === 1.571 && R.re[0] === true && Math.abs(R.re[1] - 40) < 0.05 && R.re[3] === null, JSON.stringify([R.off, R.parked, R.re]));
+    ok('100m より遠くで乗ると、いちばん近い道の上に車を出して乗る（足もとが道・止めた車は無い）', R.far[0] === true && R.far[1] === true && R.far[3] === null && R.far[2] > 5, JSON.stringify(R.far));
+    ok('自転車・馬・自動車は同時に 1 つだけ（乗りかえると車はその場に止まる）。C の切りかえ（toggleCar）。乗っているか・止めた場所は保存しない', R.excl.join() === 'true,bike,true,true,car,true,horse,true,car,false,' && R.json === false, JSON.stringify([R.excl, R.json]));
+    ok('たたくと、降りてからたたく（ねらった物があるとき）', R.hit && R.hit[0] === null && R.hit[1] === true, JSON.stringify(R.hit));
+    ok('一人称：カメラは運転席の目（右ハンドル：x ' + R.eye[2] + '・高さ ' + R.eye[3] + '）の位置（ずれ ' + R.eye[0] + 'm）', R.eye[0] < 0.02 && Math.abs(R.eye[1] - R.eye[3]) < 0.02 && R.eye[2] > 0.2, JSON.stringify(R.eye));
+    ok('一人称：ハンドルは切った角度（0.5 × 2.4 ＝ 1.2 ラジアン）に、車の「ハンドルの軸」のまわりで回る・握る手の位置がハンドルの中心のまわりに同じだけ回る（中心からの距離は変わらない）・腕が左右の 2 本', Math.abs(R.wheel[0] - 1.2) < 0.03 && R.wheel[1] > 0.999 && R.grip[0] > 0.1 && R.grip[1] > 0.1 && Math.abs(R.grip[2] - R.grip[3]) < 0.005 && R.arms, JSON.stringify([R.wheel, R.grip, R.arms]));
+    ok('三人称：主人公が運転席 seat に座り（ずれ ' + R.tp[1] + 'm）・前輪が（速さに合わせて）ハンドルの向きに切れ（' + R.tp[2] + '。目安 ' + R.cu + '）後輪は切れない・車輪が走った距離で回る・脚は前へ', R.tp[0] === true && R.tp[1] < 0.02 && Math.abs(R.tp[2] - R.cu) < 0.005 && R.tp[2] === R.tp[3] && R.tp[4] === 0 && R.tp[5] === 1.25 && R.tp[6] === 1.25 && R.tp[7] < -1.2, JSON.stringify(R.tp));
+    await ev(a.pg, () => { MZ.ride(null); MZ.player.keys = {}; MZ.ui.update(1); });
+    await a.pg.keyboard.press('KeyC');
+    const k1 = await ev(a.pg, () => MZ.player.riding);
+    await a.pg.keyboard.press('KeyC');
+    const k2 = await ev(a.pg, () => MZ.player.riding);
+    ok('PC：C キーで乗る・もう一度で降りる', k1 === 'car' && k2 === null, JSON.stringify([k1, k2]));
+    await frames(a.pg, 3);
+    ok('自動車で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.6.0 区切り 3：街を走る車（大通りの上だけ・台数＝立体駐車場 × 3 と画質の上限の小さいほう・バス停で止まらない・前の車で止まり 12 秒で通りぬける・色 5 色） ---- */
+  {
+    const a = await open2({});
+    await begin2(a.pg);
+    const R = await ev(a.pg, () => {
+      const out = {}, W = MZ.world, Tn = MZ.town, s = MZ.state, T = MZ.T, G = MZ.gfx, bus = G.bus;
+      MZ.noSave = true;
+      W.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 119 && nd.gz >= 30 && nd.gz <= 95) W.take(nd.idx, -1); });
+      const all = n => { Object.keys(s.inv).forEach(k => { s.inv[k] = n; }); };
+      const Pl = (k, x, z, r) => { all(99999); if (!MZ.place(k, x, z, r || 0)) throw new Error('置けない ' + k + ' ' + x + ',' + z); return Tn.list()[Tn.list().length - 1].id; };
+      s.stage = 5; s.player.x = 300; s.player.z = 300;
+      out.none = [bus.carStats().count, bus.carStats().depots];
+      for (let x = 61; x <= 69; x++) Pl('road', x, 59);
+      for (let i = 0; i < 16; i++) Pl('avenue', 70 + i * 3, 58);
+      for (let x = 100; x < 112; x++) Pl('pavedroad', x, 70);
+      out.noDepot = bus.carStats().count;                       // 出る所（立体駐車場・販売店）が無い：0 台
+      const dl = Pl('dealer', 70, 61);
+      out.dealerOnly = [bus.carStats().count, bus.carStats().depots];   // 販売店だけ：出る所にはなるが、台数は駐車場の数 × 3
+      const pk = Pl('parking', 74, 61); const pkFar = Pl('parking', 100, 90);   // 面していない駐車場は出る所にならない
+      Pl('busstop', 78, 57); Pl('depot', 112, 53);
+      const cs = () => bus.carStats();
+      const cnt = key => { G.key = key; bus.apply(); return cs().count; };
+      out.one = ['low', 'mid', 'high'].map(cnt);                // 駐車場 1 つ → 3 台（どの画質でも 3 以上は無い：低 3）
+      const more = []; for (let i = 0; i < 4; i++) more.push(Pl('parking', 78 + i * 4, 61));
+      out.five = ['low', 'mid', 'high'].map(cnt);               // 駐車場 5 つ → 15 台：低 3・中 8・高 15
+      for (let i = 0; i < 2; i++) Pl('parking', 94 + i * 4, 61);
+      out.seven = ['low', 'mid', 'high'].map(cnt);              // 7 つ → 21 台：低 3・中 8・高 16
+      G.key = 'mid'; bus.apply();
+      out.q = [G.Q.low.cars, G.Q.mid.cars, G.Q.high.cars];
+      for (let i = 0; i < 900; i++) bus.step(0.1);
+      const st = cs(); out.nodes = [st.nodes, st.edges, bus.car.nodes.every(n => !n.stop)];
+      out.onRoad = st.buses.every(b => Tn.roadKind(b.x, b.z) === 3);
+      out.maxV = Math.max(...st.buses.map(b => b.v));
+      const p0 = st.buses.map(b => [b.x, b.z]); for (let i = 0; i < 200; i++) bus.step(0.1); const st2 = cs();
+      out.moved = st2.buses.reduce((acc, b, i) => acc + Math.hypot(b.x - p0[i][0], b.z - p0[i][1]), 0) / st2.buses.length;
+      out.lane = st2.buses.every(b => Math.abs(b.z + 1 - 1.0) < 0.2 || Math.abs(b.z + 1 + 1.0) < 0.2 || Math.abs(Tn.roadKind(b.x, b.z) === 3));
+      /* 前の車で止まり、carWait 秒（12 秒）たつと通りぬける：同じ点から出る 2 台のうち、番号の大きい 1 台を、動けない車（行き先なし）のうしろに */
+      const cars = bus.car.buses.filter(b => b.on && !(b.hold > 0));
+      const b1 = cars[0], b0 = cars[cars.length - 1];
+      cars.forEach(c => { if (c !== b0 && c !== b1) { c.on = false; } });
+      const nd = b0.from; b1.from = nd; b1.to = null; b1.s = 0; b1.v = 0; b1.ox = 0; b1.oz = 0; b1.waiting = false;
+      const nb = nd.nb[0]; b0.from = nd; b0.to = nb; b0.s = 0; b0.v = 0; b0.waiting = false; b0.blk = 0; b0.idx = Math.max(b0.idx, b1.idx + 1);
+      b0.hx = (nb.x - nd.x) / Math.hypot(nb.x - nd.x, nb.z - nd.z); b0.hz = (nb.z - nd.z) / Math.hypot(nb.x - nd.x, nb.z - nd.z); b0.ox = b0.hz * T.busLane; b0.oz = -b0.hx * T.busLane;
+      b1.hx = b0.hx; b1.hz = b0.hz; b1.ox = b0.ox; b1.oz = b0.oz; b1.x = nd.x + b1.ox; b1.z = nd.z + b1.oz;
+      for (let i = 0; i < 100; i++) bus.step(0.1); out.wait10 = [+b0.s.toFixed(2), +b0.v.toFixed(2)];
+      for (let i = 0; i < 60; i++) bus.step(0.1); out.wait14 = [+b0.s.toFixed(2), +b0.v.toFixed(2)];
+      out.colors = [G.CAR_COLORS.length, new Set(G.CAR_COLORS).size];
+      G.key = 'low'; bus.apply();
+      return out;
+    });
+    ok('街の車：出る所（立体駐車場・販売店）が無いと 0 台。販売店だけでも 0 台（台数は立体駐車場 × 3）。大通りに面していない駐車場は出る所にならない', R.none[0] === 0 && R.noDepot === 0 && R.dealerOnly[0] === 0 && R.dealerOnly[1] === 1, JSON.stringify([R.none, R.noDepot, R.dealerOnly]));
+    ok('街の車の台数＝駐車場 × 3 と画質の上限（高 16・中 8・低 3）の小さいほう：駐車場 1 → ' + R.one.join('・') + '（低・中・高）、5 → ' + R.five.join('・') + '、7 → ' + R.seven.join('・'), R.q.join() === '3,8,16' && R.one.join() === '3,3,3' && R.five.join() === '3,8,15' && R.seven.join() === '3,8,16', JSON.stringify([R.q, R.one, R.five, R.seven]));
+    ok('街の車は大通りの上だけ走り（乗合馬車用の舗装道路は走らない）・バス停の前で止まる所を作らない・速さは 10m/s 以下・走っている（200 秒の動きの平均 ' + R.moved.toFixed(0) + 'm）', R.nodes[0] > 10 && R.nodes[2] === true && R.onRoad && R.maxV <= 10.01 && R.maxV > 9 && R.moved > 20, JSON.stringify([R.nodes, R.onRoad, R.maxV, R.moved]));
+    ok('前に動かない車がいると、うしろの車は止まり（10 秒たっても進まない）、12 秒をこえると通りぬけて走りだす', R.wait10[0] < 0.2 && R.wait10[1] < 0.1 && R.wait14[1] > 5, JSON.stringify([R.wait10, R.wait14]));
+    ok('車の色は 5 色（同じ形で材質の色だけ変える）', R.colors.join() === '5,5', R.colors.join());
+    await frames(a.pg, 3);
+    ok('街の車で出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.6.0 区切り 3：スマホの画面（自動車のボタン #bCar。縦 360×640・横 640×360）：持っているときだけ出る・「車に乗る／降りる」・たたく・自転車・馬・土地のボタンと重ならない・画面の中。HUD 7 項目（大都市。4 けたの数字）が 3 行以内。一人称のハンドルと手が丸いボタンと重ならない。絵は HUD_DIR へ ---- */
+  {
+    const HUD = (process.env.HUD_DIR || OUT).replace(/\/?$/, '/');
+    require('fs').mkdirSync(HUD, { recursive: true });
+    for (const [nm, w, h] of [['phone-portrait', 360, 640], ['phone-landscape', 640, 360]]) {
+      const c = await br.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      await c.addInitScript(LOW);
+      const pg = await c.newPage(), list = [];
+      pg.on('pageerror', e => list.push('pageerror ' + e.message)); pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) list.push(m.type() + ' ' + m.text()); });
+      await begin2(pg);
+      const none = await ev(pg, () => { const b = document.querySelector('#bCar'); return [b.classList.contains('show'), getComputedStyle(b).display]; });
+      await ev(pg, () => {
+        const T = MZ.T, D = MZ.BUILDS, s = MZ.state, Tn = MZ.town;
+        MZ.noSave = true; s.stage = 5; s.timers.migrate = -1e6; MZ.paused = true;
+        T.baseWater = 1234; T.baseFood = 1234; T.shopFree = 1234; T.powerFree = 1500; T.schoolFree = 1600; T.transitFree = 1800; D.house.home = 1234;
+        MZ.world.nodes.forEach(nd => { if (nd.gx >= 30 && nd.gx <= 95 && nd.gz >= 30 && nd.gz <= 95) MZ.world.take(nd.idx, -1); });
+        Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+        s.tools.bike = 1; s.tools.horse = 1; s.tools.car = 1;
+        s.player.x = 100; s.player.z = 100; s.player.view = 1; s.player.pitch = 0.1;
+        MZ.place('road', 61, 59, 0); MZ.place('road', 62, 59, 0); MZ.place('road', 63, 59, 0); MZ.place('house', 62, 60, 0); MZ.place('house', 80, 41, 0);
+        s.pop = 1500; Tn.recalc(true); MZ.ui.update(1);
+        MZ.ui.notice('1 人移住してきた（人口 1500）'); MZ.ui.notice('大通りを建てた');
+      });
+      await frames(pg, 3);
+      const rectsJS = () => {
+        const r = s => { const e = document.querySelector(s); if (!e || e.hidden) return null; const cs = getComputedStyle(e); if (cs.display === 'none') return null; const q = e.getBoundingClientRect(); if (!q.width || !q.height) return null; return { l: q.left, t: q.top, r: q.right, b: q.bottom, h: q.height }; };
+        return r;
+      };
+      const g1 = await ev(pg, () => {
+        const r = s => { const e = document.querySelector(s); if (!e || e.hidden) return null; const cs = getComputedStyle(e); if (cs.display === 'none') return null; const q = e.getBoundingClientRect(); if (!q.width || !q.height) return null; return { l: q.left, t: q.top, r: q.right, b: q.bottom, h: q.height }; };
+        const hit = (p, q) => p.l < q.r && p.r > q.l && p.t < q.b && p.b > q.t;
+        const btn = ['#bHit', '#bBike', '#bHorse', '#bCar', '#landBtn'].map(s => [s, r(s)]).filter(x => x[1]), ov = [];
+        for (let i = 0; i < btn.length; i++) for (let j = i + 1; j < btn.length; j++) if (hit(btn[i][1], btn[j][1])) ov.push(btn[i][0] + '×' + btn[j][0]);
+        const cr = r('#bCar'), pop = r('#pop'), cs = getComputedStyle(document.querySelector('#pop')), lh = parseFloat(cs.lineHeight), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+        const others = ['#goal', '#bBag', '#bView', '#bQual', 'header a', '#wk'].map(s => [s, r(s)]).filter(x => x[1]);
+        return { names: btn.map(x => x[0]).join(), ov, text: document.querySelector('#bCar').textContent, inView: !!cr && cr.l >= 0 && cr.r <= innerWidth && cr.t >= 0 && cr.b <= innerHeight, lines: Math.round((pop.h - pad) / lh), popHits: others.filter(x => hit(pop, x[1])).map(x => x[0]), popText: document.querySelector('#pop').textContent, cls: document.body.className };
+      });
+      await ev(pg, () => { MZ.ride('car'); MZ.ui.update(1); });
+      await frames(pg, 4);
+      const g2 = await ev(pg, () => {
+        const P = MZ.player, on = a => a.filter(m => m.isEnabled());
+        const q = s => { const e2 = document.querySelector(s); if (!e2 || getComputedStyle(e2).display === 'none') return null; const r = e2.getBoundingClientRect(); return { l: r.left / innerWidth, r: r.right / innerWidth, t: r.top / innerHeight, b: r.bottom / innerHeight }; };
+        const btn = ['#bHit', '#bBike', '#bHorse', '#bCar', '#landBtn'].map(s => [s, q(s)]).filter(x => x[1]);
+        const rects = btn.map(x => x[1]);
+        P.updateCamera(0.016); MZ.world.scene.render();
+        const wheel = TT.visRect(on(P.car.metadata.parts.wheel.getChildMeshes()), rects), hands = TT.visRect(on(P.carArms.getChildMeshes()), rects);
+        const hs = new Set(); [wheel, hands].forEach(r => r && r.hits.forEach(k => hs.add(k)));
+        return { text: document.querySelector('#bCar').textContent, wheel, hands, overlap: [...hs].map(k => btn[k][0]), key: P.carKey, ws: +P.carView().ws.toFixed(2), dx: +P.carView().dx.toFixed(3) };
+      });
+      ok('スマホ ' + nm + ' ' + w + '×' + h + '：自動車を持っていないとボタンは出ない。持つと「車に乗る」が出て、画面の中で、たたく・自転車・馬・土地のボタンと重ならない（' + (g1.ov.join('・') || 'なし') + '。' + g1.names + '）。乗ると「降りる」', none[0] === false && none[1] === 'none' && /bCar/.test(g1.names) && g1.names.split(',').length >= 4 && g1.text === '車に乗る' && g1.inView && g1.ov.length === 0 && g2.text === '降りる', JSON.stringify([none, g1.names, g1.ov, g1.text, g1.inView, g2.text]));
+      ok('スマホ ' + nm + '：HUD 7 項目（大都市。4 けたの数字）の人口の行が 3 行以内（' + g1.lines + ' 行）・目標やボタンと重ならない（' + (g1.popHits.join('・') || 'なし') + '）・交通が出る', g1.lines <= 3 && g1.popHits.length === 0 && /交通 1800/.test(g1.popText) && /大都市/.test(g1.popText), g1.popText);
+      ok('スマホ ' + nm + '：一人称のハンドルと握る手が画面に出て（ハンドルは小さく左寄り：大きさ ' + g2.ws + '・ずらし ' + g2.dx + 'm）、丸いボタンと重ならない（' + (g2.overlap.join('・') || 'なし') + '）・左右の手が出る', g2.wheel && g2.hands && g2.overlap.length === 0 && g2.wheel.l >= 0 && g2.wheel.r <= 0.75 && g2.hands.t >= 0.45, JSON.stringify([g2.wheel, g2.hands, g2.overlap, g2.key]));
+      await pg.screenshot({ path: HUD + 'car-fp-' + nm + '.png' });
+      ok('スマホ ' + nm + '（自動車のボタン）でエラー・警告が 0', list.length === 0, list.slice(0, 3).join(' | '));
+      await c.close();
+    }
+  }
   /* ---- β0.5.0 区切り 5：大通りの吸いつき。置く位置のまわり 4 マス以内に大通りの部品があれば、その部品の 3 マスの並びにそろう（見本の位置も）。無いとき・大通りでない建物はそのまま ---- */
   {
     const a = await open2({});

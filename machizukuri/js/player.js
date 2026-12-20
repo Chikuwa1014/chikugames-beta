@@ -168,14 +168,16 @@
   /* ハンドルを切った角度（ラジアン。ハンドルいっぱいで ±2.4＝約 140°）に、ハンドルの節・つかむ位置（gripL/R。ハンドルの中心のまわりに同じだけ回す）・前輪・車輪を合わせる。戻りは回したあとの gripL・gripR（車の座標） */
   const CAR_WHEEL_MAX = 2.4;
   const _q = new B.Quaternion(), _m = new B.Matrix(), _gl = new B.Vector3(), _gr = new B.Vector3(), _v = new B.Vector3();
-  P.poseCar = function (root, steer, wph, v) {
+  P.poseCar = function (root, steer, wph, v, ws, dx, dy) {
     const md = root.metadata, pt = md.parts, mk = md.marks, ang = steer * CAR_WHEEL_MAX, ax = md.wheelAxis;
+    ws = ws || 1; dx = dx || 0; dy = dy || 0;
+    if (pt.wheel && mk.wheel) { pt.wheel.scaling.setAll(ws); pt.wheel.position.set(mk.wheel.x + dx, mk.wheel.y + dy, mk.wheel.z); }   // スマホの一人称：ハンドルを小さくして左へ寄せる（丸いボタンと重ならないように）
     if (pt.wheel && ax) { B.Quaternion.RotationAxisToRef(ax, ang, _q); pt.wheel.rotationQuaternion = pt.wheel.rotationQuaternion || new B.Quaternion(); pt.wheel.rotationQuaternion.copyFrom(_q); }
     const cu = T.carSteer / (1 + (v * v) / (T.carSteerV * T.carSteerV)), fa = steer * cu;
     ['wheelFL', 'wheelFR'].forEach(n => { if (pt[n]) pt[n].rotation.set(wph, fa, 0); });
     ['wheelRL', 'wheelRR'].forEach(n => { if (pt[n]) pt[n].rotation.set(wph, 0, 0); });
     if (ax && mk.wheel) B.Matrix.RotationAxisToRef(ax, ang, _m); else B.Matrix.IdentityToRef(_m);   // 遠く用・最遠はハンドルが無い（つかむ位置はそのまま）
-    [[mk.gripL, _gl], [mk.gripR, _gr]].forEach(a => { const c = mk.wheel || a[0]; _v.copyFrom(a[0]).subtractInPlace(c); B.Vector3.TransformCoordinatesToRef(_v, _m, a[1]); a[1].addInPlace(c); });
+    [[mk.gripL, _gl], [mk.gripR, _gr]].forEach(a => { const c = mk.wheel || a[0]; _v.copyFrom(a[0]).subtractInPlace(c); B.Vector3.TransformCoordinatesToRef(_v, _m, a[1]); a[1].scaleInPlace(ws).addInPlace(c); a[1].x += dx; a[1].y += dy; });
     return [_gl, _gr];
   };
   /* 一人称の両手：運転席の肩（目の下・少しうしろ）からハンドルを握る位置までの腕 2 本（β0.5.2 の自転車の手と同じ作り：looks.fpArms の腕を aimArm で向ける）。車の根の子。ハンドルを回すと手も回る */
@@ -185,12 +187,14 @@
       P.disposeCarArms();
       const ar = MZ.gfx.looks.fpArms(kind); ar.key = key; ar.parent = P.car; P.carArms = ar;
       ar.getChildMeshes().forEach(m => { m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; });
+      [ar.metadata.parts.armL, ar.metadata.parts.armR].forEach(a => { a.metadata = { sg: a.position.x > 0 ? 1 : -1 }; });   // 腕のメッシュのある側（右が +x）。aimArm が位置を書きかえるので、作ったときに決める
     }
     P.carArms.setEnabled(true);
     const mk = P.car.metadata.marks, pt = P.carArms.metadata.parts;
     [pt.armL, pt.armR].forEach(arm => {
-      const right = arm.position.x > 0, g = right ? grips[1] : grips[0], sg = right ? 1 : -1;
-      const sx = mk.eye.x + sg * 0.2, sy = mk.eye.y - 0.3, sz = mk.eye.z - 0.1;
+      const sg = arm.metadata.sg, g = sg > 0 ? grips[1] : grips[0];
+      /* 肩：PC は目の下・左右 ±0.2m・うしろ 0.1m。スマホは握る位置の真下（画面の下の外）から腕がのびる（右下の丸いボタンのほうへ腕が広がらない） */
+      const sx = MZ.touch ? g.x : mk.eye.x + sg * 0.2, sy = MZ.touch ? g.y - 0.65 : mk.eye.y - 0.3, sz = MZ.touch ? g.z - 0.12 : mk.eye.z - 0.1;
       let tx = g.x - sx, ty = g.y - sy, tz = g.z - sz; const l = Math.hypot(tx, ty, tz); tx /= l; ty /= l; tz /= l;
       P.aimArm(arm, g.x, g.y, g.z, tx, ty, tz, 1);
     });
@@ -603,13 +607,27 @@
      厩舎の探し直しは建物の一覧（Tn.all）が作り直されたときだけ */
   /* 車の根の置き方（毎フレーム）：乗っている間は s.x・s.z・P.carHead、降りている間は止めた場所（無ければ販売店の前。車を持っていなければ出さない）。ハンドル・車輪を合わせる */
   P.carGrips = [new B.Vector3(), new B.Vector3()];
+  /* スマホの一人称：ハンドル（と握る手）を、画面の左寄りに小さく置く（右下の丸いボタンと重ならない。自転車のハンドルを小さくしたのと同じ考え）。
+     目からハンドルまで約 0.6m の奥行きでの画面の幅 W から、縦持ちは中心を画面の 40%・半幅を 30%、横持ちは中心 34%・半幅 17% に（β0.6.0）。PC は実物の大きさ */
+  const CV = { asp: 0, ws: 1, dx: 0, dy: 0 };
+  P.carView = function () {
+    const e = MZ.world.engine, cam = MZ.world.camera;
+    if (!MZ.touch || !e || !cam) { CV.ws = 1; CV.dx = 0; CV.dy = 0; return CV; }
+    const asp = e.getRenderWidth() / Math.max(1, e.getRenderHeight());
+    if (Math.abs(asp - CV.asp) < 1e-3) return CV;
+    CV.asp = asp;
+    const H = 2 * Math.tan(cam.fov / 2) * 0.6, W = H * asp, fx = asp < 1 ? 0.40 : 0.28, fw = asp < 1 ? 0.30 : 0.15, fy = asp < 1 ? 1.03 : 0.95;   // fy：まっすぐ前を見たときの、ハンドルの中心の画面の高さ（上から）。縦持ちは下の端ぎりぎり（ボタンの列の下）
+    CV.ws = Math.max(0.2, Math.min(1, fw * W / 0.38)); CV.dx = (fx - 0.5) * W; CV.dy = (0.5 - fy) * H + 0.28;
+    return CV;
+  };
   P.updateCar = function (dt, third, drv) {
     const s = MZ.state.player, sp = drv ? null : MZ.state.tools.car >= 1 ? P.carIdleSpot() : null;
     if (!drv && !sp) { if (P.car) P.car.setEnabled(false); P.disposeCarArms(); return; }
     P.pickCar(drv ? third : true);
     const r = P.car; r.setEnabled(true);
     if (drv) { r.position.set(s.x, 0, s.z); r.rotation.y = P.carHead; } else { r.position.set(sp.x, 0, sp.z); r.rotation.y = sp.yaw; }
-    const g = P.poseCar(r, drv ? P.carSteer : 0, drv ? P.carWph : 0, drv ? P.carV : 0);
+    const cv = drv && !third ? P.carView() : null;
+    const g = P.poseCar(r, drv ? P.carSteer : 0, drv ? P.carWph : 0, drv ? P.carV : 0, cv ? cv.ws : 1, cv ? cv.dx : 0, cv ? cv.dy : 0);
     P.carGrips[0].copyFrom(g[0]); P.carGrips[1].copyFrom(g[1]);
     if (!drv || third) P.disposeCarArms();
     else if (P.carArms) P.carArms.setEnabled(true);
