@@ -37,7 +37,7 @@ const SETUP = {
   'car-city': () => { const G = MZ.gfx; G.bus.apply(); for (let i = 0; i < 600; i++) G.bus.step(0.1); G.bus.draw(); const s = MZ.state.player; s.view = 3; MZ.T.view3 = { back: 28, up: 12 }; s.x = -50; s.z = 43; s.yaw = Math.PI / 2; s.pitch = 0.2; },
   sky: () => { const s = MZ.state.player; s.view = 3; MZ.T.view3 = { back: 70, up: 40 }; s.x = -4; s.z = 31; s.yaw = 0; s.pitch = 0.5; },
   'bld-row': () => { const s = MZ.state.player; s.view = 1; s.x = 0; s.z = 56; s.yaw = Math.PI; s.pitch = 0.18; s.yaw = 0; },
-  'dealer-show': () => { const b = MZ.town.list().find(q => q.t === 'dealer'), c = MZ.town.center(b), s = MZ.state.player; s.view = 1; s.x = c[0] + 0.5; s.z = c[1] - 7.5; s.yaw = 0; s.pitch = 0.08; },
+  'dealer-show': () => { const b = MZ.town.list().find(q => q.t === 'dealer'), c = MZ.town.center(b), s = MZ.state.player; s.view = 1; s.x = c[0] - 5.5; s.z = c[1] - 8.5; s.yaw = 0.35; s.pitch = 0.06; },
   'gas-steam': () => { const b = MZ.town.list().find(q => q.t === 'gasplant'), c = MZ.town.center(b), s = MZ.state.player; s.view = 1; s.x = c[0] - 2; s.z = c[1] - 36; s.yaw = 0; s.pitch = -0.42; for (let i = 0; i < 40; i++) MZ.gfx.fire.update(0.5, i * 0.5, s.x, s.z); },
   'car-hud': () => { const s = MZ.state.player; s.view = 1; s.x = -6; s.z = 43; s.yaw = Math.PI / 2; MZ.ui.update(1); },
 };
