@@ -71,7 +71,12 @@
     { done: () => has('university'), text: () => MZ.BUILDS.university.name + 'を建てよう（' + MZ.BUILDS.university.school + ' 人分の学校）' },
     { done: () => has('parking'), text: () => MZ.BUILDS.parking.name + 'を建てよう（大通りに面した所に。交通が ' + MZ.BUILDS.parking.parking + ' 人分ふえる。' + T.parkMax + ' こまで）' },
     { done: () => has('dealer') || tl('car') >= 1, text: () => MZ.BUILDS.dealer.name + 'を建てて自動車に乗ろう（C キーで乗る・降りる。大通りに面すると街の車も走る）' },
-    { done: () => MZ.state.pop >= T.metroGoal, text: () => '人口 ' + T.metroGoal + ' にしよう（家・水・食料・店・電気・学校・交通をふやす）（人口 ' + MZ.state.pop + '／' + T.metroGoal + '）' },
+    { done: () => MZ.state.pop >= T.metroGoal0, text: () => '人口 ' + T.metroGoal0 + ' にしよう（家・水・食料・店・電気・学校・交通をふやす）（人口 ' + MZ.state.pop + '／' + T.metroGoal0 + '）' },
+    /* β0.6.1：高速道路 → 端まで → 出入口を大通りに → 車で走る → 人口 1 万 5 千 */
+    { done: () => MZ.town.hwy.edges.length > 0, text: () => MZ.BUILDS.hwy.name + 'を土地の端まで引こう（高速道路の部品を 1 つ置いて、つなげて端まで。出入口は ' + MZ.BUILDS.hwyramp.name + '）' },
+    { done: () => MZ.town.info.ramps >= 1, text: () => '高速道路の出入口（' + MZ.BUILDS.hwyramp.name + '）を大通りにつなごう（正面を大通りに。端までつながった線の上に）' },
+    { done: () => !!MZ.player.hwyRode, text: () => '車で高速道路を走ろう（C キーで車に乗って、出入口から入る）' },
+    { done: () => MZ.state.pop >= T.metroGoal, text: () => '人口 ' + T.metroGoal + ' にしよう（家・水・食料・店・電気・学校・交通をふやす。高速の出入口は ' + T.rampMax + ' こまで交通に数える）（人口 ' + MZ.state.pop + '／' + T.metroGoal + '）' },
     { done: () => false, text: () => 'ここまでが今の版です' }
   ];
   /* 町以上で、人口が来られる上限（電気・学校・交通）に当たっているとき（住める上限 live より、そのどれかのほうが小さい）は、その目標を先に出す。
@@ -192,7 +197,7 @@
   /* 仕事場タブ：仕事場（jobs か makes のある建物）と商店を id の順に。工房には、つくる物のボタン。
      ここが返すのは「一覧の形」だけ（建物の並び・ボタン・えらび）。秒数と状態の文は、各行の <span data-ws="建物 id"> に、
      U.render が textContent だけを書きかえる（形が変わったときだけ innerHTML を作り直す＝押している最中のボタン・スクロールの位置を失わない） */
-  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop || d.parking || d.car;
+  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop || d.parking || d.car || d.hwy === 'ramp';
   /* タブの上の 1 行（町以上）：電気 n／m・学校 n／m、都市からは 交通 n／m（n は人口、m は上限。足りないほうは注意の色） */
   function townLine() {
     const s = MZ.state, I = MZ.town.info;
@@ -231,6 +236,11 @@
       const on = Tn.facesWide(b);
       return '交通 ' + d.transit + ' 人分' + (on ? (Tn.info.stops < Tn.info.stopsAll ? '（車庫が足りず数えない分がある。数えるのは ' + Tn.info.stops + ' こ）' : '') : '（大通りに面していないので数えない）');
     }
+    if (d.hwy === 'ramp') {
+      const why = Tn.rampWhy[b.id];
+      return why === '' ? '交通 ' + T.rampTransit + ' 人分（数えている。いま ' + Tn.info.ramps + '／' + T.rampMax + ' こ）' : why ? '交通に数えない（' + why + '）' : '';
+    }
+    if (d.hwy) { const nd = Tn.hwy.nodes[b.id]; return nd && nd.nopier ? '柱なし（下が大通り）' : ''; }
     if (d.depot) return 'バス停 ' + d.depot + ' こまで数える（いま ' + Tn.info.stops + '／' + Tn.info.depotCap + '）。バス ' + d.buses + ' 台';
     return '';
   }
@@ -384,7 +394,7 @@
     const bc = $('#bCar'), hc = s.tools.car >= 1;
     if (bc) {
       if (bc.classList.contains('show') !== hc) bc.classList.toggle('show', hc);
-      const t = MZ.player.riding === 'car' ? '降りる' : '車に乗る'; if (bc.textContent !== t) bc.textContent = t;
+      const t = MZ.player.onHwy ? '出口まで' : MZ.player.riding === 'car' ? '降りる' : '車に乗る'; if (bc.textContent !== t) bc.textContent = t;
       if (document.body.classList.contains('hascar') !== hc) document.body.classList.toggle('hascar', hc);
     }
     /* 近くの仕事場・商店の 1 行（パネルを開いているとき・建築中は出さない） */

@@ -2,7 +2,7 @@
    向き：yaw 0 が +z。pitch は正で下向き。 */
 (function () {
   const MZ = window.MZ, B = BABYLON, T = MZ.T;
-  const P = MZ.player = { keys: {}, mv: [0, 0], runStick: false, hitHeld: false, cool: 0, aimT: 0, walkPh: 0, swing: 0, moving: false, riding: null, carV: 0, carSteer: 0, carWph: 0, carSpot: null, bikeV: 0, horseV: 0, horseVd: 0, horsePh: 0, horseT: 0, horseLean: 0.1, wheelPh: 0, pedPh: 0, lean: 0, camPos: new B.Vector3(), camDir: new B.Vector3(0, 0, 1), lastTool: 'axe' };
+  const P = MZ.player = { keys: {}, mv: [0, 0], runStick: false, hitHeld: false, cool: 0, aimT: 0, walkPh: 0, swing: 0, moving: false, riding: null, carV: 0, carSteer: 0, carWph: 0, carSpot: null, onHwy: null, baseY: 0, tilt: 0, edgeT: 0, bikeV: 0, horseV: 0, horseVd: 0, horsePh: 0, horseT: 0, horseLean: 0.1, wheelPh: 0, pedPh: 0, lean: 0, camPos: new B.Vector3(), camDir: new B.Vector3(0, 0, 1), lastTool: 'axe' };
   MZ.aim = null;
   MZ.touch = false;
   const V = { eye: new B.Vector3(), des: new B.Vector3(), last: new B.Vector3(), q: new B.Vector3(), a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 } };
@@ -44,6 +44,7 @@
     const s = MZ.state, kind = on === true ? 'bike' : (on === 'bike' || on === 'horse' || on === 'car') ? on : null;
     if (kind === P.riding) return !!P.riding;
     if (kind && !(s.tools[VEH[kind].tool] >= 1)) { MZ.ui.notice(VEH[kind].lack, 'warn'); return !!P.riding; }
+    if (P.onHwy && kind !== 'car') { MZ.ui.notice('高速道路の上では降りられない（出口まで走る）', 'warn'); return !!P.riding; }   // β0.6.1
     const was = P.riding;
     if (was === 'car') P.carPark();          // 車から降りる（ほかの乗り物に乗りかえる）：その場に止める
     if (kind === 'car') P.carBoard();        // 車に乗る：止めた車か、100m より遠ければ近い道の上に出した車に
@@ -111,7 +112,7 @@
     P.carV = 0; P.carSteer = 0;
   };
   /* 足もとの速さ（m/s）：道の外 T.car・土の道と石畳 T.carDirt・舗装道路 T.carRoad・大通り T.carAve */
-  P.carSpeedAt = (x, z) => [T.car, T.carDirt, T.carRoad, T.carAve][MZ.town.roadKind(x, z)];
+  P.carSpeedAt = (x, z) => P.onHwy ? T.carHwy : [T.car, T.carDirt, T.carRoad, T.carAve][MZ.town.roadKind(x, z)];
   /* 運転（毎フレーム）：前後で進む・下がる（速さはなめらかに目標へ）、左右でハンドル（自転車の模型：前輪の切れ角から向きの変わる速さ。速いほど切れにくい）。横には動かない。
      当たりは前と後ろの 2 つの円（T.carCircle）で collide を 2 回。s.yaw（見回す向き）は、車の向きが変わったぶんだけいっしょに回す（カメラは車の向き＋見回しの差） */
   P.carDrive = function (dt, f, r) {
@@ -125,7 +126,13 @@
     const dh = v * Math.tan(delta) / T.carBase * dt;
     P.carHead += dh; s.yaw += dh;
     const hx = Math.sin(P.carHead), hz = Math.cos(P.carHead), step = v * dt, n = Math.max(1, Math.ceil(Math.abs(step) / 0.25)), cz = T.carCircleZ;
+    if (P.onHwy) {   // 高速道路の上（β0.6.1）：地面の当たりは使わない。道すじに沿って走る
+      v = P.hwyMove(dt, v, step);
+      P.carV = Math.abs(v) < 0.02 && vt === 0 ? 0 : v; P.carWph += P.carV * dt / 0.30; P.moving = Math.abs(P.carV) > 0.05;
+      return;
+    }
     let cx0 = s.x, cz0 = s.z, moved = 0;
+    W.carPass = true;   // 坂の入口のマス（W.ovSolid 2）は車だけ通れる
     for (let i = 0; i < n; i++) {
       let x = s.x + hx * step / n, z = s.z + hz * step / n;
       const a = W.collide(x + hx * cz, z + hz * cz, T.carCircle);
@@ -134,13 +141,76 @@
       x += b[0] - (x - hx * cz); z += b[1] - (z - hz * cz);
       s.x = x; s.z = z;
     }
+    W.carPass = false;
     moved = (s.x - cx0) * hx + (s.z - cz0) * hz;
+    if (P.hwyBoard(hx, hz, v)) return;
     if (Math.abs(step) > 1e-4 && moved / step < 0.5) v *= Math.max(0, 1 - dt * 8);   // ぶつかったら速さを落とす（壁をこすって止まる）
     P.carV = Math.abs(v) < 0.02 && vt === 0 ? 0 : v;
     P.carWph += P.carV * dt / 0.30;
     P.moving = Math.abs(P.carV) > 0.05;
   };
   /* 車の根を選ぶ：一人称は近く用が読めていればそれ、無ければコードの形（ハンドル・計器盤がある）。三人称は低なら遠く用。GLB が届いた・片づけたとき（relookBike から）は根を捨てる */
+  /* ---------- 高速道路の上を走る（β0.6.1） ----------
+     P.onHwy = { id }（高架の部品。保存しない）。P.baseY は面の高さ（地面は 0）、P.tilt は車の鼻の下がり（上りは負）。位置 s.x・s.z・向き P.carHead はそのまま使い、
+     毎フレーム、いまの部品の道すじ（Tn.hwy.nodes[id].path）へ落として、横のはみ出しを ±(T.hwyWall − T.carCircle) に収め、高さを面にそろえる。部品の端を越えたらつながった部品へ移る */
+  const HP = {};
+  P.hwyBoard = function (hx, hz, v) {   // 坂の入口へ前の先が入ったら乗る
+    if (P.onHwy || v < 0.5) return false;
+    const s = MZ.state.player, Tn = MZ.town, tip = T.carCircleZ + T.carCircle + 0.2;
+    const id = Tn.entry[MZ.ci(MZ.cellOf(s.x + hx * tip), MZ.cellOf(s.z + hz * tip))], nd = id && Tn.hwy.nodes[id];
+    if (!nd) return false;
+    const a = nd.path[0], b = nd.path[1], L = Math.hypot(b.x - a.x, b.z - a.z);
+    if ((hx * (b.x - a.x) + hz * (b.z - a.z)) / L < 0.3) return false;   // 坂へ向かっていないときは乗らない
+    P.onHwy = { id }; P.hwyRode = true; P.hwyMove(0, v, 0);
+    MZ.ui.notice('高速道路に入った'); MZ.ui.dirty = true;
+    return true;
+  };
+  /* 1 フレームぶん進める。step は進む長さ。返すのは（壁・行き止まりで落とした）速さ */
+  P.hwyMove = function (dt, v, step) {
+    const s = MZ.state.player, Tn = MZ.town, H = MZ.HWY, on = P.onHwy, tip = T.carCircleZ + T.carCircle, lim = T.hwyWall - T.carCircle;
+    let nd = Tn.hwy.nodes[on.id];
+    if (!nd) { P.hwyGone(); return v; }
+    const hx = Math.sin(P.carHead), hz = Math.cos(P.carHead);
+    s.x += hx * step; s.z += hz * step;
+    let pr = H.project(nd.path, nd.cum, s.x, s.z, HP), sw = 0;
+    for (let g = 0; g < 4; g++) {   // 端を越えたらつながった部品へ
+      const up = pr.s > nd.len, dn = pr.s < 0;
+      if (!up && !dn) break;
+      const l = nd.links[up ? 1 : 0];
+      if (!l || !Tn.hwy.nodes[l]) break;
+      nd = Tn.hwy.nodes[l]; on.id = l; sw++;
+      pr = H.project(nd.path, nd.cum, s.x, s.z, HP);
+    }
+    const ramp = MZ.BUILDS[nd.t].hwy === 'ramp';
+    if (ramp && pr.s < -(tip + 1.5)) {   // 坂の正面から出た：地面の運転へもどる
+      P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ui.notice('高速道路から出た'); MZ.ui.dirty = true; return v;
+    }
+    /* 行き止まり・端：先の端まで車の先が来たら止める */
+    const endUp = pr.s > nd.len - tip, endDn = pr.s < tip;
+    const mv = v * (hx * pr.tx + hz * pr.tz);   // 道すじの向きの速さ
+    if (endUp && !nd.links[1]) { const d = pr.s - (nd.len - tip); s.x -= pr.tx * d; s.z -= pr.tz * d; if (mv > 0) { v = 0; if (nd.edge[1]) P.edgeNote(); } }
+    else if (endDn && !nd.links[0] && !ramp) { const d = tip - pr.s; s.x += pr.tx * d; s.z += pr.tz * d; if (mv < 0) { v = 0; if (nd.edge[0]) P.edgeNote(); } }
+    /* 横：壁 */
+    if (Math.abs(pr.lat) > lim) {
+      const ex = pr.lat > 0 ? pr.lat - lim : pr.lat + lim;
+      s.x -= ex * pr.tz; s.z += ex * pr.tx;
+      const ang = Math.abs(hx * pr.tz - hz * pr.tx);   // 道すじとの角（sin）。はげしいほどよく止まる
+      v *= Math.max(0, 1 - Math.min(1, dt * 10 * ang));
+    }
+    pr = H.project(nd.path, nd.cum, s.x, s.z, HP);
+    P.baseY = pr.y;
+    const sl = pr.dy * (hx * pr.tx + hz * pr.tz), tt = -Math.atan(sl);
+    P.tilt += (tt - P.tilt) * Math.min(1, dt ? dt * 8 : 1);
+    return v;
+  };
+  P.edgeNote = function () {
+    P.carV = 0;
+    if (P.edgeT <= 0) { MZ.ui.notice('ここから先は街の外', 'warn'); P.edgeT = 4; }
+  };
+  /* 高速道路の上から降ろす（部品が消えた・保存のとき）：位置は呼ぶ側が決める */
+  P.hwyDown = function () { P.onHwy = null; P.baseY = 0; P.tilt = 0; P.carV = 0; MZ.ui.dirty = true; };
+  P.hwyGone = function () { const sp = MZ.town.groundSpot(), s = MZ.state.player; s.x = sp[0]; s.z = sp[1]; P.hwyDown(); };
+  P.hwyChanged = function () { if (P.onHwy && !MZ.town.hwy.nodes[P.onHwy.id]) P.hwyGone(); };
   const carKeyNow = third => {
     const gl = MZ.gfx.looks, lv = gl.vehicleLevel('car', MZ.gfx.key === 'low' ? 'far' : 'near') || 'code';
     return !third && lv !== 'near' ? 'code' : lv;
@@ -468,8 +538,10 @@
       P.walkPh += dt * (run ? 11 : 8);
     }
     }
+    P.edgeT -= dt;
     /* くり返したたく */
     P.cool -= dt;
+    if (P.onHwy) P.hitHeld = false;
     if (P.hitHeld && MZ.build.mode === 'none' && P.cool <= 0) { MZ.hit(); P.cool = T.hitCool; }
     P.aimT -= dt;
     if (P.aimT <= 0) { P.aimT = 0.1; P.updateAim(); }
@@ -480,13 +552,14 @@
     const s = MZ.state.player, cam = MZ.world.camera;
     const cp = Math.cos(s.pitch), f = P.camDir;
     f.set(Math.sin(s.yaw) * cp, -Math.sin(s.pitch), Math.cos(s.yaw) * cp);
-    cam.rotation.set(s.pitch, s.yaw, 0);
-    const eye = V.eye.set(s.x, T.eye, s.z);
+    const by = P.baseY, drv0 = P.riding === 'car';
+    cam.rotation.set(s.pitch + (drv0 && P.onHwy ? P.tilt : 0), s.yaw, 0);
+    const eye = V.eye.set(s.x, T.eye + by, s.z);
     const third = s.view === 3, drv = P.riding === 'car';
     if (!third && drv) {   // 一人称の運転：運転席の目（車の空ノード eye。右ハンドル）の位置から見る
       P.pickCar(false);
       const ce = P.car.metadata.marks.eye, w = P.carWorld(P.carHead, s.x, s.z, ce.x, ce.z);
-      cam.position.set(w[0], ce.y, w[1]);
+      cam.position.set(w[0], ce.y + by, w[1]);
     } else if (!third) cam.position.copyFrom(eye);
     else {
       const vb = drv ? T.carView3 : T.view3.back, vu = drv ? T.view3.up + 0.4 : T.view3.up;
@@ -494,7 +567,7 @@
       const last = V.last.copyFrom(eye);
       for (let t = 0.05; t <= 1.0001; t += 0.05) {
         const q = B.Vector3.LerpToRef(eye, des, t, V.q);
-        if (q.y < 0.3 || (q.y < 6 && MZ.world.solidAtPoint(q.x, q.z))) break;
+        if (q.y < by + 0.3 || (!P.onHwy && q.y < 6 && MZ.world.solidAtPoint(q.x, q.z))) break;
         last.copyFrom(q);
       }
       cam.position.copyFrom(last);
@@ -525,7 +598,7 @@
         /* 自動車に座った姿：腰を運転席 seat（車の座標）の少し上にのせ、上半身は立てる。脚は前へ（太ももは少し膝を上げて・すねはペダルのほうへ。足が車の床より下へ出ない）、手は回したハンドルの握る位置 gripL/R へ向ける */
         const mk = P.car.metadata.marks, md = P.model.metadata, py = pt.legL.position.y, hip = -0.08;
         const w = P.carWorld(P.carHead, s.x, s.z, mk.seat.x, mk.seat.z);
-        P.model.position.set(w[0], mk.seat.y + hip - py, w[1]); P.model.rotation.set(0, P.carHead, 0);
+        P.model.position.set(w[0], by + mk.seat.y + hip - py, w[1]); P.model.rotation.set(P.tilt, P.carHead, 0);
         const sh = md.shins;
         [pt.legL, pt.legR].forEach(leg => { leg.rotation.x = -1.75; leg.rotation.z = 0; leg.scaling.y = 1; const n = sh && sh[leg === pt.legL ? 'legL' : 'legR']; if (n) { n.rotation.set(0.6, 0, 0); n.scaling.y = 1; } });
         const armLen = (md && md.armLen) || 0.6, rootY = mk.seat.y + hip - py, rootZ = mk.seat.z;
@@ -641,7 +714,7 @@
     if (!drv && !sp) { if (P.car) P.car.setEnabled(false); P.disposeCarArms(); return; }
     P.pickCar(drv ? third : true);
     const r = P.car; r.setEnabled(true);
-    if (drv) { r.position.set(s.x, 0, s.z); r.rotation.y = P.carHead; } else { r.position.set(sp.x, 0, sp.z); r.rotation.y = sp.yaw; }
+    if (drv) { r.position.set(s.x, P.baseY, s.z); r.rotation.set(P.tilt, P.carHead, 0); } else { r.position.set(sp.x, 0, sp.z); r.rotation.set(0, sp.yaw, 0); }
     const cv = drv && !third ? P.carView() : null;
     const g = P.poseCar(r, drv ? P.carSteer : 0, drv ? P.carWph : 0, drv ? P.carV : 0, cv ? cv.ws : 1, cv ? cv.dx : 0, cv ? cv.dy : 0);
     P.carGrips[0].copyFrom(g[0]); P.carGrips[1].copyFrom(g[1]);
@@ -683,6 +756,7 @@
   };
   /* 今ねらっている物を 1 回たたく（くり返しの間かくは呼ぶ側が見る）。何かしたら true */
   MZ.hit = function () {
+    if (P.onHwy) return false;   // 高速道路の上では何もたたかない（β0.6.1）
     P.updateAim();
     const nd = MZ.aim, s = MZ.state;
     if (!nd) return false;
