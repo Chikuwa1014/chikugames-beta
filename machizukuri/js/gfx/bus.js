@@ -303,7 +303,7 @@
   function spawnH(b, soon) {
     const es = MZ.town.hwy.edges; if (!es.length) { b.on = false; return; }
     const e = es[(b.idx + (b.respawn || 0)) % es.length], n = e.node, first = e.port.idx === 0;
-    b.nid = n.id; b.dir = first ? 1 : -1; b.s = first ? -HWY_LEAD : n.len + HWY_LEAD; b.lane = 1 + (b.idx & 1); b.v = 0; b.blk = 0;
+    b.nid = n.id; b.dir = first ? 1 : -1; b.s = first ? -HWY_LEAD : n.len + HWY_LEAD; b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.9; b.blk = 0;
     b.hold = soon ? 1 + hash3(T.seed, b.idx, (b.respawn || 0) + 31) * 5 : b.idx * 1.3 + 0.1;
     b.respawn = (b.respawn || 0) + 1;
     placeH(b); b.yaw = Math.atan2(b.hx, b.hz); b.pitch = b.slope;
@@ -320,17 +320,24 @@
     const hw = MZ.town.hwy, p = MZ.player, cars = HF.buses, len = kinds.car.len;
     for (let i = 0; i < cars.length; i++) {
       const b = cars[i]; if (!b.on) continue;
-      if (b.hold > 0) { b.hold -= dt; if (b.hold <= 0) show(b); continue; }
+      if (b.hold > 0) {
+        b.hold -= dt;
+        if (b.hold <= 0) {   // 出る所の同じ車線に、出たばかりの車がいたら少し待つ（重ならない）
+          const busy = cars.some(o => o !== b && o.on && o.hold <= 0 && o.lane === b.lane && o.nid === b.nid && o.dir === b.dir && Math.abs(o.s - b.s) < len + 6);
+          if (busy) b.hold = 0.25; else show(b);
+        }
+        continue;
+      }
       const n = hw.nodes[b.nid]; if (!n) { spawnH(b, true); continue; }
       let vt = T.hwyCar;
       for (let j = 0; j < cars.length && vt > 0; j++) {   // 同じ車線の前の車
         const o = cars[j]; if (o === b || !o.on || o.hold > 0) continue;
         const ox = o.x - b.x, oz = o.z - b.z, fo = ox * b.hx + oz * b.hz, la = ox * b.hz - oz * b.hx;
-        if (b.hx * o.hx + b.hz * o.hz > 0.7 && Math.abs(la) < 1.6 && (fo > 0.05 || (fo > -0.05 && o.idx < b.idx)) && fo < len + 6) vt = 0;
+        if (b.hx * o.hx + b.hz * o.hz > 0.7 && Math.abs(la) < 1.6 && (fo > 0.05 || (fo > -0.05 && o.idx < b.idx)) && fo < len + 3 + b.v * b.v / (2 * BRAKE * 0.8)) vt = Math.min(vt, Math.max(0, o.v - 2));   // 前の車が遅いか止まっていれば、止まれる間隔で落とす（同じ速さなら走り続ける）
       }
       if (vt > 0 && p && p.onHwy) {   // 主人公の車が前にいても止まる
         const st = MZ.state.player, ox = st.x - b.x, oz = st.z - b.z, fo = ox * b.hx + oz * b.hz, la = ox * b.hz - oz * b.hx;
-        if (b.hx * Math.sin(p.carHead) + b.hz * Math.cos(p.carHead) > 0.7 && Math.abs(la) < 1.6 && fo > 0.05 && fo < len + 6) vt = 0;
+        if (b.hx * Math.sin(p.carHead) + b.hz * Math.cos(p.carHead) > 0.7 && Math.abs(la) < 1.6 && fo > 0.05 && fo < len + 3 + b.v * b.v / (2 * BRAKE * 0.8)) vt = Math.min(vt, Math.max(0, p.carV - 2));
       }
       b.v += Math.max(-BRAKE * dt, Math.min(ACC * dt, vt - b.v));
       b.s += b.dir * b.v * dt;

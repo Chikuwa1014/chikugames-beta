@@ -630,18 +630,13 @@
     if (G.post && G.post.addCaster) G.post.addCaster(post);
   }
 
-  /* 柵の外へのびる高架（口ごとに 1 本のメッシュ）。長さは、上の面（T.hwyY）が柵の外の起伏より十分上にいられる所まで（最大 T.hwyOut。起伏が上がる山の手前で止める）。柱は 36m おき */
+  /* 柵の外へのびる高架（口ごとに 1 本のメッシュ）。長さは T.hwyOut（300m）。柵の外の起伏が上の面より高い所は地形の下に入って見えなくなる（山の中へ続く）。柱は 36m おき（地形が上の面より低い所だけ） */
   let HW_EXT = [];
   function disposeHwyExt() { HW_EXT.forEach(m => { if (G.post && G.post.removeCaster) G.post.removeCaster(m); m.dispose(false, false); }); HW_EXT = []; }
   function buildHwyExt() {
     disposeHwyExt();
     HW_EDGES.forEach(e => {
-      let len = 0;
-      for (let t = 6; t <= T.hwyOut; t += 6) {
-        let ok = true;
-        for (const u of [-6, 0, 6]) if (hOut(e.x + e.dx * t + e.dz * u, e.z + e.dz * t + e.dx * u) > 3.2) ok = false;
-        if (!ok) break; len = t;
-      }
+      const len = T.hwyOut;   // 柵の外の起伏が上の面より高い所は、山の中へ入っていくように見える（面は地形の下になって見えなくなる）
       if (len < 12) return;
       const gy = []; for (let z = 18; z < len; z += 36) gy.push(hOut(e.x + e.dx * z, e.z + e.dz * z));
       const m = MZ.models.hwyExt(len, gy);
