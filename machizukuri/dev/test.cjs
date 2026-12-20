@@ -2195,7 +2195,7 @@ const HELPERS = () => {
       /* 1 表・段階・コードの形 */
       const cost = k => JSON.stringify(D[k].cost);
       out.table = JSON.stringify(NEW.map(k => D[k].w)) === '[8,6,6,6,6,8,4,4]'
-        && cost('skyapt') === '{"concrete":160,"steel":40,"glass":40}' && cost('skyoffice') === '{"concrete":100,"steel":30,"glass":50}' && cost('waterplant') === '{"concrete":120,"stone":60,"steel":20}'
+        && cost('skyapt') === '{"concrete":160,"steel":30,"glass":40}' && cost('skyoffice') === '{"concrete":100,"steel":30,"glass":50}' && cost('waterplant') === '{"concrete":120,"stone":60,"steel":20}'
         && cost('logistics') === '{"concrete":80,"steel":40,"plank":20}' && cost('gasplant') === '{"concrete":100,"steel":60,"brick":20}' && cost('university') === '{"concrete":120,"brick":60,"glass":30,"plank":30}'
         && cost('parking') === '{"concrete":60,"steel":20}' && cost('dealer') === '{"concrete":30,"glass":20,"steel":10}'
         && D.skyapt.home === 400 && D.skyapt.needWide && D.skyoffice.shop === 1200 && D.skyoffice.needWide && D.waterplant.water === 3000 && D.logistics.food === 3000 && D.logistics.needWide
