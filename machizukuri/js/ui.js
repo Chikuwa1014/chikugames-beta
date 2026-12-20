@@ -377,14 +377,14 @@
       if (lb.classList.contains('show') !== show) lb.classList.toggle('show', show);
     }
     /* 自転車のボタン（スマホ）：持っているときだけ。乗っているときは「降りる」 */
-    const bb = $('#bBike'), hb = s.tools.bike >= 1;
+    const onH = !!MZ.player.onHwy, bb = $('#bBike'), hb = s.tools.bike >= 1 && !onH;   // 高速道路の上では自転車・馬のボタンは出さない（β0.6.1）
     if (bb) {
       if (bb.classList.contains('show') !== hb) bb.classList.toggle('show', hb);
       const t = MZ.player.riding === 'bike' ? '降りる' : '乗る'; if (bb.textContent !== t) bb.textContent = t;
       if (document.body.classList.contains('hasbike') !== hb) document.body.classList.toggle('hasbike', hb);
     }
     /* 馬のボタン（スマホ）：馬を持っているときだけ。乗っているときは「降りる」 */
-    const bh = $('#bHorse'), hh = s.tools.horse >= 1;
+    const bh = $('#bHorse'), hh = s.tools.horse >= 1 && !onH;
     if (bh) {
       if (bh.classList.contains('show') !== hh) bh.classList.toggle('show', hh);
       const t = MZ.player.riding === 'horse' ? '降りる' : '馬に乗る'; if (bh.textContent !== t) bh.textContent = t;

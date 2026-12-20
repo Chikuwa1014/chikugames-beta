@@ -739,6 +739,7 @@
 
   /* ---------- ねらい（数式で選ぶ。scene.pick は使わない） ---------- */
   P.updateAim = function () {
+    if (P.onHwy) { MZ.aim = null; return; }   // 高速道路の上では、地面の物をねらわない（β0.6.1）
     const s = MZ.state.player, W = MZ.world, [fx, fz] = fwd();
     let best = null, bc = -2, bd = 0;
     const gx = MZ.cellOf(s.x), gz = MZ.cellOf(s.z), R = Math.ceil((T.reach + 3.5) / T.cell), g0 = MZ.G0, g1 = MZ.G0 + MZ.GN - 1;   // 近くのマスだけ調べる（世界の範囲で切る）

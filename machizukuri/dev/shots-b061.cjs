@@ -50,7 +50,10 @@ const SETUP = {
   'deck-fp-straight': () => { const n = MZ.town.hwy.list.length - 1; window.__on = [n, 0.15, 1, 1.7, 1, 18]; },
   'deck-fp-curve': () => { window.__on = [1, 0.35, 1, 1.7, 1, 18]; },
   'deck-tp': () => { window.__on = [MZ.town.hwy.list.length - 1, 0.3, 1, 1.7, 3, 18]; },
-  'below': () => { const nd = MZ.town.hwy.list[1], c = [nd.cx, nd.cz]; window.GND(c[0] - 18, c[1] + 10, 0.9, -0.45, 1); },
+  'below': () => {   // 曲がりの下：中心線の 45° の柱（中心から (−18 + 30cos45, −18 + 30sin45) m）を、手前から見上げる。桁の下の高さ・柱が見える
+    const nd = MZ.town.hwy.list[1], pc = nd.piers[1] || nd.piers[0], px = nd.cx + pc.x, pz = nd.cz + pc.z, x = px + 7, z = pz - 12;
+    window.GND(x, z, Math.atan2(px - x, pz - z), 0.0, 1);
+  },
   'ramp-front': () => { const nd = MZ.town.hwy.list[0], a = nd.path[0]; window.GND(a.x + 2, a.z - 3, 0.1, 0.3, 3); MZ.T.view3 = { back: 20, up: 7 }; },
   'ramp-side': () => { const nd = MZ.town.hwy.list[0], m = nd.path[0]; window.GND(m.x - 30, m.z + 18, Math.PI / 2 - 0.1, 0.12, 1); },
   'outside': () => { const n = MZ.town.hwy.list.length - 1; window.__on = [n, 0.1, 1, 1.7, 1, 0]; window.__out = 1; },
