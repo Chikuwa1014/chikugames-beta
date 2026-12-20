@@ -29,7 +29,7 @@
     { done: () => has('lumber'), text: () => 'きこり小屋を建てよう（「建てる」→ きこり小屋）' },
     { done: () => tl('axe') >= 3 && tl('pick') >= 3, text: () => '鉄の道具をそろえよう（作業台の近くで「道具」）' },
     /* 村（段階 T.villageStage）から先 */
-    { done: () => MZ.state.stage >= T.villageStage, text: () => '人口 ' + MZ.STAGES[T.villageStage].pop + ' で' + MZ.STAGES[T.villageStage].name + 'にしよう（れんがの家は 4 人住める）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.villageStage].pop + '）' },
+    { st: () => T.villageStage, done: () => MZ.state.stage >= T.villageStage, text: () => '人口 ' + MZ.STAGES[T.villageStage].pop + ' で' + MZ.STAGES[T.villageStage].name + 'にしよう（れんがの家は 4 人住める）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.villageStage].pop + '）' },
     { done: () => has('quarry'), text: () => MZ.BUILDS.quarry.name + 'を建てよう（石が自動でたまる）' },
     { done: () => has('claypit'), text: () => MZ.BUILDS.claypit.name + 'を建てよう（粘土が自動でたまる）' },
     { done: () => has('mine'), text: () => MZ.BUILDS.mine.name + 'を建てよう（鉄鉱石が自動でたまる。手でたたく鉄の鉱脈をへらせる）' },
@@ -39,7 +39,7 @@
     { done: () => has('bigfield'), text: () => MZ.BUILDS.bigfield.name + 'をつくろう（' + MZ.BUILDS.bigfield.food + ' 人分の食料）' },
     { done: () => has('storehouse'), text: () => MZ.BUILDS.storehouse.name + 'を建てよう（自動でたまる上限がふえる）' },
     { done: () => MZ.state.land.length >= 2, text: () => '土地を広げよう（「土地」タブ。岩場は鉄の鉱脈が多い）' },
-    { done: () => MZ.state.stage >= T.villageStage + 1, text: () => '人口 ' + MZ.STAGES[T.villageStage + 1].pop + ' で' + MZ.STAGES[T.villageStage + 1].name + 'にしよう（家・水・食料・店をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.villageStage + 1].pop + '）' },
+    { st: () => T.villageStage + 1, done: () => MZ.state.stage >= T.villageStage + 1, text: () => '人口 ' + MZ.STAGES[T.villageStage + 1].pop + ' で' + MZ.STAGES[T.villageStage + 1].name + 'にしよう（家・水・食料・店をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.villageStage + 1].pop + '）' },
     /* 町（段階 T.townStage）から先。コンクリートは使ったあとの姿（建物を建てた）も満たしているとみなす */
     { done: () => inv('concrete') >= 1 || has('pavedroad') || has('apartment') || has('powerplant') || has('school') || has('watertower'), text: () => 'コンクリートをつくろう（かまどで石 2・粘土 1。工房でもつくれる）' },
     { done: () => has('pavedroad'), text: () => MZ.BUILDS.pavedroad.name + 'を引こう（小屋からの道につなぐ。面した家は ' + MZ.BUILDS.pavedroad.pave + ' 人多く住める）' },
@@ -48,7 +48,7 @@
     { done: () => has('school'), text: () => MZ.BUILDS.school.name + 'を建てよう（人口 ' + T.schoolFree + ' より先は学校が要る）' },
     { done: () => MZ.state.stage > T.townStage || has('stable') || tl('horse') >= 1, text: () => MZ.BUILDS.stable.name + 'を建てて馬に乗ろう（H キーで乗る・降りる。板 ' + MZ.BUILDS.stable.cost.plank + '・れんが ' + MZ.BUILDS.stable.cost.brick + '・原木 ' + MZ.BUILDS.stable.cost.log + '・草 ' + MZ.BUILDS.stable.cost.grass + '）' },
     { done: () => MZ.state.stage > T.townStage || has('horsestop'), text: () => MZ.BUILDS.horsestop.name + 'を置こう（舗装道路に面して。町では移住が速くなる。厩舎 1 つにつき ' + MZ.BUILDS.stable.horseStops + ' こまで数える）' },
-    { done: () => MZ.state.stage >= T.townStage + 1, text: () => '人口 ' + MZ.STAGES[T.townStage + 1].pop + ' で' + MZ.STAGES[T.townStage + 1].name + 'にしよう（家・水・食料・店・電気・学校をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.townStage + 1].pop + '）' },
+    { st: () => T.townStage + 1, done: () => MZ.state.stage >= T.townStage + 1, text: () => '人口 ' + MZ.STAGES[T.townStage + 1].pop + ' で' + MZ.STAGES[T.townStage + 1].name + 'にしよう（家・水・食料・店・電気・学校をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.townStage + 1].pop + '）' },
     /* 都市（段階 T.cityStage）から先。鋼材・ガラスは使ったあとの姿（都市の建物を建てた）も満たしているとみなす */
     { done: () => (inv('steel') >= 1 && inv('glass') >= 1) || CITY_KEYS.some(has), text: () => '鋼材とガラスをつくろう（炉で。鉄インゴット 2・枝 1 → 鋼材、石 2 → ガラス。工房でもつくれる）' },
     { done: () => has('avenue'), text: () => MZ.BUILDS.avenue.name + 'を引こう（石 ' + MZ.BUILDS.avenue.cost.stone + '・コンクリート ' + MZ.BUILDS.avenue.cost.concrete + '。小屋からの道につなぐ。ビルは大通りに面して建てる）' },
@@ -61,7 +61,7 @@
     { done: () => has('park'), text: () => MZ.BUILDS.park.name + 'を置こう（面した家は住める人数が 1 割ふえる）' },
     { done: () => has('depot') && has('busstop'), text: () => MZ.BUILDS.depot.name + 'と' + MZ.BUILDS.busstop.name + 'を建てよう（人口 ' + T.transitFree + ' より先は交通が要る。バスが走る）' },
     { done: () => tl('bike') >= 1, text: () => '自転車を作ろう（作業台の近くで「道具」。B キーで乗る）' },
-    { done: () => MZ.state.stage >= T.cityStage + 1, text: () => '人口 ' + MZ.STAGES[T.cityStage + 1].pop + ' で' + MZ.STAGES[T.cityStage + 1].name + 'にしよう（家・水・食料・店・電気・学校・交通をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.cityStage + 1].pop + '）' },
+    { st: () => T.cityStage + 1, done: () => MZ.state.stage >= T.cityStage + 1, text: () => '人口 ' + MZ.STAGES[T.cityStage + 1].pop + ' で' + MZ.STAGES[T.cityStage + 1].name + 'にしよう（家・水・食料・店・電気・学校・交通をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.cityStage + 1].pop + '）' },
     /* 大都市（段階 T.metroStage）から先（β0.6.0。人口 1 万まで）：高層マンション → 高層オフィス → 設備 4 つ → 立体駐車場 → 販売店と自動車 → 人口 1 万 */
     { done: () => has('skyapt'), text: () => MZ.BUILDS.skyapt.name + 'を建てよう（大通りに面した所に。' + MZ.BUILDS.skyapt.home + ' 人が住める。材料はコンクリート ' + MZ.BUILDS.skyapt.cost.concrete + '・鋼材 ' + MZ.BUILDS.skyapt.cost.steel + '・ガラス ' + MZ.BUILDS.skyapt.cost.glass + '）' },
     { done: () => has('skyoffice'), text: () => MZ.BUILDS.skyoffice.name + 'を建てよう（大通りに面した所に。' + MZ.BUILDS.skyoffice.shop + ' 人分の店）' },
@@ -95,7 +95,10 @@
   /* 上から見て、最初に満たしていない 1 行 */
   MZ.currentGoal = function () {
     const n = needGoal(); if (n) return n.text();
-    const g = MZ.GOALS.find(x => !x.done());
+    /* 段階が村以上へ進んでいる街は、その段階に着くまでの目標を済みとみなす（作業台などをこわした街・見本の街でも、大都市なら大都市の目標になる。β0.6.0 区切り 3 の直し。集落までは今までどおり、上から順に見る） */
+    const sg = MZ.state.stage; let from = 0;
+    MZ.GOALS.forEach((x, i) => { if (x.st && x.st() <= sg) from = i + 1; });
+    const g = MZ.GOALS.slice(from).find(x => !x.done());
     return g ? g.text() : '';
   };
 

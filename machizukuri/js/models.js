@@ -501,6 +501,29 @@
     return root;
   };
 
+  /* 一人称の運転の両手（β0.6.0 区切り 3 の直し。player.js の layoutCar が毎フレーム置く）。握りこぶしと腕（手首の肌＋袖）。
+     こぶしの座標：x＝輪の外向き・y＝輪にそった向き（親指のほう）・z＝運転手のほう。原点は輪の芯。輪（太さ約 3cm）がこぶしの中を通る形で、
+     手の甲・指の付け根（4 つの出っぱり）が運転手に向き、指は輪の前・内側へ回り、親指は輪の内側（−x）の運転手がわにある。腕の座標：y が手首→肩の向き、原点が手首 */
+  M.carArms = () => {
+    const SK = '#D29A78', SD = '#C28866', SL = '#5E7B94', root = new B.TransformNode('carArms', S), parts = {};
+    ['armL', 'armR'].forEach((nm, k) => {
+      const sg = k === 0 ? -1 : 1, th = sg < 0 ? 1 : -1;   // 左手（10 時）の親指は上（+y）、右手（2 時）は下向きの y の逆（上のほう）
+      const nd = new B.TransformNode(nm, S); nd.parent = root; nd.metadata = { sg };
+      const fist = merge(nm + 'Fist', [
+        box(0.062, 0.088, 0.052, 0.012, 0, 0.004, SK), box(0.05, 0.08, 0.045, 0.016, 0, 0.05, SK), box(0.04, 0.05, 0.04, 0.014, 0, 0.088, SK),
+        box(0.03, 0.02, 0.03, 0.036, -0.033, 0.018, SD), box(0.03, 0.02, 0.03, 0.036, -0.011, 0.018, SD), box(0.03, 0.02, 0.03, 0.036, 0.011, 0.018, SD), box(0.03, 0.02, 0.03, 0.036, 0.033, 0.018, SD),
+        box(0.03, 0.02, 0.035, -0.026, -0.033, -0.026, SK), box(0.03, 0.02, 0.035, -0.026, -0.011, -0.026, SK), box(0.03, 0.02, 0.035, -0.026, 0.011, -0.026, SK), box(0.03, 0.02, 0.035, -0.026, 0.033, -0.026, SK),
+        box(0.02, 0.055, 0.02, -0.032, th * 0.03, 0.03, SK)]);
+      fist.isVisible = true; fist.parent = nd;
+      const fore = new B.TransformNode(nm + 'Fore', S); fore.parent = nd;
+      const wr = merge(nm + 'Wrist', [beam(0, 0, 0, 0, 0.16, 0, 0.055, SK)]); wr.isVisible = true; wr.parent = fore;
+      const sl = merge(nm + 'Sleeve', [beam(0, 0.13, 0, 0, 1.0, 0, 0.088, SL)]); sl.isVisible = true; sl.parent = fore;
+      nd.metadata.fist = fist; nd.metadata.fore = fore; parts[nm] = nd;
+    });
+    root.metadata = { parts };
+    return root;
+  };
+
   /* ---- β0.5.0 区切り 3 の乗り物（コードの形。GLB は区切り 5）。足もとが y=0、正面は +z（人と同じ）、1 単位 = 1m ---- */
   /* 一人称のハンドル（カメラの子。原点がハンドルの真ん中。x 方向にのびる棒、両端にグリップと手、うしろにステム、下に前輪の上の部分）。
      画面の下に出す。大きさは player.js の layoutBike が画面の縦横比で決める */

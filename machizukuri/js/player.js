@@ -180,23 +180,39 @@
     [[mk.gripL, _gl], [mk.gripR, _gr]].forEach(a => { const c = mk.wheel || a[0]; _v.copyFrom(a[0]).subtractInPlace(c); B.Vector3.TransformCoordinatesToRef(_v, _m, a[1]); a[1].scaleInPlace(ws).addInPlace(c); a[1].x += dx; a[1].y += dy; });
     return [_gl, _gr];
   };
-  /* 一人称の両手：運転席の肩（目の下・少しうしろ）からハンドルを握る位置までの腕 2 本（β0.5.2 の自転車の手と同じ作り：looks.fpArms の腕を aimArm で向ける）。車の根の子。ハンドルを回すと手も回る */
+  /* 一人称の両手（区切り 3 の直し）：握りこぶし（M.carArms。親指が輪の内側・手の甲と指の付け根が運転手がわ）を、握る位置 gripL/R（回したハンドルの輪の芯）に重ね、
+     手首から肩（目の下・左右 ±0.2m・うしろ 0.1m）まで袖の腕がのびる。車の根の子。ハンドルを回すと手も回る。スマホは肩を握る位置の下・うしろにして、画面の下からのびる */
+  const _n = new B.Vector3(), _r = new B.Vector3(), _t = new B.Vector3(), _w = new B.Vector3(), _d = new B.Vector3(), _c = new B.Vector3(), _q2 = new B.Quaternion();
   P.layoutCar = function (grips) {
-    const kind = P.model && P.model.metadata && P.model.metadata.glb || 'code', key = P.carKey + '|' + kind;
+    const key = P.carKey;
     if (!P.carArms || P.carArms.key !== key) {
       P.disposeCarArms();
-      const ar = MZ.gfx.looks.fpArms(kind); ar.key = key; ar.parent = P.car; P.carArms = ar;
+      const ar = MZ.models.carArms(); ar.key = key; ar.parent = P.car; P.carArms = ar;
       ar.getChildMeshes().forEach(m => { m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; });
-      [ar.metadata.parts.armL, ar.metadata.parts.armR].forEach(a => { a.metadata = { sg: a.position.x > 0 ? 1 : -1 }; });   // 腕のメッシュのある側（右が +x）。aimArm が位置を書きかえるので、作ったときに決める
     }
     P.carArms.setEnabled(true);
-    const mk = P.car.metadata.marks, pt = P.carArms.metadata.parts;
+    const mk = P.car.metadata.marks, pt = P.carArms.metadata.parts, ax = P.car.metadata.wheelAxis, cv = P.carView();
+    if (!mk.wheel || !ax) { P.carArms.setEnabled(false); return; }
+    _n.copyFrom(ax); _c.set(mk.wheel.x + cv.dx, mk.wheel.y + cv.dy, mk.wheel.z);
+    const hs = Math.max(cv.ws, 0.4);
     [pt.armL, pt.armR].forEach(arm => {
       const sg = arm.metadata.sg, g = sg > 0 ? grips[1] : grips[0];
-      /* 肩：PC は目の下・左右 ±0.2m・うしろ 0.1m。スマホは握る位置の真下（画面の下の外）から腕がのびる（右下の丸いボタンのほうへ腕が広がらない） */
-      const sx = MZ.touch ? g.x : mk.eye.x + sg * 0.2, sy = MZ.touch ? g.y - 0.65 : mk.eye.y - 0.3, sz = MZ.touch ? g.z - 0.12 : mk.eye.z - 0.1;
-      let tx = g.x - sx, ty = g.y - sy, tz = g.z - sz; const l = Math.hypot(tx, ty, tz); tx /= l; ty /= l; tz /= l;
-      P.aimArm(arm, g.x, g.y, g.z, tx, ty, tz, 1);
+      /* 輪の座標：x＝輪の中心→握る位置の向き（面の中）・z＝運転手のほう・y＝輪にそった向き（z × x の逆でなく、x × y = z になる向き） */
+      _r.copyFrom(g).subtractInPlace(_c); _r.addInPlace(_n.scale(-B.Vector3.Dot(_r, _n))); _r.normalize();
+      B.Vector3.CrossToRef(_n, _r, _t);
+      B.Quaternion.RotationQuaternionFromAxisToRef(_r, _t, _n, _q2);
+      const f = arm.metadata.fist, fo = arm.metadata.fore;
+      f.rotationQuaternion = f.rotationQuaternion || new B.Quaternion(); f.rotationQuaternion.copyFrom(_q2); f.scaling.setAll(hs);
+      const rc = 0.21 * hs, gl = Math.hypot(g.x - _c.x, g.y - _c.y, g.z - _c.z);   // 輪の芯（輪の太さの中心）の半径。握る位置は輪の内側のふち
+      _w.copyFrom(g).addInPlace(_r.scale(rc - gl)); f.position.copyFrom(_w);
+      /* 手首：こぶしの手首の根もと（z +0.088 の先）。肩のほうへ */
+      _w.addInPlace(_n.scale(0.112 * hs)).addInPlace(_r.scale(0.014 * hs));
+      const sx = MZ.touch ? g.x : mk.eye.x + sg * 0.2, sy = MZ.touch ? g.y - 0.5 : mk.eye.y - 0.3, sz = MZ.touch ? g.z - 0.45 : mk.eye.z - 0.1;
+      _d.set(sx - _w.x, sy - _w.y, sz - _w.z); _d.normalize();
+      fo.position.copyFrom(_w); fo.scaling.setAll(hs);
+      const ca = B.Vector3.Cross(B.Axis.Y, _d), sn = ca.length();
+      fo.rotationQuaternion = fo.rotationQuaternion || new B.Quaternion();
+      if (sn > 1e-6) B.Quaternion.RotationAxisToRef(ca.scale(1 / sn), Math.acos(Math.max(-1, Math.min(1, _d.y))), fo.rotationQuaternion); else fo.rotationQuaternion.set(0, 0, 0, 1);
     });
   };
   /* 一人称のハンドルの大きさ・位置は、画面の縦横比で決める（縦持ちでも画面の中央のまわりだけ。スマホの丸いボタンと重ならない：棒の半分の長さを画面の幅の 19% にする） */
@@ -506,12 +522,12 @@
       MZ.gfx.looks.holdTool(P.model, tn, rid ? 0 : tl);
       const pt = P.model.metadata.parts;
       if (cr) {
-        /* 自動車に座った姿：腰を運転席 seat（車の座標）の少し上にのせ、上半身は立てる。脚は前へ（太ももは水平・すねはペダルのほうへ下がる）、手は回したハンドルの握る位置 gripL/R へ向ける */
+        /* 自動車に座った姿：腰を運転席 seat（車の座標）の少し上にのせ、上半身は立てる。脚は前へ（太ももは少し膝を上げて・すねはペダルのほうへ。足が車の床より下へ出ない）、手は回したハンドルの握る位置 gripL/R へ向ける */
         const mk = P.car.metadata.marks, md = P.model.metadata, py = pt.legL.position.y, hip = -0.08;
         const w = P.carWorld(P.carHead, s.x, s.z, mk.seat.x, mk.seat.z);
         P.model.position.set(w[0], mk.seat.y + hip - py, w[1]); P.model.rotation.set(0, P.carHead, 0);
         const sh = md.shins;
-        [pt.legL, pt.legR].forEach(leg => { leg.rotation.x = -1.35; leg.rotation.z = 0; leg.scaling.y = 1; const n = sh && sh[leg === pt.legL ? 'legL' : 'legR']; if (n) { n.rotation.set(1.0, 0, 0); n.scaling.y = 1; } });
+        [pt.legL, pt.legR].forEach(leg => { leg.rotation.x = -1.75; leg.rotation.z = 0; leg.scaling.y = 1; const n = sh && sh[leg === pt.legL ? 'legL' : 'legR']; if (n) { n.rotation.set(0.6, 0, 0); n.scaling.y = 1; } });
         const armLen = (md && md.armLen) || 0.6, rootY = mk.seat.y + hip - py, rootZ = mk.seat.z;
         [pt.armL, pt.armR].forEach(arm => {
           const g = arm.position.x > 0 ? P.carGrips[1] : P.carGrips[0];

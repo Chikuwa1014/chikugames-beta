@@ -696,6 +696,8 @@ const HELPERS = () => {
       clr(); out.shown = [MZ.metroNote(st(5), true), localStorage.getItem(K)];
       localStorage.setItem(K, '1'); return out;
     });
+    const goalM = await ev(a.pg, () => { const s = MZ.state, st0 = s.stage, o = { now: MZ.currentGoal() }; s.stage = 5; o.metro = MZ.currentGoal(); s.stage = 3; o.town = MZ.currentGoal(); s.stage = 2; o.village = MZ.currentGoal(); s.stage = st0; return o; });
+    ok('目標：版 4 の大都市の見本は大都市の目標（高層マンションなど）。段階が先へ進んだ街は、作業台などをこわしていても前の段階の目標に戻らない（段階 5・3・2 でも）', !/作業台|草むら|原木/.test(goalM.now) && !/作業台|草むら|原木|土の道/.test(goalM.metro) && !/作業台|草むら|原木|土の道|ロープ/.test(goalM.town) && !/作業台|草むら|原木|ロープ/.test(goalM.village), JSON.stringify(goalM));
     ok('知らせの出し分け（大都市）：都市以前は出さず印も付けない・大都市は 1 回だけ・自動車か販売店か高層マンションがある街と、別の知らせを出したときは出さず印だけ付く',
       nf.city[0] === '' && nf.city[1] === null && nf.metro[0] === '高層ビル・自動車などが建てられるようになった' && nf.metro[1] === '1' && nf.again === '' && nf.car[0] === '' && nf.car[1] === '1' && nf.dealer[0] === '' && nf.dealer[1] === '1' && nf.shown[0] === '' && nf.shown[1] === '1', JSON.stringify(nf));
     ok('版 4 の大都市の見本の読み込みで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
@@ -2351,11 +2353,15 @@ const HELPERS = () => {
       const q = P.car.metadata.parts.wheel.rotationQuaternion, ang = 2 * Math.acos(Math.min(1, q.w)), ax = new B.Vector3(q.x, q.y, q.z).normalize(), A = P.car.metadata.wheelAxis;
       out.wheel = [+ang.toFixed(3), +B.Vector3.Dot(ax, A).toFixed(3)];
       out.grip = [+B.Vector3.Distance(g00[0], P.carGrips[0]).toFixed(3), +B.Vector3.Distance(g00[1], P.carGrips[1]).toFixed(3), +B.Vector3.Distance(P.carGrips[0], mk.wheel).toFixed(3), +B.Vector3.Distance(g00[0], mk.wheel).toFixed(3)];
+      const ar0 = P.carArms, fl = ar0.metadata.parts; out.fist = ['armL', 'armR'].map(nm => { const arm = fl[nm], f = arm.metadata.fist, g = arm.metadata.sg > 0 ? P.carGrips[1] : P.carGrips[0]; return [+B.Vector3.Distance(f.position, g).toFixed(3), f.isEnabled(), arm.metadata.fore.getChildMeshes().length, arm.metadata.sg]; });
+      out.wheelTris = P.car.metadata.parts.wheel ? P.car.metadata.parts.wheel.getChildMeshes().reduce((x, m) => x + m.getTotalIndices() / 3, 0) : 0;
+      out.wheelCount = P.car.getChildTransformNodes(true).filter(n => /^wheel$/.test(n.name)).length + P.car.getChildMeshes(true).filter(m => /wheel$/.test(m.name) && !/wheel[FR][LR]/.test(m.name)).length;
       const ar = P.carArms; out.arms = !!ar && ar.isEnabled() && ar.getChildMeshes().filter(m => m.isEnabled()).length >= 2 && Math.abs(ar.metadata.parts.armL.metadata.sg - ar.metadata.parts.armR.metadata.sg) === 2;
       /* 8 三人称：主人公が運転席（seat）に座る・前輪がハンドルの向きに切れる・車輪が走った距離で回る */
       s.player.view = 3; P.carV = 8; P.carSteer = 0.5; P.carWph = 1.25; P.updateCamera(0.016);
       const ps = P.car.metadata.parts, md = P.model.metadata, sw = P.carWorld(P.carHead, s.player.x, s.player.z, mk.seat.x, mk.seat.z);
       out.tp = [P.model.isEnabled(), +Math.hypot(P.model.position.x - sw[0], P.model.position.z - sw[1]).toFixed(3), +ps.wheelFL.rotation.y.toFixed(3), +ps.wheelFR.rotation.y.toFixed(3), +ps.wheelRL.rotation.y.toFixed(3), +ps.wheelFL.rotation.x.toFixed(2), +ps.wheelRR.rotation.x.toFixed(2), +md.parts.legL.rotation.x.toFixed(2)];
+      P.model.computeWorldMatrix(true); out.footY = Math.min(...P.model.getChildMeshes().map(m => { m.computeWorldMatrix(true); return m.getBoundingInfo().boundingBox.minimumWorld.y; }));
       out.cu = +(0.5 * T.carSteer / (1 + 64 / (T.carSteerV * T.carSteerV))).toFixed(3);
       MZ.ride(null); P.keys = {};
       MZ.paused = false;
@@ -2376,6 +2382,8 @@ const HELPERS = () => {
     ok('一人称：カメラは運転席の目（右ハンドル：x ' + R.eye[2] + '・高さ ' + R.eye[3] + '）の位置（ずれ ' + R.eye[0] + 'm）', R.eye[0] < 0.02 && Math.abs(R.eye[1] - R.eye[3]) < 0.02 && R.eye[2] > 0.2, JSON.stringify(R.eye));
     ok('一人称：ハンドルは切った角度（0.5 × 2.4 ＝ 1.2 ラジアン）に、車の「ハンドルの軸」のまわりで回る・握る手の位置がハンドルの中心のまわりに同じだけ回る（中心からの距離は変わらない）・腕が左右の 2 本', Math.abs(R.wheel[0] - 1.2) < 0.03 && R.wheel[1] > 0.999 && R.grip[0] > 0.1 && R.grip[1] > 0.1 && Math.abs(R.grip[2] - R.grip[3]) < 0.005 && R.arms, JSON.stringify([R.wheel, R.grip, R.arms]));
     ok('三人称：主人公が運転席 seat に座り（ずれ ' + R.tp[1] + 'm）・前輪が（速さに合わせて）ハンドルの向きに切れ（' + R.tp[2] + '。目安 ' + R.cu + '）後輪は切れない・車輪が走った距離で回る・脚は前へ', R.tp[0] === true && R.tp[1] < 0.02 && Math.abs(R.tp[2] - R.cu) < 0.005 && R.tp[2] === R.tp[3] && R.tp[4] === 0 && R.tp[5] === 1.25 && R.tp[6] === 1.25 && R.tp[7] < -1.2, JSON.stringify(R.tp));
+    ok('一人称の手（直し）：左右の握りこぶしが握る位置 gripL/R（回したハンドルの輪）の近く（0.05m 以内）にあり、腕（手首・袖）が付く。ハンドルは 1 つ（GLB の wheel は三角形 700 以下＝黒い外輪とスポークとハブだけ。銀の輪は抜いた）', R.fist.every(f => f[0] < 0.05 && f[1] && f[2] >= 2) && R.fist[0][3] !== R.fist[1][3] && (R.wheelTris === 0 || R.wheelTris < 700), JSON.stringify([R.fist, R.wheelTris, R.wheelCount]));
+    ok('三人称：主人公の足は車の床より下に出ない（いちばん低い所 ' + R.footY.toFixed(2) + 'm。0.2 以上）', R.footY > 0.2, R.footY);
     await ev(a.pg, () => { MZ.ride(null); MZ.player.keys = {}; MZ.ui.update(1); });
     await a.pg.keyboard.press('KeyC');
     const k1 = await ev(a.pg, () => MZ.player.riding);

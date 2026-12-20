@@ -31,7 +31,7 @@ const SETUP = {
   'car-fp-run': () => { const s = MZ.state.player; s.x = -6; s.z = 43; s.yaw = Math.PI / 2; s.pitch = 0.04; s.view = 1; MZ.ride('car'); MZ.player.carHead = Math.PI / 2; s.yaw = Math.PI / 2; MZ.player.carV = 14; MZ.player.carWph = 1; },
   'car-fp-turn': () => { const s = MZ.state.player; s.x = -6; s.z = 43; s.yaw = Math.PI / 2; s.pitch = 0.04; s.view = 1; MZ.ride('car'); MZ.player.carHead = Math.PI / 2; s.yaw = Math.PI / 2; MZ.player.carV = 8; MZ.player.carSteer = 0.8; MZ.player.carWph = 2; },
   'car-tp-side': () => { const s = MZ.state.player; s.x = -6; s.z = 43; s.view = 3; MZ.ride('car'); MZ.player.carHead = Math.PI / 2; MZ.player.carV = 6; MZ.player.carSteer = 0.5; window.__camC = [5.0, 1.2, 0.0, 0.0]; },
-  'car-tp-back34': () => { const s = MZ.state.player; s.x = -6; s.z = 43; s.view = 3; MZ.ride('car'); MZ.player.carHead = Math.PI / 2; MZ.player.carV = 6; MZ.player.carSteer = 0.5; window.__camC = [-4.0, 2.2, -3.6, 1.0]; },
+  'car-tp-back34': () => { const s = MZ.state.player; s.x = -6; s.z = 43; s.view = 3; MZ.ride('car'); MZ.player.carHead = Math.PI / 2; MZ.player.carV = 6; MZ.player.carSteer = 0.5; window.__camC = [3.4, 2.2, -3.6, 1.0]; },
   'car-city': () => { const G = MZ.gfx; G.bus.apply(); for (let i = 0; i < 600; i++) G.bus.step(0.1); G.bus.draw(); const s = MZ.state.player; s.view = 3; MZ.T.view3 = { back: 28, up: 12 }; s.x = -50; s.z = 43; s.yaw = Math.PI / 2; s.pitch = 0.2; },
   sky: () => { const s = MZ.state.player; s.view = 3; MZ.T.view3 = { back: 70, up: 40 }; s.x = -4; s.z = 31; s.yaw = 0; s.pitch = 0.5; },
   'bld-row': () => { const s = MZ.state.player; s.view = 1; s.x = 0; s.z = 56; s.yaw = Math.PI; s.pitch = 0.18; s.yaw = 0; },
