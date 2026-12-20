@@ -18,13 +18,17 @@
      BTEX は「高と中で読む」写真の名前（法線の 1024 は高だけ。中は texUrl で 512 に読みかえる）。BTEX_USERS は写真を使う GLB の名前（写真がそろってから読む）。
      足すときは、写真を assets/models/tex/ に置き（APP11 を抜いてから）、ここへ足す */
   G.BTEX = ['m_bark_col_1024.jpg', 'm_bark_col_512.jpg', 'm_bark_nrm_1024.jpg', 'm_bark_nrm_512.jpg', 'm_bark_orm_512.jpg', 'm_brick_col_1024.jpg', 'm_brick_nrm_1024.jpg', 'm_brick_orm_512.jpg', 'm_clay_col_1024.jpg', 'm_clay_nrm_1024.jpg', 'm_clay_orm_512.jpg', 'm_hwood_col_512.jpg', 'm_hwood_nrm_512.jpg', 'm_hwood_orm_512.jpg', 'm_iron_col_256.jpg', 'm_iron_nrm_256.jpg', 'm_iron_orm_256.jpg', 'm_leather_col_512.jpg', 'm_leather_nrm_512.jpg', 'm_leather_orm_512.jpg', 'm_linen_col_512.jpg', 'm_linen_nrm_512.jpg', 'm_linen_orm_512.jpg', 'm_mud_col_1024.jpg', 'm_mud_nrm_1024.jpg', 'm_mud_orm_512.jpg', 'm_rust_col_512.jpg', 'm_rust_nrm_512.jpg', 'm_rust_orm_512.jpg', 'm_soil_col_1024.jpg', 'm_soil_nrm_1024.jpg', 'm_soil_orm_512.jpg', 'm_steel_col_512.jpg', 'm_steel_nrm_512.jpg', 'm_steel_orm_512.jpg', 'm_stone_col_1024.jpg', 'm_stone_col_256.jpg', 'm_stone_col_512.jpg', 'm_stone_nrm_1024.jpg', 'm_stone_nrm_256.jpg', 'm_stone_nrm_512.jpg', 'm_stone_orm_256.jpg', 'm_stone_orm_512.jpg', 'm_straw_col_512.jpg', 'm_straw_nrm_512.jpg', 'm_straw_orm_512.jpg', 'm_wood_col_1024.jpg', 'm_wood_col_512.jpg', 'm_wood_nrm_1024.jpg', 'm_wood_nrm_512.jpg', 'm_wood_orm_512.jpg'];
-  G.BTEX_USERS = ['b_hut', 'b_house', 'b_bhouse', 'b_well', 'b_fire', 'b_kiln', 'b_furnace', 'b_field', 'b_lumber', 'b_n_clay', 'b_n_iron', 'b_tool_axe1', 'b_tool_axe2', 'b_tool_axe3', 'b_tool_pick1', 'b_tool_pick2', 'b_tool_pick3', 'b_bigfield', 'b_claypit', 'b_quarry', 'b_workshop', 'b_shop', 'b_storehouse', 'b_apartment', 'b_powerplant', 'b_school', 'b_watertower', 'b_farm', 'b_mine', 'b_tower', 'b_office', 'b_waterworks', 'b_market', 'b_bigpower', 'b_highschool', 'b_busstop', 'b_depot', 'b_park', 'b_bus', 'b_bike', 'b_stable', 'b_horsestop', 'b_horse_v2', 'b_omnibus'];
+  G.BTEX_USERS = ['b_hut', 'b_house', 'b_bhouse', 'b_well', 'b_fire', 'b_kiln', 'b_furnace', 'b_field', 'b_lumber', 'b_n_clay', 'b_n_iron', 'b_tool_axe1', 'b_tool_axe2', 'b_tool_axe3', 'b_tool_pick1', 'b_tool_pick2', 'b_tool_pick3', 'b_bigfield', 'b_claypit', 'b_quarry', 'b_workshop', 'b_shop', 'b_storehouse', 'b_apartment', 'b_powerplant', 'b_school', 'b_watertower', 'b_farm', 'b_mine', 'b_tower', 'b_office', 'b_waterworks', 'b_market', 'b_bigpower', 'b_highschool', 'b_busstop', 'b_depot', 'b_park', 'b_bus', 'b_bike', 'b_stable', 'b_horsestop', 'b_horse_v2', 'b_omnibus', 'b_skyapt', 'b_skyoffice', 'b_waterplant', 'b_logistics', 'b_gasplant', 'b_university', 'b_parking', 'b_dealer'];
   /* 町の建物（β0.4.0）の写真：コンクリート（集合住宅・発電所・学校）。町の組なので、村になってから読む（BTEX と同じ決まり：BTEX_TOWN_USERS の GLB は、これも決着してから読む） */
   G.BTEX_TOWN = ['m_concrete_col_512.jpg', 'm_concrete_nrm_512.jpg', 'm_concrete_orm_512.jpg'];
-  G.BTEX_TOWN_USERS = ['b_apartment', 'b_powerplant', 'b_school', 'b_watertower', 'b_farm', 'b_mine', 'b_tower', 'b_office', 'b_waterworks', 'b_market', 'b_bigpower', 'b_highschool', 'b_busstop', 'b_depot', 'b_park'];   // 都市の建物（コンクリート）もここ
+  G.BTEX_TOWN_USERS = ['b_apartment', 'b_powerplant', 'b_school', 'b_watertower', 'b_farm', 'b_mine', 'b_tower', 'b_office', 'b_waterworks', 'b_market', 'b_bigpower', 'b_highschool', 'b_busstop', 'b_depot', 'b_park', 'b_skyapt', 'b_waterplant', 'b_logistics', 'b_gasplant', 'b_parking', 'b_dealer'];   // 都市・大都市の建物（コンクリート）もここ
   /* 都市の建物（β0.5.0）の写真：公園の葉（m_leaves_col_512）。都市の組（city: true）なので、段階が町になってから読む。BTEX_CITY_USERS の GLB は、これも決着してから読む */
   G.BTEX_CITY = ['m_leaves_col_512.jpg'];
   G.BTEX_CITY_USERS = ['b_park'];
+  /* 大都市の建物（β0.6.0 区切り 4）の遠く用・最遠が共有する、焼き込み写真 1 枚（m_<種類>_bake.jpg。GLB の外の画像）。大都市の組（metro: true。段階が都市になってから）。
+     低も最遠を読むので、低も読む。BTEX_METRO_USERS の GLB（遠く用・最遠）は、この写真が決着してから読む。写真が読めなければ、その GLB は読めず、コードの形のまま */
+  G.BTEX_METRO = ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].map(k => 'm_' + k + '_bake.jpg');
+  G.BTEX_METRO_USERS = [].concat.apply([], ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].map(k => ['b_' + k + '_far', 'b_' + k + '_xfar']));
   /* 中画質だけ法線を 512 に読みかえる（高は何もしない）。Babylon が外の画像を取りに行く URL にも同じ関数を通す */
   /* 高は法線の 1024 を、質を下げて作り直した _nrm_1024b.jpg に読みかえる（β0.6.0。7 枚で 0.9 MiB 減る。URL に ?v= が付かないので、古い物がブラウザに残らないよう名前を変えた。GLB・BTEX の名前は _nrm_1024.jpg のまま） */
   G.texUrl = (u, tier) => /\/tex\/m_[a-z]+_nrm_1024\.jpg$/.test(u) ? (tier === 'mid' ? u.replace('_nrm_1024.jpg', '_nrm_512.jpg') : tier === 'high' ? u.replace('_nrm_1024.jpg', '_nrm_1024b.jpg') : u) : u;
@@ -151,10 +155,36 @@
     { id: 'b_bus', city: true, required: false, tiers: ['high', 'mid'], models: ['b_bus'] },
     { id: 'b_bus_far', city: true, required: false, tiers: ['high', 'mid'], models: ['b_bus_far'] },
     { id: 'b_bus_xfar', city: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_bus_xfar'] },
-    /* 大都市の組（β0.6.0。metro: true。段階が「都市」になってから裏で読む）：自動車（近く用・遠く用・最遠。写真は無い）。建物の組は区切り 4 */
+    /* 大都市の組（β0.6.0。metro: true。段階が「都市」になってから裏で読む）：自動車（近く用・遠く用・最遠。写真は無い）。建物の組は上（btex_metro のあと） */
     { id: 'b_car', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_car'] },
     { id: 'b_car_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_car_far'] },
     { id: 'b_car_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_car_xfar'] },
+    /* 大都市の建物 8 種（β0.6.0 区切り 4。高層マンション・高層オフィス・浄水センター・物流センター・ガス発電所・大学・立体駐車場・販売店）と、遠く用・最遠の焼き込み写真。metro: true の組は、段階が都市になってから待ち行列に入れる（自動車と同じ）。近く用・遠く用は高・中、最遠は全部（低は最遠だけ） */
+    { id: 'btex_metro', metro: true, required: false, tiers: ['high', 'mid', 'low'], files: () => G.BTEX_METRO.map(f => M + 'tex/' + f) },
+    { id: 'b_skyapt', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_skyapt'] },
+    { id: 'b_skyapt_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_skyapt_far'] },
+    { id: 'b_skyapt_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_skyapt_xfar'] },
+    { id: 'b_skyoffice', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_skyoffice'] },
+    { id: 'b_skyoffice_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_skyoffice_far'] },
+    { id: 'b_skyoffice_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_skyoffice_xfar'] },
+    { id: 'b_waterplant', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_waterplant'] },
+    { id: 'b_waterplant_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_waterplant_far'] },
+    { id: 'b_waterplant_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_waterplant_xfar'] },
+    { id: 'b_logistics', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_logistics'] },
+    { id: 'b_logistics_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_logistics_far'] },
+    { id: 'b_logistics_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_logistics_xfar'] },
+    { id: 'b_gasplant', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_gasplant'] },
+    { id: 'b_gasplant_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_gasplant_far'] },
+    { id: 'b_gasplant_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_gasplant_xfar'] },
+    { id: 'b_university', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_university'] },
+    { id: 'b_university_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_university_far'] },
+    { id: 'b_university_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_university_xfar'] },
+    { id: 'b_parking', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_parking'] },
+    { id: 'b_parking_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_parking_far'] },
+    { id: 'b_parking_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_parking_xfar'] },
+    { id: 'b_dealer', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_dealer'] },
+    { id: 'b_dealer_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_dealer_far'] },
+    { id: 'b_dealer_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_dealer_xfar'] },
     { id: 'b_bike', city: true, required: false, tiers: ['high', 'mid'], models: ['b_bike'] },
     { id: 'b_bike_far', city: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_bike_far'] },
     /* 厩舎・乗合馬車の停留所・馬・乗合馬車（β0.5.1。段階は町。ほかの町の組と同じく村から読む）。厩舎・停留所は近く用・遠く用が高・中、最遠は全部（低は最遠だけ）。
@@ -217,6 +247,15 @@
     busstop: { near: 'b_busstop', far: 'b_busstop_far', xfar: 'b_busstop_xfar', fix: {}, city: true },
     depot: { near: 'b_depot', far: 'b_depot_far', xfar: 'b_depot_xfar', fix: {}, lod: 34, city: true },
     park: { near: 'b_park', far: 'b_park_far', xfar: 'b_park_xfar', fix: {}, lod: 30, city: true },
+    /* 大都市の建物（β0.6.0 区切り 4）。metro: true は、段階が都市になってから GLB を取りに行く（それまでに置かれたらコードの形。届いたら差しかえる）。farMul は高層 2 種（最遠が 60・40 三角形）だけ */
+    skyapt: { near: 'b_skyapt', far: 'b_skyapt_far', xfar: 'b_skyapt_xfar', fix: {}, lod: 48, metro: true, farMul: 2 },
+    skyoffice: { near: 'b_skyoffice', far: 'b_skyoffice_far', xfar: 'b_skyoffice_xfar', fix: {}, lod: 44, metro: true, farMul: 2 },
+    waterplant: { near: 'b_waterplant', far: 'b_waterplant_far', xfar: 'b_waterplant_xfar', fix: {}, lod: 36, metro: true },
+    logistics: { near: 'b_logistics', far: 'b_logistics_far', xfar: 'b_logistics_xfar', fix: {}, lod: 36, metro: true },
+    gasplant: { near: 'b_gasplant', far: 'b_gasplant_far', xfar: 'b_gasplant_xfar', fix: {}, lod: 36, metro: true },
+    university: { near: 'b_university', far: 'b_university_far', xfar: 'b_university_xfar', fix: {}, lod: 40, metro: true },
+    parking: { near: 'b_parking', far: 'b_parking_far', xfar: 'b_parking_xfar', fix: {}, lod: 30, metro: true },
+    dealer: { near: 'b_dealer', far: 'b_dealer_far', xfar: 'b_dealer_xfar', fix: {}, lod: 30, metro: true },
     /* 厩舎・乗合馬車の停留所（β0.5.1。段階は町。町の組と同じく村から読む） */
     stable: { near: 'b_stable', far: 'b_stable_far', xfar: 'b_stable_xfar', fix: {}, town: true },
     horsestop: { near: 'b_horsestop', far: 'b_horsestop_far', xfar: 'b_horsestop_xfar', fix: {}, town: true }
@@ -233,7 +272,7 @@
     omnibus: { near: 'b_omnibus', far: 'b_omnibus_far', xfar: 'b_omnibus_xfar', parts: ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'], marks: ['horseL', 'horseR', 'driver'], town: true, noLow: true }
   };
 
-  const MARKS = ['smoke', 'smoke2', 'flame', 'seat', 'gripL', 'gripR', 'pedalL', 'pedalR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'wheelF', 'wheelR', 'crank', 'bar', 'neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail', 'tack', 'saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR', 'hitch', 'horseL', 'horseR', 'driver', 'eye', 'wheel', 'dash'];
+  const MARKS = ['smoke', 'smoke2', 'flame', 'seat', 'gripL', 'gripR', 'pedalL', 'pedalR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'wheelF', 'wheelR', 'crank', 'bar', 'neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail', 'tack', 'saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR', 'hitch', 'horseL', 'horseR', 'driver', 'eye', 'wheel', 'dash', 'show1', 'show2'];
   const MP = {};   // 名前 → 読んで作り直したメッシュの Promise（A.model）
   const A = G.assets = { reqKeys: {}, done: 0, total: 0, reqDone: 0, reqTotal: 0, failed: [], okMap: {}, started: {}, onProgress: null, onBg: null, tierAsked: {}, conc: 5, idle: 20000, retryWait: [3000, 8000] };
   const P = {};   // path → Promise<boolean>
@@ -244,8 +283,8 @@
   function progress() { if (A.onProgress) A.onProgress(A.reqDone, A.reqTotal); if (A.onBg) A.onBg(A.done, A.total); }
   /* 読みこみの順（小さいほど先）。必須（空・地面）→ 近く用の木・岩 → 建物 → 人 → 道具・低木 */
   const PRIO = { sky: 0, ground: 0, path: 0, farm: 0, stone: 1, cobble: 1, treetex: 2, rocks: 2, wood: 2, trees: 2, btex: 2.6, b_nodes_far: 2.5, nodes_far: 2.5, b_hut_xfar: 2.4, b_house_xfar: 2.4, b_bench_xfar: 2.4, b_bigfield_xfar: 2.4, b_claypit_xfar: 2.4, b_quarry_xfar: 2.4, b_shop_xfar: 2.4, b_storehouse_xfar: 2.4, b_bigfield_far: 2.5, b_claypit_far: 2.5, b_quarry_far: 2.5, b_shop_far: 2.5, b_storehouse_far: 2.5, b_workshop_far: 2.5, b_bench_far: 2.5, b_hut_far: 2.5, b_house_far: 2.5, b_well_far: 2.5, b_fire_far: 2.5, b_kiln_far: 2.5, b_furnace_far: 2.5, b_field_far: 2.5, b_lumber_far: 2.5, b_bhouse_far: 2.5, b_player_far: 3.5, b_person_far: 3.5, b_player: 4, b_person: 4, plants: 5, b_tools: 5, b_nodes: 5 };
-  ['bhouse', 'well', 'field', 'lumber', 'kiln', 'furnace', 'fire', 'workshop', 'apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park', 'bus', 'bike', 'stable', 'horsestop', 'horse_v2', 'omnibus'].forEach(n => { PRIO['b_' + n + '_xfar'] = 2.4; PRIO['b_' + n + '_far'] = 2.5; });   // 最遠・遠く用は近く用より先
-  PRIO.asphalt = 2.3; PRIO.btex_town = 2.6; PRIO.btex_city = 2.6;
+  ['bhouse', 'well', 'field', 'lumber', 'kiln', 'furnace', 'fire', 'workshop', 'apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park', 'bus', 'bike', 'stable', 'horsestop', 'horse_v2', 'omnibus', 'skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].forEach(n => { PRIO['b_' + n + '_xfar'] = 2.4; PRIO['b_' + n + '_far'] = 2.5; });   // 最遠・遠く用は近く用より先
+  PRIO.asphalt = 2.3; PRIO.btex_town = 2.6; PRIO.btex_city = 2.6; PRIO.btex_metro = 2.6;
   A.prioOf = g => (g.id in PRIO ? PRIO[g.id] : g.id.indexOf('b_') === 0 ? 3 : 5);
 
   /* 1 回取りに行く。届いた量を見て、20 秒間ひとつも届かなければ打ち切る（全体の時間では打ち切らない）。結果 true／false */
@@ -406,7 +445,7 @@
     /* 外の画像（共通の写真）を使う GLB は、写真が待ち行列で全部決着（届いた・読めない）してから読む（Babylon の取りに行きは待ち行列を通らないので、先に取ってキャッシュから読ませる）。
        読めない写真があっても、ここでは reject しない：その写真を使う GLB だけ、Babylon が読めずに reject する（使わない GLB は読める） */
     const btexOf = id => filesOf(G.MANIFEST.find(g => g.id === id), G.key).map(f => need(f, 2.6));
-    const tx = G.BTEX_USERS.indexOf(name) >= 0 ? Promise.all(btexOf('btex').concat(G.BTEX_TOWN_USERS.indexOf(name) >= 0 ? btexOf('btex_town') : [], G.BTEX_CITY_USERS.indexOf(name) >= 0 ? btexOf('btex_city') : [])) : Promise.resolve([]);
+    const tx = G.BTEX_USERS.indexOf(name) >= 0 ? Promise.all(btexOf('btex').concat(G.BTEX_TOWN_USERS.indexOf(name) >= 0 ? btexOf('btex_town') : [], G.BTEX_CITY_USERS.indexOf(name) >= 0 ? btexOf('btex_city') : [])) : G.BTEX_METRO_USERS.indexOf(name) >= 0 ? Promise.all(btexOf('btex_metro')) : Promise.resolve([]);
     MP[k] = tx.then(() => need(M + name + '.glb', 5)).then(ok => {
       if (!ok) throw new Error('読めない ' + name);
       if (!loaderOk()) throw new Error('loaders がない');

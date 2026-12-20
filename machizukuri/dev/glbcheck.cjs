@@ -9,7 +9,7 @@ fs.readdirSync(dir).filter(f => f.endsWith('.glb')).sort().forEach(f => {
   const jl = b.readUInt32LE(12), j = JSON.parse(b.slice(20, 20 + jl).toString());
   let tris = 0; (j.meshes || []).forEach(m => m.primitives.forEach(p => { if (p.indices !== undefined) tris += j.accessors[p.indices].count / 3; }));
   const uris = (j.images || []).filter(i => i.uri).map(i => i.uri);
-  const nok = uris.filter(u => { ext.add(u); return u.includes('..') || /^([a-z]+:|\/)/i.test(u) || !fs.existsSync(path.join(dir, u)); });
+  const nok = uris.filter(u => { ext.add(u); return u.includes('..') || /^([a-z]+:|\/)/i.test(u) || !fs.existsSync(path.join(dir, u.replace(/_nrm_1024\.jpg$/, '_nrm_1024b.jpg')))/* 高は _nrm_1024b.jpg に読みかえる（G.texUrl。β0.6.0） */; });
   if (nok.length) { bad += nok.length; console.log('  外の画像が不正', f, nok.join(',')); }
   console.log(f.padEnd(24), magic, String(Math.round(b.length / 1024)).padStart(6) + 'KB', 'tris(メッシュ定義の合計)', tris, uris.length ? '外の画像 ' + uris.length + ' 枚' : '');
 });

@@ -1,14 +1,16 @@
 /* 荒野開拓記（仮） β0.6.0 区切り 2・3 の絵を撮る（大都市の新しい建物・自動車の一人称と三人称・大通りを走る車）。
    使い方：リポジトリ直下で POST に 204 を返すサーバーを 8000 番で動かしてから
-     NODE_PATH=$(npm root -g) node machizukuri/dev/shots-b060.cjs [置き場] [--q low,mid,high] [--dev pc,port,land] [--only 名前,…]
+     NODE_PATH=$(npm root -g) node machizukuri/dev/shots-b060.cjs [置き場] [--q low,mid,high] [--dev pc,port,land] [--only 名前,…] [--prefix glb-]
    街はこのスクリプトの中で建てる（持ち物・段階は書きかえる。ゲームには足さない。MZ.noSave）。
-   名前：bld-<種類>（新しい建物 8 種の寄り）・bld-row（8 種の並び）・sky（高層ビルの並ぶ見下ろし）・car-fp-stop／run／turn（一人称）・car-tp-side／back34（三人称）・car-city（大通りを走る車）・car-hud（ボタン）。 */
+   名前：bld-<種類>（新しい建物 8 種の寄り）・bld-row（8 種の並び）・sky（高層ビルの並ぶ見下ろし）・car-fp-stop／run／turn（一人称）・car-tp-side／back34（三人称）・car-city（大通りを走る車）・car-hud（ボタン）・dealer-show（販売店の展示の車）・gas-steam（ガス発電所の湯気）。
+   --prefix glb- を付けると、ファイル名の頭に付く（区切り 4 の GLB をつないだあとの絵。コードの形のときの絵と並べて見られるように）。
+   建物 8 種の GLB（高・中は近く用・遠く用・最遠、低は最遠）が届くまで待ってから撮る。 */
 const { chromium } = require('playwright');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = (process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : '/tmp/machizukuri-b060').replace(/\/?$/, '/');
 require('fs').mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'http://localhost:8000/machizukuri/';
-const QS = arg('q', 'high,mid').split(','), DEVS = arg('dev', 'pc,port,land').split(','), ONLY = arg('only', '').split(',').filter(Boolean);
+const PREFIX = arg('prefix', ''), QS = arg('q', 'high,mid').split(','), DEVS = arg('dev', 'pc,port,land').split(','), ONLY = arg('only', '').split(',').filter(Boolean);
 const DEV = { pc: { w: 1200, h: 750, touch: false }, port: { w: 390, h: 780, touch: true }, land: { w: 780, h: 390, touch: true } };
 
 /* ページの中：大都市の街を建てる。東西の大通り（gz 20〜22。gx −45 から 3 マスおき 30 枚）、北側に高層マンション・高層オフィス・浄水センター・物流センター・ガス発電所・大学、南側に立体駐車場 2・販売店 */
@@ -35,12 +37,14 @@ const SETUP = {
   'car-city': () => { const G = MZ.gfx; G.bus.apply(); for (let i = 0; i < 600; i++) G.bus.step(0.1); G.bus.draw(); const s = MZ.state.player; s.view = 3; MZ.T.view3 = { back: 28, up: 12 }; s.x = -50; s.z = 43; s.yaw = Math.PI / 2; s.pitch = 0.2; },
   sky: () => { const s = MZ.state.player; s.view = 3; MZ.T.view3 = { back: 70, up: 40 }; s.x = -4; s.z = 31; s.yaw = 0; s.pitch = 0.5; },
   'bld-row': () => { const s = MZ.state.player; s.view = 1; s.x = 0; s.z = 56; s.yaw = Math.PI; s.pitch = 0.18; s.yaw = 0; },
+  'dealer-show': () => { const b = MZ.town.list().find(q => q.t === 'dealer'), c = MZ.town.center(b), s = MZ.state.player; s.view = 1; s.x = c[0] + 0.5; s.z = c[1] - 7.5; s.yaw = 0; s.pitch = 0.08; },
+  'gas-steam': () => { const b = MZ.town.list().find(q => q.t === 'gasplant'), c = MZ.town.center(b), s = MZ.state.player; s.view = 1; s.x = c[0] - 2; s.z = c[1] - 36; s.yaw = 0; s.pitch = -0.42; for (let i = 0; i < 40; i++) MZ.gfx.fire.update(0.5, i * 0.5, s.x, s.z); },
   'car-hud': () => { const s = MZ.state.player; s.view = 1; s.x = -6; s.z = 43; s.yaw = Math.PI / 2; MZ.ui.update(1); },
 };
 /* 新しい建物 8 種の寄り：南の道から北向き（建物の正面は −z＝南側。大通りに面した側）に見る。建物の中心から 28m 手前 */
 const BKEYS = ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'];
 BKEYS.forEach(k => { SETUP['bld-' + k] = `(() => { const b = MZ.town.list().find(q => q.t === '${k}'); const c = MZ.town.center(b), s = MZ.state.player, big = ${k === 'skyapt' || k === 'skyoffice' ? 1 : 0}; const sth = ${k === 'parking' || k === 'dealer' ? 1 : 0}; s.view = 1; s.x = c[0] + 3; s.z = sth ? c[1] - 26 : c[1] + (big ? 62 : 26); s.yaw = sth ? 0 : Math.PI; s.pitch = big ? 0.5 : 0.22; })()`; });
-const ORDER = ['bld-skyapt', 'bld-skyoffice', 'bld-waterplant', 'bld-logistics', 'bld-gasplant', 'bld-university', 'bld-parking', 'bld-dealer', 'sky', 'car-city', 'car-fp-stop', 'car-fp-run', 'car-fp-turn', 'car-tp-side', 'car-tp-back34', 'car-hud'];
+const ORDER = ['bld-skyapt', 'bld-skyoffice', 'bld-waterplant', 'bld-logistics', 'bld-gasplant', 'bld-university', 'bld-parking', 'bld-dealer', 'sky', 'dealer-show', 'gas-steam', 'car-city', 'car-fp-stop', 'car-fp-run', 'car-fp-turn', 'car-tp-side', 'car-tp-back34', 'car-hud'];
 
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -57,8 +61,9 @@ const ORDER = ['bld-skyapt', 'bld-skyoffice', 'bld-waterplant', 'bld-logistics',
     await page.evaluate(BUILD);
     console.log(dev, q, '置けなかった：', JSON.stringify(await page.evaluate(() => window.__fails)));
     await page.evaluate(() => { MZ.gfx.assets.townCheck(); });
-    /* 自動車の GLB（高・中は近く用が届くまで） */
-    await page.waitForFunction(() => { const A = MZ.gfx.assets, v = MZ.gfx.looks.vehicles; return A.done >= A.total && (MZ.gfx.key === 'low' ? !!(v.car && v.car.xfar) : !!(v.car && v.car.near && v.car.far)); }, null, { timeout: 400000 }).catch(() => console.log('  自動車の GLB が届かなかった'));
+    /* 自動車・大都市の建物 8 種の GLB（高・中は近く用・遠く用・最遠、低は最遠が届くまで） */
+    await page.waitForFunction(() => { const A = MZ.gfx.assets, v = MZ.gfx.looks.vehicles, g = MZ.gfx.looks.state.glb, low = MZ.gfx.key === 'low'; return A.done >= A.total && (low ? !!(v.car && v.car.xfar) : !!(v.car && v.car.near && v.car.far)) && ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far && g[k].xfar)); }, null, { timeout: 500000 }).catch(() => console.log('  自動車・大都市の建物の GLB が届かなかった'));
+    await page.evaluate(() => { MZ.gfx.looks.nearTick(1, true); });
     await page.evaluate(() => { if (!window.__camHookC) { window.__camHookC = true; MZ.world.scene.onBeforeRenderObservable.add(() => { const c = window.__camC; if (!c) return; const p = MZ.state.player, cam = MZ.world.camera, h = MZ.player.carHead; const w = MZ.player.carWorld(h, p.x, p.z, c[0], c[2]); cam.position.set(w[0], c[1], w[1]); const t = MZ.player.carWorld(h, p.x, p.z, 0, c[3]); cam.setTarget(new BABYLON.Vector3(t[0], 0.9, t[1])); }); } });
     const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);
     for (const name of ORDER) {
@@ -68,7 +73,8 @@ const ORDER = ['bld-skyapt', 'bld-skyoffice', 'bld-waterplant', 'bld-logistics',
       if (/^car-(fp|tp)/.test(name)) await page.evaluate(() => { MZ.paused = true; });   // 運転の入力で舵・速さがもどらないように止める（絵だけ）
       await page.evaluate(() => { MZ.gfx.nodes.flush(); MZ.gfx.looks.nearTick(1, true); MZ.gfx.fire.smokeTick(MZ.state.player.x, MZ.state.player.z); });
       await frames(q === 'high' ? 3 : 5);
-      const file = OUT + dev + '-' + name + '-' + q + '.png';
+      if (process.env.DBG) console.log('  DBG', JSON.stringify(await page.evaluate(process.env.DBG)));
+      const file = OUT + PREFIX + dev + '-' + name + '-' + q + '.png';
       await page.screenshot({ path: file, timeout: 600000 });
       console.log(file.replace(OUT, ''), JSON.stringify(await page.evaluate(() => ({ tris: MZ.gfx.tris(), q: MZ.gfx.key, riding: MZ.player.riding }))));
     }

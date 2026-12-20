@@ -49,6 +49,7 @@
     if (!d) return;
     if (d.town && !A.townOn()) return;   // 町の建物の GLB は、村になってから取りに行く
     if (d.city && !A.cityOn()) return;   // 都市の建物の GLB は、町になってから取りに行く
+    if (d.metro && !A.metroOn()) return;   // 大都市の建物の GLB は、都市になってから取りに行く（β0.6.0 区切り 4）
     const g = L.glb[key] = L.glb[key] || { near: null, far: null, xfar: null };
     L.pend = L.pend || {};
     const low = L.key === 'low', todo = [];
@@ -67,7 +68,7 @@
   function loadTown() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].town) loadBuild(k); }); loadVehicles(); }   // 馬・乗合馬車（β0.5.1。town: true の乗り物）もここから
   /* 都市の建物・バス・自転車の GLB を読みはじめる（町になったとき。assets.js の cityCheck から） */
   /* 大都市の組（自動車。β0.6.0）を読みはじめる（都市になったとき。assets.js の metroCheck から） */
-  function loadMetro() { loadVehicles(); }
+  function loadMetro() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].metro) loadBuild(k); }); loadVehicles(); }   // 大都市の建物 8 種（β0.6.0 区切り 4）も
   function loadCity() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].city) loadBuild(k); }); loadVehicles(); }
   /* ---------- 乗り物（バス・自転車）：b_bus・b_bike の GLB ---------- */
   /* G.VEHICLE_MODELS の種類ごとに、近く用・遠く用・最遠の GLB を読む（画質：低は最遠か遠く用だけ）。A.model が焼いた頂点の前は −z なので、y まわりに 180° 回して前を +z にそろえる（コードの形と同じ）。
@@ -100,7 +101,7 @@
     });
   }
   /* 乗り物の GLB が届いた（画質を変えて片づけた）ときに、使う側（バス・自転車）へ知らせる */
-  function vehChanged() { VH.ver = (VH.ver || 0) + 1; if (G.bus && G.bus.relook) G.bus.relook(); if (MZ.player && MZ.player.relookBike) MZ.player.relookBike(); }
+  function vehChanged() { VH.ver = (VH.ver || 0) + 1; L.objs.forEach(o => { if (o.key === 'dealer') o.showCars(); }); if (G.bus && G.bus.relook) G.bus.relook(); if (MZ.player && MZ.player.relookBike) MZ.player.relookBike(); }
   /* 乗り物の根（TransformNode）。level（'near'|'far'|'xfar'）が読めていなければ null。
      根の metadata：parts（部品の節。車輪・crank・bar の名前 → TransformNode）、marks（根からの位置 seat・gripL/R・pedalL/R・crank・bar など。Vector3）、len（全長）、width（幅。部品の x の範囲）、wheelR（車輪の半径）、glb（level） */
   function vehicle(key, level) {
@@ -176,14 +177,36 @@
     const drop = a => { a.forEach(i => i.dispose()); a.length = 0; };
     obj.build = function () {
       drop(obj.inst); drop(obj.near); drop(obj.xf); obj.nearOn = false; obj.mode = 'far';
+      obj.dropCars();
       if (MZ.BUILDS[key].road) return;   // 道（土の道・石畳の道。road の欄がある建物）は、どの画質でもメッシュを置かず、地面のマスの表で描く
       look(key).base.forEach((m, i) => obj.inst.push(mk(m, i, '_')));
       L.nacc = 9;   // 近くの建物の係を、次のフレームで回す
+      if (key === 'dealer') obj.showCars();
     };
     /* いまの姿を、near・mode から決めて、有効・無効を直す */
     obj.show = function () {
       const nearV = obj.nearOn, xfarV = !nearV && obj.mode === 'xfar' && obj.xf.length > 0, farV = !nearV && !xfarV && obj.mode !== 'cull';
       obj.inst.forEach(i => i.setEnabled(farV)); obj.xf.forEach(i => i.setEnabled(xfarV)); obj.near.forEach(i => i.setEnabled(nearV));
+      obj.cars.forEach(c => c.setEnabled(nearV || farV));   // 販売店の展示の車は、近く用・遠く用のとき（最遠・見えないでは出さない）
+    };
+    /* 自動車の販売店（GLB のとき）：空ノード show1・show2（展示台の上の地面）に、展示の車（b_car の遠く用か最遠。色は街の車の 5 色から 2 色）を置く。向きは前が建物の正面（−z＝道のほう）。
+       コードの形の販売店は、車を自分で持っている。自動車の GLB が届いたとき（vehChanged）・建物を置き直したとき（build）に作り直す */
+    obj.cars = [];
+    obj.dropCars = function () { obj.cars.forEach(c => c.dispose(false, false)); obj.cars.length = 0; };
+    obj.showCars = function () {
+      obj.dropCars();
+      if (key !== 'dealer' || look(key).src !== 'glb') return;
+      const g = L.glb[key] || {}, mks = (g.far && g.far.marks) || (g.near && g.near.marks) || (g.xfar && g.xfar.marks) || {}, lv = vehicleLevel('car', 'far');
+      if (!lv || !G.makeCar) return;
+      ['show1', 'show2'].forEach((nm, i) => {
+        const m = mks[nm]; if (!m) return;
+        const r = G.makeCar(lv, (G.CAR_COLORS || [])[[1, 3][i]] || '#C9C2A8');
+        B.Matrix.RotationYToRef(ry, _sm); B.Vector3.TransformCoordinatesToRef(m, _sm, _cv);
+        r.position.set(x + _cv.x, m.y, z + _cv.z); r.rotation.y = ry + Math.PI;   // 車の前は +z。建物の正面（−z）へ向ける
+        r.getChildMeshes().forEach(c => { c.isPickable = false; c.receiveShadows = true; });
+        obj.cars.push(r);
+      });
+      obj.show();
     };
     /* 近く用に切りかえる・もどす */
     obj.setNear = function (on) {
@@ -201,7 +224,7 @@
       obj.mode = mode; obj.show();
     };
     obj.dispose = function () {
-      drop(obj.inst); drop(obj.near); drop(obj.xf); obj.nearOn = false;
+      drop(obj.inst); drop(obj.near); drop(obj.xf); obj.nearOn = false; obj.dropCars();
       if (obj.fx) { G.fire.remove(obj.fx); obj.fx = null; }
       if (obj.smoke) { G.fire.removeSmoke(obj.smoke); obj.smoke = null; }
       L.objs.delete(obj);
@@ -263,12 +286,12 @@
   const SMOKE0 = new B.Vector3(-1.48, 5.5, 0.3);   // 左手系（Babylon）に直した GLB の値（glTF の [1.48, 5.5, 0.3] は x が反対向きになる）。GLB が読めたらその空ノードの値を使う。コードの形の煙突も同じ位置
   /* 建物の表の smokeAt：[x, y, z] か、煙突が 2 本なら [[x, y, z], [x, y, z]]。どちらも Vector3 の配列にして持つ */
   const SMK = {}; Object.keys(MZ.BUILDS).forEach(k => { const a = MZ.BUILDS[k].smokeAt; if (a) SMK[k] = (Array.isArray(a[0]) ? a : [a]).map(v => new B.Vector3(v[0], v[1], v[2])); });
-  const _sm = new B.Matrix();
+  const _sm = new B.Matrix(), _cv = new B.Vector3();
   /* which：0 が 1 本めの煙突（GLB の空ノード smoke）、1 が 2 本めの煙突（smoke2）。2 本めが無い建物は false（out は触らない） */
   function smokePos(obj, out, which) {
     which = which || 0;
     const g = L.glb[obj.key] || {}, nm = which ? 'smoke2' : 'smoke';
-    const mk = (g.near && g.near.marks && g.near.marks[nm]) || (g.far && g.far.marks && g.far.marks[nm]) || (SMK[obj.key] && SMK[obj.key][which]) || (which ? null : SMOKE0);
+    const mk = (g.near && g.near.marks && g.near.marks[nm]) || (g.far && g.far.marks && g.far.marks[nm]) || (g.xfar && g.xfar.marks && g.xfar.marks[nm]) || (SMK[obj.key] && SMK[obj.key][which]) || (which ? null : SMOKE0);
     if (!mk) return false;
     B.Matrix.RotationYToRef(obj.ry, _sm);
     B.Vector3.TransformCoordinatesToRef(mk, _sm, out);
@@ -278,7 +301,7 @@
   /* その建物の煙突の数（1 か 2） */
   function smokeCount(obj) {
     const g = L.glb[obj.key] || {};
-    return ((g.near && g.near.marks && g.near.marks.smoke2) || (g.far && g.far.marks && g.far.marks.smoke2) || (SMK[obj.key] && SMK[obj.key].length > 1)) ? 2 : 1;
+    return ((g.near && g.near.marks && g.near.marks.smoke2) || (g.far && g.far.marks && g.far.marks.smoke2) || (g.xfar && g.xfar.marks && g.xfar.marks.smoke2) || (SMK[obj.key] && SMK[obj.key].length > 1)) ? 2 : 1;
   }
   /* 近く用で描いている建物の数（試験・MZ.stats 用） */
   function nearCount() { let n = 0; L.objs.forEach(o => { if (o.nearOn) n++; }); return n; }
