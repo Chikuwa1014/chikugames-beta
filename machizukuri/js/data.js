@@ -182,7 +182,7 @@
     /* β0.5.1：厩舎と乗合馬車の停留所（段階 3＝町）。見た目はコードの形（GLB は手順 2） */
     stable: { name: '厩舎', w: 3, solid: true, cost: { plank: 30, brick: 12, log: 10, grass: 40 }, stage: 3, horse: true, omni: 1, horseStops: 6, note: '建てると馬を 1 頭手に入れる（H キーで乗る。こわしても馬は残る）。乗合馬車が 1 台走り、停留所を 6 こまで数える' },
     /* β0.6.0 区切り 2：大都市の建物 8 種（段階 5＝大都市）。見た目はコードの形（GLB は区切り 4）。staff は歩く姿と表示だけ */
-    skyapt: { name: '高層マンション', w: 8, solid: true, cost: { concrete: 160, steel: 40, glass: 40 }, lot: 'concrete', stage: 5, home: 400, needWide: true, note: '400 人が住める（25 階建て・約 80m）。小屋までつながった大通りに面していないと人が来ない' },
+    skyapt: { name: '高層マンション', w: 8, solid: true, cost: { concrete: 160, steel: 30, glass: 40 }, lot: 'concrete', stage: 5, home: 400, needWide: true, note: '400 人が住める（25 階建て・約 80m）。小屋までつながった大通りに面していないと人が来ない' },
     skyoffice: { name: '高層オフィス', w: 6, solid: true, cost: { concrete: 100, steel: 30, glass: 50 }, lot: 'concrete', stage: 5, shop: 1200, needWide: true, staff: 6, note: '1200 人分の店（下は店、上は事務所。20 階建て・約 70m）。大通りに面していないと数えない' },
     waterplant: { name: '浄水センター', w: 6, solid: true, cost: { concrete: 120, stone: 60, steel: 20 }, lot: 'concrete', stage: 5, water: 3000, staff: 4, note: '3000 人分の水' },
     logistics: { name: '物流センター', w: 6, solid: true, cost: { concrete: 80, steel: 40, plank: 20 }, lot: 'asphalt', stage: 5, food: 3000, needWide: true, staff: 5, note: '3000 人分の食料（トラックの着く大きな倉庫）。大通りに面していないと数えない' },
