@@ -91,6 +91,8 @@
       if (num(d.tools.bike) && d.tools.bike >= 1) s.tools.bike = 1;
       /* 馬（β0.5.1。厩舎を建てると 1 頭）：自転車と同じ。乗っているかは保存しない */
       if (num(d.tools.horse) && d.tools.horse >= 1) s.tools.horse = 1;
+      /* 自動車（β0.6.0。自動車の販売店を建てると 1 台）：馬と同じ。乗っているか・止めた場所は保存しない（つづきからは販売店の前） */
+      if (num(d.tools.car) && d.tools.car >= 1) s.tools.car = 1;
       s.pop = num(d.pop) ? Math.max(0, Math.floor(d.pop)) : 0;
       s.stage = num(d.stage) ? Math.max(0, Math.min(MZ.STAGES.length - 1, Math.floor(d.stage))) : 0;
       s.timers.migrate = num(d.timers.migrate) ? d.timers.migrate : 0;
@@ -166,6 +168,7 @@
   /* 古い街（版 3 以下の保存を直して読んだ）への知らせ：もう都市以上なら都市の banner（版 1〜3 のどれでも。使えるようになった物が全部入っている）。
      そうでなくて版 3 なら何も出さない（β0.4.0 で町・村の知らせはもう出ている。2 回出さない）。版 2 以下（from が無いときも）は、町以上なら町の banner、村なら「鉱山が作れるようになった」。それより前の段階は何も出さない（空） */
   MZ.migrateNote = function (state, from) {
+    if (from >= 4) return '';   // 版 4 の保存（β0.5.x）は、町・都市の知らせはもう出ている（大都市の知らせは metroNote）
     if (state.stage >= T.cityStage) return MZ.STAGES[T.cityStage].banner;
     if (from === 3) return '';
     if (state.stage >= T.townStage) return MZ.STAGES[T.townStage].banner;
@@ -185,6 +188,20 @@
     const has = state.chunks && Object.keys(state.chunks).some(k => state.chunks[k].layers.ground.some(b => b.t === 'stable'));
     if (shown || state.tools.horse >= 1 || has) return '';
     return MZ.BUILDS.stable.name + 'と' + MZ.BUILDS.horsestop.name + 'が建てられるようになった';
+  };
+
+  /* β0.6.0：もう大都市の街（版 4 の保存。β0.5.x で人口 5000 に届いた街）を読んだとき、1 回だけ出す知らせ「高層ビル・自動車などが建てられるようになった」。
+     β0.5.1 の stableNote と同じ形：保存データには何も足さず、別のキー（machizukuri-note-b060）で 1 回だけにする。段階が大都市より前の街は何もせず、キーも書かない
+     （大都市になったときの banner に入っている）。自動車（tools.car）か販売店がもう有る街、古い街への別の知らせ shown を出した街には出さない（印だけ付ける）。
+     「つづきから」のときだけ呼ぶ */
+  MZ.NOTE_B060 = 'machizukuri-note-b060';
+  MZ.metroNote = function (state, shown) {
+    if (!state || state.stage < T.metroStage) return '';
+    if (CG.ls.get(MZ.NOTE_B060, null) !== null) return '';
+    CG.ls.set(MZ.NOTE_B060, '1');
+    const has = state.chunks && Object.keys(state.chunks).some(k => state.chunks[k].layers.ground.some(b => b.t === 'dealer' || b.t === 'skyapt'));
+    if (shown || state.tools.car >= 1 || has) return '';
+    return '高層ビル・自動車などが建てられるようになった';
   };
 
   /* 保存する（新しい版のデータがあるときは上書きしない） */

@@ -4,7 +4,7 @@
 (function () {
   const MZ = window.MZ, B = BABYLON, T = MZ.T, N = T.chunk, C = T.cell;
   const Tn = MZ.town = {
-    meshes: {}, byId: {}, info: { homeSum: 0, water: 0, food: 0, shop: 0, power: 0, school: 0, transit: 0, stops: 0, stopsAll: 0, depotCap: 0, hstops: 0, hstopsAll: 0, hstopCap: 0, hcut: 0, htransit: 0, cap: 0, live: 0, come: 0, unconnected: 0, paved: 0, autoCap: T.autoCap, low: {} },
+    meshes: {}, byId: {}, info: { homeSum: 0, water: 0, food: 0, shop: 0, power: 0, school: 0, transit: 0, stops: 0, stopsAll: 0, depotCap: 0, hstops: 0, hstopsAll: 0, hstopCap: 0, hcut: 0, htransit: 0, tBus: 0, tCar: 0, tHwy: 0, tSub: 0, parks: 0, parksAll: 0, cap: 0, live: 0, come: 0, unconnected: 0, paved: 0, autoCap: T.autoCap, low: {} },
     residents: [], resDirty: true, clock: 0, lastNote: {}, jobsRun: {}, people: []
   };
   MZ.build = { mode: 'none', key: null, r: 0, gx: 0, gz: 0, ok: false, reason: '', target: 0 };
@@ -76,6 +76,7 @@
   const busDirty = d => {
     const bus = MZ.gfx.bus; if (!bus) return;
     if (d.wide || (d.transit && !d.horseStop) || d.depot) bus.rebuild();
+    if (bus.rebuildCar && (d.wide || d.parking || d.car)) bus.rebuildCar();   // 街の車の大通りの表（β0.6.0。大通り・立体駐車場・販売店）
     if ((d.paved && !d.wide) || d.horse || d.horseStop) bus.rebuildOmni();   // 乗合馬車の舗装道路の表（β0.5.1）
   };
 
@@ -116,6 +117,7 @@
     const b = { id: s.nextId++, t: key, x: o.lx, z: o.lz, r: r || 0 };
     ch.layers.ground.push(b); rebuildAll(); addBuilding(b);
     if (d.horse && !(s.tools.horse >= 1)) { s.tools.horse = 1; MZ.ui.notice('馬を手に入れた'); MZ.ui.dirty = true; }   // 厩舎を建てると馬を 1 頭（こわしても残る。2 頭目は無い）
+    if (d.car && !(s.tools.car >= 1)) { s.tools.car = 1; MZ.ui.notice('自動車を手に入れた'); MZ.ui.dirty = true; }   // 自動車の販売店を建てると自動車を 1 台（β0.6.0。こわしても残る。2 台目は無い）
     Tn.recalc(); busDirty(d); MZ.saveNow();
     MZ.ui.notice(d.name + 'を建てた');
     return true;
@@ -152,12 +154,16 @@
     while (q.length) { const c = q.shift(); nb(c).forEach(n => { if (isRd(n) && !conn.has(n)) { conn.add(n); q.push(n); } }); }
     let home = 0, water = 0, food = 0, shopSum = 0, unc = 0, paved = 0, store = 0, powerSum = 0, schoolSum = 0, depotSum = 0;
     const stops = [];   // 小屋までつながった大通りに面したバス停の transit
-    const hstops = []; let hstopSum = 0;   // 小屋までつながった paved の道に面した乗合馬車の停留所（番号の小さい順）。厩舎の horseStops の合計まで数える
+    const hstops = []; let hstopSum = 0;
+    const parks = [];   // 小屋までつながった大通りに面した立体駐車場の parking（β0.6.0）
+    /* 建物 b が、小屋までつながった大通り（wide）に面しているか（needWide の food・parking） */
+    const faceWide = b => { let wd = false; cellsOf(b, ci => nb(ci).forEach(n => { if (conn.has(n) && defAt(n).wide) wd = true; })); return wd; };   // 小屋までつながった paved の道に面した乗合馬車の停留所（番号の小さい順）。厩舎の horseStops の合計まで数える
     conn.forEach(ci => { if (defAt(ci).pave) paved++; });
     list().forEach(b => {
       const d = MZ.BUILDS[b.t];
       if (d.water) water += d.water;
-      if (d.food) food += d.food;
+      if (d.food && (!d.needWide || faceWide(b))) food += d.food;   // 物流センター（needWide）は、大通りに面しているときだけ
+      if (d.parking && faceWide(b)) parks.push(d.parking);
       if (d.power) powerSum += d.power;
       if (d.school) schoolSum += d.school;
       if (d.depot) depotSum += d.depot;
@@ -200,14 +206,19 @@
     /* 交通：T.transitFree ＋ 数えるバス停（車庫 1 つにつき depot こまで）の transit の合計。車庫が無ければバス停は数えない */
     stops.sort((a, c) => c - a);
     const counted = Math.min(stops.length, depotSum);
-    let transit = T.transitFree; for (let i = 0; i < counted; i++) transit += stops[i];
+    let busSum = 0; for (let i = 0; i < counted; i++) busSum += stops[i];
     /* 乗合馬車の停留所：数えるのは厩舎の horseStops の合計まで（番号の小さい順）。町では移住の間かくが（Σ migrateCut・T.migrateCutMax まで）短くなり、交通には Σ transit が足される（効き目は段階で出し分ける） */
     const hcount = Math.min(hstops.length, hstopSum);
     let hcut = 0, htransit = 0; for (let i = 0; i < hcount; i++) { htransit += hstops[i].transit || 0; hcut += hstops[i].migrateCut || 0; }
-    transit += htransit;
+    /* 交通の内わけ（β0.6.0）：何もなくても transitFree ＋ バス停と停留所の合計（busCap まで）＋ 立体駐車場（parkMax こまで）＋ 高速道路（β0.6.1）＋ 地下鉄（β0.6.2）。
+       上限をこえても人は出ていかない（来なくなるだけ） */
+    parks.sort((a, c) => c - a);
+    const parkN = Math.min(parks.length, T.parkMax); let tCar = 0; for (let i = 0; i < parkN; i++) tCar += parks[i];
+    const tBus = Math.min(busSum + htransit, T.busCap), tHwy = 0, tSub = 0;
+    const transit = T.transitFree + tBus + tCar + tHwy + tSub;
     hcut = Math.min(hcut, T.migrateCutMax);
     const cap = Math.min(home, water, food, shop), come = Math.min(cap, power, school, transit), mn = come;
-    Tn.info = { homeSum: home, water, food, shop, power, school, transit, stops: counted, stopsAll: stops.length, depotCap: depotSum, hstops: hcount, hstopsAll: hstops.length, hstopCap: hstopSum, hcut, htransit, cap, live: cap, come, unconnected: unc, paved, autoCap: T.autoCap + store, low: { home: home === mn, water: water === mn, food: food === mn, shop: shop === mn, power: power === mn, school: school === mn, transit: transit === mn }, roads: conn.size };
+    Tn.info = { homeSum: home, water, food, shop, power, school, transit, stops: counted, stopsAll: stops.length, depotCap: depotSum, hstops: hcount, hstopsAll: hstops.length, hstopCap: hstopSum, hcut, htransit, tBus, tCar, tHwy, tSub, parks: parkN, parksAll: parks.length, cap, live: cap, come, unconnected: unc, paved, autoCap: T.autoCap + store, low: { home: home === mn, water: water === mn, food: food === mn, shop: shop === mn, power: power === mn, school: school === mn, transit: transit === mn }, roads: conn.size };
     Tn.resDirty = true; Tn.jobsDirty = true;
     Tn.rescue = true;
     if (!silent && MZ.state.pop > cap) MZ.state.timers.migrate = 0;
@@ -231,6 +242,14 @@
     const ci = MZ.ci(MZ.cellOf(x), MZ.cellOf(z)); if (ci < 0) return false;
     const id = MZ.world.owner[ci], b = id && Tn.byId[id];
     return !!(b && MZ.BUILDS[b.t].road);
+  };
+  /* 世界の座標 (x, z) の足もとの道の種類（自動車の速さ。β0.6.0）：0＝道の外（草地・敷地）、1＝土の道・石畳、2＝舗装道路、3＝大通り（建物の表の road・paved・wide）。つながっていなくてよい */
+  Tn.roadKind = function (x, z) {
+    const ci = MZ.ci(MZ.cellOf(x), MZ.cellOf(z)); if (ci < 0) return 0;
+    const id = MZ.world.owner[ci], b = id && Tn.byId[id];
+    if (!b) return 0;
+    const d = MZ.BUILDS[b.t];
+    return d.wide ? 3 : d.paved ? 2 : d.road ? 1 : 0;
   };
   /* 建物 b が、小屋までつながった wide（大通り）の道に面しているか */
   Tn.facesWide = function (b) {
@@ -384,6 +403,7 @@
   /* 移住の間かく（秒）。町（段階 townStage 以上、cityStage より前）は、数える乗合馬車の停留所ぶん（hcut）短い。都市からは今のまま */
   function migrateEvery() {
     const st = MZ.state.stage;
+    if (st >= T.metroStage) return T.migrateMetro;
     if (st >= T.cityStage) return T.migrateCity;
     if (st >= T.townStage) return T.migrateTown * (1 - Tn.info.hcut);
     return st >= T.villageStage ? T.migrateVillage : T.migrate;
@@ -601,7 +621,7 @@
   Tn.nearWork = function () {
     const p = MZ.state.player; let best = null, bd = Infinity;
     list().forEach(b => {
-      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse) return;
+      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse && !d.parking && !d.car && !d.depot) return;
       const c = center(b), dist = Math.hypot(c[0] - p.x, c[1] - p.z);
       if (dist <= T.near + d.w && dist < bd) { bd = dist; best = b; }
     });

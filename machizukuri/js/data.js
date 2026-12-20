@@ -30,6 +30,25 @@
     cityStage: 4,     // 「都市」の段階の番号（鋼材・ガラス・都市の建物・HUD の交通・移住の間かく。β0.5.0）
     transitFree: 2000, // バス停が無くても来られる人数（交通。数えるバス停の transit をたす）
     migrateCity: 0.6, // 段階が cityStage 以上のときの移住の間かく（秒）
+    metroStage: 5,    // 「大都市」の段階の番号（β0.6.0。大都市の建物・自動車・大都市からの移住の間かく）
+    migrateMetro: 0.25, // 段階が metroStage 以上のときの移住の間かく（秒）。1 万 5 千人がそろうのに、ほかの条件を満たしていても約 1 時間
+    busCap: 6000,     // 交通：バス停・乗合馬車の停留所の合計で数える上限（バスだけでは道が混んで運べない）
+    parkMax: 10,      // 交通：立体駐車場（parking × 数）で数える上限の個数
+    metroGoal: 10000, // β0.6.0 の最後の目標の人口（そのあとは「ここまでが今の版です」。大都市では needGoal もここまで）
+    car: 6,           // 自動車の速さ（m/s）：道の外（草地はゆっくり）。土の道・石畳 carDirt・舗装道路 carRoad・大通り carAve
+    carDirt: 12, carRoad: 16, carAve: 18,
+    carBack: 0.4,     // 下がるときの速さ（その場所の速さに対する割合）
+    carAcc: 8, carBrake: 14, // 加速・減速（m/s²）
+    carSteer: 0.5,    // ハンドルいっぱいのときの前輪の切れ角（ラジアン）。速いほど切れにくい（carSteerV）
+    carSteerV: 9,     // この速さ（m/s）で前輪の切れ角が半分以下になる目安
+    carBase: 2.65,    // ホイールベース（m）
+    carCircle: 0.9,   // 当たりの円の半径（m）。前と後ろの 2 つ（車の中心から ±carCircleZ）
+    carCircleZ: 1.3,
+    carFind: 100,     // これより遠くで「乗る」を押すと、いちばん近い道の上に車を出して乗る（m）
+    carView3: 6.5,    // 車に乗った三人称のカメラの後ろ（m）
+    carCity: 10,      // 街を走る車の速さ（m/s。見た目だけの乗り物）
+    carPerPark: 3,    // 立体駐車場 1 つで走る街の車の台数
+    carWait: 12,      // 前の車やバスで止まったまま待つ秒（これをこえたら通りぬける）
     bike: 12,         // 自転車の速さ（m/s。足もとが舗装道路・大通りのときは bikeRoad）
     bikeRoad: 14,
     horse: 10,        // 馬の速さ（m/s。足もとがどの道でも horseRoad。β0.5.1）
@@ -76,6 +95,7 @@
     axe: ['', 'さびた斧', '石の斧', '鉄の斧'],
     pick: ['', 'さびたつるはし', '石のつるはし', '鉄のつるはし'],
     horse: ['', '馬'],     // 厩舎を建てると 1 頭（tools に horse の欄ができる。厩舎をこわしても残る）。乗る・降りるは MZ.ride（player.js）
+    car: ['', '自動車'],   // 自動車の販売店を建てると 1 台（tools に car の欄ができる。こわしても残る・2 台目は無い）。乗る・降りるは MZ.ride（player.js）
     bike: ['', '自転車']   // 持っているだけ（1 台。tools に bike の欄ができる）。乗る・降りるは MZ.ride（player.js）
   };
 
@@ -118,7 +138,9 @@
      transit：数えるバス停が足す交通の人数、depot：車庫 1 つが数えるバス停の数、buses：車庫 1 つで走るバスの数（描く数は画質の Q.buses まで。見た目だけ）、
      horse：厩舎のしるし（建てると馬を 1 頭持つ）、omni：厩舎 1 つで走る乗合馬車の台数、horseStops：厩舎 1 つが数える停留所の数、
      horseStop：乗合馬車の停留所のしるし（transit とは別。バス停ではない）、migrateCut：数える停留所 1 つで町の移住の間かくが短くなる割合（合計は T.migrateCutMax まで）、transit：（停留所では）都市で交通がふえる人数、
-     craft：工房でつくれる物（MZ.RECIPES の key。1 回ぶんは、そのレシピの cost → give） */
+     craft：工房でつくれる物（MZ.RECIPES の key。1 回ぶんは、そのレシピの cost → give）、
+     β0.6.0 の欄：car（自動車の販売店のしるし。建てると自動車を 1 台持つ）・parking（立体駐車場のしるし。数字は 1 つで足す交通の人数。大通りに面したものだけ T.parkMax こまで数える）・
+     steam（煙が白い湯気）。food・shop・home の needWide は、その欄がまかなう数を「大通りに面しているときだけ」数える */
   MZ.BUILDS = {
     hut:    { name: '小屋',       w: 2, solid: true, fixed: true },
     fire:   { name: 'たき火',     w: 1, solid: true,  cost: { stick: 3, stone: 2 }, note: 'かざり。あたたかい' },
@@ -159,11 +181,21 @@
     park: { name: '公園', w: 3, solid: false, cost: { plank: 6, stone: 12, log: 4 }, stage: 4, park: 0.1, spot: 20, note: '面した家は、住める人数が 1 割（切り捨て）ふえる。道につながっていなくてよい' },
     /* β0.5.1：厩舎と乗合馬車の停留所（段階 3＝町）。見た目はコードの形（GLB は手順 2） */
     stable: { name: '厩舎', w: 3, solid: true, cost: { plank: 30, brick: 12, log: 10, grass: 40 }, stage: 3, horse: true, omni: 1, horseStops: 6, note: '建てると馬を 1 頭手に入れる（H キーで乗る。こわしても馬は残る）。乗合馬車が 1 台走り、停留所を 6 こまで数える' },
+    /* β0.6.0 区切り 2：大都市の建物 8 種（段階 5＝大都市）。見た目はコードの形（GLB は区切り 4）。staff は歩く姿と表示だけ */
+    skyapt: { name: '高層マンション', w: 8, solid: true, cost: { concrete: 160, steel: 40, glass: 40 }, lot: 'concrete', stage: 5, home: 400, needWide: true, note: '400 人が住める（25 階建て・約 80m）。小屋までつながった大通りに面していないと人が来ない' },
+    skyoffice: { name: '高層オフィス', w: 6, solid: true, cost: { concrete: 100, steel: 30, glass: 50 }, lot: 'concrete', stage: 5, shop: 1200, needWide: true, staff: 6, note: '1200 人分の店（下は店、上は事務所。20 階建て・約 70m）。大通りに面していないと数えない' },
+    waterplant: { name: '浄水センター', w: 6, solid: true, cost: { concrete: 120, stone: 60, steel: 20 }, lot: 'concrete', stage: 5, water: 3000, staff: 4, note: '3000 人分の水' },
+    logistics: { name: '物流センター', w: 6, solid: true, cost: { concrete: 80, steel: 40, plank: 20 }, lot: 'asphalt', stage: 5, food: 3000, needWide: true, staff: 5, note: '3000 人分の食料（トラックの着く大きな倉庫）。大通りに面していないと数えない' },
+    gasplant: { name: 'ガス発電所', w: 6, solid: true, cost: { concrete: 100, steel: 60, brick: 20 }, lot: 'concrete', stage: 5, power: 3000, staff: 4, smoke: true, steam: true, smokeAt: [-2.0, 30.5, -2.0], note: '3000 人分の電気。煙突 1 本から白い湯気' },
+    university: { name: '大学', w: 8, solid: true, cost: { concrete: 120, brick: 60, glass: 30, plank: 30 }, lot: 'concrete', stage: 5, school: 3000, staff: 6, note: '3000 人分の学校（校舎・時計台・広場）' },
+    parking: { name: '立体駐車場', w: 4, solid: true, cost: { concrete: 60, steel: 20 }, lot: 'asphalt', stage: 5, parking: 400, needWide: true, note: '大通りに面して置く。交通が 400 人分ふえる（10 こまで数える）。街を走る車がふえる（1 つにつき 3 台）' },
+    dealer: { name: '自動車の販売店', w: 4, solid: true, cost: { concrete: 30, glass: 20, steel: 10 }, lot: 'asphalt', stage: 5, car: true, shop: 300, staff: 2, note: '建てると自動車を 1 台手に入れる（C キーで乗る。こわしても残る）。300 人分の店。大通りに面すると街の車が出る' },
     horsestop: { name: '乗合馬車の停留所', w: 1, solid: true, cost: { plank: 6, brick: 4, ingot: 1 }, stage: 3, horseStop: true, migrateCut: 0.05, transit: 50, note: '舗装道路に面して置く。町では移住が 5% 速くなる（厩舎 1 つにつき 6 こまで。最大 30%）、都市では交通が 50 人分ふえる' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
     'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park',
-    'stable', 'horsestop'];
+    'stable', 'horsestop',
+    'skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'];
 
   /* 自動でたまる材料の上限（どの物も同じ）。倉庫の store をたす。建物を数える街の側（town.js）が MZ.autoCap を作る */
 
@@ -194,6 +226,6 @@
     { name: '村',   pop: 50, banner: '村になった！ 石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑・鉱山が作れる' },
     { name: '町',   pop: 200, banner: '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・厩舎・乗合馬車の停留所・コンクリートが作れる' },
     { name: '都市', pop: 1000, banner: '都市になった！ 大通り・住宅ビル・商業ビル・浄水場・市場・大きな発電所・高校・公園・バス停・バスの車庫・自転車・鋼材・ガラスが作れる' },
-    { name: '大都市', pop: 5000, banner: '大都市になった！' }
+    { name: '大都市', pop: 5000, banner: '大都市になった！ 高層マンション・高層オフィス・浄水センター・物流センター・ガス発電所・大学・立体駐車場・自動車の販売店が作れる' }
   ];
 })();

@@ -62,18 +62,31 @@
     { done: () => has('depot') && has('busstop'), text: () => MZ.BUILDS.depot.name + 'と' + MZ.BUILDS.busstop.name + 'を建てよう（人口 ' + T.transitFree + ' より先は交通が要る。バスが走る）' },
     { done: () => tl('bike') >= 1, text: () => '自転車を作ろう（作業台の近くで「道具」。B キーで乗る）' },
     { done: () => MZ.state.stage >= T.cityStage + 1, text: () => '人口 ' + MZ.STAGES[T.cityStage + 1].pop + ' で' + MZ.STAGES[T.cityStage + 1].name + 'にしよう（家・水・食料・店・電気・学校・交通をふやす）（人口 ' + MZ.state.pop + '／' + MZ.STAGES[T.cityStage + 1].pop + '）' },
+    /* 大都市（段階 T.metroStage）から先（β0.6.0。人口 1 万まで）：高層マンション → 高層オフィス → 設備 4 つ → 立体駐車場 → 販売店と自動車 → 人口 1 万 */
+    { done: () => has('skyapt'), text: () => MZ.BUILDS.skyapt.name + 'を建てよう（大通りに面した所に。' + MZ.BUILDS.skyapt.home + ' 人が住める。材料はコンクリート ' + MZ.BUILDS.skyapt.cost.concrete + '・鋼材 ' + MZ.BUILDS.skyapt.cost.steel + '・ガラス ' + MZ.BUILDS.skyapt.cost.glass + '）' },
+    { done: () => has('skyoffice'), text: () => MZ.BUILDS.skyoffice.name + 'を建てよう（大通りに面した所に。' + MZ.BUILDS.skyoffice.shop + ' 人分の店）' },
+    { done: () => has('waterplant'), text: () => MZ.BUILDS.waterplant.name + 'を建てよう（' + MZ.BUILDS.waterplant.water + ' 人分の水）' },
+    { done: () => has('logistics'), text: () => MZ.BUILDS.logistics.name + 'を建てよう（大通りに面した所に。' + MZ.BUILDS.logistics.food + ' 人分の食料）' },
+    { done: () => has('gasplant'), text: () => MZ.BUILDS.gasplant.name + 'を建てよう（' + MZ.BUILDS.gasplant.power + ' 人分の電気）' },
+    { done: () => has('university'), text: () => MZ.BUILDS.university.name + 'を建てよう（' + MZ.BUILDS.university.school + ' 人分の学校）' },
+    { done: () => has('parking'), text: () => MZ.BUILDS.parking.name + 'を建てよう（大通りに面した所に。交通が ' + MZ.BUILDS.parking.parking + ' 人分ふえる。' + T.parkMax + ' こまで）' },
+    { done: () => has('dealer') || tl('car') >= 1, text: () => MZ.BUILDS.dealer.name + 'を建てて自動車に乗ろう（C キーで乗る・降りる。大通りに面すると街の車も走る）' },
+    { done: () => MZ.state.pop >= T.metroGoal, text: () => '人口 ' + T.metroGoal + ' にしよう（家・水・食料・店・電気・学校・交通をふやす）（人口 ' + MZ.state.pop + '／' + T.metroGoal + '）' },
     { done: () => false, text: () => 'ここまでが今の版です' }
   ];
   /* 町以上で、人口が来られる上限（電気・学校・交通）に当たっているとき（住める上限 live より、そのどれかのほうが小さい）は、その目標を先に出す。
      都市からは大きな発電所・高校・バスの車庫とバス停。足りない物が複数なら、建てた数の少ないほうを先に（同じなら 電気 → 学校 → 交通） */
   const needGoal = () => {
     const I = MZ.town.info, s = MZ.state, Tn = MZ.town;
-    if (s.stage < T.townStage || s.stage >= MZ.STAGES.length - 1 || s.pop < I.come || I.come >= I.live) return null;   // 大都市（最後の段階）では出さない（β0.5.0 区切り 6）
-    const city = s.stage >= T.cityStage;
+    /* 大都市（最後の段階）では、人口が最後の目標（T.metroGoal）に届いたら出さない（β0.5.0 区切り 6 で最後の段階では止めた。β0.6.0 で大都市にも目標が続くので、1 万まで出す） */
+    if (s.stage < T.townStage || s.pop < I.come || I.come >= I.live || (s.stage >= T.metroStage && s.pop >= T.metroGoal)) return null;
+    const city = s.stage >= T.cityStage, metro = s.stage >= T.metroStage;
     const c = [
-      { on: I.power === I.come, n: Tn.count('powerplant') + Tn.count('bigpower'), text: () => MZ.BUILDS[city ? 'bigpower' : 'powerplant'].name + 'を建てよう（電気が足りない。電気 ' + I.power + '）' },
-      { on: I.school === I.come, n: Tn.count('school') + Tn.count('highschool'), text: () => MZ.BUILDS[city ? 'highschool' : 'school'].name + 'を建てよう（学校が足りない。学校 ' + I.school + '）' },
-      { on: city && I.transit === I.come, n: Tn.count('depot') + Tn.count('busstop'), text: () => MZ.BUILDS.depot.name + 'とバス停（大通りに面して）を建てよう（交通が足りない。交通 ' + I.transit + '。バス停は車庫 1 つにつき ' + MZ.BUILDS.depot.depot + ' こまで）' }
+      { on: I.power === I.come, n: Tn.count('powerplant') + Tn.count('bigpower') + Tn.count('gasplant'), text: () => MZ.BUILDS[metro ? 'gasplant' : city ? 'bigpower' : 'powerplant'].name + 'を建てよう（電気が足りない。電気 ' + I.power + '）' },
+      { on: I.school === I.come, n: Tn.count('school') + Tn.count('highschool') + Tn.count('university'), text: () => MZ.BUILDS[metro ? 'university' : city ? 'highschool' : 'school'].name + 'を建てよう（学校が足りない。学校 ' + I.school + '）' },
+      { on: city && I.transit === I.come, n: Tn.count('depot') + Tn.count('busstop') + Tn.count('parking'), text: () => metro
+        ? MZ.BUILDS.parking.name + 'かバス停（大通りに面して）を建てよう（交通が足りない。交通 ' + I.transit + '。バス停・停留所は ' + T.busCap + ' 人分まで、立体駐車場は ' + T.parkMax + ' こまで数える）'
+        : MZ.BUILDS.depot.name + 'とバス停（大通りに面して）を建てよう（交通が足りない。交通 ' + I.transit + '。バス停は車庫 1 つにつき ' + MZ.BUILDS.depot.depot + ' こまで）' }
     ].filter(x => x.on);
     if (!c.length) return null;
     c.sort((x, y) => x.n - y.n);   // 並べ替えは安定（同じ数なら 電気 → 学校 → 交通 の順のまま）
@@ -176,13 +189,14 @@
   /* 仕事場タブ：仕事場（jobs か makes のある建物）と商店を id の順に。工房には、つくる物のボタン。
      ここが返すのは「一覧の形」だけ（建物の並び・ボタン・えらび）。秒数と状態の文は、各行の <span data-ws="建物 id"> に、
      U.render が textContent だけを書きかえる（形が変わったときだけ innerHTML を作り直す＝押している最中のボタン・スクロールの位置を失わない） */
-  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop;
+  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop || d.parking || d.car;
   /* タブの上の 1 行（町以上）：電気 n／m・学校 n／m、都市からは 交通 n／m（n は人口、m は上限。足りないほうは注意の色） */
   function townLine() {
     const s = MZ.state, I = MZ.town.info;
     if (s.stage < T.townStage) return '';
     return horseLine() + '<p class="small townl"><span' + (s.pop > I.power ? ' class="low"' : '') + '>電気 ' + s.pop + '／' + I.power + '</span>・<span' + (s.pop > I.school ? ' class="low"' : '') + '>学校 ' + s.pop + '／' + I.school + '</span>'
-      + (s.stage >= T.cityStage ? '・<span' + (s.pop > I.transit ? ' class="low"' : '') + '>交通 ' + s.pop + '／' + I.transit + '</span>' : '') + '</p>';
+      + (s.stage >= T.cityStage ? '・<span' + (s.pop > I.transit ? ' class="low"' : '') + '>交通 ' + s.pop + '／' + I.transit + '</span>' : '')
+      + (s.stage >= T.metroStage ? '<br><span class="tsplit">交通の内わけ：基本 ' + T.transitFree + '・バス ' + I.tBus + '・車 ' + I.tCar + (I.tHwy ? '・高速 ' + I.tHwy : '') + (I.tSub ? '・地下鉄 ' + I.tSub : '') + '</span>' : '') + '</p>';
   }
   /* 乗合馬車の行（町以上。厩舎か停留所があるときだけ）：乗合馬車 n／m こ（町は移住が x% 速い、都市は交通 +y）。n は数える停留所、m は数えられる上限（厩舎 1 つにつき horseStops） */
   function horseLine() {
@@ -195,12 +209,16 @@
     const d = MZ.BUILDS[b.t], Tn = MZ.town;
     if (d.shop) {
       if (d.needWide) return '店 ' + (Tn.facesWide(b) ? d.shop + ' 人分（大通りに面している）' : '0 人分（大通りに面していない）');
-      return '店 ' + (d.pavedShop && Tn.facesPaved(b) ? d.pavedShop + ' 人分（舗装道路に面している）' : d.shop + ' 人分');
+      return '店 ' + (d.pavedShop && Tn.facesPaved(b) ? d.pavedShop + ' 人分（舗装道路に面している）' : d.shop + ' 人分') + (d.car ? '。自動車 1 台（C キー）' + (Tn.facesWide(b) ? '・街の車が出る' : '') : '');
+    }
+    if (d.parking) {
+      const on = Tn.facesWide(b);
+      return '交通 ' + d.parking + ' 人分' + (on ? (Tn.info.parks < Tn.info.parksAll ? '（' + T.parkMax + ' こをこえて数えない分がある）' : '') : '（大通りに面していないので数えない）') + '。数えるのは ' + Tn.info.parks + ' こ（' + T.parkMax + ' こまで）';
     }
     if (d.power) return '電気 ' + d.power + ' 人分';
     if (d.school) return '学校 ' + d.school + ' 人分';
     if (d.water) return '水 ' + d.water + ' 人分';
-    if (d.food) return '食料 ' + d.food + ' 人分';
+    if (d.food) return '食料 ' + (d.needWide ? (Tn.facesWide(b) ? d.food + ' 人分（大通りに面している）' : '0 人分（大通りに面していない）') : d.food + ' 人分');
     if (d.horse) return '乗合馬車 ' + d.omni + ' 台・停留所 ' + d.horseStops + ' こまで数える（いま ' + Tn.info.hstops + '／' + Tn.info.hstopCap + '）';
     if (d.horseStop) {
       const on = Tn.facesPaved(b), eff = MZ.state.stage >= T.cityStage ? '交通 ' + d.transit + ' 人分' : '移住が ' + Math.round(d.migrateCut * 100) + '% 速くなる';
@@ -296,7 +314,7 @@
     return '<h4>持ち物</h4><ul class="inv">' + MZ.ITEM_ORDER.filter(k => !(MZ.ITEM_STAGE[k] > s.stage && !s.inv[k] && !au[k])).map(k => au[k]
       ? '<li class="auto' + (s.inv[k] >= cap ? ' over' : '') + '"><span>' + MZ.ITEMS[k] + '</span><b>' + s.inv[k] + '／上限 ' + cap + '</b></li>'
       : '<li><span>' + MZ.ITEMS[k] + '</span><b>' + s.inv[k] + '</b></li>').join('') + '</ul>'
-      + '<h4>道具</h4><ul class="inv tl"><li><span>斧</span><b>' + (MZ.TOOLS.axe[s.tools.axe] || '素手') + '</b></li><li><span>つるはし</span><b>' + (MZ.TOOLS.pick[s.tools.pick] || '素手') + '</b></li>' + (s.tools.bike >= 1 ? '<li><span>自転車</span><b>' + (MZ.player.riding === 'bike' ? '乗っている' : '持っている') + '</b></li>' : '') + (s.tools.horse >= 1 ? '<li><span>馬</span><b>' + (MZ.player.riding === 'horse' ? '乗っている' : '持っている') + '</b></li>' : '') + '</ul>'
+      + '<h4>道具</h4><ul class="inv tl"><li><span>斧</span><b>' + (MZ.TOOLS.axe[s.tools.axe] || '素手') + '</b></li><li><span>つるはし</span><b>' + (MZ.TOOLS.pick[s.tools.pick] || '素手') + '</b></li>' + (s.tools.bike >= 1 ? '<li><span>自転車</span><b>' + (MZ.player.riding === 'bike' ? '乗っている' : '持っている') + '</b></li>' : '') + (s.tools.car >= 1 ? '<li><span>自動車</span><b>' + (MZ.player.riding === 'car' ? '乗っている' : '持っている') + '</b></li>' : '') + (s.tools.horse >= 1 ? '<li><span>馬</span><b>' + (MZ.player.riding === 'horse' ? '乗っている' : '持っている') + '</b></li>' : '') + '</ul>'
       + '<h4>街</h4><p class="small">' + MZ.STAGES[s.stage].name + '　人口 ' + s.pop + '／上限 ' + MZ.town.info.come + '</p>';
   }
   U.render = function () {
@@ -358,6 +376,13 @@
       if (bh.classList.contains('show') !== hh) bh.classList.toggle('show', hh);
       const t = MZ.player.riding === 'horse' ? '降りる' : '馬に乗る'; if (bh.textContent !== t) bh.textContent = t;
       if (document.body.classList.contains('hashorse') !== hh) document.body.classList.toggle('hashorse', hh);
+    }
+    /* 自動車のボタン（スマホ）：自動車を持っているときだけ。乗っているときは「降りる」。high な場所（高架の上）で降りられないときは出さない（β0.6.1） */
+    const bc = $('#bCar'), hc = s.tools.car >= 1;
+    if (bc) {
+      if (bc.classList.contains('show') !== hc) bc.classList.toggle('show', hc);
+      const t = MZ.player.riding === 'car' ? '降りる' : '車に乗る'; if (bc.textContent !== t) bc.textContent = t;
+      if (document.body.classList.contains('hascar') !== hc) document.body.classList.toggle('hascar', hc);
     }
     /* 近くの仕事場・商店の 1 行（パネルを開いているとき・建築中は出さない） */
     const wk = $('#wk');

@@ -83,19 +83,20 @@ body.touch #hint{left:max(12px,env(safe-area-inset-left,0px));transform:none;bot
 #landBtn{width:66px;height:66px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(134px + env(safe-area-inset-bottom,0px))}
 #landBtn.show{display:block}
 body.building #landBtn.show{display:none}
+/* 乗り物のボタン（β0.6.0 で自動車を足した）：持っているものを右から bike・horse・car・（土地）の順に 78px ずつ並べる（body の hasbike・hashorse・hascar が --ob・--oh・--oc を 1 にする）。横持ちは下の列（たたくボタンの左）に bike・horse・car、土地は上の列の右 */
+body.hasbike{--ob:1}body.hashorse{--oh:1}body.hascar{--oc:1}
 #bBike{width:66px;height:66px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(134px + env(safe-area-inset-bottom,0px))}
 body.touch #bBike.show{display:block}
 body.building #bBike.show{display:none}
-#bHorse{width:66px;height:66px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(134px + env(safe-area-inset-bottom,0px));font-size:13px;line-height:1.15;padding:0}
+#bHorse{width:66px;height:66px;right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px*var(--ob,0));bottom:calc(134px + env(safe-area-inset-bottom,0px));font-size:13px;line-height:1.15;padding:0}
 body.touch #bHorse.show{display:block}
 body.building #bHorse.show{display:none}
-body.hasbike #bHorse,body.hasbike #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px)}
-body.hashorse #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px)}
-body.hasbike.hashorse #landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 156px)}
-@media (orientation:landscape) and (max-height:480px){#bBike{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px);bottom:calc(26px + env(safe-area-inset-bottom,0px))}body.hasbike #landBtn,body.hashorse #landBtn,body.hasbike.hashorse #landBtn{right:max(16px,env(safe-area-inset-right,0px))}#bHorse{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px);bottom:calc(26px + env(safe-area-inset-bottom,0px))}body.hasbike #bHorse{right:calc(max(16px,env(safe-area-inset-right,0px)) + 190px)}}
-body.touch.hasbike #wk{max-width:calc(100vw - 232px)}
-body.touch.hashorse #wk{max-width:calc(100vw - 232px)}
-body.touch.hasbike.hashorse #wk{max-width:calc(100vw - 310px)}
+#bCar{width:66px;height:66px;right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px*(var(--ob,0) + var(--oh,0)));bottom:calc(134px + env(safe-area-inset-bottom,0px));font-size:13px;line-height:1.15;padding:0}
+body.touch #bCar.show{display:block}
+body.building #bCar.show{display:none}
+#landBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 78px*(var(--ob,0) + var(--oh,0) + var(--oc,0)))}
+@media (orientation:landscape) and (max-height:480px){#bBike{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px);bottom:calc(26px + env(safe-area-inset-bottom,0px))}#landBtn{right:max(16px,env(safe-area-inset-right,0px))}#bHorse{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px + 78px*var(--ob,0));bottom:calc(26px + env(safe-area-inset-bottom,0px))}#bCar{right:calc(max(16px,env(safe-area-inset-right,0px)) + 112px + 78px*(var(--ob,0) + var(--oh,0)));bottom:calc(26px + env(safe-area-inset-bottom,0px))}}
+body.touch #wk{max-width:calc(100vw - 150px - 80px*(var(--ob,0) + var(--oh,0) + var(--oc,0)))}
 body.touch #bHit{display:block}
 body.touch.building #bHit{display:none}
 body.touch.building #bPlace,body.touch.building #bRot,body.touch.building #bCancel{display:block}
@@ -196,6 +197,7 @@ body.panelopen .rb{display:none!important}
 <button class="rb" id="landBtn" aria-label="土地を広げる">土地</button>
 <button class="rb" id="bBike" aria-label="自転車に乗る・降りる">乗る</button>
 <button class="rb" id="bHorse" aria-label="馬に乗る・降りる">馬に乗る</button>
+<button class="rb" id="bCar" aria-label="自動車に乗る・降りる">車に乗る</button>
 
 <section id="panel" hidden>
   <div id="tabs">
@@ -221,8 +223,8 @@ body.panelopen .rb{display:none!important}
   <p class="tmsg" id="tmsg" hidden></p>
   <div id="prep" hidden><div id="prepBar"><i></i></div><span id="prepTxt">準備中 0／0</span></div>
   <p class="how">
-    <span class="pc-only">WASD 歩く・Shift 走る・クリックでマウス固定して見回す・E／左クリック たたく<br>Tab／I 持ち物・V 視点・B 自転車に乗る／降りる（持っているとき）・建てるとき R 回す・E／左クリック 置く・Q やめる</span>
-    <span class="touch-only">左下をなぞって歩く（倒しきると走る）・ほかをなぞって見回す・右下の「たたく」で採集<br>右上の「持ち物」でつくる・建てる、「視点」で一人称／三人称（自転車を持っていると「乗る」ボタン）</span>
+    <span class="pc-only">WASD 歩く・Shift 走る・クリックでマウス固定して見回す・E／左クリック たたく<br>Tab／I 持ち物・V 視点・B 自転車・H 馬・C 自動車に乗る／降りる（持っているとき。自動車は W S 進む・下がる／A D ハンドル）・建てるとき R 回す・E／左クリック 置く・Q やめる</span>
+    <span class="touch-only">左下をなぞって歩く（倒しきると走る）・ほかをなぞって見回す・右下の「たたく」で採集<br>右上の「持ち物」でつくる・建てる、「視点」で一人称／三人称（自転車・馬・自動車を持っていると「乗る」ボタン。自動車は左のスティックの上下で進む・下がる、左右でハンドル）</span>
   </p>
   <div class="ver" id="ver"></div>
 </section>
@@ -277,7 +279,8 @@ body.panelopen .rb{display:none!important}
     if (note) MZ.ui.notice(note, 'warn');
     let shown = false;
     if (old) { const t = MZ.migrateNote(state, from); if (t) { MZ.ui.banner(t); shown = true; } }   // 古い街への知らせ（1 回だけ。次の保存で今の版になる）
-    if (cont) { const t = MZ.stableNote(state, shown); if (t) MZ.ui.banner(t); }   // もう町以上の版 4 の街への知らせ（β0.5.1。別のキーで 1 回だけ）
+    if (cont) { const t = MZ.stableNote(state, shown); if (t) { MZ.ui.banner(t); shown = true; } }   // もう町以上の版 4 の街への知らせ（β0.5.1。別のキーで 1 回だけ）
+    if (cont) { const t = MZ.metroNote(state, shown); if (t) MZ.ui.banner(t); }   // もう大都市の版 4 の街への知らせ（β0.6.0。別のキーで 1 回だけ）
   };
   const G = MZ.gfx;
   const r = MZ.loadSave();
