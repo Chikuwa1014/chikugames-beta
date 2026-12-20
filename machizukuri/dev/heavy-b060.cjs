@@ -1,9 +1,10 @@
 /* 荒野開拓記（仮） β0.6.0 区切り 0：3 つの版（β0.6.0〜β0.6.2）の終わりの重い場面を、仮の物で先に測る（dev フォルダは .assetsignore で公開されない）
    使い方：リポジトリ直下で、POST に 204 を返す http サーバー（port 8000）を動かしてから
      NODE_PATH=$(npm root -g) node machizukuri/dev/heavy-b060.cjs [--only high|mid|low] [--out 結果の json] [--hwyfar 2]
+   区切り 4（2026-12-20）：大都市の建物 8 種は仮の箱をやめて、本物の GLB（高・中は近く用・遠く用・最遠、低は最遠）。高速道路・車（街の車と高速の車）は仮の物のまま（β0.6.1・0.6.2 用）。
    場面（ゲームのコード js/ は変えない。仮の物は dev の中で足す）：
      ・9 区画すべて・今の 370 軒（heavy-b050.cjs の SETUP をそのまま使う。本物の GLB・大通り・バス）
-     ・大都市の建物 85 軒（仮の箱）：高層マンション 8×8＝22・高層オフィス 6×6＝18（合わせて 40）、6×6・8×8 の設備 30（浄水センター 8・物流センター 8・ガス発電所 8・大学 6）、4×4 の立体駐車場 8・販売店 7（15）。
+     ・大都市の建物 85 軒（区切り 4 から本物の GLB。以前は仮の箱）：高層マンション 8×8＝22・高層オフィス 6×6＝18（合わせて 40）、6×6・8×8 の設備 30（浄水センター 8・物流センター 8・ガス発電所 8・大学 6）、4×4 の立体駐車場 8・販売店 7（15）。
        三角形は要件 6 章の表（近く用・遠く用・最遠）。高層 2 種は最遠 120 で、見えなくなる距離は高・中で 2 倍（farMul 2。低は 1）
      ・高速道路 30 部品（仮の箱。まっすぐ 22・大きな曲がり 4・出入口 4）。表の三角形（5,000／400／60、12,000／1,000／150、8,000／700／100）。柱は部品とは別に数える（1 本 24 三角形を最遠まで）。見えなくなる距離は建物と同じ（--hwyfar で倍率）
      ・人口 2 万（歩く姿は今の上限 60 人のまま）・バス・乗合馬車（本物。厩舎 1・停留所 1 を足す）
@@ -20,14 +21,14 @@ const URL = process.env.URL || 'http://localhost:8000/machizukuri/';
 
 /* 仮の物の表（種類 → 軒数・マス・近く用／遠く用／最遠の三角形・高さ m）。要件 6 章の表 */
 const DUMMY = {
-  zz_hrise: { n: 22, w: 8, near: 35000, far: 1200, xfar: 120, h: 80, farMul: 2, name: '高層マンション' },
-  zz_hoffice: { n: 18, w: 6, near: 30000, far: 1000, xfar: 120, h: 70, farMul: 2, name: '高層オフィス' },
-  zz_water: { n: 8, w: 6, near: 25000, far: 1000, xfar: 300, h: 14, name: '浄水センター' },
-  zz_logi: { n: 8, w: 6, near: 25000, far: 1000, xfar: 300, h: 14, name: '物流センター' },
-  zz_gas: { n: 8, w: 6, near: 25000, far: 1000, xfar: 300, h: 20, name: 'ガス発電所' },
-  zz_univ: { n: 6, w: 8, near: 30000, far: 1200, xfar: 300, h: 24, name: '大学' },
-  zz_park: { n: 8, w: 4, near: 15000, far: 600, xfar: 200, h: 14, name: '立体駐車場' },
-  zz_dealer: { n: 7, w: 4, near: 15000, far: 600, xfar: 200, h: 8, name: '自動車の販売店' },
+  zz_hrise: { real: 'skyapt', n: 22, w: 8, near: 35000, far: 1200, xfar: 120, h: 80, farMul: 2, name: '高層マンション' },
+  zz_hoffice: { real: 'skyoffice', n: 18, w: 6, near: 30000, far: 1000, xfar: 120, h: 70, farMul: 2, name: '高層オフィス' },
+  zz_water: { real: 'waterplant', n: 8, w: 6, near: 25000, far: 1000, xfar: 300, h: 14, name: '浄水センター' },
+  zz_logi: { real: 'logistics', n: 8, w: 6, near: 25000, far: 1000, xfar: 300, h: 14, name: '物流センター' },
+  zz_gas: { real: 'gasplant', n: 8, w: 6, near: 25000, far: 1000, xfar: 300, h: 20, name: 'ガス発電所' },
+  zz_univ: { real: 'university', n: 6, w: 8, near: 30000, far: 1200, xfar: 300, h: 24, name: '大学' },
+  zz_park: { real: 'parking', n: 8, w: 4, near: 15000, far: 600, xfar: 200, h: 14, name: '立体駐車場' },
+  zz_dealer: { real: 'dealer', n: 7, w: 4, near: 15000, far: 600, xfar: 200, h: 8, name: '自動車の販売店' },
   zz_hwy: { n: 22, w: 6, near: 5000, far: 400, xfar: 60, h: 6, hwy: true, name: '高速道路（まっすぐ）' },
   zz_curve: { n: 4, w: 18, near: 12000, far: 1000, xfar: 150, h: 6, hwy: true, name: '高速道路（曲がり）' },
   zz_ramp: { n: 4, w: 6, near: 8000, far: 700, xfar: 100, h: 6, hwy: true, name: '出入口' }
@@ -58,6 +59,7 @@ const DUMMY_BUILD = ({ q, DUMMY, PILLAR, HWYFAR, layout }) => {
   const low = q === 'low';
   Object.keys(DUMMY).forEach(k => {
     const d = DUMMY[k], width = d.w * 2, pil = d.hwy ? PILLAR : 0;
+    if (d.real) return;   // 大都市の建物 8 種は本物の GLB（仮の物にしない）
     MZ.BUILDS[k] = MZ.BUILDS[k] || { name: d.name, w: d.w, solid: false, cost: {} };
     G.BUILD_MODELS[k] = { near: k + '_n', far: k + '_f', xfar: k + '_x', fix: {}, lod: d.hwy ? 30 : 36, farMul: d.hwy ? HWYFAR : (d.farMul || 0) };
     L.glb[k] = { near: low ? null : [make(k + '_srcN', d.near, width, d.h)], far: low ? null : [make(k + '_srcF', d.far, width, d.h)], xfar: [make(k + '_srcX', d.xfar + pil, width, d.h)] };
@@ -65,7 +67,7 @@ const DUMMY_BUILD = ({ q, DUMMY, PILLAR, HWYFAR, layout }) => {
   });
   G.looks.state.objs.forEach(o => { if (!/^zz_/.test(o.key)) o.farMul = (G.BUILD_MODELS[o.key] || {}).farMul || 0; });
   /* 置く */
-  layout.forEach(p => { const o = G.put(p.key, p.x, p.z, p.ry || 0, 0); st.objs.push(o); });
+  layout.forEach(p => { const o = G.put(DUMMY[p.key].real || p.key, p.x, p.z, p.ry || 0, 0); st.objs.push(o); });
   /* 車（街の車・高速の車）：近い 2 台だけ近く用 8,000、ほかは遠く用 600。低は最遠 100。全部が主人公の 45m 以内 */
   const nc = { high: [16, 16], mid: [8, 8], low: [3, 4] }[q], tot = nc[0] + nc[1], v = window.VIEWS['高層ビルの固まり'];
   for (let i = 0; i < tot; i++) {
@@ -136,13 +138,13 @@ const MEASURE2 = ({ q, view, vname }) => {
   tick(); G.nodes.flush(); G.grass.layout(s.x, s.z);
   const ms = G.scene.meshes, cat = {}, TOWN = /^(apartment|powerplant|school|watertower|farm|mine)_/, CITY = /^(tower|office)_/, OTH = /^(waterworks|market|bigpower|highschool|depot|park|busstop)_/;
   let nearTris = 0, nearN = 0; L.objs.forEach(o => { if (o.nearOn) { nearN++; nearTris += G.looks.nearTrisOf(o.key); } });
-  const modes = { near: 0, far: 0, xfar: 0, cull: 0 }; L.objs.forEach(o => { if (/^zz_/.test(o.key)) modes[o.nearOn ? 'near' : o.mode]++; });
+  const modes = { near: 0, far: 0, xfar: 0, cull: 0 }; L.objs.forEach(o => { if (/^(zz_|skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)/.test(o.key)) modes[o.nearOn ? 'near' : o.mode]++; });
   for (let i = 0; i < ms.length; i++) {
     const m = ms[i]; if (!m.isEnabled() || !m.isVisible || !m.getTotalIndices || m._masterMesh) continue;
     let lm = m; if (m.sourceMesh && m.sourceMesh.getLODLevels().length) { lm = m.getLOD(G.cam); if (!lm) continue; }
     const nn = lm.getTotalIndices() / 3; if (!nn) continue;
     const t = nn * (m.hasThinInstances ? m.thinInstanceCount : 1), nm = (m.sourceMesh || m).name, im = m.name;
-    const c = /^zzcar/.test(im) ? '車（仮）' : /^zz_(hrise|hoffice)/.test(im) ? '高層ビル（仮）' : /^zz_(hwy|curve|ramp)/.test(im) ? '高速道路（仮）' : /^zz_/.test(im) ? '大都市のほかの建物（仮）' : /^bus_/.test(im) ? 'バス' : /^omni/.test(im) ? '乗合馬車' : /^bike_/.test(im) ? '自転車' : CITY.test(im) ? '住宅・商業ビル' : OTH.test(im) ? '都市のほかの建物' : /^grass/.test(nm) ? '草' : /tree|leaf|wood|stump/i.test(nm) ? '木' : /terrain|mount|fence|out|ground/i.test(nm) ? '地面など' : m.sourceMesh && TOWN.test(m.name) ? '町の建物（6 種）' : m.sourceMesh ? '今の建物' : /person|player|leg|arm|body/.test(nm) ? '人' : 'その他';
+    const c = /^zzcar/.test(im) ? '車（仮）' : /^(skyapt|skyoffice)_/.test(im) ? '高層ビル（GLB）' : /^zz_(hwy|curve|ramp)/.test(im) ? '高速道路（仮）' : /^(waterplant|logistics|gasplant|university|parking|dealer)_/.test(im) ? '大都市のほかの建物（GLB）' : /^zz_/.test(im) ? '大都市のほかの建物（仮）' : /^bus_/.test(im) ? 'バス' : /^omni/.test(im) ? '乗合馬車' : /^bike_/.test(im) ? '自転車' : CITY.test(im) ? '住宅・商業ビル' : OTH.test(im) ? '都市のほかの建物' : /^grass/.test(nm) ? '草' : /tree|leaf|wood|stump/i.test(nm) ? '木' : /terrain|mount|fence|out|ground/i.test(nm) ? '地面など' : m.sourceMesh && TOWN.test(m.name) ? '町の建物（6 種）' : m.sourceMesh ? '今の建物' : /person|player|leg|arm|body/.test(nm) ? '人' : 'その他';
     cat[c] = (cat[c] || 0) + Math.round(t);
   }
   const bs = G.budgetState();
@@ -187,7 +189,7 @@ if (require.main === module) (async () => {
   for (const q of quals) {
     await pg.evaluate(q => MZ.gfx.setQuality(q), q);
     await loaded();
-    await pg.waitForFunction(({ q, K }) => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles, t = ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine', 'stable', 'horsestop'].concat(K); return t.every(k => g[k] && (q === 'low' ? g[k].xfar : g[k].near && g[k].far && g[k].xfar)) && v.bus && v.bike && (q === 'low' ? v.bus.xfar && v.bike.far : v.bus.near && v.bus.far && v.bus.xfar && v.bike.near && v.bike.far); }, { q, K: H5.CITY_KEYS }, { timeout: 300000 });
+    await pg.waitForFunction(({ q, K }) => { const g = MZ.gfx.looks.state.glb, v = MZ.gfx.looks.vehicles, t = ['apartment', 'powerplant', 'school', 'watertower', 'farm', 'mine', 'stable', 'horsestop'].concat(K); return t.every(k => g[k] && (q === 'low' ? g[k].xfar : g[k].near && g[k].far && g[k].xfar)) && v.bus && v.bike && (q === 'low' ? v.bus.xfar && v.bike.far : v.bus.near && v.bus.far && v.bus.xfar && v.bike.near && v.bike.far); }, { q, K: H5.CITY_KEYS.concat(['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer']) }, { timeout: 300000 });
     await pg.evaluate(() => { MZ.gfx.looks.nearTick(1, true); });
     const db = await pg.evaluate(DUMMY_BUILD, { q, DUMMY, PILLAR, HWYFAR, layout: sc.layout });
     console.log('仮の物（' + q + '）', JSON.stringify(db));

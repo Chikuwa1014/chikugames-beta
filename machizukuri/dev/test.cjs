@@ -3068,6 +3068,7 @@ const HELPERS = () => {
         for (let g = 42; g <= 56; g++) { MZ.place('stoneroad', 64, g, 0); MZ.place('road', 66, g, 0); }
         s.player.x = 11; s.player.z = -22; s.player.yaw = 0; s.player.pitch = 0.6; s.player.view = 1;
         MZ.gfx.nodes.flush(); MZ.gfx.grass.layout(11, -22);
+        document.querySelector('#hud').style.visibility = 'hidden';   // 目標の帯（段階で長さが変わる）が測る点にかからないように、HUD は隠して撮る
       });
       await frames(a.pg, q === 'high' ? 3 : 5);
       const buf = await a.pg.screenshot({ path: OUT + 'cobble-' + q + '.png', timeout: 600000 });
@@ -3726,6 +3727,92 @@ const HELPERS = () => {
     const r = await ev(a.pg, () => { const v = MZ.gfx.looks.vehicles.car; return { near: !!(v && v.near), far: !!(v && v.far), xfar: !!(v && v.xfar), lvl: MZ.gfx.looks.vehicleLevel('car', 'near') }; });
     ok('低は自動車の近く用・遠く用を読まない（最遠だけ）', !r.near && !r.far, JSON.stringify(r));
     ok('低で都市にしてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
+  /* β0.6.0 区切り 4：大都市の建物 8 種の GLB。組（metro: true）は段階が「都市」になってから読む（都市の前には 1 本も取りに行かない）。読んだ後は近く用・遠く用・最遠が出る。
+     外形・足もと・三角形・空ノード（smoke・show1/2）・販売店の展示の車・ガス発電所の湯気。低は最遠（と焼き込み写真）だけ。写真が読めない建物はコードの形 */
+  const METRO = ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'];
+  {
+    const reqs = [], MET = /b_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)(_far|_xfar)?\.glb|m_[a-z]+_bake\.jpg/;
+    const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await begin2(a.pg); await loaded(a.pg); await settle(a.pg, 2);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.townStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForTimeout(4000); await loaded(a.pg);
+    const pre = await ev(a.pg, () => ({ stage: MZ.state.stage, asked: MZ.gfx.assets.metroAsked, on: MZ.gfx.assets.metroOn(), groups: MZ.gfx.assets.groupsFor('mid').filter(g => g.metro).length, glb: ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].filter(k => MZ.gfx.looks.state.glb[k] && MZ.gfx.looks.state.glb[k].near).length }));
+    const n0 = reqs.filter(u => MET.test(u)).length;
+    ok('大都市の組（建物）：段階が町（3）のあいだは、大都市の建物・焼き込み写真を 1 本も取りに行かない（待ち行列にも入っていない）', n0 === 0 && pre.stage === 3 && !pre.asked && !pre.on && pre.groups === 0 && pre.glb === 0, JSON.stringify([n0, pre]));
+    await ev(a.pg, () => { MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].every(k => g[k] && g[k].near && g[k].far && g[k].xfar); }, null, { timeout: 400000 });
+    await loaded(a.pg);
+    const r = await ev(a.pg, () => {
+      const L = MZ.gfx.looks, o = {};
+      ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].forEach(k => {
+        const half = MZ.BUILDS[k].w * MZ.T.cell / 2, g = L.state.glb[k];
+        const bb = ms => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; ms.forEach(m => { m.refreshBoundingInfo(); const b = m.getBoundingInfo().boundingBox; x0 = Math.min(x0, b.minimum.x); x1 = Math.max(x1, b.maximum.x); z0 = Math.min(z0, b.minimum.z); z1 = Math.max(z1, b.maximum.z); y0 = Math.min(y0, b.minimum.y); y1 = Math.max(y1, b.maximum.y); }); return { x: [x0, x1], z: [z0, z1], y0, y1 }; };
+        const fit = b => b.x[0] >= -half && b.x[1] <= half && b.z[0] >= -half && b.z[1] <= half && Math.abs(b.y0) < 0.03;   // 敷地（マスの中）から出ない・足もとが y=0
+        const nb = bb(g.near), fb = bb(g.far), xb = bb(g.xfar), tr = ms => Math.round(ms.reduce((t, m) => t + m.getTotalIndices() / 3, 0));
+        const mk = ms => Object.keys(ms.marks || {}).sort().join();
+        o[k] = { fit: [fit(nb), fit(fb), fit(xb)], h: [nb.y1, fb.y1, xb.y1].map(v => +v.toFixed(1)), tris: [tr(g.near), tr(g.far), tr(g.xfar)], marks: [mk(g.near), mk(g.far), mk(g.xfar)], src: L.state.glb[k] && MZ.gfx.look(k).src };
+      });
+      return o;
+    });
+    const LIM = { skyapt: [35000, 1200, 120], skyoffice: [30000, 1000, 120], waterplant: [25000, 1000, 300], logistics: [25000, 1000, 300], gasplant: [25000, 1000, 300], university: [30000, 1200, 300], parking: [15000, 600, 200], dealer: [15000, 600, 200] };
+    ok('大都市の建物の GLB（中）：8 種とも近く用・遠く用・最遠が届き、敷地から出ない・足もとが y=0。三角形は 近く用 > 遠く用 > 最遠 で、要件の上限以下', METRO.every(k => r[k].fit.every(Boolean) && r[k].tris[0] > r[k].tris[1] && r[k].tris[1] > r[k].tris[2] && r[k].tris.every((t, i) => t <= LIM[k][i]) && r[k].src === 'glb'), JSON.stringify(Object.fromEntries(METRO.map(k => [k, [r[k].fit, r[k].tris, r[k].src]]))));
+    ok('大都市の建物の GLB：高さ（高層マンション 79m 前後・高層オフィス 71m 前後・ガス発電所の煙突 24m 前後）', r.skyapt.h[0] > 78 && r.skyapt.h[0] < 83 && r.skyoffice.h[0] > 70 && r.skyoffice.h[0] < 76 && r.gasplant.h[0] > 23 && r.gasplant.h[0] < 25, JSON.stringify([r.skyapt.h, r.skyoffice.h, r.gasplant.h]));
+    ok('空ノード：ガス発電所の smoke（近く用・遠く用・最遠）・販売店の show1・show2', r.gasplant.marks.every(m => /smoke/.test(m)) && r.dealer.marks.every(m => /show1,show2/.test(m)), JSON.stringify([r.gasplant.marks, r.dealer.marks]));
+    const post = reqs.filter(u => MET.test(u));
+    ok('大都市の組：都市になってから届く（8 種の近く用・遠く用・最遠と焼き込み写真 8 枚。近く用の写真は今まであるものの使い回し）', METRO.every(k => ['b_' + k + '.glb', 'b_' + k + '_far.glb', 'b_' + k + '_xfar.glb', 'm_' + k + '_bake.jpg'].every(n => post.some(u => u.indexOf(n) >= 0))), post.length + ' 本');
+    /* 販売店の展示の車・ガス発電所の湯気 */
+    const d = await ev(a.pg, () => {
+      const s = MZ.state, o = {}, Tn = MZ.town, L = MZ.gfx.looks;
+      s.stage = 5; s.pop = 6000; Object.keys(s.inv).forEach(k => { s.inv[k] = 99999; });
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 40 && nd.gx <= 90 && nd.gz >= 40 && nd.gz <= 90) MZ.world.take(nd.idx, -1); });
+      o.placed = [MZ.place('dealer', 70, 50, 0), MZ.place('gasplant', 76, 70, 0)];
+      const ob = k => [...L.state.objs].find(q => q.key === k);
+      const dl = ob('dealer'), gs = ob('gasplant');
+      L.nearTick(1, true);
+      const mk = L.state.glb.dealer.far.marks, rot = (m, ry) => ({ x: m.x * Math.cos(ry) + m.z * Math.sin(ry), z: -m.x * Math.sin(ry) + m.z * Math.cos(ry) });
+      o.cars = dl ? dl.cars.length : -1;
+      o.carPos = dl ? dl.cars.map((c, i) => { const m = mk['show' + (i + 1)], q = rot(m, dl.ry); return [+Math.hypot(c.position.x - (dl.x + q.x), c.position.z - (dl.z + q.z)).toFixed(3), +Math.abs(c.position.y - m.y).toFixed(3), +(((c.rotation.y - dl.ry) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)).toFixed(3), c.isEnabled()]; }) : null;
+      o.colors = dl ? dl.cars.map(c => { const m = c.getChildMeshes().find(x => x.material && /paint/i.test(x.material.name)); return m && m.material.albedoColor ? m.material.albedoColor.toHexString() : ''; }) : null;
+      const out = new BABYLON.Vector3(); L.smokePos(gs, out, 0);
+      o.smoke = [+(out.x - gs.x).toFixed(2), +out.y.toFixed(2), +(out.z - gs.z).toFixed(2)];
+      o.steam = !!MZ.BUILDS.gasplant.steam && !!gs.smoke;
+      /* 近くに行ってから見えなく（最遠）なる：展示の車は消える */
+      s.player.x = dl.x; s.player.z = dl.z - 20; L.nearTick(1, true); o.carsNear = dl.cars.every(c => c.isEnabled());
+      s.player.x = dl.x; s.player.z = dl.z - 80; L.nearTick(1, true); o.mode = dl.mode; o.carsXfar = dl.cars.every(c => !c.isEnabled());
+      s.player.x = dl.x; s.player.z = dl.z - 20; L.nearTick(1, true);
+      return o;
+    });
+    ok('販売店（GLB）：展示台（show1・show2）の上に展示の車が 2 台（位置は空ノードのまま・向きは建物の正面へ・色は 2 色）。最遠・見えないときは出ない', d.placed.every(Boolean) && d.cars === 2 && d.carPos.every(p => p[0] < 0.02 && p[1] < 0.02 && Math.abs(p[2] - Math.PI) < 0.01 && p[3]) && d.colors.length === 2 && d.colors[0] !== d.colors[1] && d.carsNear && d.mode === 'xfar' && d.carsXfar, JSON.stringify(d));
+    ok('ガス発電所（GLB）：湯気の出る位置は GLB の空ノード smoke（建物の中心から 3〜4m・高さ 24.3m）・白い湯気（steam）', Math.abs(d.smoke[1] - 24.3) < 0.2 && Math.hypot(d.smoke[0], d.smoke[2]) > 2 && Math.hypot(d.smoke[0], d.smoke[2]) < 5 && d.steam, JSON.stringify([d.smoke, d.steam]));
+    ok('大都市の建物の GLB（中）を調べてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* 低：最遠（と焼き込み写真）だけ読む。近く用・遠く用は読まない */
+  {
+    const reqs = [], MET = /b_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)(_far|_xfar)?\.glb|m_[a-z]+_bake\.jpg/;
+    const a = await open2({ pref: 'low', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].every(k => g[k] && g[k].xfar); }, null, { timeout: 240000 });
+    await loaded(a.pg);
+    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].map(k => [!!g[k].near, !!g[k].far, !!g[k].xfar, MZ.gfx.look(k).src]); });
+    const post = reqs.filter(u => MET.test(u));
+    ok('大都市の建物（低）：最遠だけ読み、近く用・遠く用は読まない。焼き込み写真 8 枚は読む', r.every(x => !x[0] && !x[1] && x[2] && x[3] === 'glb') && post.every(u => /_xfar\.glb|_bake\.jpg/.test(u)) && new Set(post.filter(u => /_bake\.jpg/.test(u)).map(u => u.split('?')[0])).size === 8, JSON.stringify([r, post.length]));
+    ok('低で大都市の建物を読んでエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* 焼き込み写真が読めない建物は、コードの形のまま（ほかの建物は GLB） */
+  {
+    const a = await open2({ pref: 'low', route: c => c.route('**/m_skyapt_bake.jpg', r => r.abort()) });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['waterplant', 'university', 'parking'].every(k => g[k] && g[k].xfar); }, null, { timeout: 240000 });
+    await a.pg.waitForTimeout(25000);
+    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; MZ.state.stage = 5; return { sky: !!(g.skyapt && g.skyapt.xfar), src: ['skyapt', 'waterplant', 'parking'].map(k => MZ.gfx.look(k).src) }; });
+    ok('焼き込み写真が読めない建物（高層マンション）はコードの形のまま。ほかの建物（浄水センター・立体駐車場）は GLB', !r.sky && r.src.join() === 'code,glb,glb', JSON.stringify(r));
     await a.c.close();
   }
 
