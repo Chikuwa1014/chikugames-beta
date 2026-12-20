@@ -57,7 +57,7 @@
       const pk = key + ':' + slot;
       if (g[slot] || !name || L.pend[pk]) return;
       L.pend[pk] = true;
-      todo.push(A.model(name).then(m => { if (!d.hwy) fixFoot(m, key, d.fix);   // 高速道路の部品は、上の面が y=6（足もとが y=0 ではない）ので足もとは調べない
+      todo.push(A.model(name).then(m => { if (!d.hwy) fixFoot(m, key, d.fix); else if (d.fix && d.fix.yaw) m.forEach(x => { x.bakeTransformIntoVertices(B.Matrix.RotationY(d.fix.yaw)); x.refreshBoundingInfo(); });   // 高速道路の部品は、上の面が y=6（足もとが y=0 ではない）ので足もとは調べない
          if (caster) m.forEach(x => { if (G.post) G.post.addCaster(x); }); g[slot] = m; if (after) after(); }).then(repose, () => { /* コードの形のまま。画質を変えたとき、読み直せるように印をもどす */ L.pend[pk] = false; }));
     };
     const sep = !!(d.xfar && d.xfar !== d.far);   // 最遠のファイルが遠く用と別にあるか（無ければ遠く用を最遠にも使う）

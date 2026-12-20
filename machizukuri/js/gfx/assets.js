@@ -277,7 +277,7 @@
     /* 高速道路の部品（β0.6.1 区切り 4）。GLB の座標は上の面が y=6（足もとではない）なので、足もとの調べ（fixFoot）はしない（hwy: true）。曲がりの向きは GLB とゲームの口が同じ（fix は回さない）。
        hwypier2（坂の柱）は同じ GLB を、げたの下（面 4.0m − 1.6m ＝ 2.4m）÷ 4.4m 倍に縮めて置く（yk） */
     hwy: { near: 'b_hwy', far: 'b_hwy_far', xfar: 'b_hwy_xfar', fix: {}, lod: 30, metro: true, hwy: true },
-    hwycurve: { near: 'b_hwycurve', far: 'b_hwycurve_far', xfar: 'b_hwycurve_xfar', fix: {}, lod: 40, metro: true, hwy: true },
+    hwycurve: { near: 'b_hwycurve', far: 'b_hwycurve_far', xfar: 'b_hwycurve_xfar', fix: { yaw: Math.PI / 2 }, lod: 40, metro: true, hwy: true },
     hwyramp: { near: 'b_hwyramp', far: 'b_hwyramp_far', xfar: 'b_hwyramp_xfar', fix: {}, lod: 36, metro: true, hwy: true },
     hwypier: { near: 'b_hwypier', far: 'b_hwypier_far', xfar: 'b_hwypier_far', fix: {}, lod: 24, metro: true, hwy: true },
     hwypier2: { near: 'b_hwypier', far: 'b_hwypier_far', xfar: 'b_hwypier_far', fix: {}, lod: 24, metro: true, hwy: true, yk: 2.4 / 4.4 },
