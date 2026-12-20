@@ -57,7 +57,8 @@
       const pk = key + ':' + slot;
       if (g[slot] || !name || L.pend[pk]) return;
       L.pend[pk] = true;
-      todo.push(A.model(name).then(m => { fixFoot(m, key, d.fix); if (caster) m.forEach(x => { if (G.post) G.post.addCaster(x); }); g[slot] = m; if (after) after(); }).then(repose, () => { /* コードの形のまま。画質を変えたとき、読み直せるように印をもどす */ L.pend[pk] = false; }));
+      todo.push(A.model(name).then(m => { if (!d.hwy) fixFoot(m, key, d.fix);   // 高速道路の部品は、上の面が y=6（足もとが y=0 ではない）ので足もとは調べない
+         if (caster) m.forEach(x => { if (G.post) G.post.addCaster(x); }); g[slot] = m; if (after) after(); }).then(repose, () => { /* コードの形のまま。画質を変えたとき、読み直せるように印をもどす */ L.pend[pk] = false; }));
     };
     const sep = !!(d.xfar && d.xfar !== d.far);   // 最遠のファイルが遠く用と別にあるか（無ければ遠く用を最遠にも使う）
     if (!low) one('near', d.near, true, () => { if (L.key === 'low') releaseNear(); });
@@ -161,6 +162,7 @@
      Babylon の LOD（addLODLevel）は使わない：インスタンスの LOD の先のメッシュが描かれなかったため（試験で確かめた）。切りかえは各インスタンスの有効・無効と、近く用・最遠のインスタンスを作る・片づけるで行う。 */
   /* 高速道路の部品と柱（β0.6.1）：見えなくなる距離は 2 倍（高・中。低は 1）、コードの形は影を落とす（高架の下が暗くなる） */
   const hwyKey = k => !!(MZ.BUILDS[k] && MZ.BUILDS[k].over) || k === 'hwypier' || k === 'hwypier2';
+  const isGlbMesh = (key, m) => { const g = L.glb[key]; return !!g && ['near', 'far', 'xfar'].some(k => g[k] && g[k].indexOf(m) >= 0); };
   function put(key, x, z, ry, bid) {
     const obj = { key, x, z, ry, bid, inst: [], near: [], xf: [], mode: 'far', nearOn: false, fx: null, smoke: null, farMul: (G.BUILD_MODELS[key] || {}).farMul || (hwyKey(key) ? 2 : 0) };
     const mk = (m, i, tag) => {
@@ -172,6 +174,8 @@
       if (q && Math.abs(q.w) < 0.9999) inst.rotationQuaternion = B.Quaternion.RotationAxis(B.Axis.Y, ry).multiply(q);
       else { inst.rotationQuaternion = null; inst.rotation.set(0, ry, 0); }
       inst.position.set(x, 0, z);
+      const yk = (G.BUILD_MODELS[key] || {}).yk;   // 坂の柱：GLB の柱を縮めて置く（コードの形の柱は別の形なので縮めない）
+      if (yk && isGlbMesh(key, m)) inst.scaling.y = yk;
       inst.isPickable = false;
       inst.freezeWorldMatrix();   // 動かない物なので、行列を固定する
       return inst;
@@ -238,7 +242,7 @@
     return obj;
   }
   /* 画質・読み込みが変わったとき、置いた物を置き直す（ゲームの状態は触らない） */
-  function repose() { L.objs.forEach(o => o.build()); }
+  function repose() { L.objs.forEach(o => o.build()); if (G.ground && G.ground.hwyExtLook) G.ground.hwyExtLook(); }   // 柵の外へのびる高架（ground.js）の GLB も、届いたら差しかえる
 
   /* 近くの建物の係：0.5 秒に 1 回、(1) 主人公からの距離で 遠く用／最遠／見えない を決め（境は 3m の余裕をもたせる）、(2) 近く用の距離以内の建物を近い順に並べ、上位 nearMax 軒だけに近く用を置く（遠く用は隠す）。
      はずれた建物は近く用を片づけて遠く用にもどす。近く用を置くのは 1 回に 2 軒まで（ちらつき・かたまりを防ぐ）。上位 nearMax 軒、かつ近く用の三角形の合計が Q.nearTris 以下（β0.4.0）。force が true なら、数をかぎらず今すぐ（試験用） */
@@ -591,6 +595,7 @@
   }
 
   G.look = look; G.put = put; G.preview = preview; G.setPreviewOk = setPreviewOk; G.repose = repose;
+  G.glbSlot = (key, slot) => { const a = L.glb[key] && L.glb[key][slot]; return a && a.length ? a : null; };   // 読めている GLB（近く用 near・遠く用 far・最遠 xfar）のメッシュ。無ければ null（ground.js の柵の外の高架が使う）
   G.looks = { apply, loadTown, loadCity, loadMetro, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, fpArms, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

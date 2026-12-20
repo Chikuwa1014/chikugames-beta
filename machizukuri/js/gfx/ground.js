@@ -433,6 +433,26 @@
     h = Math.max(h, 0) * f;
     return h * (1 - smooth(250, 300, r) * 0.6);
   }
+  /* 柵の外へのびる高架の帯（β0.6.1 区切り 4）：のびる高架（口ごと。幅 30m・長さ T.hwyOut）の下だけ、起伏の高さを上の面の 2m 下（T.hwyY − 2）までにおさえ、帯の外 10m へなめらかにつなぐ（高架が起伏の中に入って見えない）。
+     口がなければ hOut と同じ（HW_EDGES は、このあとで作る） */
+  function bandW(x, z, pad) {
+    let w = 0;
+    for (let i = 0; i < HW_EDGES.length; i++) {
+      const e = HW_EDGES[i], rx = x - e.x, rz = z - e.z, s = rx * e.dx + rz * e.dz, l = Math.abs(rx * e.dz - rz * e.dx), len = T.hwyOut;
+      if (s < -12 || s > len + 40 + pad) continue;
+      const k = (1 - smooth(15 + pad, 25 + pad, l)) * (s > len ? 1 - smooth(len, len + 40, s) : 1);
+      if (k > w) w = k;
+    }
+    return w;
+  }
+  function hBand(x, z) {
+    const h = hOut(x, z);
+    if (!HW_EDGES.length || h <= 0) return h;
+    const w = bandW(x, z, 0), cap = T.hwyY - 2;
+    return h > cap ? h + (cap - h) * w : h;
+  }
+  /* 高架の帯（幅 30m + 左右 10m）の中か（木・岩を置かない） */
+  const inBand = (x, z) => HW_EDGES.length > 0 && bandW(x, z, 6) > 0.02;
   /* 1 本の軸の座標の列（a0〜a1 は rect の範囲）：内側は一定の間かく、外側は rect から 210m まで、だんだん広げる */
   function axis(a0, a1, inStep, grow, first) {
     const lo = a0 - 6, hi = a1 + 6, ext = 204, out = [];
@@ -447,7 +467,7 @@
     const xs = axis(R.x0, R.x1, inStep, grow, first), zs = axis(R.z0, R.z1, inStep, grow, first), nx = xs.length, nz = zs.length, g = new Geo();
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const x = xs[i], z = zs[j];
-      g.p.push(x, hOut(x, z), z); g.n.push(0, 1, 0); g.uv.push(x / 5, z / 5);
+      g.p.push(x, hBand(x, z), z); g.n.push(0, 1, 0); g.uv.push(x / 5, z / 5);
     }
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
       const a = j * nx + i; g.q(a, a + 1, a + nx + 1, a + nx);
@@ -538,7 +558,7 @@
       m.name = 'out_' + key + (tag || '');
       const put = (x, z) => {
         const sc = sMin + r() * (sMax - sMin);
-        buf.push(...B.Matrix.Compose(new B.Vector3(sc, sc * (0.9 + r() * 0.3), sc), B.Quaternion.RotationAxis(B.Axis.Y, r() * 6.2832), new B.Vector3(x, hOut(x, z) + yOff, z)).m);
+        buf.push(...B.Matrix.Compose(new B.Vector3(sc, sc * (0.9 + r() * 0.3), sc), B.Quaternion.RotationAxis(B.Axis.Y, r() * 6.2832), new B.Vector3(x, hBand(x, z) + yOff, z)).m);
       };
       /* まとまりをつくる（ところどころ濃く、ところどころ空く）。乱数を 1 回使う（今までと同じ） */
       const clump = (x, z) => fbm(x * 0.012 + 70, z * 0.012, 95, 3) < 0.42 + r() * 0.2;
@@ -549,6 +569,7 @@
           const c = Math.max(Math.abs(x), Math.abs(z));
           if (c < HALF + 8) continue;
           if (clump(x, z)) continue;
+          if (inBand(x, z)) continue;   // 柵の外へのびる高架の下には置かない
           put(x, z); got++;
         }
       } else {
@@ -557,6 +578,7 @@
           const x = R.x0 - hi + r() * (R.x1 - R.x0 + 2 * hi), z = R.z0 - hi + r() * (R.z1 - R.z0 + 2 * hi), c = outDist(x, z);
           if (c < lo || c > hi || c < 8) continue;
           if (clump(x, z)) continue;
+          if (inBand(x, z)) continue;
           put(x, z); got++;
         }
       }
@@ -630,33 +652,88 @@
     if (G.post && G.post.addCaster) G.post.addCaster(post);
   }
 
-  /* 柵の外へのびる高架（口ごとに 1 本のメッシュ）。長さは T.hwyOut（300m）。柵の外の起伏が上の面より高い所は地形の下に入って見えなくなる（山の中へ続く）。柱は 36m おき（地形が上の面より低い所だけ） */
-  let HW_EXT = [];
-  function disposeHwyExt() { HW_EXT.forEach(m => { if (G.post && G.post.removeCaster) G.post.removeCaster(m); m.dispose(false, false); }); HW_EXT = []; }
+  /* 柵の外へのびる高架（口ごとに 1 つ）。長さは T.hwyOut（300m）。柵の外の起伏は、高架の帯の下だけ上の面の 2m 下までにおさえてある（hBand）ので、高架が起伏に入らない。
+     GLB（高速道路の最遠 b_hwy_xfar を 12m ごと・口に近い 48m は遠く用 b_hwy_far。柱 b_hwypier_far を 12m ごと）が届いていれば、それを thin instance で並べる（口あたり 25 本＋柱 25 本）。
+     届いていない（低で読めない・まだ）ときは、コードの形（1 本のメッシュ。柱は 36m おき）。どちらも HW_EXT の 1 つ目が口ごとのメッシュ（metadata：len・tris・glb・parts） */
+  let HW_EXT = [], HW_EXT_SIG = '';
+  const EXT_STEP = 12, EXT_FAR = 4;   // 並べる間かく（m）・口に近い何本めまで遠く用を使うか
+  function disposeHwyExt() { HW_EXT.forEach(m => { (m.metadata.parts || [m]).forEach(q => { if (G.post && G.post.removeCaster) G.post.removeCaster(q); q.dispose(false, false); }); }); HW_EXT = []; }
+  const extGlb = () => {
+    const xf = G.glbSlot && G.glbSlot('hwy', 'xfar'), pr = G.glbSlot && G.glbSlot('hwypier', 'far');
+    if (!xf || !pr) return null;
+    return { xf, far: (G.glbSlot('hwy', 'far')) || null, pier: pr };
+  };
+  const extSig = () => { const g = extGlb(); return g ? 'glb' + (g.far ? 'F' : '') : 'code'; };
+  function triOf(ms) { return ms.reduce((a, m) => a + m.getTotalIndices() / 3, 0); }
+  /* 口 e に GLB の高架を並べる。parts：作った thin instance のメッシュ */
+  function extGlbEdge(e, len, g) {
+    const th = Math.atan2(e.dx, e.dz), q = B.Quaternion.RotationAxis(B.Axis.Y, th), n = Math.floor(len / EXT_STEP), parts = [];
+    const deckBuf = [[], []], pierBuf = [];   // 0＝最遠・1＝遠く用
+    for (let k = 0; k < n; k++) {
+      const s = EXT_STEP * (k + 0.5), x = e.x + e.dx * s, z = e.z + e.dz * s;
+      deckBuf[(g.far && k < EXT_FAR) ? 1 : 0].push(...B.Matrix.Compose(new B.Vector3(1, 1, 1), q, new B.Vector3(x, 0, z)).m);
+      const gy = hBand(x, z) - 0.5, hk = (4.4 - gy) / 4.4;   // 柱の足もとは地面の 0.5m 下。上（はりの上 4.4m）がげたの下にそろうように縮める
+      pierBuf.push(...B.Matrix.Compose(new B.Vector3(1, hk, 1), q, new B.Vector3(x, gy, z)).m);
+    }
+    let tris = 0;
+    const mk = (srcs, buf, tag) => {
+      if (!buf.length) return;
+      srcs.forEach((sm, i) => {
+        const c = sm.clone('hwyExt_' + tag + i, null); c.parent = null;
+        c.setEnabled(true); c.isVisible = true; c.isPickable = false; c.receiveShadows = true; c.alwaysSelectAsActiveMesh = true;
+        c.thinInstanceSetBuffer('matrix', new Float32Array(buf), 16, true);
+        c.freezeWorldMatrix();
+        if (G.post && G.post.addCaster) G.post.addCaster(c);
+        tris += c.getTotalIndices() / 3 * (buf.length / 16);
+        parts.push(c);
+      });
+    };
+    mk(g.xf, deckBuf[0], 'x'); mk(g.far || [], deckBuf[1], 'f'); mk(g.pier, pierBuf, 'p');
+    const m = parts[0]; m.metadata = { len, tris: Math.round(tris), glb: true, parts, count: n };
+    return m;
+  }
   function buildHwyExt() {
-    disposeHwyExt();
+    disposeHwyExt(); HW_EXT_SIG = extSig();
+    const g = extGlb();
     HW_EDGES.forEach(e => {
-      const len = T.hwyOut;   // 柵の外の起伏が上の面より高い所は、山の中へ入っていくように見える（面は地形の下になって見えなくなる）
+      const len = T.hwyOut;
       if (len < 12) return;
-      const gy = []; for (let z = 18; z < len; z += 36) gy.push(hOut(e.x + e.dx * z, e.z + e.dz * z));
+      if (g) { HW_EXT.push(extGlbEdge(e, len, g)); return; }
+      const gy = []; for (let z = 18; z < len; z += 36) gy.push(hBand(e.x + e.dx * z, e.z + e.dz * z));
       const m = MZ.models.hwyExt(len, gy);
       m.position.set(e.x, 0, e.z); m.rotation.y = Math.atan2(e.dx, e.dz);
       m.isVisible = true; m.isPickable = false; m.receiveShadows = true; m.freezeWorldMatrix();
-      m.metadata = { len };
+      m.metadata = { len, tris: m.getTotalIndices() / 3, glb: false, parts: [m] };
       if (G.post && G.post.addCaster) G.post.addCaster(m);
       HW_EXT.push(m);
     });
     G.ground.hwyExt = HW_EXT;
   }
-  /* 高速道路の端の口が変わったとき（town.js の refreshOver から）：柵の杭を抜き直し、柵の外の高架を作り直す */
+  /* GLB が届いた・片づけたとき（looks.js の repose から）：作りかたが変わるときだけ作り直す */
+  function hwyExtLook() { if (HW_EDGES.length && extSig() !== HW_EXT_SIG) buildHwyExt(); }
+  /* 柵の外の起伏と飾りを、高架の帯のぶんだけ作り直す（口が変わったとき） */
+  function rebuildOuter() {
+    if (!G.ground.hi) return;
+    [G.ground.hi, G.ground.lo].forEach(m => { if (m) m.dispose(false, false); });
+    (G.ground.outskirts || []).forEach(m => m.dispose(false, false));
+    G.ground.hi = buildTerrain('terrainHi', 12, 1.1, 3);
+    G.ground.lo = buildTerrain('terrainLo', 36, 1.3, 6); G.ground.lo.setEnabled(false);
+    G.ground.outskirts = buildOutskirts();
+    apply(G.key);
+  }
+  /* 高速道路の端の口が変わったとき（town.js の refreshOver から）：柵の杭を抜き直し、柵の外の起伏・高架を作り直す */
+  let HW_SIG = '';
   function setHwy(edges) {
     HW_EDGES = edges.map(e => hwyPt(e.node, e.port));
+    const sig = HW_EDGES.map(e => [e.x, e.z, e.dx, e.dz].join()).join('|');
     if (G.ground.fence) { if (G.post && G.post.removeCaster) G.post.removeCaster(G.ground.fence); G.ground.fence.dispose(false, false); G.ground.fence = null; buildFence(); }
+    if (sig !== HW_SIG) { HW_SIG = sig; rebuildOuter(); }
     buildHwyExt();
   }
   /* 地形・山・柵・柵の外の飾りを、持っている区画から作る（起動のときと、土地を広げたときだけ）。前の物は影の一覧からも外して片づける */
   function buildScenery() {
     R = rectOf(MZ.world.landKeys);
+    HW_SIG = HW_EDGES.map(e => [e.x, e.z, e.dx, e.dz].join()).join('|');
     if (plugin) plugin.rect = [R.x0, R.x1, R.z0, R.z1];
     G.ground.hi = buildTerrain('terrainHi', 12, 1.1, 3);
     G.ground.lo = buildTerrain('terrainLo', 36, 1.3, 6); G.ground.lo.setEnabled(false);
@@ -721,5 +798,5 @@
     /* 柵の外の木・草のかたまりは、画質で数を変える（予算のため） */
     (G.ground.outskirts || []).forEach(m => { m.thinInstanceCount = Math.round(m.metadata.cap * q.outer); });
   }
-  G.ground = { init, setHwy, mark: markBuilding, markAll, markChunk, setPhoto, apply, rebuild, hOut, hAt: () => 0, data: mark, rect: R, fenceCount: 0, lotAt };
+  G.ground = { init, setHwy, mark: markBuilding, markAll, markChunk, setPhoto, apply, rebuild, hOut, hBand, hwyExtLook, hAt: () => 0, data: mark, rect: R, fenceCount: 0, lotAt };
 })();

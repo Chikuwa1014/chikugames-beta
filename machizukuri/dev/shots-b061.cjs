@@ -87,6 +87,8 @@ const ORDER = ['ramp-front', 'ramp-side', 'below', 'deck-fp-straight', 'deck-fp-
     console.log(dev, q, '置けなかった：', JSON.stringify(await page.evaluate(() => window.__fails)));
     await page.evaluate(() => { MZ.gfx.assets.townCheck(); });
     await page.waitForFunction(() => { const A = MZ.gfx.assets; return A.done >= A.total; }, null, { timeout: 300000 }).catch(() => console.log('  GLB が届かなかった'));
+    /* 高速道路の部品の GLB（高・中は近く用・遠く用・最遠、低は最遠。柱は近く用・遠く用）が届くまで */
+    await page.waitForFunction(() => { const g = MZ.gfx.looks.state.glb, low = MZ.gfx.key === 'low'; return ['hwy', 'hwycurve', 'hwyramp'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far && g[k].xfar)) && g.hwypier && (low ? g.hwypier.far : g.hwypier.near && g.hwypier.far) && g.hwypier2 && (low ? g.hwypier2.far : g.hwypier2.near && g.hwypier2.far); }, null, { timeout: 500000 }).catch(() => console.log('  高速道路の GLB が届かなかった'));
     await page.evaluate(() => { MZ.gfx.looks.nearTick(1, true); });
     await page.evaluate(() => { if (!window.__hook) { window.__hook = true; MZ.world.scene.onBeforeRenderObservable.add(() => { if (!window.__tp) return; const p = MZ.state.player, cam = MZ.world.camera, h = MZ.player.carHead; cam.position.set(p.x - Math.sin(h) * 14 + Math.cos(h) * 4, 8.6, p.z - Math.cos(h) * 14 - Math.sin(h) * 4); cam.setTarget(new BABYLON.Vector3(p.x + Math.sin(h) * 14, 5.2, p.z + Math.cos(h) * 14)); }); } });
     const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);

@@ -777,7 +777,7 @@
       if (d.over) { const sn = Tn.snapHwy(b.key, b.gx, b.gz, b.r); b.gx = sn[0]; b.gz = sn[1]; }   // となりの高速道路の口があれば、向かい合わせにそろえる
       const r = Tn.canPlace(b.key, b.gx, b.gz, b.r); b.ok = r.ok; b.reason = r.reason;
       const m = pvMesh(b.key);
-      m.position.set((b.gx - N / 2) * C + w * C / 2, d.over ? T.hwyY : 0.02, (b.gz - N / 2) * C + dd * C / 2); m.rotation.y = b.r * Math.PI / 2; m.scaling.setAll(1);
+      m.position.set((b.gx - N / 2) * C + w * C / 2, d.over ? 0 : 0.02, (b.gz - N / 2) * C + dd * C / 2); m.rotation.y = b.r * Math.PI / 2; m.scaling.setAll(1);
       MZ.gfx.setPreviewOk(m, b.ok);
     } else {
       const gx = MZ.cellOf(p.x), gz = MZ.cellOf(p.z);
@@ -791,7 +791,7 @@
       b.target = id;
       if (id) {
         const bd = Tn.byId[id], m = pvMesh(bd.t), c = center(bd);
-        m.position.set(c[0], MZ.BUILDS[bd.t].over ? T.hwyY : 0.02, c[1]); m.rotation.y = bd.r * Math.PI / 2; m.scaling.setAll(1.03); MZ.gfx.setPreviewOk(m, false);
+        m.position.set(c[0], MZ.BUILDS[bd.t].over ? 0 : 0.02, c[1]); m.rotation.y = bd.r * Math.PI / 2; m.scaling.setAll(1.03); MZ.gfx.setPreviewOk(m, false);
       } else hidePreview();
     }
   };

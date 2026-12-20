@@ -102,3 +102,9 @@ red_brick_03       厩舎                                     れんがの土台
 rusty_metal_02     厩舎・乗合馬車・停留所                   鉄の金具・車輪の鉄輪           Rob Tuytel                    CC0  https://polyhaven.com/a/rusty_metal_02
 reed_roof_04       厩舎                                     干し草・わら                   Rob Tuytel                    CC0  https://polyhaven.com/a/reed_roof_04
 brown_leather      馬（鞍・手綱・おもがい）・乗合馬車        革                             Rob Tuytel                    CC0  https://polyhaven.com/a/brown_leather
+
+--- 高速道路の部品（β0.6.1 区切り 4。b_hwy・b_hwycurve・b_hwyramp・b_hwypier：b_<種類>.glb・_far.glb・_xfar.glb。柱は近く用・遠く用だけ） ---
+形はすべて自作（Blender の Python）。近く用の GLB が指す写真は下の 2 つだけで、新しい素材は足していない。遠く用・最遠は、近く用から Cycles で焼きこんだ 1 枚（m_hwy_bake.jpg・m_hwycurve_bake.jpg・m_hwyramp_bake.jpg）を共有する。
+assetId            使った物                                   用途                                        作者（Poly Haven の表記）                              ライセンス  URL
+clean_asphalt      高速道路の上の面（assets/models/tex/m_asphalt_*_512.jpg）  舗装道路と同じ写真（assets/tex/asphalt_*）を 512px にしたもの    Dimitrios Savva                                        CC0  https://polyhaven.com/a/clean_asphalt
+concrete_floor_worn_001  高速道路のげた・壁・柱（m_concrete_*_512.jpg。前から使っている物）  コンクリート                       Dimitrios Savva (photo), Rico Cilliers (processing)  CC0  https://polyhaven.com/a/concrete_floor_worn_001
