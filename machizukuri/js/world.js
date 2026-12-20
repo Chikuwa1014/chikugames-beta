@@ -43,6 +43,9 @@
     nodes: [], groups: [], byChunk: {}, cellNode: new Int32Array(GN * GN).fill(-1),
     owner: new Int32Array(GN * GN),   // マスの持ち主（0 は空き、ほかは建物の id）。保存はしない
     solid: new Uint8Array(GN * GN),   // 通れないマス（solid の建物）
+    ovOwner: new Int32Array(GN * GN), // 高架の部品（高速道路）が占めるマスの id（0 は無し。β0.6.1。保存はしない）
+    ovSolid: new Uint8Array(GN * GN), // 高架の部品が地面で通れなくするマス：1＝柱・坂の低い所の下、2＝坂の入口（車だけ通れる。W.carPass が true のあいだ）
+    carPass: false,
     land: new Uint8Array(S * S),      // 持っている区画（番号 (cz+HS)*S + (cx+HS)）。W.setLand で書く
     landKeys: ['0,0'], regrowAcc: 0
   };
@@ -171,7 +174,7 @@
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const cx = gx + dx, cz = gz + dz, ci = MZ.ci(cx, cz);
       if (ci < 0) continue;
-      if (W.solid[ci]) {
+      if (W.solid[ci] && !(W.carPass && W.solid[ci] === 2)) {
         const x0 = (cx - N / 2) * C, z0 = (cz - N / 2) * C;
         const px = Math.max(x0, Math.min(x0 + C, x)), pz = Math.max(z0, Math.min(z0 + C, z));
         const ex = x - px, ez = z - pz, d2 = ex * ex + ez * ez;

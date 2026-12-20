@@ -234,27 +234,28 @@ body.panelopen .rb{display:none!important}
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
 <!-- 自分のスクリプトは ?v=版 を付けて読む（スマホのブラウザが古い JS を使い続けて、直したはずの不具合が残って見えたため。β0.3.2）。版を上げたら全部そろえて変える -->
-<script src="js/data.js?v=b060"></script>
-<script src="js/models.js?v=b060"></script>
-<script src="js/gfx/util.js?v=b060"></script>
-<script src="js/gfx/air.js?v=b060"></script>
-<script src="js/gfx/sky.js?v=b060"></script>
-<script src="js/gfx/photo.js?v=b060"></script>
-<script src="js/gfx/ground.js?v=b060"></script>
-<script src="js/gfx/grass.js?v=b060"></script>
-<script src="js/gfx/assets.js?v=b060"></script>
-<script src="js/gfx/looks.js?v=b060"></script>
-<script src="js/gfx/nodes.js?v=b060"></script>
-<script src="js/gfx/fire.js?v=b060"></script>
-<script src="js/gfx/bus.js?v=b060"></script>
-<script src="js/gfx/post.js?v=b060"></script>
-<script src="js/gfx/quality.js?v=b060"></script>
-<script src="js/world.js?v=b060"></script>
-<script src="js/player.js?v=b060"></script>
-<script src="js/town.js?v=b060"></script>
-<script src="js/ui.js?v=b060"></script>
-<script src="js/save.js?v=b060"></script>
-<script src="js/main.js?v=b060"></script>
+<script src="js/data.js?v=b061"></script>
+<script src="js/hwy.js?v=b061"></script>
+<script src="js/models.js?v=b061"></script>
+<script src="js/gfx/util.js?v=b061"></script>
+<script src="js/gfx/air.js?v=b061"></script>
+<script src="js/gfx/sky.js?v=b061"></script>
+<script src="js/gfx/photo.js?v=b061"></script>
+<script src="js/gfx/ground.js?v=b061"></script>
+<script src="js/gfx/grass.js?v=b061"></script>
+<script src="js/gfx/assets.js?v=b061"></script>
+<script src="js/gfx/looks.js?v=b061"></script>
+<script src="js/gfx/nodes.js?v=b061"></script>
+<script src="js/gfx/fire.js?v=b061"></script>
+<script src="js/gfx/bus.js?v=b061"></script>
+<script src="js/gfx/post.js?v=b061"></script>
+<script src="js/gfx/quality.js?v=b061"></script>
+<script src="js/world.js?v=b061"></script>
+<script src="js/player.js?v=b061"></script>
+<script src="js/town.js?v=b061"></script>
+<script src="js/ui.js?v=b061"></script>
+<script src="js/save.js?v=b061"></script>
+<script src="js/main.js?v=b061"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), MZ = window.MZ;
@@ -280,7 +281,8 @@ body.panelopen .rb{display:none!important}
     let shown = false;
     if (old) { const t = MZ.migrateNote(state, from); if (t) { MZ.ui.banner(t); shown = true; } }   // 古い街への知らせ（1 回だけ。次の保存で今の版になる）
     if (cont) { const t = MZ.stableNote(state, shown); if (t) { MZ.ui.banner(t); shown = true; } }   // もう町以上の版 4 の街への知らせ（β0.5.1。別のキーで 1 回だけ）
-    if (cont) { const t = MZ.metroNote(state, shown); if (t) MZ.ui.banner(t); }   // もう大都市の版 4 の街への知らせ（β0.6.0。別のキーで 1 回だけ）
+    if (cont) { const t = MZ.metroNote(state, shown); if (t) { MZ.ui.banner(t); shown = true; } }   // もう大都市の版 4 の街への知らせ（β0.6.0。別のキーで 1 回だけ）
+    if (cont) { const t = MZ.hwyNote(state, shown); if (t) MZ.ui.banner(t); }   // もう大都市の街への知らせ（β0.6.1。別のキーで 1 回だけ）
   };
   const G = MZ.gfx;
   const r = MZ.loadSave();

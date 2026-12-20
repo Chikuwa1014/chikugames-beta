@@ -4,43 +4,49 @@
 (function () {
   const MZ = window.MZ, B = BABYLON, T = MZ.T, N = T.chunk, C = T.cell;
   const Tn = MZ.town = {
-    meshes: {}, byId: {}, info: { homeSum: 0, water: 0, food: 0, shop: 0, power: 0, school: 0, transit: 0, stops: 0, stopsAll: 0, depotCap: 0, hstops: 0, hstopsAll: 0, hstopCap: 0, hcut: 0, htransit: 0, tBus: 0, tCar: 0, tHwy: 0, tSub: 0, parks: 0, parksAll: 0, cap: 0, live: 0, come: 0, unconnected: 0, paved: 0, autoCap: T.autoCap, low: {} },
+    meshes: {}, byId: {}, info: { homeSum: 0, water: 0, food: 0, shop: 0, power: 0, school: 0, transit: 0, stops: 0, stopsAll: 0, depotCap: 0, hstops: 0, hstopsAll: 0, hstopCap: 0, hcut: 0, htransit: 0, tBus: 0, tCar: 0, tHwy: 0, tSub: 0, ramps: 0, rampsAll: 0, parks: 0, parksAll: 0, cap: 0, live: 0, come: 0, unconnected: 0, paved: 0, autoCap: T.autoCap, low: {} },
     residents: [], resDirty: true, clock: 0, lastNote: {}, jobsRun: {}, people: []
   };
   MZ.build = { mode: 'none', key: null, r: 0, gx: 0, gz: 0, ok: false, reason: '', target: 0 };
 
+  Tn.over = []; Tn.hwy = { nodes: {}, list: [], edges: [] }; Tn.pierObjs = {}; Tn.ovCells = []; Tn.entry = {}; Tn.rampWhy = {};   // 高架の部品（id 順）・高架のつながりの表・柱の見た目・高架が決めたマス・坂の入口のマス → 坂の id・数えない坂の理由（β0.6.1）
+  const H = MZ.HWY;
   Tn.all = []; Tn.ck = {}; Tn.gp = {};   // 全建物（id 順）・建物 id → 区画のキー・建物 id → [gx, gz]（全体の左上のマス）。保存には入れない
   const list = () => Tn.all;
   /* 持っている区画の建物から Tn.all・Tn.ck・Tn.gp を作り直す（Tn.init・MZ.place・MZ.remove のときだけ） */
   function rebuildAll() {
-    const all = [];
+    const all = [], ov = [];
     MZ.world.landKeys.forEach(key => {
       const ch = MZ.state.chunks[key]; if (!ch) return;
       const c = key.indexOf(','), cx = +key.slice(0, c), cz = +key.slice(c + 1);
       ch.layers.ground.forEach(b => { Tn.ck[b.id] = key; Tn.gp[b.id] = [cx * N + b.x, cz * N + b.z]; all.push(b); });
+      (ch.layers.over || []).forEach(b => { Tn.ck[b.id] = key; Tn.gp[b.id] = [cx * N + b.x, cz * N + b.z]; ov.push(b); });
     });
-    all.sort((a, b) => a.id - b.id);
-    Tn.all = all;
+    all.sort((a, b) => a.id - b.id); ov.sort((a, b) => a.id - b.id);
+    Tn.all = all; Tn.over = ov;
   }
   Tn.gpos = b => Tn.gp[b.id];
   const rand = (a, b) => a + Math.random() * (b - a);
   Tn.list = list;
 
   function cellsOf(b, f) {
-    const w = MZ.BUILDS[b.t].w;
+    const d = MZ.BUILDS[b.t], w = d.w;
     const g = Tn.gp[b.id];
+    if (d.over) { H.cells(b.t, b.r).forEach(q => f(MZ.ci(g[0] + q[0], g[1] + q[1]))); return; }   // 高架の部品：道にかかるマスだけ（曲がりの内がわは空く）
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) f(MZ.ci(g[0] + i, g[1] + j));
   }
-  const center = b => { const w = MZ.BUILDS[b.t].w, g = Tn.gp[b.id]; return [(g[0] - N / 2) * C + w * C / 2, (g[1] - N / 2) * C + w * C / 2]; };
+  const center = b => { const d = MZ.BUILDS[b.t], g = Tn.gp[b.id]; let w = d.w, dd = w; if (d.over) { const q = H.dims(b.t, b.r); w = q.fw; dd = q.fd; } return [(g[0] - N / 2) * C + w * C / 2, (g[1] - N / 2) * C + dd * C / 2]; };
   Tn.center = center;
 
   /* ---------- 初期化（保存から作り直す） ---------- */
   Tn.init = function () {
     const W = MZ.world;
-    W.owner.fill(0); W.solid.fill(0); Tn.byId = {}; Tn.ck = {}; Tn.gp = {};
+    W.owner.fill(0); W.solid.fill(0); W.ovOwner.fill(0); W.ovSolid.fill(0); Tn.byId = {}; Tn.ck = {}; Tn.gp = {}; Tn.ovCells = [];
     rebuildAll();
     Object.values(Tn.meshes).forEach(m => m.dispose()); Tn.meshes = {};
     list().forEach(b => addBuilding(b, true));
+    Tn.over.forEach(b => addOver(b));
+    Tn.refreshOver();
     MZ.gfx.ground.markAll();   // 塗り分けの表は、全部置いてから 1 回で書く
     /* 住民：部品ごとの thin instance の入れ物（服の色ちがいが 4 種。近い人だけ近く用）。決まりは gfx/looks.js */
     Tn.pgroups = MZ.gfx.people.init(T.maxPeople);
@@ -68,9 +74,9 @@
       }
     }
   }
-  const has = t => list().some(b => b.t === t);
+  const has = t => list().some(b => b.t === t) || Tn.over.some(b => b.t === t);
   Tn.has = has;
-  Tn.count = t => list().filter(b => b.t === t).length;
+  Tn.count = t => list().filter(b => b.t === t).length + Tn.over.filter(b => b.t === t).length;
 
   /* 大通り・バス停・車庫を建てた・こわしたときだけ、バスの大通りのつながりの表を作り直す */
   const busDirty = d => {
@@ -80,13 +86,177 @@
     if ((d.paved && !d.wide) || d.horse || d.horseStop) bus.rebuildOmni();   // 乗合馬車の舗装道路の表（β0.5.1）
   };
 
+  /* ---------- 高架の層（β0.6.1：高速道路の部品。layers.over）----------
+     高架の部品は建物と同じ { id, t, x, z, r }（左上のマスがある区画の layers.over）。Tn.byId・Tn.gp・Tn.ck は建物と共有（MZ.remove が使える）。Tn.all には入れない（Tn.over）。
+     マスの表：W.ovOwner（高架の部品が占めるマスの id）・W.ovSolid（1＝柱・坂の低い所の下＝歩いて入れない、2＝坂の入口＝車だけ通れる）。W.solid は、地面の建物の solid か W.ovSolid（Tn.fixSolid）。
+     柱は、立つ位置の 2×2 マスのどこにも大通り（wide）が無いときだけ立つ（動的：大通りをこわしたら立つ）。 */
+  const groundAt = (gx, gz) => { const ci = MZ.ci(gx, gz); if (ci < 0) return null; const id = MZ.world.owner[ci]; return id ? Tn.byId[id] : null; };
+  Tn.fixSolid = ci => {
+    const W = MZ.world, id = W.owner[ci], b = id && Tn.byId[id];
+    W.solid[ci] = (b && MZ.BUILDS[b.t].solid) ? 1 : W.ovSolid[ci];
+  };
+  /* 立てられる柱（部品 t・向き r・左上のマス gx, gz。[{ x, z, ry, k, cells }]）：2×2 マスのどれにも大通りが無い物 */
+  function standPiers(t, r, gx, gz) {
+    return H.piers(t, r).filter(p => p.cells.every(q => { const g = groundAt(gx + q[0], gz + q[1]); return !(g && MZ.BUILDS[g.t].wide); }));
+  }
+  /* 高架のつながりの表（部品の一覧 parts：[{ id, t, r, gx, gz }]）。{ nodes: { id: ノード }, list }。ノード：{ id, t, r, gx, gz, ports（世界の口）, links（口ごとのつながった id か 0）, edge（口ごとに世界の端か）, path, cum, len, nopier } */
+  function buildGraph(parts) {
+    const nodes = {}, list = [], map = {}, G0 = MZ.G0, GE = MZ.G0 + MZ.GN;
+    parts.forEach(q => {
+      const n = { id: q.id, t: q.t, r: q.r, gx: q.gx, gz: q.gz, ports: H.worldPorts(q.t, q.r, q.gx, q.gz), links: [0, 0], edge: [false, false] };
+      n.ports.forEach(p => {
+        if (p.lv !== 1) return;
+        n.edge[p.idx] = (p.dir === 0 && p.line === GE) || (p.dir === 2 && p.line === G0) || (p.dir === 1 && p.line === GE) || (p.dir === 3 && p.line === G0);
+        map[p.dir + '|' + p.line + '|' + p.a] = { n, p };
+      });
+      nodes[q.id] = n; list.push(n);
+    });
+    list.forEach(n => n.ports.forEach(p => {
+      if (p.lv !== 1) return;
+      const o = map[((p.dir + 2) & 3) + '|' + p.line + '|' + p.a];
+      if (o && o.n !== n) n.links[p.idx] = o.n.id;
+    }));
+    return { nodes, list };
+  }
+  /* 柱なしが 3 つ続く（つながった順で）か：node から出る列を調べる */
+  function pierlessRun(g, startId) {
+    const seen = new Set(), comp = [], st = [startId];
+    while (st.length) { const id = st.pop(); if (seen.has(id)) continue; seen.add(id); comp.push(id); g.nodes[id].links.forEach(l => { if (l && !seen.has(l)) st.push(l); }); }
+    const ends = comp.filter(id => g.nodes[id].links.filter(l => l).length < 2);
+    let order = [];
+    const walk = a => { let prev = 0, cur = a; for (let k = 0; k < comp.length; k++) { order.push(cur); const nx = g.nodes[cur].links.find(l => l && l !== prev && order.indexOf(l) < 0); if (!nx) break; prev = cur; cur = nx; } };
+    if (ends.length) walk(ends[0]); else { walk(comp[0]); order = order.concat(order); }   // 輪（端が無い）は 2 周ぶん見る
+    let run = 0;
+    for (const id of order) { run = g.nodes[id].nopier ? run + 1 : 0; if (run >= 3) return true; }
+    return false;
+  }
+  /* 置く前の調べ：高架の部品を (gx, gz)・向き r に置けるか。{ ok, reason } */
+  Tn.canPlaceOver = function (key, gx, gz, r) {
+    const W = MZ.world; r = r & 3;
+    const cs = H.cells(key, r), low = new Set(H.lowCells(key, r).map(q => q[0] + ',' + q[1]));
+    for (const q of cs) if (!MZ.landAt(gx + q[0], gz + q[1])) return { ok: false, reason: '土地の外' };
+    for (const q of cs) {
+      const ci = MZ.ci(gx + q[0], gz + q[1]);
+      if (W.ovOwner[ci]) return { ok: false, reason: '高速道路と重なる' };
+    }
+    for (const q of cs) {
+      const ci = MZ.ci(gx + q[0], gz + q[1]), id = W.owner[ci];
+      if (!id) continue;
+      if (low.has(q[0] + ',' + q[1])) return { ok: false, reason: '坂の下は空き地だけ（建物・道があるとだめ）' };
+      if (!MZ.BUILDS[Tn.byId[id].t].under) return { ok: false, reason: '下に建物がある' };
+    }
+    /* 柱が立てられない部品が 3 つ続くとだめ */
+    const parts = Tn.over.map(b => { const g = Tn.gp[b.id]; return { id: b.id, t: b.t, r: b.r, gx: g[0], gz: g[1] }; });
+    parts.push({ id: -1, t: key, r, gx, gz });
+    const g = buildGraph(parts);
+    g.list.forEach(n => { n.nopier = H.piers(n.t, n.r).length > 0 && standPiers(n.t, n.r, n.gx, n.gz).length === 0; });
+    if (g.nodes[-1].nopier && pierlessRun(g, -1)) return { ok: false, reason: '柱が立てられないので長すぎる' };
+    return { ok: true, reason: '' };
+  };
+  /* 高架の部品の置き場所の吸いつき（4 マス以内に、まだつながっていない向かい合う口があれば、その口にそろえる。向きは今のまま）。[gx, gz] */
+  Tn.snapHwy = function (key, gx, gz, r) {
+    r = r & 3;
+    const mine = H.ports(key, r).filter(p => p.lv === 1), free = [];
+    Tn.hwy.list.forEach(n => n.ports.forEach(p => { if (p.lv === 1 && !n.links[p.idx] && !n.edge[p.idx]) free.push(p); }));
+    let best = null, bd = 1e9; const lim = T.hwySnap, d = H.dims(key, r);
+    mine.forEach(q => free.forEach(e => {
+      if (((q.dir + 2) & 3) !== e.dir) return;
+      let nx, nz;
+      if (q.dir === 0) { nx = e.line - d.fw; nz = e.a - q.a; } else if (q.dir === 2) { nx = e.line; nz = e.a - q.a; }
+      else if (q.dir === 1) { nz = e.line - d.fd; nx = e.a - q.a; } else { nz = e.line; nx = e.a - q.a; }
+      const cheb = Math.max(Math.abs(nx - gx), Math.abs(nz - gz));
+      if (cheb <= lim && cheb < bd) { bd = cheb; best = [nx, nz]; }
+    }));
+    return best || [gx, gz];
+  };
+  /* 高架の部品の見た目を置く（部品の根は Tn.meshes[id]。柱は Tn.pierObjs[id] で部品といっしょに出し入れ） */
+  function addOver(b) {
+    const W = MZ.world, c = center(b), ry = b.r * Math.PI / 2;
+    Tn.byId[b.id] = b;
+    const obj = MZ.gfx.put(b.t, c[0], c[1], ry, b.id);
+    Tn.meshes[b.id] = { obj, dispose() { obj.dispose(); (Tn.pierObjs[b.id] || []).forEach(o => o.obj.dispose()); delete Tn.pierObjs[b.id]; } };
+    /* 部品の下の採れる物は片づける（二度と出ない。持ち物には入れない） */
+    cellsOf(b, ci => { const ni = W.cellNode[ci]; if (ni < 0 || W.takenOf(ni) === -1) return; if (W.nodeActive(ni)) W.take(ni, -1); else W.forbid(ni); });
+  }
+  /* 高架の層のマスの表・柱・つながり・柵の外の高架を作り直す（高架の部品を建てた・こわした・大通りをこわした・起動のときだけ） */
+  Tn.refreshOver = function () {
+    const W = MZ.world, old = Tn.ovCells;
+    W.ovOwner.fill(0); W.ovSolid.fill(0); Tn.entry = {};
+    const cells = [], parts = [];
+    Tn.over.forEach(b => {
+      const g = Tn.gp[b.id];
+      parts.push({ id: b.id, t: b.t, r: b.r, gx: g[0], gz: g[1] });
+      cellsOf(b, ci => { W.ovOwner[ci] = b.id; cells.push(ci); });
+      H.lowCells(b.t, b.r).forEach(q => { const ci = MZ.ci(g[0] + q[0], g[1] + q[1]); W.ovSolid[ci] = 1; });
+      H.entryCells(b.t, b.r).forEach(q => { const ci = MZ.ci(g[0] + q[0], g[1] + q[1]); W.ovSolid[ci] = 2; Tn.entry[ci] = b.id; });
+    });
+    const gr = buildGraph(parts);
+    gr.list.forEach(n => {
+      const b = Tn.byId[n.id], g = Tn.gp[n.id], c = center(b);
+      n.piers = standPiers(n.t, n.r, n.gx, n.gz);
+      n.nopier = H.piers(n.t, n.r).length > 0 && n.piers.length === 0;
+      n.path = H.worldPath(n.t, n.r, c[0], c[1]); n.cum = H.cum(n.path); n.len = n.cum[n.cum.length - 1]; n.cx = c[0]; n.cz = c[1];
+      n.piers.forEach(p => p.cells.forEach(q => { const ci = MZ.ci(g[0] + q[0], g[1] + q[1]); if (W.ovSolid[ci] === 0) W.ovSolid[ci] = 1; cells.push(ci); }));
+    });
+    Tn.hwy = gr; Tn.hwy.edges = [];
+    gr.list.forEach(n => n.ports.forEach(p => { if (p.lv === 1 && n.edge[p.idx]) gr.edges.push({ node: n, port: p }); }));
+    Tn.ovCells = cells;
+    old.concat(cells).forEach(ci => Tn.fixSolid(ci));
+    /* 柱の見た目：立つ柱だけ（柱が立った・立たなくなった部品は作り直す） */
+    Object.keys(Tn.pierObjs).forEach(id => { if (!gr.nodes[id]) { Tn.pierObjs[id].forEach(o => o.obj.dispose()); delete Tn.pierObjs[id]; } });
+    gr.list.forEach(n => {
+      const have = Tn.pierObjs[n.id] || [], sig = n.piers.map(p => p.cells[0].join()).join('|');
+      if (have.sig === sig && Tn.pierObjs[n.id]) return;
+      have.forEach(o => o.obj.dispose());
+      const c = center(Tn.byId[n.id]), out = n.piers.map(p => ({ obj: MZ.gfx.put(p.k, c[0] + p.x, c[1] + p.z, p.ry, n.id) }));
+      out.sig = sig; Tn.pierObjs[n.id] = out;
+    });
+    if (MZ.gfx.ground && MZ.gfx.ground.setHwy) MZ.gfx.ground.setHwy(gr.edges);
+    if (MZ.gfx.bus && MZ.gfx.bus.rebuildHwy) MZ.gfx.bus.rebuildHwy();
+    if (MZ.player && MZ.player.hwyChanged) MZ.player.hwyChanged();
+  };
+  /* 交通に数える出入口：端までつながった線の上にあり、正面の口の外のマスの 2 つ以上が小屋までつながった大通りで、id の小さい順に T.rampMax こまで。
+     {n, all, why}（why：id → ''（数える）か数えない理由）。Tn.recalc が Tn.wideConn を作ったあとに呼ぶ */
+  Tn.countRamps = function () {
+    const why = {}, gr = Tn.hwy; let all = 0, n = 0;
+    /* 端の部品までつながった部品の集まり */
+    const reach = new Set(), st = gr.edges.map(e => e.node.id);
+    while (st.length) { const id = st.pop(); if (reach.has(id)) continue; reach.add(id); gr.nodes[id].links.forEach(l => { if (l && !reach.has(l)) st.push(l); }); }
+    Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp').forEach(b => {
+      all++;
+      const nd = gr.nodes[b.id], fp = nd.ports.find(p => p.idx === 0);
+      if (!reach.has(b.id)) { why[b.id] = '土地の端までつながっていない'; return; }
+      const wc = H.outsideCells(fp).filter(q => { const ci = MZ.ci(q[0], q[1]); return ci >= 0 && Tn.wideConn && Tn.wideConn.has(ci); }).length;
+      if (wc < 2) { why[b.id] = '大通りに面していない（正面を小屋につながった大通りに）'; return; }
+      if (n >= T.rampMax) { why[b.id] = T.rampMax + ' こまでしか数えない'; return; }
+      n++; why[b.id] = '';
+    });
+    Tn.rampWhy = why;
+    return { n, all };
+  };
+  /* 高架の上から地上の出入口の外の場所（保存・降ろすとき）：いちばん近い出入口の正面の外 3m。出入口が無ければ小屋の前 */
+  Tn.groundSpot = function () {
+    const p = MZ.state.player; let best = null, bd = 1e18;
+    Tn.over.forEach(b => {
+      if (MZ.BUILDS[b.t].hwy !== 'ramp') return;
+      const nd = Tn.hwy.nodes[b.id]; if (!nd) return;
+      const a = nd.path[0], d = (a.x - p.x) * (a.x - p.x) + (a.z - p.z) * (a.z - p.z);
+      if (d < bd) { bd = d; const tx = nd.path[0].x - nd.path[1].x, tz = nd.path[0].z - nd.path[1].z, L = Math.hypot(tx, tz); best = [a.x + tx / L * 3, a.z + tz / L * 3]; }
+    });
+    if (best) return best;
+    const hut = list().find(b => b.t === 'hut'), c = hut ? center(hut) : [0, 0];
+    return [c[0], c[1] - 4];
+  };
+
   /* ---------- 置けるか ---------- */
-  Tn.canPlace = function (key, gx, gz) {
+  Tn.canPlace = function (key, gx, gz, r) {
     const W = MZ.world, d = MZ.BUILDS[key], w = d.w;
+    if (d.over) return Tn.canPlaceOver(key, gx, gz, r || 0);
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) if (!MZ.landAt(gx + i, gz + j)) return { ok: false, reason: '土地の外' };
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
       const ci = MZ.ci(gx + i, gz + j);
       if (W.owner[ci]) return { ok: false, reason: '建物と重なる' };
+      if (W.ovOwner[ci] && (!d.under || W.ovSolid[ci])) return { ok: false, reason: '上に高速道路がある' };   // 高架の下には under の建物だけ。柱・坂の下のマスはどれもだめ
       const ni = W.cellNode[ci];
       if (ni >= 0 && W.nodeActive(ni)) return { ok: false, reason: MZ.NODES[W.nodes[ni].k].name + 'と重なる' };
     }
@@ -110,11 +280,16 @@
   MZ.place = function (key, gx, gz, r) {
     const d = MZ.BUILDS[key], s = MZ.state;
     if (!d || d.fixed || Tn.lockReason(key) || !MZ.afford(d.cost)) return false;
-    if (!Tn.canPlace(key, gx, gz).ok) return false;
+    if (!Tn.canPlace(key, gx, gz, r).ok) return false;
     const o = MZ.chunkOfCell(gx, gz), ch = s.chunks[o.key];   // 左上のマスがある区画に入れる
     if (!ch) return false;
     Object.keys(d.cost).forEach(k => { s.inv[k] -= d.cost[k]; });
     const b = { id: s.nextId++, t: key, x: o.lx, z: o.lz, r: r || 0 };
+    if (d.over) {   // 高架の部品（β0.6.1）
+      ch.layers.over.push(b); rebuildAll(); addOver(b); Tn.refreshOver();
+      Tn.recalc(); MZ.saveNow(); MZ.ui.notice(d.name + 'を建てた'); MZ.ui.dirty = true;
+      return true;
+    }
     ch.layers.ground.push(b); rebuildAll(); addBuilding(b);
     if (d.horse && !(s.tools.horse >= 1)) { s.tools.horse = 1; MZ.ui.notice('馬を手に入れた'); MZ.ui.dirty = true; }   // 厩舎を建てると馬を 1 頭（こわしても残る。2 頭目は無い）
     if (d.car && !(s.tools.car >= 1)) { s.tools.car = 1; MZ.ui.notice('自動車を手に入れた'); MZ.ui.dirty = true; }   // 自動車の販売店を建てると自動車を 1 台（β0.6.0。こわしても残る。2 台目は無い）
@@ -130,11 +305,22 @@
     if (d.fixed) return false;
     const back = [];
     Object.keys(d.cost).forEach(k => { const n = Math.floor(d.cost[k] / 2); if (n > 0) { s.inv[k] += n; back.push(MZ.ITEMS[k] + n); } });
-    cellsOf(b, ci => { W.owner[ci] = 0; W.solid[ci] = 0; });
+    if (d.over) {   // 高架の部品：その上にいる主人公は地上へ降ろす
+      const pl = MZ.player;
+      if (pl && pl.onHwy && pl.onHwy.id === id) { const sp = Tn.groundSpot(); s.player.x = sp[0]; s.player.z = sp[1]; pl.hwyDown(); }
+      Tn.meshes[id].dispose(); delete Tn.meshes[id];
+      const L = s.chunks[Tn.ck[id]].layers.over; L.splice(L.indexOf(b), 1);
+      delete Tn.byId[id]; delete Tn.ck[id]; delete Tn.gp[id]; rebuildAll(); Tn.refreshOver();
+      Tn.recalc(); MZ.saveNow();
+      MZ.ui.notice(d.name + 'をこわした' + (back.length ? '（' + back.join('・') + ' もどる）' : '')); MZ.ui.dirty = true;
+      return true;
+    }
+    cellsOf(b, ci => { W.owner[ci] = 0; Tn.fixSolid(ci); });
     Tn.meshes[id].dispose(); delete Tn.meshes[id]; delete Tn.byId[id];
     MZ.gfx.ground.mark(b);
     const L = s.chunks[Tn.ck[id]].layers.ground; L.splice(L.indexOf(b), 1);
     delete Tn.ck[id]; delete Tn.gp[id]; rebuildAll();
+    if (d.wide) Tn.refreshOver();   // 大通りをこわすと、下にあった高架の柱が立つ
     delete s.timers.jobs[id];
     Tn.recalc(); busDirty(d); MZ.saveNow();
     MZ.ui.notice(d.name + 'をこわした' + (back.length ? '（' + back.join('・') + ' もどる）' : ''));
@@ -214,11 +400,12 @@
        上限をこえても人は出ていかない（来なくなるだけ） */
     parks.sort((a, c) => c - a);
     const parkN = Math.min(parks.length, T.parkMax); let tCar = 0; for (let i = 0; i < parkN; i++) tCar += parks[i];
-    const tBus = Math.min(busSum + htransit, T.busCap), tHwy = 0, tSub = 0;
+    const rc = Tn.countRamps();   // 高速道路の出入口（β0.6.1。端までつながり、大通りに面した物を T.rampMax こまで）
+    const tBus = Math.min(busSum + htransit, T.busCap), tHwy = rc.n * T.rampTransit, tSub = 0;
     const transit = T.transitFree + tBus + tCar + tHwy + tSub;
     hcut = Math.min(hcut, T.migrateCutMax);
     const cap = Math.min(home, water, food, shop), come = Math.min(cap, power, school, transit), mn = come;
-    Tn.info = { homeSum: home, water, food, shop, power, school, transit, stops: counted, stopsAll: stops.length, depotCap: depotSum, hstops: hcount, hstopsAll: hstops.length, hstopCap: hstopSum, hcut, htransit, tBus, tCar, tHwy, tSub, parks: parkN, parksAll: parks.length, cap, live: cap, come, unconnected: unc, paved, autoCap: T.autoCap + store, low: { home: home === mn, water: water === mn, food: food === mn, shop: shop === mn, power: power === mn, school: school === mn, transit: transit === mn }, roads: conn.size };
+    Tn.info = { homeSum: home, water, food, shop, power, school, transit, stops: counted, stopsAll: stops.length, depotCap: depotSum, hstops: hcount, hstopsAll: hstops.length, hstopCap: hstopSum, hcut, htransit, tBus, tCar, tHwy, tSub, ramps: rc.n, rampsAll: rc.all, parks: parkN, parksAll: parks.length, cap, live: cap, come, unconnected: unc, paved, autoCap: T.autoCap + store, low: { home: home === mn, water: water === mn, food: food === mn, shop: shop === mn, power: power === mn, school: school === mn, transit: transit === mn }, roads: conn.size };
     Tn.resDirty = true; Tn.jobsDirty = true;
     Tn.rescue = true;
     if (!silent && MZ.state.pop > cap) MZ.state.timers.migrate = 0;
@@ -582,16 +769,25 @@
     if (b.mode === 'none') return;
     const p = MZ.player.rayPoint();
     if (b.mode === 'place') {
-      const d = MZ.BUILDS[b.key], w = d.w;
-      b.gx = Math.round(p.x / C + N / 2 - w / 2); b.gz = Math.round(p.z / C + N / 2 - w / 2);
+      const d = MZ.BUILDS[b.key];
+      let w = d.w, dd = w;
+      if (d.over) { const q = H.dims(b.key, b.r); w = q.fw; dd = q.fd; }
+      b.gx = Math.round(p.x / C + N / 2 - w / 2); b.gz = Math.round(p.z / C + N / 2 - dd / 2);
       if (d.wide) { const sn = Tn.snapWide(b.key, b.gx, b.gz); b.gx = sn[0]; b.gz = sn[1]; }   // となりの大通りがあれば、その 3 マスの並びにそろえる
-      const r = Tn.canPlace(b.key, b.gx, b.gz); b.ok = r.ok; b.reason = r.reason;
+      if (d.over) { const sn = Tn.snapHwy(b.key, b.gx, b.gz, b.r); b.gx = sn[0]; b.gz = sn[1]; }   // となりの高速道路の口があれば、向かい合わせにそろえる
+      const r = Tn.canPlace(b.key, b.gx, b.gz, b.r); b.ok = r.ok; b.reason = r.reason;
       const m = pvMesh(b.key);
-      m.position.set((b.gx - N / 2) * C + w * C / 2, 0.02, (b.gz - N / 2) * C + w * C / 2); m.rotation.y = b.r * Math.PI / 2; m.scaling.setAll(1);
+      m.position.set((b.gx - N / 2) * C + w * C / 2, 0.02, (b.gz - N / 2) * C + dd * C / 2); m.rotation.y = b.r * Math.PI / 2; m.scaling.setAll(1);
       MZ.gfx.setPreviewOk(m, b.ok);
     } else {
       const gx = MZ.cellOf(p.x), gz = MZ.cellOf(p.z);
-      const id = MZ.inWorld(gx, gz) ? W.owner[MZ.ci(gx, gz)] : 0;
+      let id = MZ.inWorld(gx, gz) ? W.owner[MZ.ci(gx, gz)] : 0;
+      /* 高架の部品：視線が上の面（高さ T.hwyY）と交わるマスに部品があれば、それをねらう。地面のマスに建物が無いか、柱・坂の下のマスなら、地面のマスの部品 */
+      const cp = MZ.player.camPos, cd = MZ.player.camDir;
+      if (Tn.over.length && cd.y < -0.01 && cp.y > T.hwyY) {
+        const t6 = (T.hwyY - cp.y) / cd.y, ox = MZ.cellOf(cp.x + cd.x * t6), oz = MZ.cellOf(cp.z + cd.z * t6), oi = MZ.inWorld(ox, oz) ? MZ.ci(ox, oz) : -1;
+        if (oi >= 0 && W.ovOwner[oi]) id = W.ovOwner[oi];
+      } else if (MZ.inWorld(gx, gz) && W.ovOwner[MZ.ci(gx, gz)] && (!id || W.ovSolid[MZ.ci(gx, gz)])) id = W.ovOwner[MZ.ci(gx, gz)];
       b.target = id;
       if (id) {
         const bd = Tn.byId[id], m = pvMesh(bd.t), c = center(bd);
@@ -620,10 +816,10 @@
   /* 主人公から T.near + w m 以内にある仕事場か商店のうち、いちばん近い 1 つ（無ければ null）。画面の下の 1 行（#wk）に使う */
   Tn.nearWork = function () {
     const p = MZ.state.player; let best = null, bd = Infinity;
-    list().forEach(b => {
-      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse && !d.parking && !d.car && !d.depot) return;
+    list().concat(Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp')).forEach(b => {
+      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse && !d.parking && !d.car && !d.depot && d.hwy !== 'ramp') return;
       const c = center(b), dist = Math.hypot(c[0] - p.x, c[1] - p.z);
-      if (dist <= T.near + d.w && dist < bd) { bd = dist; best = b; }
+      if (dist <= T.near + (d.d || d.w) && dist < bd) { bd = dist; best = b; }
     });
     return best;
   };

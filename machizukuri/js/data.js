@@ -5,7 +5,7 @@
   MZ.GAME = 'machizukuri';
   MZ.VERSION = 'β0.6.0';
   MZ.SAVE_KEY = 'machizukuri-save';
-  MZ.SAVE_V = 5;
+  MZ.SAVE_V = 6;
 
   /* 調整用の数値 */
   MZ.T = {
@@ -34,7 +34,19 @@
     migrateMetro: 0.25, // 段階が metroStage 以上のときの移住の間かく（秒）。1 万 5 千人がそろうのに、ほかの条件を満たしていても約 1 時間
     busCap: 6000,     // 交通：バス停・乗合馬車の停留所の合計で数える上限（バスだけでは道が混んで運べない）
     parkMax: 10,      // 交通：立体駐車場（parking × 数）で数える上限の個数
-    metroGoal: 10000, // β0.6.0 の最後の目標の人口（そのあとは「ここまでが今の版です」。大都市では needGoal もここまで）
+    metroGoal: 15000, // 最後の目標の人口（そのあとは「ここまでが今の版です」。大都市では needGoal もここまで。β0.6.0 は 10000、β0.6.1 で 15000）
+    metroGoal0: 10000, // β0.6.0 の目標の人口（目標の表の前の 1 行として残す）
+    hwyY: 6.0,        // 高速道路の上の面の高さ（m。β0.6.1）
+    hwyHalf: 6.0,     // 高速道路の幅の半分（m。壁の外のふちまで）
+    hwyWall: 5.6,     // 壁の内がわ（中心から m。主人公の車は、ここから車の半幅 carCircle を引いた所まで走れる）
+    hwyLane1: 1.7, hwyLane2: 4.1, // 高速の車の車線（進む向きの左がわ。中心から m。壁の内 5.6 に車の半幅 0.85 が収まる。指示書は 2.0・5.0 だったが、5.0 では壁にかかるので直した）
+    hwyCar: 22,       // 高速を走る街の車の速さ（m/s。見た目だけの乗り物）
+    carHwy: 28,       // 主人公の車の目標の速さ（高速道路の上。m/s）
+    rampMax: 3,       // 交通に数える出入口の数（上限）
+    rampTransit: 2000, // 数える出入口 1 つの交通の人数
+    rampLow: 2.5,     // 坂の高さがこれより低い所の下のマスは、空きだけ（solid）
+    hwyOut: 300,      // 土地の端から柵の外へのびて見える高架の長さ（m）
+    hwySnap: 4,       // 高速道路の部品を、となりの口に吸いつける距離（マス）
     car: 6,           // 自動車の速さ（m/s）：道の外（草地はゆっくり）。土の道・石畳 carDirt・舗装道路 carRoad・大通り carAve
     carDirt: 12, carRoad: 16, carAve: 18,
     carBack: 0.4,     // 下がるときの速さ（その場所の速さに対する割合）
@@ -145,8 +157,8 @@
     hut:    { name: '小屋',       w: 2, solid: true, fixed: true },
     fire:   { name: 'たき火',     w: 1, solid: true,  cost: { stick: 3, stone: 2 }, note: 'かざり。あたたかい' },
     bench:  { name: '作業台',     w: 1, solid: true,  cost: { log: 4, stone: 2 }, note: '板・道具をつくれる' },
-    road:   { name: '土の道',     w: 1, solid: false, cost: { stone: 1 }, road: true, note: '道に面した家に人が来る' },
-    stoneroad: { name: '石畳の道', w: 1, solid: false, cost: { stone: 2 }, stage: 2, road: true, pave: 1, note: '土の道と同じにつながる。面した家は 1 人多く住める' },
+    road:   { under: true, name: '土の道',     w: 1, solid: false, cost: { stone: 1 }, road: true, note: '道に面した家に人が来る' },
+    stoneroad: { under: true, name: '石畳の道', w: 1, solid: false, cost: { stone: 2 }, stage: 2, road: true, pave: 1, note: '土の道と同じにつながる。面した家は 1 人多く住める' },
     house:  { name: '木の家',     w: 2, solid: true,  cost: { plank: 8, log: 4, stone: 4, rope: 2 }, home: 2, note: '2人が住める' },
     field:  { name: '畑',         w: 2, solid: false, cost: { stick: 4, grass: 4 }, food: 4, note: '4人分の食料' },
     bigfield: { name: '大きな畑', w: 3, solid: false, cost: { plank: 8, grass: 10 }, stage: 2, food: 12, makes: { grass: 2 }, every: 40, note: '12人分の食料。人手なしで草もできる' },
@@ -161,7 +173,7 @@
     shop:   { name: '商店',       w: 2, solid: true,  cost: { brick: 20, plank: 16, ingot: 4 }, stage: 2, shop: 30, pavedShop: 60, staff: 2, note: '30人分の店。舗装道路に面すると 60 人分' },
     storehouse: { name: '倉庫',   w: 3, solid: true,  cost: { brick: 24, plank: 24, ingot: 6 }, stage: 2, store: 150, note: '自動でたまる上限が 150 ふえる' },
     /* β0.4.0 区切り 2：町の建物 6 種と鉱山（村）。見た目はコードの形（GLB は区切り 4） */
-    pavedroad: { name: '舗装道路', w: 1, solid: false, cost: { stone: 2, concrete: 1 }, stage: 3, road: true, pave: 2, paved: true, note: '土の道・石畳と同じにつながる。面した家は 2 人多く住める' },
+    pavedroad: { under: true, name: '舗装道路', w: 1, solid: false, cost: { stone: 2, concrete: 1 }, stage: 3, road: true, pave: 2, paved: true, note: '土の道・石畳と同じにつながる。面した家は 2 人多く住める' },
     apartment: { name: '集合住宅', w: 4, solid: true, cost: { brick: 30, concrete: 30, plank: 20, ingot: 8 }, stage: 3, home: 30, needPaved: true, note: '30 人が住める（舗装道路に面すると 32 人）。小屋までつながった舗装道路に面していないと人が来ない' },
     powerplant: { name: '発電所', w: 3, solid: true, cost: { concrete: 40, brick: 20, ingot: 20 }, stage: 3, power: 200, staff: 3, smoke: true, smokeAt: [-1.4, 16.3, -1.4], note: '200 人分の電気（人口が 200 をこえるのに要る）' },
     school: { name: '学校', w: 3, solid: true, cost: { brick: 40, plank: 30, concrete: 20 }, stage: 3, school: 200, staff: 3, note: '200 人分の学校（人口が 400 をこえるのに要る）' },
@@ -169,16 +181,16 @@
     farm: { name: '農場', w: 4, solid: false, cost: { plank: 30, rope: 6, ingot: 4 }, stage: 3, food: 60, jobs: 3, makes: { grass: 6 }, every: 30, note: '住民 3 人で、60 人分の食料と草を自動でつくる' },
     mine: { name: '鉱山', w: 3, solid: true, cost: { plank: 30, brick: 20, ingot: 6, rope: 6 }, stage: 2, jobs: 5, makes: { ore: 4 }, every: 30, note: '住民 5 人で鉄鉱石を自動でつくる' },
     /* β0.5.0 区切り 2：都市の建物 10 種（段階 4＝都市）。見た目はコードの形（GLB は区切り 5）。staff は歩く姿と表示だけ（人口からは引かない） */
-    avenue: { name: '大通り', w: 3, solid: false, cost: { stone: 8, concrete: 6 }, stage: 4, road: true, pave: 2, paved: true, wide: true, note: '幅 6m の広い道。土の道・石畳・舗装道路とつながる。面した家は 2 人多く住める。住宅ビル・商業ビル・バス停はこれに面す' },
+    avenue: { under: true, name: '大通り', w: 3, solid: false, cost: { stone: 8, concrete: 6 }, stage: 4, road: true, pave: 2, paved: true, wide: true, note: '幅 6m の広い道。土の道・石畳・舗装道路とつながる。面した家は 2 人多く住める。住宅ビル・商業ビル・バス停はこれに面す' },
     tower: { name: '住宅ビル', w: 6, solid: true, cost: { concrete: 60, brick: 20, glass: 12, steel: 8 }, lot: 'concrete', stage: 4, home: 120, needWide: true, note: '120 人が住める（10 階建て）。小屋までつながった大通りに面していないと人が来ない' },
     office: { name: '商業ビル', w: 4, solid: true, cost: { concrete: 40, glass: 16, steel: 6 }, lot: 'concrete', stage: 4, shop: 300, needWide: true, note: '300 人分の店。大通りに面していないと数えない' },
     waterworks: { name: '浄水場', w: 4, solid: true, cost: { concrete: 50, stone: 30, steel: 6 }, lot: 'gravel', stage: 4, water: 600, staff: 3, note: '600 人分の水' },
     market: { name: '市場', w: 4, solid: true, cost: { plank: 30, concrete: 20, steel: 4 }, lot: 'concrete', stage: 4, food: 500, staff: 3, note: '500 人分の食料' },
     bigpower: { name: '大きな発電所', w: 4, solid: true, cost: { concrete: 60, brick: 30, steel: 20 }, lot: 'concrete', stage: 4, power: 1000, staff: 4, smoke: true, smokeAt: [[-1.8, 27.3, 2.0], [1.8, 27.3, 2.0]], note: '1000 人分の電気。煙突 2 本から煙' },
     highschool: { name: '高校', w: 4, solid: true, cost: { concrete: 40, brick: 30, plank: 20, glass: 12 }, lot: 'concrete', stage: 4, school: 600, staff: 4, note: '600 人分の学校' },
-    busstop: { name: 'バス停', w: 1, solid: true, cost: { steel: 2, glass: 2 }, lot: 'concrete', stage: 4, transit: 150, note: '大通りに面して置く。交通が 150 人分ふえる（バスの車庫 1 つにつき 12 こまで）' },
+    busstop: { under: true, name: 'バス停', w: 1, solid: true, cost: { steel: 2, glass: 2 }, lot: 'concrete', stage: 4, transit: 150, note: '大通りに面して置く。交通が 150 人分ふえる（バスの車庫 1 つにつき 12 こまで）' },
     depot: { name: 'バスの車庫', w: 4, solid: true, cost: { concrete: 40, steel: 16 }, lot: 'asphalt', stage: 4, depot: 12, buses: 4, staff: 3, note: 'バスが出る所（4 台）。バス停を 12 こまで数える。大通りに面して置く' },
-    park: { name: '公園', w: 3, solid: false, cost: { plank: 6, stone: 12, log: 4 }, stage: 4, park: 0.1, spot: 20, note: '面した家は、住める人数が 1 割（切り捨て）ふえる。道につながっていなくてよい' },
+    park: { under: true, name: '公園', w: 3, solid: false, cost: { plank: 6, stone: 12, log: 4 }, stage: 4, park: 0.1, spot: 20, note: '面した家は、住める人数が 1 割（切り捨て）ふえる。道につながっていなくてよい' },
     /* β0.5.1：厩舎と乗合馬車の停留所（段階 3＝町）。見た目はコードの形（GLB は手順 2） */
     stable: { name: '厩舎', w: 3, solid: true, cost: { plank: 30, brick: 12, log: 10, grass: 40 }, stage: 3, horse: true, omni: 1, horseStops: 6, note: '建てると馬を 1 頭手に入れる（H キーで乗る。こわしても馬は残る）。乗合馬車が 1 台走り、停留所を 6 こまで数える' },
     /* β0.6.0 区切り 2：大都市の建物 8 種（段階 5＝大都市）。見た目はコードの形（GLB は区切り 4）。staff は歩く姿と表示だけ */
@@ -190,12 +202,18 @@
     university: { name: '大学', w: 8, solid: true, cost: { concrete: 120, brick: 60, glass: 30, plank: 30 }, lot: 'concrete', stage: 5, school: 3000, staff: 6, note: '3000 人分の学校（校舎・時計台・広場）' },
     parking: { name: '立体駐車場', w: 4, solid: true, cost: { concrete: 60, steel: 20 }, lot: 'asphalt', stage: 5, parking: 400, needWide: true, note: '大通りに面して置く。交通が 400 人分ふえる（10 こまで数える）。街を走る車がふえる（1 つにつき 3 台）' },
     dealer: { name: '自動車の販売店', w: 4, solid: true, cost: { concrete: 30, glass: 20, steel: 10 }, lot: 'asphalt', stage: 5, car: true, shop: 300, staff: 2, note: '建てると自動車を 1 台手に入れる（C キーで乗る。こわしても残る）。300 人分の店。大通りに面すると街の車が出る' },
-    horsestop: { name: '乗合馬車の停留所', w: 1, solid: true, cost: { plank: 6, brick: 4, ingot: 1 }, stage: 3, horseStop: true, migrateCut: 0.05, transit: 50, note: '舗装道路に面して置く。町では移住が 5% 速くなる（厩舎 1 つにつき 6 こまで。最大 30%）、都市では交通が 50 人分ふえる' }
+    horsestop: { under: true, name: '乗合馬車の停留所', w: 1, solid: true, cost: { plank: 6, brick: 4, ingot: 1 }, stage: 3, horseStop: true, migrateCut: 0.05, transit: 50, note: '舗装道路に面して置く。町では移住が 5% 速くなる（厩舎 1 つにつき 6 こまで。最大 30%）、都市では交通が 50 人分ふえる' },
+    /* β0.6.1 区切り 1：高速道路の部品 3 種（段階 5＝大都市。高架の層 layers.over に置く）。over：高架の部品、d：奥行き（マス。無ければ w）、
+       hwy：形（straight・curve・ramp。部品の道すじ・口・柱は town.js の HWY 表が持つ）、under：この建物の上に高速道路があってよい（道・公園・バス停）。見た目はコードの形（GLB は区切り 4） */
+    hwy: { name: '高速道路（まっすぐ）', w: 6, solid: false, over: true, hwy: 'straight', cost: { concrete: 30, steel: 12 }, stage: 5, note: '高さ 6m の高架。幅 12m（片側 2 車線）。口どうしを向かい合わせてつなぐ。土地の端までつながると、出入口が交通 2,000 人分' },
+    hwycurve: { name: '高速道路（大きな曲がり）', w: 18, solid: false, over: true, hwy: 'curve', cost: { concrete: 200, steel: 80 }, stage: 5, note: '90 度の曲がり（中心の線の半径 30m）。18×18 マス' },
+    hwyramp: { name: '高速道路の出入口（坂）', w: 6, d: 18, solid: false, over: true, hwy: 'ramp', cost: { concrete: 80, steel: 24 }, stage: 5, note: '高さ 6m から地面まで下りる坂（長さ 36m）。正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面していると交通 2,000 人分（3 こまで）' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
     'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park',
     'stable', 'horsestop',
-    'skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'];
+    'skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer',
+    'hwy', 'hwycurve', 'hwyramp'];
 
   /* 自動でたまる材料の上限（どの物も同じ）。倉庫の store をたす。建物を数える街の側（town.js）が MZ.autoCap を作る */
 

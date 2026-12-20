@@ -35,7 +35,10 @@
     },
     /* 版 4 → 版 5（β0.6.0）：今のところ何も足さない（形は変えない。大都市の建物は今の一覧、自動車 tools.car は道具の欄）。
        古い JS が新しい保存（大都市の建物・自動車）を読んで捨てて上書きしないように、版だけ上げるための直し */
-    4: d => JSON.parse(JSON.stringify(d))
+    4: d => JSON.parse(JSON.stringify(d)),
+    /* 版 5 → 版 6（β0.6.1）：形は変えない（高速道路の部品は区画の layers.over に、建物と同じ { id, t, x, z, r } で入る）。
+       古い JS が新しい保存（高速道路）を読んで捨てて上書きしないように、版だけ上げるための直し */
+    5: d => JSON.parse(JSON.stringify(d))
   };
 
   /* さいしょの状態 */
@@ -126,6 +129,31 @@
       };
       src['0,0'].ground.forEach(b => { if (b && b.t === 'hut') accept(b, '0,0'); });
       land.forEach(k => src[k].ground.forEach(b => { if (!okB.has(b)) accept(b, k); }));
+      /* 3b. 高架の部品（layers.over）：知らない種類・番号の重なり・場所が整数でない・土地の外・高架どうしの重なり・下に置けない建物の上（under の無い建物）・坂の低い所の下に建物がある物を捨てる（高架のほうを捨てる） */
+      const H = MZ.HWY, ov = new Uint8Array(GN * GN), gcell = new Array(GN * GN), okO = new Set();
+      land.forEach(k => src[k].ground.forEach(b => {
+        if (!okB.has(b)) return;
+        const w = MZ.BUILDS[b.t].w, c = k.indexOf(','), gx = +k.slice(0, c) * N + b.x, gz = +k.slice(c + 1) * N + b.z;
+        for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) gcell[(gz + j - G0) * GN + (gx + i - G0)] = b;
+      }));
+      land.forEach(k => src[k].over.forEach(b => {
+        if (!b || !MZ.BUILDS[b.t] || !MZ.BUILDS[b.t].over || !Number.isInteger(b.id) || !Number.isInteger(b.x) || !Number.isInteger(b.z) || ids.has(b.id)) return;
+        if (b.x < 0 || b.z < 0 || b.x >= N || b.z >= N) return;
+        const r = ((b.r | 0) % 4 + 4) % 4, c = k.indexOf(','), gx = +k.slice(0, c) * N + b.x, gz = +k.slice(c + 1) * N + b.z, cells = [];
+        const cs = H.cells(b.t, r), low = new Set(H.lowCells(b.t, r).map(q => q[0] + ',' + q[1]));
+        for (const q of cs) {
+          const x = gx + q[0], z = gz + q[1];
+          if (!landSet.has(Math.floor(x / N) + ',' + Math.floor(z / N))) return;
+          const ci = (z - G0) * GN + (x - G0);
+          if (ov[ci]) return;
+          const g = gcell[ci];
+          if (g && (!MZ.BUILDS[g.t].under || low.has(q[0] + ',' + q[1]))) return;
+          cells.push(ci);
+        }
+        for (const q of low) { const p = q.split(','); if (gcell[(gz + +p[1] - G0) * GN + (gx + +p[0] - G0)]) return; }
+        cells.forEach(ci => { ov[ci] = 1; });
+        ids.add(b.id); maxId = Math.max(maxId, b.id); okO.add(b);
+      }));
       const chunks = {};
       land.forEach(k => {
         const ground = [];
@@ -137,7 +165,7 @@
         });
         /* 6. taken：値が数のキーだけ残す（番号の範囲は W.applyTaken が見る） */
         const tk = {}; Object.keys(src[k].taken).forEach(q => { if (num(src[k].taken[q])) tk[q] = src[k].taken[q]; });
-        chunks[k] = { layers: { ground, under: src[k].under, over: src[k].over }, taken: tk };
+        chunks[k] = { layers: { ground, under: src[k].under, over: src[k].over.filter(b => okO.has(b)).map(b => ({ id: b.id, t: b.t, x: b.x, z: b.z, r: ((b.r | 0) % 4 + 4) % 4 })) }, taken: tk };
       });
       /* 4. 小屋が 1 つも無ければ壊れている */
       if (!chunks['0,0'].layers.ground.some(b => b.t === 'hut')) return null;
@@ -204,11 +232,28 @@
     return '高層ビル・自動車などが建てられるようになった';
   };
 
+  /* β0.6.1：もう大都市の街（β0.6.0 までで人口 5000 に届いた街）を読んだとき、1 回だけ出す知らせ「高速道路が建てられるようになった」。別のキー（machizukuri-note-b061）で 1 回だけ。
+     段階が大都市より前は何もせず印も付けない。高速道路がもうある街・別の知らせ shown を出した街には印だけ付ける。「つづきから」のときだけ呼ぶ */
+  MZ.NOTE_B061 = 'machizukuri-note-b061';
+  MZ.hwyNote = function (state, shown) {
+    if (!state || state.stage < T.metroStage) return '';
+    if (CG.ls.get(MZ.NOTE_B061, null) !== null) return '';
+    CG.ls.set(MZ.NOTE_B061, '1');
+    const has = state.chunks && Object.keys(state.chunks).some(k => (state.chunks[k].layers.over || []).length > 0);
+    if (shown || has) return '';
+    return '高速道路が建てられるようになった';
+  };
+
   /* 保存する（新しい版のデータがあるときは上書きしない） */
   MZ.saveNow = function () {
     MZ.saveAcc = 0;
     if (MZ.noSave || !MZ.started || !MZ.state) return false;
-    return CG.ls.setJSON(MZ.SAVE_KEY, CG.save.wrap(MZ.state, MZ.SAVE_V));
+    /* 高速道路の上にいるときの保存：地上の出入口の外の場所で保存する（つづきからは降りた姿） */
+    const pl = MZ.state.player, oh = MZ.player && MZ.player.onHwy, sp = oh && MZ.town.groundSpot();
+    const bx = pl.x, bz = pl.z; if (sp) { pl.x = sp[0]; pl.z = sp[1]; }
+    const ok = CG.ls.setJSON(MZ.SAVE_KEY, CG.save.wrap(MZ.state, MZ.SAVE_V));
+    pl.x = bx; pl.z = bz;
+    return ok;
   };
 
   /* さいしょから：保存を消して、ページを読み直す */

@@ -601,9 +601,16 @@
   }
   /* 土地の境目：柵（thin instance 1 つ）。持っている区画ごとに 4 つの辺を見て、となりの区画を持っていない辺にだけ 4m おきに杭を立てる
      （区画どうしの間には立てない。角の杭は 1 本。L 字も同じ）。杭の数は G.ground.fenceCount */
+  /* 高速道路が土地の端（世界の外周）に着いた口（β0.6.1）：{ x, z, dx, dz }（口の真ん中の世界の座標 m・外へ向かう向き）。柵はその口（幅 12m ＋ 余白）だけ杭を抜き、柵の外へ高架をのばして描く */
+  let HW_EDGES = [];
+  const hwyPt = (n, p) => {
+    const D = MZ.HWY, dx = D.DX[p.dir], dz = D.DZ[p.dir];
+    return (p.dir & 1) ? { x: (p.a + 3 - N / 2) * C, z: (p.line - N / 2) * C, dx, dz } : { x: (p.line - N / 2) * C, z: (p.a + 3 - N / 2) * C, dx, dz };
+  };
   function buildFence() {
     const post = MZ.models.post(), pm = [], owned = new Set(MZ.world.landKeys), seen = new Set();   // 毎回作り直す（前の物は片づける）
     const q = (x, z, ry) => {
+      if (HW_EDGES.some(e => (e.dx !== 0 ? (Math.abs(x - e.x) < 1 && Math.abs(z - e.z) <= 7) : (Math.abs(z - e.z) < 1 && Math.abs(x - e.x) <= 7)))) return;   // 高速道路の口：杭を抜く
       const k = x + ',' + z; if (seen.has(k)) return; seen.add(k);
       const m = B.Matrix.Compose(new B.Vector3(1, 1, 1), B.Quaternion.RotationAxis(B.Axis.Y, ry), new B.Vector3(x, 0, z)); pm.push(...m.m);
     };
@@ -623,6 +630,35 @@
     if (G.post && G.post.addCaster) G.post.addCaster(post);
   }
 
+  /* 柵の外へのびる高架（口ごとに 1 本のメッシュ）。長さは、上の面（T.hwyY）が柵の外の起伏より十分上にいられる所まで（最大 T.hwyOut。起伏が上がる山の手前で止める）。柱は 36m おき */
+  let HW_EXT = [];
+  function disposeHwyExt() { HW_EXT.forEach(m => { if (G.post && G.post.removeCaster) G.post.removeCaster(m); m.dispose(false, false); }); HW_EXT = []; }
+  function buildHwyExt() {
+    disposeHwyExt();
+    HW_EDGES.forEach(e => {
+      let len = 0;
+      for (let t = 6; t <= T.hwyOut; t += 6) {
+        let ok = true;
+        for (const u of [-6, 0, 6]) if (hOut(e.x + e.dx * t + e.dz * u, e.z + e.dz * t + e.dx * u) > 3.2) ok = false;
+        if (!ok) break; len = t;
+      }
+      if (len < 12) return;
+      const gy = []; for (let z = 18; z < len; z += 36) gy.push(hOut(e.x + e.dx * z, e.z + e.dz * z));
+      const m = MZ.models.hwyExt(len, gy);
+      m.position.set(e.x, 0, e.z); m.rotation.y = Math.atan2(e.dx, e.dz);
+      m.isVisible = true; m.isPickable = false; m.receiveShadows = true; m.freezeWorldMatrix();
+      m.metadata = { len };
+      if (G.post && G.post.addCaster) G.post.addCaster(m);
+      HW_EXT.push(m);
+    });
+    G.ground.hwyExt = HW_EXT;
+  }
+  /* 高速道路の端の口が変わったとき（town.js の refreshOver から）：柵の杭を抜き直し、柵の外の高架を作り直す */
+  function setHwy(edges) {
+    HW_EDGES = edges.map(e => hwyPt(e.node, e.port));
+    if (G.ground.fence) { if (G.post && G.post.removeCaster) G.post.removeCaster(G.ground.fence); G.ground.fence.dispose(false, false); G.ground.fence = null; buildFence(); }
+    buildHwyExt();
+  }
   /* 地形・山・柵・柵の外の飾りを、持っている区画から作る（起動のときと、土地を広げたときだけ）。前の物は影の一覧からも外して片づける */
   function buildScenery() {
     R = rectOf(MZ.world.landKeys);
@@ -636,12 +672,13 @@
     G.ground.outskirts = buildOutskirts();
     buildFence();
     G.ground.rect = R;
+    buildHwyExt();
   }
   function disposeScenery() {
     [G.ground.hi, G.ground.lo, G.ground.mountains, G.ground.mountainsFar].forEach(m => { if (m) m.dispose(false, false); });
     (G.ground.outskirts || []).forEach(m => m.dispose(false, false));
     if (G.ground.fence) { if (G.post && G.post.removeCaster) G.post.removeCaster(G.ground.fence); G.ground.fence.dispose(false, false); }
-    G.ground.outskirts = []; G.ground.fence = null;
+    G.ground.outskirts = []; G.ground.fence = null; disposeHwyExt();
   }
   /* 土地を広げたあと（持っている区画が変わったあと）に呼ぶ */
   function rebuild() {
@@ -689,5 +726,5 @@
     /* 柵の外の木・草のかたまりは、画質で数を変える（予算のため） */
     (G.ground.outskirts || []).forEach(m => { m.thinInstanceCount = Math.round(m.metadata.cap * q.outer); });
   }
-  G.ground = { init, mark: markBuilding, markAll, markChunk, setPhoto, apply, rebuild, hOut, hAt: () => 0, data: mark, rect: R, fenceCount: 0, lotAt };
+  G.ground = { init, setHwy, mark: markBuilding, markAll, markChunk, setPhoto, apply, rebuild, hOut, hAt: () => 0, data: mark, rect: R, fenceCount: 0, lotAt };
 })();

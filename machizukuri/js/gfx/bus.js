@@ -12,8 +12,8 @@
 (function () {
   const MZ = window.MZ, B = BABYLON, G = MZ.gfx, T = MZ.T, C = T.cell;
   const mkFleet = kind => ({ nodes: [], byId: {}, depots: [], buses: [], count: 0, kind, rebuilds: 0, acc: 0, lodAcc: 9 });
-  const S = mkFleet('bus'), O = mkFleet('omnibus'), R = mkFleet('car');   // 組：バス（大通り）と乗合馬車（舗装道路）。S は今までどおり（試験が G.bus.state で見る）
-  const FLEETS = [S, O, R];   // R＝街を走る車（β0.6.0。大通りの上・バス停で止まらない。前の車・バスで止まり carWait 秒で通りぬける）
+  const S = mkFleet('bus'), O = mkFleet('omnibus'), R = mkFleet('car'), HF = mkFleet('car');   // 組：バス（大通り）と乗合馬車（舗装道路）。S は今までどおり（試験が G.bus.state で見る）
+  const FLEETS = [S, O, R, HF];   // HF＝高速を走る車（β0.6.1。高架の上・片側 2 車線・端の口から入る。表は rebuildHwy が Tn.hwy から作る）   // R＝街を走る車（β0.6.0。大通りの上・バス停で止まらない。前の車・バスで止まり carWait 秒で通りぬける）
   /* 組ごとの決まり：lane＝車線（部品の中心からの m）、stopSec＝停留所で止まる秒、q＝画質の表の台数の欄 */
   const lane = F => F === O ? 0 : T.busLane, stopSec = F => F === O ? T.omniStop : T.busStop;
   const qCount = (q, F) => F === O ? (q.omnis || 0) : F === R ? (q.cars || 0) : (q.buses || 0);
@@ -167,7 +167,7 @@
   }
   /* 主人公からの距離で姿を決める（0.5 秒に 1 回）。近い NEAR_N 台だけ近く用、xfarDist m より先は最遠、低はいつも最遠 */
   function lodTick(F) {
-    if (!F) { lodTick(S); lodTick(O); lodTick(R); return; }
+    if (!F) { lodTick(S); lodTick(O); lodTick(R); lodTick(HF); return; }
     const q = G.Q[G.key] || G.Q.low, p = MZ.state && MZ.state.player;
     if (!p) return;
     const xd = q.xfarDist, near = [];
@@ -218,7 +218,8 @@
   /* ---------- 動かす ---------- */
   const ACC = 8, BRAKE = 14;
   function step(dt, F) {
-    if (!F) { step(dt, S); step(dt, O); step(dt, R); return; }
+    if (!F) { step(dt, S); step(dt, O); step(dt, R); stepH(dt); return; }
+    if (F === HF) return stepH(dt);
     if (!F.count) return;
     const kind = kinds[F.kind], p = MZ.state && MZ.state.player, len = kind.len, sp = kind.speed(), ln = lane(F), buses = F.buses;
     for (let i = 0; i < buses.length; i++) {
@@ -277,9 +278,96 @@
       b.hph += b.v * dt * MZ.horseStride(b.v);
     }
   }
+
+  /* ---------- 高速を走る車（β0.6.1。HF＝G.bus.hwy） ----------
+     点は高架の部品（Tn.hwy.nodes。道すじの上の長さ s）、辺はつながり（links）。車線は片側 2 つ（進む向きの左がわ・中心から T.hwyLane1・T.hwyLane2）。速さ T.hwyCar。
+     台数は min(Q.hwyCars, 端の口の数 × 8)（端の口が無ければ 0）。端の口の外 HWY_LEAD m から入ってくる。行き止まり（つながっていない口・坂の下）に着いたら消えて、別の端から入り直す。
+     前の同じ車線の車・主人公の車（高架の上にいるとき）がいると止まる（ぶつからない）。 */
+  const HWY_LEAD = 60, HWY_PER = 8;
+  const hq = () => (G.Q[G.key] || G.Q.low).hwyCars || 0;
+  function hwyWant() { const e = (MZ.town && MZ.town.hwy && MZ.town.hwy.edges) ? MZ.town.hwy.edges.length : 0; return e ? Math.min(hq(), e * HWY_PER) : 0; }
+  function setCountH() {
+    if (!MZ.state || !MZ.town || !MZ.town.hwy) return;
+    const want = hwyWant();
+    HF.count = want; HF.rebuilds++;
+    while (HF.buses.length < want) HF.buses.push({ idx: HF.buses.length, root: null, rootKey: '', roots: {}, axles: [], axleK: [], wr: 0.5, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, v: 0, on: false, hold: 0, ph: 0, hph: 0, nid: 0, dir: 1, s: 0, lane: 1, hx: 0, hz: 1, d: 0, blk: 0 });
+    HF.buses.forEach((b, i) => {
+      const on = i < want;
+      if (on) spawnH(b);
+      if (!b.root) pick(HF, b, 'far');
+      b.on = on; show(b);
+    });
+    HF.lodAcc = 9;
+  }
+  /* 車 b を端の口から出し直す（出る時間を b.hold だけ待つ） */
+  function spawnH(b, soon) {
+    const es = MZ.town.hwy.edges; if (!es.length) { b.on = false; return; }
+    const e = es[(b.idx + (b.respawn || 0)) % es.length], n = e.node, first = e.port.idx === 0;
+    b.nid = n.id; b.dir = first ? 1 : -1; b.s = first ? -HWY_LEAD : n.len + HWY_LEAD; b.lane = 1 + (b.idx & 1); b.v = 0; b.blk = 0;
+    b.hold = soon ? 1 + hash3(T.seed, b.idx, (b.respawn || 0) + 31) * 5 : b.idx * 1.3 + 0.1;
+    b.respawn = (b.respawn || 0) + 1;
+    placeH(b); b.yaw = Math.atan2(b.hx, b.hz); b.pitch = b.slope;
+    if (b.root) show(b);
+  }
+  const _sp = {};
+  function placeH(b) {
+    const n = MZ.town.hwy.nodes[b.nid]; if (!n) return;
+    const sp = MZ.HWY.sample(n.path, n.cum, b.s, _sp), tx = sp.tx * b.dir, tz = sp.tz * b.dir, off = b.lane === 1 ? T.hwyLane1 : T.hwyLane2;
+    b.x = sp.x - tz * off; b.z = sp.z + tx * off; b.y = sp.y; b.hx = tx; b.hz = tz; b.slope = -Math.atan(sp.dy * b.dir);
+  }
+  function stepH(dt) {
+    if (!HF.count || !MZ.town.hwy) return;
+    const hw = MZ.town.hwy, p = MZ.player, cars = HF.buses, len = kinds.car.len;
+    for (let i = 0; i < cars.length; i++) {
+      const b = cars[i]; if (!b.on) continue;
+      if (b.hold > 0) { b.hold -= dt; if (b.hold <= 0) show(b); continue; }
+      const n = hw.nodes[b.nid]; if (!n) { spawnH(b, true); continue; }
+      let vt = T.hwyCar;
+      for (let j = 0; j < cars.length && vt > 0; j++) {   // 同じ車線の前の車
+        const o = cars[j]; if (o === b || !o.on || o.hold > 0) continue;
+        const ox = o.x - b.x, oz = o.z - b.z, fo = ox * b.hx + oz * b.hz, la = ox * b.hz - oz * b.hx;
+        if (b.hx * o.hx + b.hz * o.hz > 0.7 && Math.abs(la) < 1.6 && (fo > 0.05 || (fo > -0.05 && o.idx < b.idx)) && fo < len + 6) vt = 0;
+      }
+      if (vt > 0 && p && p.onHwy) {   // 主人公の車が前にいても止まる
+        const st = MZ.state.player, ox = st.x - b.x, oz = st.z - b.z, fo = ox * b.hx + oz * b.hz, la = ox * b.hz - oz * b.hx;
+        if (b.hx * Math.sin(p.carHead) + b.hz * Math.cos(p.carHead) > 0.7 && Math.abs(la) < 1.6 && fo > 0.05 && fo < len + 6) vt = 0;
+      }
+      b.v += Math.max(-BRAKE * dt, Math.min(ACC * dt, vt - b.v));
+      b.s += b.dir * b.v * dt;
+      /* 部品の端をこえた：つながった部品へ。端の口は柵の外へ HWY_LEAD m 出たら消える。行き止まりは端で消える */
+      for (let g = 0; g < 2; g++) {
+        const nn = hw.nodes[b.nid]; if (!nn) break;
+        const over = b.dir > 0 ? b.s - nn.len : -b.s;
+        if (over <= 0) break;
+        const e = b.dir > 0 ? 1 : 0, l = nn.links[e], pt = nn.ports.find(q => q.idx === e);
+        if (l && hw.nodes[l]) {
+          const m = hw.nodes[l], j = m.links.indexOf(nn.id);
+          b.nid = m.id; b.dir = j === 0 ? 1 : -1; b.s = j === 0 ? over : m.len - over;
+        } else if (nn.edge[e] && pt.lv === 1) { if (over > HWY_LEAD) { spawnH(b, true); } break; }
+        else { spawnH(b, true); break; }
+      }
+      placeH(b);
+      let dy = Math.atan2(b.hx, b.hz) - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      b.yaw += dy * Math.min(1, dt * 8); b.pitch += (b.slope - b.pitch) * Math.min(1, dt * 6);
+      b.ph += b.v * dt / (b.wr || 0.5);
+    }
+  }
+  function drawH() {
+    for (let i = 0; i < HF.buses.length; i++) {
+      const b = HF.buses[i]; if (!b.on || b.hold > 0 || !b.root) continue;
+      b.root.position.set(b.x, b.y, b.z); b.root.rotation.set(b.pitch, b.yaw, 0);
+      for (let a = 0; a < b.axles.length; a++) b.axles[a].rotation.x = b.ph * b.axleK[a];
+    }
+  }
+  /* 高架のつながりの表を作り直したとき（Tn.refreshOver から。高架の部品を建てた・こわしたときだけ）：台数を合わせて、全部の車を出し直す */
+  function rebuildHwy() { setCountH(); }
+  const hwyStats = () => ({ count: HF.count, rebuilds: HF.rebuilds, entries: MZ.town.hwy ? MZ.town.hwy.edges.length : 0,
+    cars: HF.buses.filter(b => b.on).map(b => ({ idx: b.idx, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), v: +b.v.toFixed(2), lane: b.lane, dir: b.dir, nid: b.nid, s: +b.s.toFixed(1), hold: +b.hold.toFixed(1), hx: +b.hx.toFixed(2), hz: +b.hz.toFixed(2), enabled: !!(b.root && b.root.isEnabled()) })) });
+
   /* 描く物の位置を書く（毎フレーム。作らない） */
   function draw(F) {
-    if (!F) { draw(S); draw(O); draw(R); return; }
+    if (!F) { draw(S); draw(O); draw(R); drawH(); return; }
+    if (F === HF) return drawH();
     const kind = kinds[F.kind], t = G.time || 0;
     for (let i = 0; i < F.buses.length; i++) {
       const b = F.buses[i]; if (!b.on || b.hold > 0) continue;
@@ -297,7 +385,7 @@
       draw(F);
     });
   }
-  function apply() { if (MZ.state && MZ.town && MZ.town.list) FLEETS.forEach(F => setCount(F, {})); }
+  function apply() { if (MZ.state && MZ.town && MZ.town.list) FLEETS.forEach(F => { if (F === HF) setCountH(); else setCount(F, {}); }); }
   /* 試験・手元の確かめ用 */
   function statsOf(F) {
     return { nodes: F.nodes.length, edges: F.nodes.reduce((a, n) => a + n.nb.length, 0) / 2, depots: F.depots.length, count: F.count, rebuilds: F.rebuilds, kind: F.kind,
@@ -305,5 +393,5 @@
   }
   const stats = () => statsOf(S);
 
-  G.bus = { rebuild, rebuildOmni, rebuildCar, apply, update, step, draw, stats, omniStats: () => statsOf(O), carStats: () => statsOf(R), car: R, kinds, relook, lodTick, state: S, omni: O };
+  G.bus = { rebuild, rebuildOmni, rebuildCar, rebuildHwy, hwy: HF, hwyStats, apply, update, step, draw, stats, omniStats: () => statsOf(O), carStats: () => statsOf(R), car: R, kinds, relook, lodTick, state: S, omni: O };
 })();

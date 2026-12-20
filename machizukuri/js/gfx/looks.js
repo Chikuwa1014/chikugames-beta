@@ -159,8 +159,10 @@
   /* ---------- 置く（put） ---------- */
   /* 建物は 4 つの姿を、近くの建物の係（nearTick。0.5 秒に 1 回）が切りかえる：近く用（近い nearMax 軒）→ 遠く用（いつも置く）→ 最遠（xfarDist m から）→ 見えない（bldFar m から）。
      Babylon の LOD（addLODLevel）は使わない：インスタンスの LOD の先のメッシュが描かれなかったため（試験で確かめた）。切りかえは各インスタンスの有効・無効と、近く用・最遠のインスタンスを作る・片づけるで行う。 */
+  /* 高速道路の部品と柱（β0.6.1）：見えなくなる距離は 2 倍（高・中。低は 1）、コードの形は影を落とす（高架の下が暗くなる） */
+  const hwyKey = k => !!(MZ.BUILDS[k] && MZ.BUILDS[k].over) || k === 'hwypier' || k === 'hwypier2';
   function put(key, x, z, ry, bid) {
-    const obj = { key, x, z, ry, bid, inst: [], near: [], xf: [], mode: 'far', nearOn: false, fx: null, smoke: null, farMul: (G.BUILD_MODELS[key] || {}).farMul || 0 };
+    const obj = { key, x, z, ry, bid, inst: [], near: [], xf: [], mode: 'far', nearOn: false, fx: null, smoke: null, farMul: (G.BUILD_MODELS[key] || {}).farMul || (hwyKey(key) ? 2 : 0) };
     const mk = (m, i, tag) => {
       m.receiveShadows = true;   // 影を受けるかは元のメッシュで決まる（インスタンスでは効かない）
       const inst = m.createInstance(key + tag + Math.round(x) + '_' + Math.round(z) + '_' + i);
@@ -178,8 +180,8 @@
     obj.build = function () {
       drop(obj.inst); drop(obj.near); drop(obj.xf); obj.nearOn = false; obj.mode = 'far';
       obj.dropCars();
-      if (MZ.BUILDS[key].road) return;   // 道（土の道・石畳の道。road の欄がある建物）は、どの画質でもメッシュを置かず、地面のマスの表で描く
-      look(key).base.forEach((m, i) => obj.inst.push(mk(m, i, '_')));
+      if ((MZ.BUILDS[key] || {}).road) return;   // 道（土の道・石畳の道。road の欄がある建物）は、どの画質でもメッシュを置かず、地面のマスの表で描く
+      look(key).base.forEach((m, i) => { obj.inst.push(mk(m, i, '_')); if (hwyKey(key) && G.post && G.post.addCaster) G.post.addCaster(m); });
       L.nacc = 9;   // 近くの建物の係を、次のフレームで回す
       if (key === 'dealer') obj.showCars();
     };
@@ -231,7 +233,7 @@
     };
     obj.build();
     if (key === 'fire') obj.fx = G.fire.add(x, z);
-    if (MZ.BUILDS[key].smoke) obj.smoke = G.fire.addSmoke(obj);   // 煙を出す建物（smoke の欄。工房は動いているときだけ、人手の無い発電所はいつも。近い順に 4 つまで）
+    if ((MZ.BUILDS[key] || {}).smoke) obj.smoke = G.fire.addSmoke(obj);   // 煙を出す建物（smoke の欄。工房は動いているときだけ、人手の無い発電所はいつも。近い順に 4 つまで）
     L.objs.add(obj);
     return obj;
   }

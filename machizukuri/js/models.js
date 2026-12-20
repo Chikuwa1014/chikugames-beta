@@ -725,6 +725,97 @@
   M.axeHand = () => merge('axeHand', [box(0.05, 0.6, 0.05, 0, 0.3, 0, '#7A5A36'), box(0.3, 0.14, 0.04, 0.12, 0.56, 0, '#8E8A82'), box(0.06, 0.2, 0.05, -0.02, 0.56, 0, '#6F6B62')]);
   M.pickHand = () => merge('pickHand', [box(0.05, 0.6, 0.05, 0, 0.3, 0, '#7A5A36'), box(0.5, 0.06, 0.05, 0, 0.58, 0, '#8E8A82'), box(0.06, 0.12, 0.05, 0.25, 0.54, 0, '#8E8A82'), box(0.06, 0.12, 0.05, -0.25, 0.54, 0, '#8E8A82')]);
 
+  /* ---- β0.6.1 区切り 1：高速道路の部品（コードの形。GLB は区切り 4）----
+     足もとが y=0、箱の中心が原点、正面 −z（形の表 MZ.HWY.shape の道すじをそのまま使う）。上の面の高さは T.hwyY（6m。坂は y が 0 → 6 へ傾く）。
+     断面（中心から ±m）：上の面のアスファルト ±5.6・両側の壁（内 5.6・外 6.0・高さ 1.0）・箱げた（下 ±4.0・厚さ 1.4。下の空き 4.6m）・白い車線（中央の実線・±2.9 の点線・±5.0 の路肩の実線）。
+     道すじにそって断面を押し出す（ribbon）。三角形：まっすぐ 約 130・曲がり 約 500・坂 約 160・柱 36 */
+  const HW = MZ.HWY;
+  /* 断面の線 prof（[[横の m, 上の面からの高さ m], …]）を、道すじ path（[{ x, z, y }]）にそって押し出した面（頂点ごとに面の向き）。hint＝面が向く側（[横, 上]） */
+  function ribbon(path, prof, hex, hint, flip) {
+    const pos = [], nor = [], idx = [], n = path.length;
+    const tan = path.map((p, i) => { const a = path[Math.max(0, i - 1)], b = path[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; });
+    const at = (i, u, dy) => { const t = tan[i]; return [path[i].x + t[1] * u, path[i].y + dy, path[i].z - t[0] * u]; };   // 右 ＝ (tz, −tx)
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < prof.length - 1; k++) {
+      const a = at(i, prof[k][0], prof[k][1]), b = at(i + 1, prof[k][0], prof[k][1]), c = at(i + 1, prof[k + 1][0], prof[k + 1][1]), d = at(i, prof[k + 1][0], prof[k + 1][1]);
+      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+      let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+      const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+      const t = tan[i], hx = t[1] * hint[0], hz = -t[0] * hint[0], hy = hint[1];
+      if (nx * hx + ny * hy + nz * hz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const o = pos.length / 3;
+      [a, b, c, d].forEach(v => { pos.push(v[0], v[1], v[2]); nor.push(nx, ny, nz); });
+      idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    return meshOf(pos, nor, idx, hex);
+  }
+  function meshOf(pos, nor, idx, hex) {
+    const m = new B.Mesh('', S), vd = new B.VertexData();
+    vd.positions = pos; vd.normals = nor; vd.indices = idx; vd.uvs = new Array(pos.length / 3 * 2).fill(0); vd.applyToMesh(m);
+    return paint(m, hex);
+  }
+  /* 道すじの両端のふた（断面の形のまま）。at：端の点、t：外へ向かう向き。3 つの凸の面（げた・左の壁・右の壁）で 8 三角形 */
+  function caps(p0, t0, p1, t1, hex) {
+    const pos = [], nor = [], idx = [];
+    const polys = [[[-6, -0.1], [-4, -1.4], [4, -1.4], [6, -0.1], [6, 0], [-6, 0]], [[-6, 0], [-5.6, 0], [-5.6, 1], [-6, 1]], [[5.6, 0], [6, 0], [6, 1], [5.6, 1]]];
+    [[p0, t0], [p1, t1]].forEach(e => {
+      const p = e[0], t = e[1];
+      polys.forEach(po => {
+        const o = pos.length / 3;
+        po.forEach(q => { pos.push(p.x + t[1] * q[0], p.y + q[1], p.z - t[0] * q[0]); nor.push(t[0], 0, t[1]); });
+        for (let i = 1; i < po.length - 1; i++) idx.push(o, o + i, o + i + 1);
+      });
+    });
+    return meshOf(pos, nor, idx, hex);
+  }
+  /* 道すじの s0〜s1 の部分（点線のため）：HW.sample で区間の点を取る */
+  function subPath(path, cum, s0, s1) {
+    const out = [], n = Math.max(1, Math.ceil((s1 - s0) / 4)), o = {};
+    for (let k = 0; k <= n; k++) { HW.sample(path, cum, s0 + (s1 - s0) * k / n, o); out.push({ x: o.x, z: o.z, y: o.y }); }
+    return out;
+  }
+  /* 道すじ path の高速道路の本体（上の面・壁・げた・車線）。ends：両端のふたをするか */
+  function hwyBody(path, ends) {
+    const cum = HW.cum(path), L = cum[cum.length - 1], parts = [];
+    const CON = '#A7A49C', DARK = '#6E6C66', ASP = '#3A3C40', WALL = '#B9B6AD', LINE = '#E4E2D6';
+    parts.push(ribbon(path, [[-5.6, 0], [5.6, 0]], ASP, [0, 1]));
+    parts.push(ribbon(path, [[-4, -1.4], [4, -1.4]], DARK, [0, -1]));
+    parts.push(ribbon(path, [[-6, -0.1], [-4, -1.4]], '#8F8D86', [-1, -0.6]), ribbon(path, [[4, -1.4], [6, -0.1]], '#8F8D86', [1, -0.6]));
+    parts.push(ribbon(path, [[-6, 1], [-6, -0.1]], CON, [-1, 0]), ribbon(path, [[6, -0.1], [6, 1]], CON, [1, 0]));
+    parts.push(ribbon(path, [[-6, 1], [-5.6, 1]], WALL, [0, 1]), ribbon(path, [[5.6, 1], [6, 1]], WALL, [0, 1]));
+    parts.push(ribbon(path, [[-5.6, 1], [-5.6, 0]], CON, [1, 0]), ribbon(path, [[5.6, 0], [5.6, 1]], CON, [-1, 0]));
+    /* 車線（上の面より 2cm 上）：中央の実線・路肩の実線・±2.9 の点線（3m 描いて 3m あける） */
+    const Y = 0.025;
+    parts.push(ribbon(path, [[-0.12, Y], [0.12, Y]], LINE, [0, 1]), ribbon(path, [[-5.1, Y], [-4.9, Y]], LINE, [0, 1]), ribbon(path, [[4.9, Y], [5.1, Y]], LINE, [0, 1]));
+    for (let s = 1.5; s + 3 <= L - 0.5; s += 6) {
+      const sp = subPath(path, cum, s, s + 3);
+      parts.push(ribbon(sp, [[-2.98, Y], [-2.82, Y]], LINE, [0, 1]), ribbon(sp, [[2.82, Y], [2.98, Y]], LINE, [0, 1]));
+    }
+    if (ends) {
+      const n = path.length, a = path[0], b = path[1], c = path[n - 2], d = path[n - 1];
+      let l0 = Math.hypot(b.x - a.x, b.z - a.z) || 1, l1 = Math.hypot(d.x - c.x, d.z - c.z) || 1;
+      parts.push(caps(a, [-(b.x - a.x) / l0, -(b.z - a.z) / l0], d, [(d.x - c.x) / l1, (d.z - c.z) / l1], CON));
+    }
+    return parts;
+  }
+  M.hwy = () => merge('hwy', hwyBody(HW.shape('hwy').path, true));
+  M.hwycurve = () => merge('hwycurve', hwyBody(HW.shape('hwycurve').path, true));
+  M.hwyramp = () => merge('hwyramp', hwyBody(HW.shape('hwyramp').path, true));
+  /* 柱：足もとの台・柱・上の笠木（げたの下 4.6m に届く）。hwypier2 は坂の途中の低い柱（そこの面の高さ 4m） */
+  const pier = hh => merge('hwypier', [box(2.8, 0.4, 2.8, 0, 0.2, 0, '#8F8D86'), box(2.2, hh, 2.2, 0, hh / 2, 0, '#A7A49C'), box(6.0, 0.6, 2.4, 0, hh + 0.3, 0, '#B2AFA6')]);
+  M.hwypier = () => pier(4.0);
+  M.hwypier2 = () => pier(2.0);
+  /* 土地の端から柵の外へのびて見える高架（β0.6.1）：+z へ len m（まっすぐ・y は上の面）。柱は 36m おき（gy[i]：その柱の足もとの地面の高さ）。1 本のメッシュ */
+  M.hwyExt = (len, gy) => {
+    const parts = hwyBody([{ x: 0, z: 0, y: T_Y() }, { x: 0, z: len, y: T_Y() }], true);
+    (gy || []).forEach((g, i) => {
+      const z = 18 + 36 * i, hh = T_Y() - 1.4 - g - 0.6;
+      if (hh < 0.5) return;
+      parts.push(box(2.8, 0.4, 2.8, 0, g + 0.2, z, '#8F8D86'), box(2.2, hh, 2.2, 0, g + hh / 2, z, '#A7A49C'), box(6.0, 0.6, 2.4, 0, g + hh + 0.3, z, '#B2AFA6'));
+    });
+    const m = merge('hwyExt', parts); m.isVisible = true; return m;
+  };
+  const T_Y = () => MZ.T.hwyY;
+
   /* 初期化：場面（Scene）を渡す。材質は全体で 1 つ */
   MZ.initModels = function (scene) {
     S = scene;
