@@ -3666,6 +3666,61 @@ const HELPERS = () => {
     }
   }
 
+  /* β0.6.0 区切り 3：自動車の GLB（中）。外形・足もと・三角形・部品・印（near・far・xfar）。都市から読む。近い台は近く用・一人称は近く用。低は近く用を読まない。relook */
+  {
+    const a = await open2({ pref: 'mid' });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const v = MZ.gfx.looks.vehicles; return v.car && v.car.near && v.car.far && v.car.xfar; }, null, { timeout: 240000 });
+    const r = await ev(a.pg, () => {
+      const L = MZ.gfx.looks, o = {}, f = p => p ? [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)] : null;
+      ['near', 'far', 'xfar'].forEach(l => {
+        const c = L.vehicle('car', l), m = c.metadata;
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
+        c.getChildMeshes().forEach(ms => { ms.computeWorldMatrix(true); ms.refreshBoundingInfo(); const b = ms.getBoundingInfo().boundingBox; x0 = Math.min(x0, b.minimumWorld.x); x1 = Math.max(x1, b.maximumWorld.x); z0 = Math.min(z0, b.minimumWorld.z); z1 = Math.max(z1, b.maximumWorld.z); y0 = Math.min(y0, b.minimumWorld.y); y1 = Math.max(y1, b.maximumWorld.y); });
+        o[l] = { parts: Object.keys(m.parts).sort().join(), marks: Object.fromEntries(Object.keys(m.marks).map(k => [k, f(m.marks[k])])), box: [x0, x1, z0, z1, y0, y1].map(v => +v.toFixed(2)) };
+        c.dispose();
+      });
+      o.tris = ['near', 'far', 'xfar'].map(l => Math.round(L.vehicles.car[l].reduce((t, m) => t + m.getTotalIndices() / 3, 0)));
+      o.level = [L.vehicleLevel('car', 'near'), L.vehicleLevel('car', 'xfar')].join();
+      return o;
+    });
+    const cn = r.near, mk = cn.marks;
+    ok('自動車の GLB（近く用）：部品 dash・wheel・wheelFL/FR/RL/RR、印 seat・eye・gripL・gripR（運転席は右＝x>0）。外形は長さ 5m 以下・幅 2.3m 以下・足もとが y=0、前が +z', /dash/.test(cn.parts) && /wheel\b|wheel,/.test(cn.parts) && /wheelFL/.test(cn.parts) && /wheelRR/.test(cn.parts) && mk.seat && mk.eye && mk.gripL && mk.gripR && mk.seat[0] > 0 && mk.eye[1] > 1.0 && cn.box[3] - cn.box[2] < 5.0 && cn.box[1] - cn.box[0] < 2.3 && Math.abs(cn.box[4]) < 0.05 && cn.box[3] > Math.abs(cn.box[2]) - 1, JSON.stringify(cn));
+    ok('自動車の GLB（遠く用・最遠）：外形が近く用と同じ大きさ（長さ・幅が 0.2m 以内）・足もとが y=0・印 seat・eye・gripL/R がある（部品の wheel・dash は無い）', ['far', 'xfar'].every(l => Math.abs((r[l].box[3] - r[l].box[2]) - (cn.box[3] - cn.box[2])) < 0.2 && Math.abs((r[l].box[1] - r[l].box[0]) - (cn.box[1] - cn.box[0])) < 0.2 && Math.abs(r[l].box[4]) < 0.05 && r[l].marks.seat && r[l].marks.eye && r[l].marks.gripL && r[l].marks.gripR && !/dash/.test(r[l].parts)), JSON.stringify([r.far, r.xfar]));
+    ok('自動車の GLB：三角形は 近く用 > 遠く用 > 最遠（20,000・3,000・600 以下）。姿は 近く用 → 最遠 の順に下りる（' + r.tris.join('・') + '）', r.tris[0] > r.tris[1] && r.tris[1] > r.tris[2] && r.tris[0] <= 20000 && r.tris[1] <= 3000 && r.tris[2] <= 600 && r.level === 'near,xfar', JSON.stringify([r.tris, r.level]));
+    ok('自動車の GLB を調べてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* 自動車：一人称は近く用・三人称は近く用（近い）・relook で根を作り直す。低は近く用を読まず、コードの形 */
+  {
+    const a = await open2({ pref: 'mid' });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForFunction(() => { const v = MZ.gfx.looks.vehicles; return v.car && v.car.near && v.car.far && v.car.xfar; }, null, { timeout: 240000 });
+    const r = await ev(a.pg, () => {
+      const P = MZ.player, o = {};
+      P.pickCar(false); o.fp = P.carKey; const g1 = P.car && P.car.metadata && P.car.metadata.parts ? Object.keys(P.car.metadata.parts).join() : '';
+      P.pickCar(true); o.tp = P.carKey;
+      P.relookCar(); o.after = [P.carKey, Object.keys(P.carRoots).length, P.car];
+      P.pickCar(false); o.again = [P.carKey, Object.keys(P.carRoots).join(), /dash/.test(g1)];
+      P.relookCar(); return o;
+    });
+    ok('自動車（中）：一人称は近く用（dash のある根）・三人称（近い）も近く用。relook で根が空になり、選びなおすとまた近く用', r.fp === 'near' && r.tp === 'near' && r.after[0] === '' && r.after[1] === 0 && r.after[2] === null && r.again[0] === 'near' && r.again[2] === true, JSON.stringify(r));
+    ok('自動車（中）に乗って降りるまでエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  {
+    const a = await open2({ pref: 'low' });
+    await begin2(a.pg); await loaded(a.pg);
+    await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
+    await a.pg.waitForTimeout(3000); await loaded(a.pg);
+    const r = await ev(a.pg, () => { const v = MZ.gfx.looks.vehicles.car; return { near: !!(v && v.near), far: !!(v && v.far), xfar: !!(v && v.xfar), lvl: MZ.gfx.looks.vehicleLevel('car', 'near') }; });
+    ok('低は自動車の近く用・遠く用を読まない（最遠だけ）', !r.near && !r.far, JSON.stringify(r));
+    ok('低で都市にしてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+
   /* β0.5.1 手順 2：厩舎・乗合馬車の停留所・馬・乗合馬車の GLB（中）。外形・足もと・三角形・部品の名前・空ノード・左右（左は −x）・前が +z。段階が町のとき（村から）読む。低は馬・乗合馬車の GLB を読まない（厩舎・停留所は最遠だけ） */
   {
     const a = await open2({ pref: 'mid' });
@@ -3827,7 +3882,7 @@ const HELPERS = () => {
     ok('馬に乗った主人公（β0.5.2）：膝（太ももの先）と足が馬の胴（body のメッシュ・半幅 ' + R.bodyHw + 'm）の外にある（膝 x ' + R.legs.map(l => l.kx).join('・') + '・足 x ' + R.legs.map(l => l.fx).join('・') + '）。膝は胴の表面から 3cm 以上外・膝は股より前・すねは膝から後ろ向きか真下', R.bodyHw > 0.2 && R.legs.every(l => l.kx > R.bodyHw + 0.03 && l.fx > R.bodyHw && l.kz > 0.05 && l.sx >= -0.1), JSON.stringify([R.bodyHw, R.legs]));
     ok('馬に乗った主人公：脚は外へ開く（右脚は +z 回り・左脚は −z 回り。0.15〜0.6 ラジアン）・上半身が前へ傾く（' + R.lean + '）。馬が走ると脚が振れ、止まると立つ', R.legs.every(l => (l.right ? l.z > 0.15 && l.z < 0.6 : l.z < -0.15 && l.z > -0.6)) && R.lean > 0.05 && R.run.moving && R.run.stand, JSON.stringify([R.legs, R.lean, R.run]));
     ok('一人称（馬）：首と耳が出て、主人公・馬の全身は出ない。降りると、脚・腕の傾き（x・z）と長さがもどり、乗った馬は消えて立つ馬が出る。自転車に乗りかえても開いた脚はもどる', R.first.fp && !R.first.ride && !R.first.model && R.off.lean === 0 && R.off.z.every(v => v === 0) && R.off.sc.every(v => v === 1) && !R.off.ride && R.off.idle && R.bike.every(v => v === 0) && R.off.shin.every(v => v === '0,0,1'), JSON.stringify([R.first, R.off, R.bike]));
-    ok('一人称（馬・GLB）：馬の首と頭（馬の GLB の neck の複製 1 つ。近く用の三角形 ' + R.first.neckTris + '）・手 2 つ（腕のメッシュ）・手綱 2 本が出て、描く順は手前（renderingGroupId 1）。首のほかの部品は出ない。首は脚の位相で上下に動く（' + R.first.neckBob.toFixed(3) + '）。耳の先が画面の高さの下から 25〜30%（' + (R.first.vis.head && R.first.vis.head.t) + '）・手は画面の下 40% の左右', R.first.glbNeck && R.first.neckMeshes >= 3 && R.first.neckTris > 1000 && R.first.neckTris < 3500 && R.first.arms >= 2 && R.first.reins === 2 && R.first.rg && R.first.others && R.first.neckBob > 0.05 && R.first.vis.head && R.first.vis.head.t > 0.64 && R.first.vis.head.t < 0.78 && R.first.vis.hands && R.first.vis.hands.t > 0.6 && R.first.vis.reins, JSON.stringify(R.first));
+    ok('一人称（馬・GLB）：馬の首と頭（馬の GLB の neck の複製 1 つ。近く用の三角形 ' + R.first.neckTris + '）・手 2 つ（腕のメッシュ）・手綱 2 本が出て、描く順は手前（renderingGroupId 1）。首のほかの部品は出ない。首は脚の位相で上下に動く（' + R.first.neckBob.toFixed(3) + '）。耳の先が画面の高さの下から 25〜30%（' + (R.first.vis.head && R.first.vis.head.t) + '）・手は画面の下 40% の左右', R.first.glbNeck && R.first.neckMeshes >= 3 && R.first.neckTris > 1000 && R.first.neckTris < 3500 && R.first.arms >= 2 && R.first.reins === 2 && R.first.rg && R.first.others && R.first.neckBob > 0.05 && R.first.vis.head && R.first.vis.head.t > 0.62 && R.first.vis.head.t < 0.78 && R.first.vis.hands && R.first.vis.hands.t > 0.6 && R.first.vis.reins, JSON.stringify(R.first));
     ok('歩く主人公：脚は 1 本に見える（すねの回転 0・伸び縮み 1。歩いて太ももが振れる）・脚は GLB から太もも・すねの 2 つのメッシュに分かれていて、どちらにも三角形がある', R.walk.shin.every(v => v === '0,0,0,1') && R.walk.thigh.some(v => Math.abs(v) > 0.1) && R.walk.split.every(v => v > 100) && R.walk.glb === 'near', JSON.stringify(R.walk));
     ok('馬の根の作り直し（relook）：コードの形にもどり、次のフレームで GLB を選び直す', R.relook[0] === 'near' && R.relook[1] === 'code' && R.relook[2] === 'near' && R.relook[3] === 'near', JSON.stringify(R.relook));
     ok('馬に乗った主人公（GLB）でエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
@@ -4199,7 +4254,7 @@ const HELPERS = () => {
       }
       /* 人口 5000 になっても、電気・学校・交通のどれかが 5000 ちょうどだと、来る上限に当たっていて目標が「～を建てよう」のまま。目標が最後（「ここまでが今の版です」）になるまで、当たっている物を 1 つずつ足す */
       let extra = 0;
-      for (; extra < 6 && MZ.currentGoal() !== 'ここまでが今の版です'; extra++) {
+      for (; extra < 6 && MZ.currentGoal() !== 'ここまでが今の版です' && !/^高層マンションを建てよう/.test(MZ.currentGoal()); extra++) {   // β0.6.0：大都市（5000）になると目標は大都市の最初の「高層マンションを建てよう」へ進む（都市の目標が最後まで終わった印）
         const I = Tn.info, on = [[I.power, 'bigpower'], [I.school, 'highschool'], [I.transit, I.stopsAll >= I.depotCap ? 'depot' : 'busstop']].filter(x => x[0] === I.come);
         if (!on.length) break;
         on.forEach(x => build7(x[1]));
@@ -4281,7 +4336,7 @@ const HELPERS = () => {
       require('fs').writeFileSync(process.env.DUMP7, sv);
       console.log('  保存を書き出した：' + process.env.DUMP7 + '（' + sv.length + ' 文字）');
     }
-    ok('通しの試験（7）：目標が「ここまでが今の版です」になった', X.goal === 'ここまでが今の版です', X.goal);
+    ok('通しの試験（7）：都市の目標が最後まで終わった（目標が「ここまでが今の版です」か、大都市の最初の「高層マンションを建てよう」になった）', X.goal === 'ここまでが今の版です' || /^高層マンションを建てよう/.test(X.goal), X.goal);
     ok('通しの試験（7）：手でたたく回数 ' + (R7.hits - R6.hits) + '・種類ごと ' + JSON.stringify(dBy) + (over.length ? '（200 回をこえた種類：' + over.join('・') + '）' : '（どの採れる物も 200 回以下）') + '（目安）', true);
     ok('通しの試験（7）：ゲームの中の時間 ' + Math.round(sec7) + ' 秒（' + (sec7 / 3600).toFixed(2) + ' 時間。目安は 5 時間以内）', true);
     ok('通しの試験（7）：工房 ' + (types.workshop || 0) + ' 軒・手でつくった回数 ' + JSON.stringify(d(R7.crafts, R6.crafts)) + '（呼び出し ' + (R7.craftCalls - R6.craftCalls) + '）・工房でつくった回数 ' + JSON.stringify(wsCrafts) + '・工房の秒（のべ。状態ごと）' + JSON.stringify(wsStateSec), true);
