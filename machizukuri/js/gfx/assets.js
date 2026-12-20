@@ -26,7 +26,8 @@
   G.BTEX_CITY = ['m_leaves_col_512.jpg'];
   G.BTEX_CITY_USERS = ['b_park'];
   /* 中画質だけ法線を 512 に読みかえる（高は何もしない）。Babylon が外の画像を取りに行く URL にも同じ関数を通す */
-  G.texUrl = (u, tier) => (tier === 'mid' && /\/tex\/m_[a-z]+_nrm_1024\.jpg$/.test(u)) ? u.replace('_nrm_1024.jpg', '_nrm_512.jpg') : u;
+  /* 高は法線の 1024 を、質を下げて作り直した _nrm_1024b.jpg に読みかえる（β0.6.0。7 枚で 0.9 MiB 減る。URL に ?v= が付かないので、古い物がブラウザに残らないよう名前を変えた。GLB・BTEX の名前は _nrm_1024.jpg のまま） */
+  G.texUrl = (u, tier) => /\/tex\/m_[a-z]+_nrm_1024\.jpg$/.test(u) ? (tier === 'mid' ? u.replace('_nrm_1024.jpg', '_nrm_512.jpg') : tier === 'high' ? u.replace('_nrm_1024.jpg', '_nrm_1024b.jpg') : u) : u;
   if (B.SceneLoader && B.SceneLoader.OnPluginActivatedObservable) {
     B.SceneLoader.OnPluginActivatedObservable.add(p => { if (p.name === 'gltf') p.preprocessUrlAsync = u => Promise.resolve(G.texUrl(u, G.key)); });
   }

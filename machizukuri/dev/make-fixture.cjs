@@ -9,6 +9,7 @@ const fs = require('fs'), path = require('path');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const TOWN = process.argv.includes('--town');   // 人口 200 をこえて「町」になった版 2 の街（β0.3.2 の作りで作る：node ... --v 2 --town --out dev/fixtures/save-v2-b032-town.json）
 const CITY = process.argv.includes('--city');   // 人口 1000 の都市の版 3 の街（β0.4.0 の作りで作る：node ... --city --out dev/fixtures/save-v3-b040-city.json。--v は 3）
+const METRO = process.argv.includes('--metro');   // 人口 5000 の大都市の版 4 の街（β0.5.2 の作りで作る：node ... --metro --out dev/fixtures/save-v4-b052-metro.json。--v は 4。都市の作りに大通り・住宅ビルなどを足す）
 const WANT_V = +arg('v', 1);   // 作る見本の保存の版（版 2 は区切り 1 のコミット 3585c05 の作りで作る：node ... --v 2 --out dev/fixtures/save-v2-b030-1.json）
 const BASE = arg('base', 'http://localhost:8000/machizukuri/'), OUT = arg('out', path.join(__dirname, 'fixtures', 'save-v1.json'));
 (async () => {
@@ -21,7 +22,7 @@ const BASE = arg('base', 'http://localhost:8000/machizukuri/'), OUT = arg('out',
   await pg.goto(BASE);
   await pg.click('#tbtn .go', { timeout: 90000 });
   await pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 180000 });
-  const info = await pg.evaluate(([TOWN, CITY]) => {
+  const info = await pg.evaluate(([TOWN, CITY, METRO]) => {
     const W = MZ.world, s = MZ.state.player, inArea = nd => nd.gx >= 52 && nd.gx <= 76 && nd.gz >= 57 && nd.gz <= 69;
     /* 採れる物を 10 個ほど採る（草むら・石ころ。建てる場所の外で） */
     const near = W.nodes.filter(nd => (nd.k === 'bush' || nd.k === 'stone') && !inArea(nd)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 10);
@@ -67,14 +68,25 @@ const BASE = arg('base', 'http://localhost:8000/machizukuri/'), OUT = arg('out',
       MZ.state.pop = 1000; MZ.town.stageCheck(true);
       MZ.state.inv.stone = 410; MZ.state.inv.plank = 135; MZ.state.inv.brick = 28; MZ.state.inv.concrete = 77; MZ.state.inv.ingot = 12; MZ.state.inv.grass = 60; MZ.state.inv.clay = 22; MZ.state.inv.log = 30; MZ.state.inv.stick = 25; MZ.state.inv.ore = 5; MZ.state.inv.rope = 14;
     }
+    if (METRO) {
+      /* 大都市の街：都市の街のうえに、大通り 8 片・住宅ビル 2・商業ビル・浄水場・市場・大きな発電所・高校・車庫・バス停・公園・厩舎を並べ、人口 5000・段階 5（大都市）。自転車・馬を持つ */
+      Object.keys(MZ.state.inv).forEach(k => { MZ.state.inv[k] = 99999; });
+      MZ.world.nodes.forEach(nd => { if (nd.gx >= 120 && nd.gx <= 239 && nd.gz >= 40 && nd.gz <= 119 && MZ.world.nodeActive(nd.idx)) MZ.world.take(nd.idx, 400); });
+      MZ.state.tools.bike = 1; MZ.state.tools.horse = 1;
+      for (let i = 0; i < 8; i++) P('avenue', 138 + i * 3, 90);
+      P('tower', 138, 94); P('tower', 146, 94); P('office', 154, 94); P('waterworks', 160, 94); P('market', 180, 94); P('bigpower', 166, 94); P('highschool', 172, 94);
+      P('depot', 138, 86); P('busstop', 150, 87); P('park', 160, 86); P('stable', 170, 86);
+      MZ.state.pop = 5000; MZ.town.stageCheck(true);
+      MZ.state.inv.stone = 410; MZ.state.inv.plank = 135; MZ.state.inv.brick = 28; MZ.state.inv.concrete = 77; MZ.state.inv.steel = 33; MZ.state.inv.glass = 21; MZ.state.inv.ingot = 12;
+    }
     MZ.saveNow();
     return { houses: MZ.town.list().length, nextId: MZ.state.nextId, pop: MZ.state.pop, stage: MZ.state.stage };
-  }, [TOWN || CITY, CITY]);
+  }, [TOWN || CITY || METRO, CITY || METRO, METRO]);
   const raw = await pg.evaluate(() => localStorage.getItem('machizukuri-save'));
   const box = JSON.parse(raw), d = box.data, ch = d.chunks['0,0'];
   const tk = Object.values(ch.taken);
   console.log(JSON.stringify(info), 'v=' + box.v, 'chunks=' + Object.keys(d.chunks).join('|'), 'taken+=' + tk.filter(v => v > 0).length, 'taken-=' + tk.filter(v => v < 0).length, 'jobs=' + JSON.stringify(d.timers.jobs));
-  const bad = CITY ? (box.v !== 3 || d.land.join('|') !== '0,0|1,0' || d.pop !== 1000 || d.stage !== 4 || 'steel' in d.inv || 'glass' in d.inv) : TOWN ? (box.v !== 2 || d.land.join('|') !== '0,0|1,0' || d.pop !== 210 || d.stage !== 3) : (box.v !== WANT_V || (WANT_V === 2 && JSON.stringify(d.land) !== '["0,0"]') || Object.keys(d.chunks).join() !== '0,0' || d.pop < 10 || d.stage !== 1);
+  const bad = METRO ? (box.v !== 4 || d.land.join('|') !== '0,0|1,0' || d.pop !== 5000 || d.stage !== 5 || d.tools.horse !== 1 || !(d.inv.steel >= 0)) : CITY ? (box.v !== 3 || d.land.join('|') !== '0,0|1,0' || d.pop !== 1000 || d.stage !== 4 || 'steel' in d.inv || 'glass' in d.inv) : TOWN ? (box.v !== 2 || d.land.join('|') !== '0,0|1,0' || d.pop !== 210 || d.stage !== 3) : (box.v !== WANT_V || (WANT_V === 2 && JSON.stringify(d.land) !== '["0,0"]') || Object.keys(d.chunks).join() !== '0,0' || d.pop < 10 || d.stage !== 1);
   if (bad || errs.length) { console.error('見本がおかしい', errs.slice(0, 3)); process.exit(3); }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, raw);

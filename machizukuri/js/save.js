@@ -32,7 +32,10 @@
       if (c.inv.steel === undefined) c.inv.steel = 0;
       if (c.inv.glass === undefined) c.inv.glass = 0;
       return c;
-    }
+    },
+    /* 版 4 → 版 5（β0.6.0）：今のところ何も足さない（形は変えない。大都市の建物は今の一覧、自動車 tools.car は道具の欄）。
+       古い JS が新しい保存（大都市の建物・自動車）を読んで捨てて上書きしないように、版だけ上げるための直し */
+    4: d => JSON.parse(JSON.stringify(d))
   };
 
   /* さいしょの状態 */

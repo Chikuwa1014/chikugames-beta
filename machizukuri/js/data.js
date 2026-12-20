@@ -5,7 +5,7 @@
   MZ.GAME = 'machizukuri';
   MZ.VERSION = 'β0.5.2';
   MZ.SAVE_KEY = 'machizukuri-save';
-  MZ.SAVE_V = 4;
+  MZ.SAVE_V = 5;
 
   /* 調整用の数値 */
   MZ.T = {
