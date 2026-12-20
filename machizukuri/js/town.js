@@ -45,7 +45,7 @@
     /* 住民：部品ごとの thin instance の入れ物（服の色ちがいが 4 種。近い人だけ近く用）。決まりは gfx/looks.js */
     Tn.pgroups = MZ.gfx.people.init(T.maxPeople);
     Tn.recalc(true); Tn.stageCheck(true);
-    if (MZ.gfx.bus) { MZ.gfx.bus.rebuild(); MZ.gfx.bus.rebuildOmni(); }   // 大通りのつながりの表（バス）・舗装道路の表（乗合馬車）は、道を建てた・こわしたときと、ここだけで作る
+    if (MZ.gfx.bus) { MZ.gfx.bus.rebuild(); MZ.gfx.bus.rebuildOmni(); if (MZ.gfx.bus.rebuildCar) MZ.gfx.bus.rebuildCar(); }   // 大通りのつながりの表（バス）・舗装道路の表（乗合馬車）は、道を建てた・こわしたときと、ここだけで作る
   };
 
   function addBuilding(b, bulk) {

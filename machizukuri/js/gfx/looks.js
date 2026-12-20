@@ -66,6 +66,8 @@
   /* 町の建物の GLB を読みはじめる（村になったとき。assets.js の loadTown から） */
   function loadTown() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].town) loadBuild(k); }); loadVehicles(); }   // 馬・乗合馬車（β0.5.1。town: true の乗り物）もここから
   /* 都市の建物・バス・自転車の GLB を読みはじめる（町になったとき。assets.js の cityCheck から） */
+  /* 大都市の組（自動車。β0.6.0）を読みはじめる（都市になったとき。assets.js の metroCheck から） */
+  function loadMetro() { loadVehicles(); }
   function loadCity() { Object.keys(G.BUILD_MODELS).forEach(k => { if (G.BUILD_MODELS[k].city) loadBuild(k); }); loadVehicles(); }
   /* ---------- 乗り物（バス・自転車）：b_bus・b_bike の GLB ---------- */
   /* G.VEHICLE_MODELS の種類ごとに、近く用・遠く用・最遠の GLB を読む（画質：低は最遠か遠く用だけ）。A.model が焼いた頂点の前は −z なので、y まわりに 180° 回して前を +z にそろえる（コードの形と同じ）。
@@ -75,7 +77,7 @@
   function loadVehicles() {
     Object.keys(G.VEHICLE_MODELS).forEach(key => {
       const d = G.VEHICLE_MODELS[key];
-      if (d.town ? !A.townOn() : !A.cityOn()) return;   // 町の組（馬・乗合馬車）は村から、都市の組（バス・自転車）は町から
+      if (d.metro ? !A.metroOn() : d.town ? !A.townOn() : !A.cityOn()) return;   // 町の組（馬・乗合馬車）は村から、都市の組（バス・自転車）は町から、大都市の組（自動車）は都市から
       if (d.noLow && L.key === 'low') return;           // 低は GLB を読まない（コードの形のまま）
       const g = VH[key] = VH[key] || {};
       L.pend = L.pend || {};
@@ -220,7 +222,7 @@
     L.nacc += dt;
     if (!force && L.nacc < 0.5) return;
     L.nacc = 0;
-    if (G.assets && (!G.assets.townAsked || !G.assets.cityAsked)) G.assets.townCheck();   // 村になっていたら、町の絵を読みはじめる（段階が上がったとき・つづきから・画質を変えたときは、そこからも呼ぶ）
+    if (G.assets && (!G.assets.townAsked || !G.assets.cityAsked || !G.assets.metroAsked)) G.assets.townCheck();   // 村になっていたら、町の絵を読みはじめる（段階が上がったとき・つづきから・画質を変えたときは、そこからも呼ぶ）
     const q = G.Q[L.key], st = MZ.state && MZ.state.player;
     if (!st) return;
     const useNear = L.key !== 'low' && q.nearMax > 0;
@@ -564,6 +566,6 @@
   }
 
   G.look = look; G.put = put; G.preview = preview; G.setPreviewOk = setPreviewOk; G.repose = repose;
-  G.looks = { apply, loadTown, loadCity, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, fpArms, holdTool, toolClones, onPlayer: null };
+  G.looks = { apply, loadTown, loadCity, loadMetro, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, fpArms, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

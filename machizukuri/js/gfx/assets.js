@@ -151,6 +151,10 @@
     { id: 'b_bus', city: true, required: false, tiers: ['high', 'mid'], models: ['b_bus'] },
     { id: 'b_bus_far', city: true, required: false, tiers: ['high', 'mid'], models: ['b_bus_far'] },
     { id: 'b_bus_xfar', city: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_bus_xfar'] },
+    /* 大都市の組（β0.6.0。metro: true。段階が「都市」になってから裏で読む）：自動車（近く用・遠く用・最遠。写真は無い）。建物の組は区切り 4 */
+    { id: 'b_car', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_car'] },
+    { id: 'b_car_far', metro: true, required: false, tiers: ['high', 'mid'], models: ['b_car_far'] },
+    { id: 'b_car_xfar', metro: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_car_xfar'] },
     { id: 'b_bike', city: true, required: false, tiers: ['high', 'mid'], models: ['b_bike'] },
     { id: 'b_bike_far', city: true, required: false, tiers: ['high', 'mid', 'low'], models: ['b_bike_far'] },
     /* 厩舎・乗合馬車の停留所・馬・乗合馬車（β0.5.1。段階は町。ほかの町の組と同じく村から読む）。厩舎・停留所は近く用・遠く用が高・中、最遠は全部（低は最遠だけ）。
@@ -224,10 +228,12 @@
     /* β0.5.1。town: true は町の組（村から読む）、noLow は低で GLB を読まず使わない（コードの形のまま）。馬の根の子：body・neck・legFL/FR/RL/RR・tail・tack（最遠は body だけ）と空ノード saddle・stirrupL/R・reinL/R・hitch。
        乗合馬車の根の子：body・wheelFL/FR/RL/RR と空ノード horseL/R（馬を置く）・driver（御者の腰） */
     horse: { near: 'b_horse_v2', far: 'b_horse_v2_far', xfar: 'b_horse_v2_xfar', parts: ['neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail', 'tack'], marks: ['saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR', 'hitch'], town: true, noLow: true },
+    /* β0.6.0。自動車（metro: true の組）。根の子 body・wheelFL/FR/RL/RR・wheel（ハンドル。近く用だけ）・dash（計器盤。近く用だけ）と空ノード seat・gripL/R・eye（読むとき Y を 180° 回すので、前は +z・右ハンドルの運転席は +x） */
+    car: { near: 'b_car', far: 'b_car_far', xfar: 'b_car_xfar', parts: ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'wheel', 'dash'], marks: ['seat', 'gripL', 'gripR', 'eye'], metro: true },
     omnibus: { near: 'b_omnibus', far: 'b_omnibus_far', xfar: 'b_omnibus_xfar', parts: ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'], marks: ['horseL', 'horseR', 'driver'], town: true, noLow: true }
   };
 
-  const MARKS = ['smoke', 'smoke2', 'flame', 'seat', 'gripL', 'gripR', 'pedalL', 'pedalR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'wheelF', 'wheelR', 'crank', 'bar', 'neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail', 'tack', 'saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR', 'hitch', 'horseL', 'horseR', 'driver'];
+  const MARKS = ['smoke', 'smoke2', 'flame', 'seat', 'gripL', 'gripR', 'pedalL', 'pedalR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'wheelF', 'wheelR', 'crank', 'bar', 'neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail', 'tack', 'saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR', 'hitch', 'horseL', 'horseR', 'driver', 'eye', 'wheel', 'dash'];
   const MP = {};   // 名前 → 読んで作り直したメッシュの Promise（A.model）
   const A = G.assets = { reqKeys: {}, done: 0, total: 0, reqDone: 0, reqTotal: 0, failed: [], okMap: {}, started: {}, onProgress: null, onBg: null, tierAsked: {}, conc: 5, idle: 20000, retryWait: [3000, 8000] };
   const P = {};   // path → Promise<boolean>
@@ -330,12 +336,16 @@
   /* 都市の組（city: true）は、段階が「町」（MZ.T.townStage）以上になってから待ち行列に入れる（町の組と同じ決まり）。 */
   A.cityOn = () => !!(MZ.state && MZ.T && MZ.state.stage >= MZ.T.townStage);
   A.cityAsked = false;
-  A.groupsFor = tier => G.MANIFEST.filter(g => g.tiers.indexOf(tier) >= 0 && (!g.town || A.townOn()) && (!g.city || A.cityOn()));
+  /* 大都市の組（metro: true。β0.6.0）は、段階が「都市」（MZ.T.cityStage）以上になってから（大都市に着く前に裏で）待ち行列に入れる */
+  A.metroOn = () => !!(MZ.state && MZ.T && MZ.state.stage >= MZ.T.cityStage);
+  A.metroAsked = false;
+  A.groupsFor = tier => G.MANIFEST.filter(g => g.tiers.indexOf(tier) >= 0 && (!g.town || A.townOn()) && (!g.city || A.cityOn()) && (!g.metro || A.metroOn()));
   /* 画質に必要な組を取りに行く（足りない分だけ）。必須がそろったら解決する Promise を返す */
   A.loadTier = function (tier) {
     const gs = A.groupsFor(tier), req = [];
     if (A.townOn()) A.townAsked = true;   // 画質を変えたときも、町の組は村からだけ（下の groupsFor が決める）
     if (A.cityOn()) A.cityAsked = true;   // 都市の組は町から
+    if (A.metroOn()) A.metroAsked = true;   // 大都市の組は都市から
     /* 新しい画質の一覧に無くて、まだ取りに行っていない物は、待ち行列から外す（低に下げたとき、高・中の GLB を取り続けない）。
        failed には入れず、total も引く。待っている Promise は false で解く */
     const want = new Set(); gs.forEach(g => filesOf(g, tier).forEach(f => want.add(f)));
@@ -356,6 +366,7 @@
   /* 村になっていたら、町の組を取りに行き（1 回だけ）、町の建物と舗装道路の写真を入れかえる準備をする */
   A.townCheck = function () {
     A.cityCheck();   // 町になっていたら、都市の組も（同じ呼び出しの場所で）
+    A.metroCheck();  // 都市になっていたら、大都市の組も
     if (A.townAsked || !A.townOn() || !G.key) return false;
     A.townAsked = true;
     G.MANIFEST.forEach(g => { if (g.town && g.tiers.indexOf(G.key) >= 0) { const pr = A.prioOf(g); filesOf(g, G.key).forEach(f => { A.forget(f); need(f, pr); }); } });
@@ -369,6 +380,14 @@
     A.cityAsked = true;
     G.MANIFEST.forEach(g => { if (g.city && g.tiers.indexOf(G.key) >= 0) { const pr = A.prioOf(g); filesOf(g, G.key).forEach(f => { A.forget(f); need(f, pr); }); } });
     if (G.looks && G.looks.loadCity) G.looks.loadCity();
+    return true;
+  };
+  /* 都市になっていたら、大都市の組（自動車。建物は区切り 4）を取りに行き（1 回だけ）、GLB を入れかえる準備をする */
+  A.metroCheck = function () {
+    if (A.metroAsked || !A.metroOn() || !G.key) return false;
+    A.metroAsked = true;
+    G.MANIFEST.forEach(g => { if (g.metro && g.tiers.indexOf(G.key) >= 0) { const pr = A.prioOf(g); filesOf(g, G.key).forEach(f => { A.forget(f); need(f, pr); }); } });
+    if (G.looks && G.looks.loadMetro) G.looks.loadMetro();
     return true;
   };
   A.requiredDone = function (tier) {

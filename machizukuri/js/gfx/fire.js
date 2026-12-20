@@ -125,11 +125,12 @@
   const SMOKE_NEAR = 60, SMOKE_MAX = 4;
   function addSmoke(obj) { const h = { obj, ps: null, ps2: null, pos: new B.Vector3(), pos2: new B.Vector3() }; F.smokes.push(h); F.acc = 1; return h; }   // pos2・ps2：煙突が 2 本の建物（大きな発電所）の 2 本め
   function removeSmoke(h) { stopSmoke(h); const i = F.smokes.indexOf(h); if (i >= 0) F.smokes.splice(i, 1); }
-  function newSmokePs(low, at) {
+  function newSmokePs(low, at, steam) {
     const ps = new B.ParticleSystem('chimney', low ? 40 : 70, G.scene);
     ps.particleTexture = F.puff; ps.emitter = at.clone();
     ps.minEmitBox = new B.Vector3(-0.15, 0, -0.15); ps.maxEmitBox = new B.Vector3(0.15, 0.1, 0.15);
     ps.color1 = new B.Color4(0.3, 0.29, 0.28, 0.3); ps.color2 = new B.Color4(0.4, 0.38, 0.36, 0.22); ps.colorDead = new B.Color4(0.5, 0.49, 0.47, 0);
+    if (steam) { ps.color1 = new B.Color4(0.95, 0.95, 0.96, 0.4); ps.color2 = new B.Color4(0.88, 0.9, 0.92, 0.3); ps.colorDead = new B.Color4(0.9, 0.9, 0.92, 0); }   // 白い湯気（ガス発電所。β0.6.0）
     ps.addSizeGradient(0, 0.4); ps.addSizeGradient(1, 3.2);
     ps.minLifeTime = 4; ps.maxLifeTime = 7; ps.emitRate = low ? 5 : 9;
     ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD;
@@ -144,8 +145,9 @@
   function startSmoke(h) {
     if (h.ps) return;
     const low = F.key === 'low';
-    h.ps = newSmokePs(low, h.pos);
-    if (G.looks.smokeCount(h.obj) > 1) h.ps2 = newSmokePs(low, h.pos2);   // 煙突が 2 本
+    const sb = MZ.town.byId[h.obj.bid], st = !!(sb && MZ.BUILDS[sb.t].steam);
+    h.ps = newSmokePs(low, h.pos, st);
+    if (G.looks.smokeCount(h.obj) > 1) h.ps2 = newSmokePs(low, h.pos2, st);   // 煙突が 2 本
   }
   function stopSmoke(h) { if (h.ps) { h.ps.stop(); h.ps.dispose(); h.ps = null; } if (h.ps2) { h.ps2.stop(); h.ps2.dispose(); h.ps2 = null; } }
   const _sc = [];
