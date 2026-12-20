@@ -2927,6 +2927,7 @@ const HWY_HELPER = () => {
   cur = 2;
   /* ---- β0.6.1 区切り 3：高速道路を走る街の車（4 つめの一団。端の口から出る・2 車線ずつ左側・22m/s・同じ車線は前の車・主人公の車で止まる・端の部品が無いと 0・台数は画質の上限と端の部品 × 8 の小さいほう） ---- */
   {
+    const fs = require('fs');
     const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v5-b060-metro10k.json'), 'utf8');
     const a = await open2({});
     await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); localStorage.setItem('machizukuri-note-b060', '1'); localStorage.setItem('machizukuri-note-b061', '1'); } } catch (e) { /* なし */ } }, raw);
@@ -4853,7 +4854,7 @@ const HWY_HELPER = () => {
     const transitKey = I => (I.parksAll < MZ.T.parkMax ? 'parking' : (I.stopsAll >= I.depotCap ? 'depot' : 'busstop'));
     function run10000() {
       waitLimit = 600; PRODUCER.grass = ['bigfield', 'farm'];
-      const goalPop = MZ.T.metroGoal;
+      const goalPop = MZ.T.metroGoal0;   // β0.6.1：この通しは人口 1 万まで（そのあとの目標は高速道路）
       let iter = 0, carRide = null; const firstAt = {};
       const first = () => SKYS.filter(k => !count(k));
       while (first().length && iter++ < 200) {   // まず 8 種を 1 つずつ（目標の順）
@@ -4879,7 +4880,7 @@ const HWY_HELPER = () => {
       }
       /* 人口が 1 万になっても、来る上限に当たっていて目標が「ここまで」にならないときは、当たっている物を 1 つ足す */
       let extra = 0;
-      for (; extra < 8 && MZ.currentGoal() !== 'ここまでが今の版です'; extra++) {
+      for (; extra < 8 && !/土地の端まで引こう/.test(MZ.currentGoal()); extra++) {
         const I = Tn.info, on = [[I.homeSum, 'skyapt'], [I.water, 'waterplant'], [I.food, 'logistics'], [I.power, 'gasplant'], [I.school, 'university'], [I.shop, 'skyoffice'], [I.transit, transitKey(I)]].filter(x => x[0] === I.come);
         if (on.length) on.forEach(x => build8(x[1]));
         tick(30);
@@ -4994,7 +4995,7 @@ const HWY_HELPER = () => {
     }
     const I = I8.info, T8 = X8.tr;
     ok('通しの試験（8）：人口 5000 から 1 万（' + (10000) + '）まで行ける（人口 ' + I8.pop + '・段階 ' + I8.stage + '）', I8.stage === 5 && I8.pop >= 10000, JSON.stringify([I8.stage, I8.pop, run8]));
-    ok('通しの試験（8）：目標が「ここまでが今の版です」になった', X8.goal === 'ここまでが今の版です', X8.goal);
+    ok('通しの試験（8）：人口 1 万の目標が終わり、目標が「高速道路を土地の端まで引こう」（β0.6.1 の最初の目標）になった', /土地の端まで引こう/.test(X8.goal), X8.goal);
     ok('通しの試験（8）：大都市の建物 8 種を全部建てた ' + JSON.stringify(run8.firstAt), ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].every(k => (types8[k] || 0) >= 1), JSON.stringify(types8));
     ok('通しの試験（8）：販売店で車を手に入れ、1 度乗って降りた（車 ' + X8.car + '・' + JSON.stringify(run8.carRide) + '）', X8.car === 1 && run8.carRide && run8.carRide.on && run8.carRide.at === 'car' && run8.carRide.off, JSON.stringify(run8.carRide));
     ok('通しの試験（8）：手でたたく回数 ' + (R8.hits - R7b.hits) + '・種類ごと ' + JSON.stringify(dBy8) + (over8.length ? '（200 回をこえた種類：' + over8.join('・') + '）' : '（どの採れる物も 200 回以下）') + '・通し全体 ' + R8.hits + ' ' + JSON.stringify(R8.byK) + '（目安は 200 回以下）', true);
