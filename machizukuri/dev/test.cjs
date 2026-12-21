@@ -6,7 +6,7 @@
 const { chromium } = require('playwright');
 /* 機械の GL ドライバが出す「GL Driver Message（GPU stall due to ReadPixels など）」はゲームのエラーではないので数えない（2026-12-15。クラウドの機械が変わって出はじめた） */
 const path = require('path');
-const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-8]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-8]$/.test(a));
+const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-9]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-9]$/.test(a));
 const OUT = (DIR || path.join(require('os').tmpdir(), 'machizukuri-shots')) + '/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'http://localhost:8000/machizukuri/';
@@ -2746,6 +2746,10 @@ const HWY_HELPER = () => {
       out.wheelTris = P.car.metadata.parts.wheel ? P.car.metadata.parts.wheel.getChildMeshes().reduce((x, m) => x + m.getTotalIndices() / 3, 0) : 0;
       out.wheelCount = P.car.getChildTransformNodes(true).filter(n => /^wheel$/.test(n.name)).length + P.car.getChildMeshes(true).filter(m => /wheel$/.test(m.name) && !/wheel[FR][LR]/.test(m.name)).length;
       const ar = P.carArms; out.arms = !!ar && ar.isEnabled() && ar.getChildMeshes().filter(m => m.isEnabled()).length >= 2 && Math.abs(ar.metadata.parts.armL.metadata.sg - ar.metadata.parts.armR.metadata.sg) === 2;
+      /* 7b β0.6.1：乗っている間は、ねらいの文と照準（点）を出さない。降りれば元どおり */
+      { const am = MZ.aim; MZ.aim = { k: 'bush', hp: -1 }; MZ.ui.update(1); const rid = [document.querySelector('#aim').hidden, document.querySelector('#dot').hidden];
+        MZ.ride(null); MZ.aim = { k: 'bush', hp: -1 }; MZ.ui.update(1); const walk = [document.querySelector('#aim').hidden, document.querySelector('#dot').hidden];
+        MZ.ride('car'); MZ.aim = am; out.aimHide = [rid, walk]; }
       /* 8 三人称：主人公が運転席（seat）に座る・前輪がハンドルの向きに切れる・車輪が走った距離で回る */
       s.player.view = 3; P.carV = 8; P.carSteer = 0.5; P.carWph = 1.25; P.updateCamera(0.016);
       const ps = P.car.metadata.parts, md = P.model.metadata, sw = P.carWorld(P.carHead, s.player.x, s.player.z, mk.seat.x, mk.seat.z);
@@ -2757,6 +2761,7 @@ const HWY_HELPER = () => {
       return out;
     });
     ok('自動車：持っていないと乗れない。販売店を建てると 1 台（tools.car）・降りている車は販売店の前に立つ', R.no.join() === 'false,' && R.has === 1 && R.idle[2] === 3.14 && Math.abs(R.idle[0] - 36) < 0.1, JSON.stringify([R.no, R.has, R.idle]));
+    ok('乗っている間（一人称）は、ねらいの文と照準を出さない。降りれば出る（乗る ' + JSON.stringify(R.aimHide[0]) + '・降りる ' + JSON.stringify(R.aimHide[1]) + '）', R.aimHide[0][0] === true && R.aimHide[0][1] === true && R.aimHide[1][0] === false && R.aimHide[1][1] === false, JSON.stringify(R.aimHide));
     ok('乗る：止めた車（販売店の前）が 100m 以内ならその場所で乗る（riding は \'car\'）', R.ride[0] === true && R.ride[1] === 'car' && Math.abs(R.ride[2] - R.idle[0]) < 0.05 && Math.abs(R.ride[3] - R.idle[1]) < 0.05, JSON.stringify(R.ride));
     ok('足もとの道の種類 roadKind：道の外 0・土の道 1・舗装道路 2・大通り 3', R.kinds.join() === '0,1,2,3', R.kinds.join());
     ok('速さ：道の外 6・土の道 12・舗装道路 16・大通り 18（m/s。W を押し続けて加速して届く）', Math.abs(R.vGrass - 6) < 0.15 && Math.abs(R.vDirt - 12) < 0.3 && Math.abs(R.vPaved - 16) < 0.3 && Math.abs(R.vAve - 18) < 0.3, JSON.stringify([R.vGrass, R.vDirt, R.vPaved, R.vAve]));
@@ -4957,9 +4962,10 @@ const HWY_HELPER = () => {
       }
       if (cells.length) eastAve[row] = cells[cells.length - 1][0];
     }
+    let EAST_MAX = 236;   // 東の帯の右端の gx（9 では、高速道路の出入口と線のために 201 までにする）
     const fitsStrip = (name, key) => {
       const s = STRIP[name] || STRIPE[name], w = B[key].w;
-      if (s.east) { const gx = s.cur, gz = s.north ? s.row - w : s.row + 3; return gx + w - 1 <= 236 && fits(gx, gz, w) ? { gx, gz } : null; }
+      if (s.east) { const gx = s.cur, gz = s.north ? s.row - w : s.row + 3; return gx + w - 1 <= EAST_MAX && fits(gx, gz, w) ? { gx, gz } : null; }
       const p = stripPos(s, w); return p.gx >= 3 && p.gz >= 0 && p.gz + w <= 120 && fits(p.gx, p.gz, w) ? p : null;
     };
     function putStrip8(name, key) {
@@ -5029,7 +5035,66 @@ const HWY_HELPER = () => {
       log.push('最後の足し ' + extra + ' 回 @' + Math.round(st.tickSec));
       return { iter, firstAt, carRide, extra };
     }
-    window.PL = { st, log, tick, run200, run1000, run5000, run10000, wsCnt, wsState, tBy, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
+
+    /* ---- 区切り 9（β0.6.1 区切り 5）：人口 1 万 → 1.5 万（T.metroGoal）。高速道路をつくる：大通り（gz=21）の南に出入口の坂を 3 つ（gx 216・210・204。正面は北＝大通り）、
+       それぞれ南へのび、曲がりで東へ曲がって、土地の端（gx 240）までつなぐ（線ごとに、坂 → まっすぐ → 曲がり → まっすぐ）。部品の置き方は、いちばん新しい部品の空いた口に向かい合わせる ---- */
+    const HWYK = MZ.HWY;
+    const hwyOpen = id => { const n = Tn.hwy.nodes[id]; return n && n.ports.find(p => p.lv === 1 && !n.links[p.idx] && !n.edge[p.idx]); };
+    const hwyPut = (key, gx, gz, r) => {
+      procure7(B[key].cost); stand(-100, -100);
+      if (!MZ.place(key, gx, gz, r)) throw new Error('高速道路が置けない ' + key + ' ' + gx + ',' + gz + ',' + r + ' ' + JSON.stringify(Tn.canPlace(key, gx, gz, r)));
+      st.placed++; return Tn.over[Tn.over.length - 1].id;
+    };
+    function hwyAdd(prevId, key, wantDir) {   // prevId の空いた口に向かい合わせて key を置く（できた部品の出口が wantDir を向くものを選ぶ）
+      const op = hwyOpen(prevId); if (!op) return null;
+      for (let r = 0; r < 4; r++) {
+        const ps = HWYK.ports(key, r);
+        for (let j = 0; j < ps.length; j++) {
+          const p0 = ps[j]; if (p0.lv !== 1 || p0.dir !== ((op.dir + 2) & 3)) continue;
+          const ex = ps[1 - j]; if (wantDir !== null && ex.dir !== wantDir) continue;
+          const gx = (p0.dir & 1) ? op.a - p0.a : op.line - p0.line, gz = (p0.dir & 1) ? op.line - p0.line : op.a - p0.a;
+          if (Tn.canPlace(key, gx, gz, r).ok) return hwyPut(key, gx, gz, r);
+        }
+      }
+      throw new Error('高速道路の次の部品が置けない ' + key + ' ' + JSON.stringify(op));
+    }
+    function hwyLine(rampGx, rampGz, nVert) {
+      let id = hwyPut('hwyramp', rampGx, rampGz, 0); const ids = [id];
+      for (let k = 0; k < nVert; k++) { id = hwyAdd(id, 'hwy', 1); ids.push(id); }
+      id = hwyAdd(id, 'hwycurve', 0); ids.push(id);
+      while (hwyOpen(id)) { id = hwyAdd(id, 'hwy', hwyOpen(id).dir); ids.push(id); }
+      return ids;
+    }
+    function hwyBuild() {
+      curKey = 'hwy'; EAST_MAX = 201;
+      while (S.stage < (B.hwy.stage || 0)) { tooLong(); tick(30); }
+      const lines = [[216, 0], [210, 3], [204, 6]].map(q => hwyLine(q[0], 24, q[1]));
+      return { lines, ramps: lines.map(l => l[0]) };
+    }
+    function run15000() {
+      waitLimit = 600; PRODUCER.grass = ['bigfield', 'farm'];
+      const goalPop = MZ.T.metroGoal;
+      let iter = 0;
+      while (!(S.pop >= goalPop) && iter++ < 3000) {
+        tooLong();
+        const I = Tn.info, G = goalPop;
+        const lim = [['home', I.homeSum, 'skyapt'], ['water', I.water, 'waterplant'], ['food', I.food, 'logistics'], ['power', I.power, 'gasplant'], ['school', I.school, 'university'], ['shop', I.shop, 'skyoffice'], ['transit', I.transit, transitKey(I)]];
+        let f = null; lim.forEach(x => { if (x[1] < G && (f === null || x[1] < f[1])) f = x; });
+        curKey = '人口待ち';
+        if (f === null) { tick(30); continue; }
+        build8(f[2]);
+        if (iter % 10 === 0) log.push('iter' + iter + ' pop' + S.pop + ' t' + Math.round(st.tickSec) + ' hits' + st.hits + ' ' + f[0]);
+      }
+      let extra = 0;
+      for (; extra < 8 && MZ.currentGoal() !== 'ここまでが今の版です'; extra++) {
+        const I = Tn.info, on = [[I.homeSum, 'skyapt'], [I.water, 'waterplant'], [I.food, 'logistics'], [I.power, 'gasplant'], [I.school, 'university'], [I.shop, 'skyoffice'], [I.transit, transitKey(I)]].filter(x => x[0] === I.come);
+        if (on.length) on.forEach(x => build8(x[1]));
+        tick(30);
+      }
+      log.push('最後の足し ' + extra + ' 回 @' + Math.round(st.tickSec));
+      return { iter, extra };
+    }
+    window.PL = { st, log, tick, run200, run1000, run5000, run10000, hwyBuild, run15000, wsCnt, wsState, tBy, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
   };
   const playInfo = () => {
     const S = MZ.state, Tn = MZ.town, types = {}; Tn.list().forEach(b => { types[b.t] = (types[b.t] || 0) + 1; });
@@ -5041,7 +5106,7 @@ const HWY_HELPER = () => {
     const R = await ev(a.pg, iter => Object.assign({ iter, log: PL.log.slice(-12), expanded: PL.expanded, eastIron: PL.eastIron }, PL.snapshot()), iter);
     return Object.assign(R, await ev(a.pg, playInfo));
   };
-  if (want(5) || want(6) || want(7) || want(8)) {
+  if (want(5) || want(6) || want(7) || want(8) || want(9)) {
   {
     const a = await open2({});
     await begin2(a.pg);
@@ -5060,8 +5125,8 @@ const HWY_HELPER = () => {
     ok('通しの試験：たたく回数（種類ごと）は ' + JSON.stringify(R.byK) + (over.length ? '（200 回をこえた種類：' + over.join('・') + '）' : '（200 回をこえた種類は無い）') + (big.length ? '（300 回以上：' + big.join('・') + '）' : ''), true);
     ok('通しの試験：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     }
-    if (want(6) || want(7) || want(8)) {
-    cur = want(6) ? 6 : want(7) ? 7 : 8;   // 7 だけのときも、6 と同じ進め方で人口 1000 まで進めてから始める（結果は出さない）
+    if (want(6) || want(7) || want(8) || want(9)) {
+    cur = want(6) ? 6 : want(7) ? 7 : want(8) ? 8 : 9;   // 7 だけのときも、6 と同じ進め方で人口 1000 まで進めてから始める（結果は出さない）
     const R5 = R, t1 = Date.now();
     const iter = await ev(a.pg, () => PL.run1000());
     const R6 = await ev(a.pg, () => PL.snapshot()), I6 = await ev(a.pg, playInfo);
@@ -5080,8 +5145,8 @@ const HWY_HELPER = () => {
     ok('通しの試験（6）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     }
     }
-    if (want(7) || want(8)) {
-    cur = want(7) ? 7 : 8;
+    if (want(7) || want(8) || want(9)) {
+    cur = want(7) ? 7 : want(8) ? 8 : 9;
     const ok7 = want(7) ? ok : () => {};   // 8 だけ流すときは、7 の分は進めるだけで結果に数えない
     const t7 = Date.now();
     const R6 = await ev(a.pg, () => PL.snapshot()), I6 = await ev(a.pg, playInfo);
@@ -5113,8 +5178,9 @@ const HWY_HELPER = () => {
     ok7('通しの試験（7）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     const R7b = R7, I7b = I7;
 
-    if (want(8)) {
-    cur = 8;
+    if (want(8) || want(9)) {
+    cur = want(8) ? 8 : 9;
+    const ok8 = want(8) ? ok : () => {};   // 9 だけ流すときは、8 の分は進めるだけで結果に数えない
     const t8 = Date.now();
     const W7 = await ev(a.pg, () => JSON.parse(JSON.stringify({ c: PL.wsCnt, s: PL.wsState, tBy: PL.tBy })));
     const run8 = await ev(a.pg, () => PL.run10000());
@@ -5125,27 +5191,104 @@ const HWY_HELPER = () => {
     const sec8 = R8.tickSec - R7b.tickSec, over8 = Object.keys(dBy8).filter(k => dBy8[k] > 200);
     const wsC8 = d8(X8.wsCnt, W7.c), wsS8 = {}; Object.keys(X8.wsState).forEach(k => { wsS8[k] = Math.round(X8.wsState[k] - (W7.s[k] || 0)); });
     const tBy8 = {}; Object.keys(X8.tBy).forEach(k => { const v = Math.round(X8.tBy[k] - (W7.tBy[k] || 0)); if (v) tBy8[k] = v; });
-    console.log('  区切り 8 の始め（＝区切り 7 の終わり）：人口 ' + I7b.pop + '・段階 ' + I7b.stage + '・区画 ' + I7b.land + '・建物 ' + I7b.total + '・時間 ' + Math.round(R7b.tickSec));
-    console.log('  通しの試験（区切り 8）：' + JSON.stringify({ run8, stage: I8.stage, pop: I8.pop, tickSecAll: Math.round(R8.tickSec), tickSec8: Math.round(sec8), hits8: R8.hits - R7b.hits, byK8: dBy8, byKall: R8.byK, handCrafts8: d8(R8.crafts, R7b.crafts), craftCalls8: R8.craftCalls - R7b.craftCalls, wsCrafts: wsC8, wsStateSec: wsS8, tBy: tBy8, placed8: dTypes8, typesAll: types8, total: I8.total, land: I8.land, used8: d8(R8.used, R7b.used), info: I8.info, tr: X8.tr, line: X8.line, inv: I8.inv, goal: X8.goal, car: X8.car }));
-    console.log('  log：' + JSON.stringify(X8.log));
-    console.log('  通しの試験の実時間 ' + ((Date.now() - t8) / 1000).toFixed(0) + ' 秒');
-    if (process.env.DUMP8) {   // 確認用の街（shiken/）に使う保存を書き出す（試験の数には入れない）
+    if (want(8)) console.log('  区切り 8 の始め（＝区切り 7 の終わり）：人口 ' + I7b.pop + '・段階 ' + I7b.stage + '・区画 ' + I7b.land + '・建物 ' + I7b.total + '・時間 ' + Math.round(R7b.tickSec));
+    if (want(8)) console.log('  通しの試験（区切り 8）：' + JSON.stringify({ run8, stage: I8.stage, pop: I8.pop, tickSecAll: Math.round(R8.tickSec), tickSec8: Math.round(sec8), hits8: R8.hits - R7b.hits, byK8: dBy8, byKall: R8.byK, handCrafts8: d8(R8.crafts, R7b.crafts), craftCalls8: R8.craftCalls - R7b.craftCalls, wsCrafts: wsC8, wsStateSec: wsS8, tBy: tBy8, placed8: dTypes8, typesAll: types8, total: I8.total, land: I8.land, used8: d8(R8.used, R7b.used), info: I8.info, tr: X8.tr, line: X8.line, inv: I8.inv, goal: X8.goal, car: X8.car }));
+    if (want(8)) { console.log('  log：' + JSON.stringify(X8.log));
+    console.log('  通しの試験の実時間 ' + ((Date.now() - t8) / 1000).toFixed(0) + ' 秒'); }
+    if (want(8) && process.env.DUMP8) {   // 確認用の街（shiken/）に使う保存を書き出す（試験の数には入れない）
       const sv = await ev(a.pg, () => JSON.stringify(CG.save.wrap(MZ.state, MZ.SAVE_V)), null);
       require('fs').writeFileSync(process.env.DUMP8, sv);
       console.log('  保存を書き出した：' + process.env.DUMP8 + '（' + sv.length + ' 文字）');
     }
     const I = I8.info, T8 = X8.tr;
-    ok('通しの試験（8）：人口 5000 から 1 万（' + (10000) + '）まで行ける（人口 ' + I8.pop + '・段階 ' + I8.stage + '）', I8.stage === 5 && I8.pop >= 10000, JSON.stringify([I8.stage, I8.pop, run8]));
-    ok('通しの試験（8）：人口 1 万の目標が終わり、目標が「高速道路を土地の端まで引こう」（β0.6.1 の最初の目標）になった', /土地の端まで引こう/.test(X8.goal), X8.goal);
-    ok('通しの試験（8）：大都市の建物 8 種を全部建てた ' + JSON.stringify(run8.firstAt), ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].every(k => (types8[k] || 0) >= 1), JSON.stringify(types8));
-    ok('通しの試験（8）：販売店で車を手に入れ、1 度乗って降りた（車 ' + X8.car + '・' + JSON.stringify(run8.carRide) + '）', X8.car === 1 && run8.carRide && run8.carRide.on && run8.carRide.at === 'car' && run8.carRide.off, JSON.stringify(run8.carRide));
-    ok('通しの試験（8）：手でたたく回数 ' + (R8.hits - R7b.hits) + '・種類ごと ' + JSON.stringify(dBy8) + (over8.length ? '（200 回をこえた種類：' + over8.join('・') + '）' : '（どの採れる物も 200 回以下）') + '・通し全体 ' + R8.hits + ' ' + JSON.stringify(R8.byK) + '（目安は 200 回以下）', true);
-    ok('通しの試験（8）：ゲームの中の時間 ' + Math.round(sec8) + ' 秒（' + (sec8 / 3600).toFixed(2) + ' 時間。目安は 5 時間以内）', true);
-    ok('通しの試験（8）：手でつくった回数 ' + JSON.stringify(d8(R8.crafts, R7b.crafts)) + '（呼び出し ' + (R8.craftCalls - R7b.craftCalls) + '）・工房でつくった回数 ' + JSON.stringify(wsC8) + '・工房の秒（のべ。状態ごと）' + JSON.stringify(wsS8), true);
-    ok('通しの試験（8）：建てた物 ' + JSON.stringify(dTypes8) + '・区画 ' + I8.land + '・材料の使った量 ' + JSON.stringify(d8(R8.used, R7b.used)), true);
-    ok('通しの試験（8）：交通の内わけ ' + JSON.stringify(T8) + '（バス ' + T8.tBus + ' は 6000 まで・車の駐車場 ' + T8.parks + ' こ）', T8.tBus <= 6000 && T8.parks <= 10 && T8.tCar <= 4000 && T8.transit === T8.free + T8.tBus + T8.tCar + T8.tHwy + T8.tSub, '');
-    ok('通しの試験（8）：終わりの 7 項目 ' + JSON.stringify(I), I.home >= 10000 && I.water >= 10000 && I.food >= 10000 && I.shop >= 10000 && I.power >= 10000 && I.school >= 10000 && T8.transit >= 10000, '');
-    ok('通しの試験（8）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    ok8('通しの試験（8）：人口 5000 から 1 万（' + (10000) + '）まで行ける（人口 ' + I8.pop + '・段階 ' + I8.stage + '）', I8.stage === 5 && I8.pop >= 10000, JSON.stringify([I8.stage, I8.pop, run8]));
+    ok8('通しの試験（8）：人口 1 万の目標が終わり、目標が「高速道路を土地の端まで引こう」（β0.6.1 の最初の目標）になった', /土地の端まで引こう/.test(X8.goal), X8.goal);
+    ok8('通しの試験（8）：大都市の建物 8 種を全部建てた ' + JSON.stringify(run8.firstAt), ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'].every(k => (types8[k] || 0) >= 1), JSON.stringify(types8));
+    ok8('通しの試験（8）：販売店で車を手に入れ、1 度乗って降りた（車 ' + X8.car + '・' + JSON.stringify(run8.carRide) + '）', X8.car === 1 && run8.carRide && run8.carRide.on && run8.carRide.at === 'car' && run8.carRide.off, JSON.stringify(run8.carRide));
+    ok8('通しの試験（8）：手でたたく回数 ' + (R8.hits - R7b.hits) + '・種類ごと ' + JSON.stringify(dBy8) + (over8.length ? '（200 回をこえた種類：' + over8.join('・') + '）' : '（どの採れる物も 200 回以下）') + '・通し全体 ' + R8.hits + ' ' + JSON.stringify(R8.byK) + '（目安は 200 回以下）', true);
+    ok8('通しの試験（8）：ゲームの中の時間 ' + Math.round(sec8) + ' 秒（' + (sec8 / 3600).toFixed(2) + ' 時間。目安は 5 時間以内）', true);
+    ok8('通しの試験（8）：手でつくった回数 ' + JSON.stringify(d8(R8.crafts, R7b.crafts)) + '（呼び出し ' + (R8.craftCalls - R7b.craftCalls) + '）・工房でつくった回数 ' + JSON.stringify(wsC8) + '・工房の秒（のべ。状態ごと）' + JSON.stringify(wsS8), true);
+    ok8('通しの試験（8）：建てた物 ' + JSON.stringify(dTypes8) + '・区画 ' + I8.land + '・材料の使った量 ' + JSON.stringify(d8(R8.used, R7b.used)), true);
+    ok8('通しの試験（8）：交通の内わけ ' + JSON.stringify(T8) + '（バス ' + T8.tBus + ' は 6000 まで・車の駐車場 ' + T8.parks + ' こ）', T8.tBus <= 6000 && T8.parks <= 10 && T8.tCar <= 4000 && T8.transit === T8.free + T8.tBus + T8.tCar + T8.tHwy + T8.tSub, '');
+    ok8('通しの試験（8）：終わりの 7 項目 ' + JSON.stringify(I), I.home >= 10000 && I.water >= 10000 && I.food >= 10000 && I.shop >= 10000 && I.power >= 10000 && I.school >= 10000 && T8.transit >= 10000, '');
+    ok8('通しの試験（8）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+
+    if (want(9)) {
+    /* ================= 通しの試験 9（β0.6.1 区切り 5）：人口 1 万 → 1.5 万・高速道路 ================= */
+    cur = 9;
+    const t9 = Date.now();
+    const W8 = await ev(a.pg, () => JSON.parse(JSON.stringify({ c: PL.wsCnt, s: PL.wsState, tBy: PL.tBy })));
+    const hb = await ev(a.pg, () => PL.hwyBuild());
+    const hinfo = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; const cnt = {}; Tn.over.forEach(b => { cnt[b.t] = (cnt[b.t] || 0) + 1; }); return { cnt, piers: Object.keys(Tn.pierObjs).reduce((x, k) => x + Tn.pierObjs[k].length, 0), edges: Tn.hwy.edges.length, ramps: I.ramps, rampsAll: I.rampsAll, tHwy: I.tHwy, transit: I.transit, goal: MZ.currentGoal(), nopier: Tn.hwy.list.filter(n => n.nopier).length, tick: Math.round(PL.st.tickSec) }; });
+    /* 主人公の車で、出入口から上がって高架を走り、端まで行ってもどる（3 本とも）。持ち物は直接ふやさない（車は大通りの販売店で手に入れた物） */
+    const drive = await ev(a.pg, rampIds => {
+      const Tn = MZ.town, s = MZ.state, P = MZ.player, H = MZ.HWY, sp = s.player, out = [];
+      const notes = []; const oldN = MZ.ui.notice; MZ.ui.notice = t => { notes.push(t); };
+      const dl = Tn.list().find(b => b.t === 'dealer'), dc = Tn.center(dl);
+      MZ.paused = true;
+      const HPR = {};
+      const step = (n, auto, until) => { let i = 0; for (; i < n; i++) {
+        if (auto && P.onHwy) {
+          const nd = Tn.hwy.nodes[P.onHwy.id], pr = H.project(nd.path, nd.cum, sp.x, sp.z, HPR), dir = (Math.sin(P.carHead) * pr.tx + Math.cos(P.carHead) * pr.tz) >= 0 ? 1 : -1;
+          const q = H.sample(nd.path, nd.cum, Math.max(-5, Math.min(nd.len + 5, pr.s + dir * 14)), {}); let e = Math.atan2(q.x - sp.x, q.z - sp.z) - P.carHead; while (e > Math.PI) e -= 2 * Math.PI; while (e < -Math.PI) e += 2 * Math.PI;
+          P.keys.KeyD = e > 0.03; P.keys.KeyA = e < -0.03;
+        }
+        P.update(1 / 30); P.updateCamera(1 / 30);
+        if (until && until()) break;
+      } return i; };
+      rampIds.forEach(rid => {
+        const rn = Tn.hwy.nodes[rid], a0 = rn.path[0], o = { ramp: rid };
+        MZ.ride(null); sp.x = dc.x !== undefined ? dc.x : dc[0]; sp.z = (dc.z !== undefined ? dc.z : dc[1]) - 6; o.rideOn = MZ.ride('car');
+        sp.x = a0.x; sp.z = a0.z - 7; P.carHead = 0; sp.yaw = 0; P.carV = 0; P.keys.KeyW = true;
+        step(60, false, () => !!P.onHwy);
+        o.board = [!!P.onHwy, !!P.onHwy && P.onHwy.id === rid, notes.includes('高速道路に入った')];
+        const seen = new Set(), maxY = [0]; notes.length = 0;
+        const n1 = step(6000, true, () => { if (P.onHwy) { seen.add(P.onHwy.id); maxY[0] = Math.max(maxY[0], P.baseY); } return notes.includes('ここから先は街の外') && P.carV < 0.5; });
+        o.out = [n1, [...seen].length, +maxY[0].toFixed(2), notes.includes('ここから先は街の外'), !!P.onHwy];
+        const lastId = P.onHwy && P.onHwy.id; o.last = lastId; o.lastEdge = !!(lastId && Tn.hwy.nodes[lastId].edge.some(Boolean));
+        o.noOff = [MZ.ride(null), P.riding, !!P.onHwy];
+        P.carHead += Math.PI; sp.yaw = P.carHead; P.carV = 0; P.keys.KeyW = true; notes.length = 0;
+        const n2 = step(6000, true, () => !P.onHwy);
+        o.back = [n2, !P.onHwy, P.baseY, notes.includes('高速道路から出た'), P.riding, +(sp.z - a0.z).toFixed(1)];
+        P.keys.KeyW = false; P.keys.KeyA = false; P.keys.KeyD = false; P.carV = 0; MZ.ride(null); o.off = !P.riding;
+        out.push(o);
+      });
+      MZ.paused = false; MZ.ui.notice = oldN;
+      return { lines: out, rode: !!P.hwyRode, goal: MZ.currentGoal() };
+    }, hb.ramps);
+    const run9 = await ev(a.pg, () => PL.run15000());
+    const R9 = await ev(a.pg, () => PL.snapshot()), I9 = await ev(a.pg, playInfo);
+    const X9 = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; const over = {}; Tn.over.forEach(b => { over[b.t] = (over[b.t] || 0) + 1; }); return { wsCnt: PL.wsCnt, wsState: PL.wsState, tBy: PL.tBy, log: PL.log.slice(-30), goal: MZ.currentGoal(), tr: { transit: I.transit, free: MZ.T.transitFree, tBus: I.tBus, tCar: I.tCar, tHwy: I.tHwy, tSub: I.tSub, stops: I.stops, stopsAll: I.stopsAll, depotCap: I.depotCap, parks: I.parks, parksAll: I.parksAll, ramps: I.ramps, rampsAll: I.rampsAll }, over, piers: Object.keys(Tn.pierObjs).reduce((x, k) => x + Tn.pierObjs[k].length, 0), rode: !!MZ.player.hwyRode, line: (document.querySelector('#townLine') || {}).textContent || '', hwyCars: MZ.gfx.bus.hwyStats().count }; });
+    const d9 = (x, y) => { const o = {}; Object.keys(x).forEach(k => { const v = x[k] - (y[k] || 0); if (v) o[k] = v; }); return o; };
+    const dBy9 = d9(R9.byK, R8.byK), dTypes9 = d9(R9.byT, R8.byT), types9 = I9.types;
+    const sec9 = R9.tickSec - R8.tickSec, over9 = Object.keys(dBy9).filter(k => dBy9[k] > 200);
+    const wsC9 = d9(X9.wsCnt, W8.c), wsS9 = {}; Object.keys(X9.wsState).forEach(k => { wsS9[k] = Math.round(X9.wsState[k] - (W8.s[k] || 0)); });
+    const tBy9 = {}; Object.keys(X9.tBy).forEach(k => { const v = Math.round(X9.tBy[k] - (W8.tBy[k] || 0)); if (v) tBy9[k] = v; });
+    console.log('  区切り 9 の始め（＝区切り 8 の終わり）：人口 ' + I8.pop + '・段階 ' + I8.stage + '・区画 ' + I8.land + '・建物 ' + I8.total + '・時間 ' + Math.round(R8.tickSec));
+    console.log('  高速道路：' + JSON.stringify(hinfo) + '・線ごとの部品数 ' + JSON.stringify(hb.lines.map(l => l.length)));
+    console.log('  高速道路を走る：' + JSON.stringify(drive));
+    console.log('  通しの試験（区切り 9）：' + JSON.stringify({ run9, stage: I9.stage, pop: I9.pop, tickSecAll: Math.round(R9.tickSec), tickSec9: Math.round(sec9), hits9: R9.hits - R8.hits, byK9: dBy9, byKall: R9.byK, handCrafts9: d9(R9.crafts, R8.crafts), craftCalls9: R9.craftCalls - R8.craftCalls, wsCrafts: wsC9, wsStateSec: wsS9, tBy: tBy9, placed9: dTypes9, typesAll: types9, over: X9.over, piers: X9.piers, total: I9.total, land: I9.land, used9: d9(R9.used, R8.used), info: I9.info, tr: X9.tr, line: X9.line, goal: X9.goal, hwyCars: X9.hwyCars }));
+    console.log('  log：' + JSON.stringify(X9.log));
+    console.log('  通しの試験の実時間 ' + ((Date.now() - t9) / 1000).toFixed(0) + ' 秒');
+    if (process.env.DUMP9) {   // 確認用の街（shiken/）に使う保存を書き出す（試験の数には入れない）
+      const sv = await ev(a.pg, () => JSON.stringify(CG.save.wrap(MZ.state, MZ.SAVE_V)), null);
+      require('fs').writeFileSync(process.env.DUMP9, sv);
+      console.log('  保存を書き出した：' + process.env.DUMP9 + '（' + sv.length + ' 文字）');
+    }
+    const I = I9.info, T9 = X9.tr;
+    ok('通しの試験（9）：人口 1 万から 1.5 万（' + 15000 + '）まで行ける（人口 ' + I9.pop + '・段階 ' + I9.stage + '）', I9.stage === 5 && I9.pop >= 15000, JSON.stringify([I9.stage, I9.pop, run9]));
+    ok('通しの試験（9）：目標が「ここまでが今の版です」になった（高速道路の目標 3 つ → 人口 15000 → ここまで）', X9.goal === 'ここまでが今の版です', X9.goal);
+    ok('通しの試験（9）：高速道路を 3 本つくった（出入口の坂 3・曲がり 3・まっすぐ ' + (hinfo.cnt.hwy || 0) + '・柱 ' + hinfo.piers + '。線ごとの部品数 ' + hb.lines.map(l => l.length).join('・') + '）。3 本とも土地の端までつながり、数える出入口が 3 こ（交通 2,000 × 3 = 6,000）', hinfo.cnt.hwyramp === 3 && hinfo.cnt.hwycurve === 3 && hinfo.cnt.hwy >= 3 && hinfo.edges === 3 && hinfo.ramps === 3 && hinfo.rampsAll === 3 && hinfo.tHwy === 6000 && hinfo.piers > 0, JSON.stringify(hinfo));
+    ok('通しの試験（9）：主人公の車で、3 本とも出入口から上がって高架（面の高さ 6m）を走り、土地の端で止まり（「ここから先は街の外」）、降りられず、もどって出入口から出られた', drive.lines.length === 3 && drive.lines.every(o => o.rideOn && o.board[0] && o.board[1] && o.board[2] && o.out[1] >= 3 && o.out[2] >= 5.9 && o.out[3] && o.lastEdge && o.noOff[1] === 'car' && o.noOff[2] && o.back[1] && o.back[2] === 0 && o.back[3] && o.back[4] === 'car' && o.off) && drive.rode, JSON.stringify(drive));
+    ok('通しの試験（9）：高速の車が走っている（端の口 ' + 3 + ' × 8 まで・画質の上限。' + X9.hwyCars + ' 台）', X9.hwyCars > 0, X9.hwyCars);
+    ok('通しの試験（9）：手でたたく回数 ' + (R9.hits - R8.hits) + '・種類ごと ' + JSON.stringify(dBy9) + (over9.length ? '（200 回をこえた種類：' + over9.join('・') + '）' : '（どの採れる物も 200 回以下）') + '・通し全体 ' + R9.hits + ' ' + JSON.stringify(R9.byK) + '（目安は 200 回以下）', true);
+    ok('通しの試験（9）：ゲームの中の時間 ' + Math.round(sec9) + ' 秒（' + (sec9 / 3600).toFixed(2) + ' 時間。目安は 5 時間以内）', true);
+    ok('通しの試験（9）：手でつくった回数 ' + JSON.stringify(d9(R9.crafts, R8.crafts)) + '（呼び出し ' + (R9.craftCalls - R8.craftCalls) + '）・工房でつくった回数 ' + JSON.stringify(wsC9) + '・工房の秒（のべ。状態ごと）' + JSON.stringify(wsS9), true);
+    ok('通しの試験（9）：建てた物 ' + JSON.stringify(dTypes9) + '（高速道路の部品 ' + JSON.stringify(X9.over) + '・柱 ' + X9.piers + '）・区画 ' + I9.land + '・材料の使った量 ' + JSON.stringify(d9(R9.used, R8.used)), true);
+    ok('通しの試験（9）：交通の内わけ ' + JSON.stringify(T9) + '（バス ' + T9.tBus + ' は 6000 まで・車の駐車場 ' + T9.parks + ' こ・出入口 ' + T9.ramps + ' こ）', T9.tBus <= 6000 && T9.parks <= 10 && T9.tCar <= 4000 && T9.tHwy === 6000 && T9.ramps === 3 && T9.transit === T9.free + T9.tBus + T9.tCar + T9.tHwy + T9.tSub, '');
+    ok('通しの試験（9）：終わりの 7 項目 ' + JSON.stringify(I), I.home >= 15000 && I.water >= 15000 && I.food >= 15000 && I.shop >= 15000 && I.power >= 15000 && I.school >= 15000 && T9.transit >= 15000, '');
+    ok('通しの試験（9）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    }
     }
     }
     await a.c.close();

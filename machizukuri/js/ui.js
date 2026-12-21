@@ -362,7 +362,9 @@
       + (I.unconnected ? '<br><em>道が小屋とつながっていない家がある</em>' : '');
     /* ねらい */
     const a = MZ.aim, el = $('#aim'), dot = $('#dot');
-    if (MZ.build.mode !== 'none' || U.open || !a) { el.hidden = true; dot.classList.remove('hot'); }
+    const rideNow = !!MZ.player.riding;   // β0.6.1：車・馬・自転車に乗っている間は、ねらいの文と照準（点）を出さない
+    if (dot.hidden !== rideNow) dot.hidden = rideNow;
+    if (rideNow || MZ.build.mode !== 'none' || U.open || !a) { el.hidden = true; dot.classList.remove('hot'); }
     else {
       const d = MZ.NODES[a.k]; let txt = d.name + 'を' + d.verb, cant = '';
       if (d.tool && s.tools[d.tool] < d.need) cant = MZ.TOOLS[d.tool][d.need] + 'が必要';
