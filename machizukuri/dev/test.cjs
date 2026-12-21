@@ -4248,7 +4248,7 @@ const HWY_HELPER = () => {
   }
   /* 低：最遠（と焼き込み写真）だけ読む。近く用・遠く用は読まない */
   {
-    const reqs = [], MET = /b_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)(_far|_xfar)?\.glb|m_[a-z]+_bake\.jpg/;
+    const reqs = [], MET = /b_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)(_far|_xfar)?\.glb|m_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)_bake\.jpg/;
     const a = await open2({ pref: 'low', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
@@ -4307,7 +4307,7 @@ const HWY_HELPER = () => {
     /* 口の位置：GLB の口の面（辺の上の、げたの高さの頂点）の真ん中が、ゲームの口（ports。6 マスの辺の真ん中）と 0.05m 以内。向きを 4 通りに置いて、世界の座標でも */
     const pr = await ev(a.pg, () => {
       const L = MZ.gfx.looks, Tn = MZ.town, H = MZ.HWY, C = MZ.T.cell, N = MZ.T.chunk, o = { fails: [], rows: [] };
-      HW.all(99999); HW.clear(100, 260, 100, 260);
+      MZ.state.pop = MZ.STAGES[MZ.T.metroStage].pop; Tn.stageCheck(true); HW.all(99999); HW.clear(100, 260, 100, 260);
       const verts = k => { const g = L.state.glb[k], out = []; g.near.forEach(m => { const p = m.getVerticesData('position'); for (let i = 0; i < p.length; i += 3) out.push([p[i], p[i + 1], p[i + 2]]); }); return out; };
       const face = (vs, p, w, d) => {   // 口の面の頂点から、口の真ん中（回す前・箱の中心から m）と幅を返す
         const F = p.s === 'F' || p.s === 'B', edge = p.s === 'F' ? -d * C / 2 : p.s === 'B' ? d * C / 2 : p.s === 'L' ? -w * C / 2 : w * C / 2;
@@ -4350,7 +4350,7 @@ const HWY_HELPER = () => {
     /* 柱：まっすぐの下はげたの下 4.4m まで、坂の柱は 2.4m まで（2.4 ÷ 4.4 に縮める）。GLB の柱は 1.5 つ（hwypier・hwypier2）が別の根で出る */
     const pi = await ev(a.pg, () => {
       const Tn = MZ.town, L = MZ.gfx.looks, o = {};
-      HW.all(99999); HW.clear(100, 260, 100, 260);
+      MZ.state.pop = MZ.STAGES[MZ.T.metroStage].pop; Tn.stageCheck(true); HW.all(99999); HW.clear(100, 260, 100, 260);
       const top = id => { const ps = Tn.pierObjs[id] || []; return ps.map(p => { return { k: p.obj.key, y: +Math.max.apply(null, p.obj.inst.map(i => i.sourceMesh.getBoundingInfo().boundingBox.maximum.y * i.scaling.y + i.position.y)).toFixed(2), s: +p.obj.inst[0].scaling.y.toFixed(3), glb: MZ.gfx.look(p.obj.key).src }; }); };
       let fr = HW.free(8, 8, 100, 260, 100, 260); MZ.place('hwy', fr[0] + 1, fr[1] + 1, 0); const b1 = Tn.over[Tn.over.length - 1]; o.straight = top(b1.id); MZ.remove(b1.id);
       fr = HW.free(10, 20, 100, 260, 100, 260); MZ.place('hwyramp', fr[0] + 2, fr[1] + 1, 0); const b2 = Tn.over[Tn.over.length - 1]; o.ramp = top(b2.id);
