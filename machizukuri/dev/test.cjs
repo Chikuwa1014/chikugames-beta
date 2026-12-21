@@ -4642,9 +4642,9 @@ const DRIVE_HELPER = () => {
 
   /* β0.6.1 区切り 4：高速道路の GLB（まっすぐ・曲がり・出入口の坂・柱）。大都市の組なので、段階が都市になってから読む。外形・足もと・三角形（近く用 > 遠く用 > 最遠 と上限）・
      口の位置（ゲームの ports と 0.05m 以内。向きを回しても）・坂の柱の縮み・柵の外の高架。低は最遠だけ（柱は遠く用）。写真が読めないときは、その部品だけコードの形（近く用が読めないだけ） */
-  const HWYK = ['hwy', 'hwycurve', 'hwyramp'];
+  const HWYK = ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'];   // β0.6.2 区切り 3 で分かれ道・インターチェンジを足した
   {
-    const reqs = [], HRE = /b_hwy(curve|ramp|pier)?(_far|_xfar)?\.glb|m_(hwy|hwycurve|hwyramp)_bake\.jpg|m_asphalt_/;
+    const reqs = [], HRE = /b_hwy(curve|ramp|pier|fork|ic)?(_far|_xfar)?\.glb|m_(hwy|hwycurve|hwyramp|hwyfork|hwyic)_bake\.jpg|m_asphalt_/;
     const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
     await begin2(a.pg); await loaded(a.pg); await settle(a.pg, 2);
     await ev(a.pg, HWY_HELPER);
@@ -4653,11 +4653,11 @@ const DRIVE_HELPER = () => {
     const n0 = reqs.filter(u => HRE.test(u)).length;
     ok('高速道路の GLB：段階が町（3）のあいだは 1 本も取りに行かない', n0 === 0, String(n0));
     await ev(a.pg, () => { MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
-    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp', 'hwypier', 'hwypier2'].every(k => g[k] && g[k].near && g[k].far && (k.indexOf('pier') >= 0 || g[k].xfar)); }, null, { timeout: 400000 });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic', 'hwypier', 'hwypier2'].every(k => g[k] && g[k].near && g[k].far && (k.indexOf('pier') >= 0 || g[k].xfar)); }, null, { timeout: 400000 });
     await loaded(a.pg);
     const r = await ev(a.pg, () => {
       const L = MZ.gfx.looks, C = MZ.T.cell, H = MZ.HWY, o = {};
-      ['hwy', 'hwycurve', 'hwyramp', 'hwypier'].forEach(k => {
+      ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic', 'hwypier'].forEach(k => {
         const g = L.state.glb[k], d = MZ.BUILDS[k] || { w: 2, d: 2 }, hw = (k === 'hwypier' ? 5.7 : d.w * C / 2) + 0.02, hd = (k === 'hwypier' ? 2.0 : (d.d || d.w) * C / 2) + 0.02;   // 柱の敷地は x ±5.6（はり）・z ±1.85
         const bb = ms => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; ms.forEach(m => { m.refreshBoundingInfo(); const b = m.getBoundingInfo().boundingBox; x0 = Math.min(x0, b.minimum.x); x1 = Math.max(x1, b.maximum.x); z0 = Math.min(z0, b.minimum.z); z1 = Math.max(z1, b.maximum.z); y0 = Math.min(y0, b.minimum.y); y1 = Math.max(y1, b.maximum.y); }); return { x: [x0, x1], z: [z0, z1], y0, y1 }; };
         const slots = k === 'hwypier' ? ['near', 'far'] : ['near', 'far', 'xfar'], bs = slots.map(s => bb(g[s]));
@@ -4667,28 +4667,28 @@ const DRIVE_HELPER = () => {
       });
       return o;
     });
-    const HLIM = { hwy: [5000, 400, 60], hwycurve: [12000, 1000, 150], hwyramp: [8000, 700, 100], hwypier: [600, 60] };
-    ok('高速道路の GLB（中）：部品 3 種と柱が届き、敷地から出ない。三角形は 近く用 > 遠く用 > 最遠 で、上限（まっすぐ 5000・400・60／曲がり 12000・1000・150／坂 8000・700・100／柱 600・60）以下', HWYK.concat(['hwypier']).every(k => r[k].fit.every(Boolean) && r[k].tris.every((t, i) => t <= HLIM[k][i] && (i === 0 || r[k].tris[i - 1] > t)) && r[k].src === 'glb'), JSON.stringify(r));
-    ok('高速道路の GLB：上の面が y=6（げたの下 4.4・照明の先 15.8m 前後。坂は足もとが y=0）・柱は足もと y=0 から 4.4m', [0, 1, 2].every(i => Math.abs(r.hwy.y0[i] - 4.4) < 0.05 && Math.abs(r.hwycurve.y0[i] - 4.4) < 0.05 && Math.abs(r.hwyramp.y0[i]) < 0.03) && r.hwy.y1[0] > 15.5 && r.hwy.y1[0] < 16.1 && r.hwycurve.y1[0] > 15.5 && r.hwyramp.y1[0] > 13.5 && r.hwyramp.y1[0] < 14.1 && Math.abs(r.hwypier.y0[0]) < 0.03 && Math.abs(r.hwypier.y1[0] - 4.4) < 0.05, JSON.stringify([r.hwy.y0, r.hwy.y1, r.hwycurve.y1, r.hwyramp.y0, r.hwyramp.y1, r.hwypier.y0, r.hwypier.y1]));
+    const HLIM = { hwy: [5000, 400, 60], hwycurve: [12000, 1000, 150], hwyramp: [8000, 700, 100], hwyfork: [8000, 900, 150], hwyic: [8000, 900, 150], hwypier: [600, 60] };
+    ok('高速道路の GLB（中）：部品 5 種と柱が届き、敷地から出ない。三角形は 近く用 > 遠く用 > 最遠 で、上限（まっすぐ 5000・400・60／曲がり 12000・1000・150／坂 8000・700・100／分かれ道・インターチェンジ 8000・900・150／柱 600・60）以下', HWYK.concat(['hwypier']).every(k => r[k].fit.every(Boolean) && r[k].tris.every((t, i) => t <= HLIM[k][i] && (i === 0 || r[k].tris[i - 1] > t)) && r[k].src === 'glb'), JSON.stringify(r));
+    ok('高速道路の GLB：上の面が y=6（げたの下 4.4・照明の先 15.8m 前後。坂・インターチェンジは足もとが y=0）・柱は足もと y=0 から 4.4m', [0, 1, 2].every(i => Math.abs(r.hwy.y0[i] - 4.4) < 0.05 && Math.abs(r.hwycurve.y0[i] - 4.4) < 0.05 && Math.abs(r.hwyramp.y0[i]) < 0.03 && Math.abs(r.hwyfork.y0[i] - 4.4) < 0.05 && Math.abs(r.hwyic.y0[i]) < 0.03) && r.hwyfork.y1[0] > 15.5 && r.hwyfork.y1[0] < 16.1 && r.hwyic.y1[0] > 15.5 && r.hwyic.y1[0] < 16.1 && r.hwy.y1[0] > 15.5 && r.hwy.y1[0] < 16.1 && r.hwycurve.y1[0] > 15.5 && r.hwyramp.y1[0] > 13.5 && r.hwyramp.y1[0] < 14.1 && Math.abs(r.hwypier.y0[0]) < 0.03 && Math.abs(r.hwypier.y1[0] - 4.4) < 0.05, JSON.stringify([r.hwy.y0, r.hwy.y1, r.hwycurve.y1, r.hwyramp.y0, r.hwyramp.y1, r.hwyfork.y0, r.hwyfork.y1, r.hwyic.y0, r.hwyic.y1, r.hwypier.y0, r.hwypier.y1]));
     const post = reqs.filter(u => HRE.test(u)).map(u => u.split('?')[0]);
-    ok('高速道路の GLB：都市になってから届く（3 種の近く用・遠く用・最遠と柱の近く用・遠く用の 11 本、焼き込み写真 3 枚、舗装の写真 3 枚）', HWYK.every(k => ['b_' + k + '.glb', 'b_' + k + '_far.glb', 'b_' + k + '_xfar.glb', 'm_' + k + '_bake.jpg'].every(n => post.some(u => u.indexOf(n) >= 0))) && post.some(u => /b_hwypier\.glb/.test(u)) && post.some(u => /b_hwypier_far\.glb/.test(u)) && ['col', 'nrm', 'orm'].every(t => post.some(u => u.indexOf('m_asphalt_' + t + '_512.jpg') >= 0)), post.length + ' 本');
+    ok('高速道路の GLB：都市になってから届く（5 種の近く用・遠く用・最遠と柱の近く用・遠く用の 17 本、焼き込み写真 5 枚、舗装の写真 3 枚）', HWYK.every(k => ['b_' + k + '.glb', 'b_' + k + '_far.glb', 'b_' + k + '_xfar.glb', 'm_' + k + '_bake.jpg'].every(n => post.some(u => u.indexOf(n) >= 0))) && post.some(u => /b_hwypier\.glb/.test(u)) && post.some(u => /b_hwypier_far\.glb/.test(u)) && ['col', 'nrm', 'orm'].every(t => post.some(u => u.indexOf('m_asphalt_' + t + '_512.jpg') >= 0)), post.length + ' 本');
     /* 口の位置：GLB の口の面（辺の上の、げたの高さの頂点）の真ん中が、ゲームの口（ports。6 マスの辺の真ん中）と 0.05m 以内。向きを 4 通りに置いて、世界の座標でも */
     const pr = await ev(a.pg, () => {
       const L = MZ.gfx.looks, Tn = MZ.town, H = MZ.HWY, C = MZ.T.cell, N = MZ.T.chunk, o = { fails: [], rows: [] };
       MZ.state.pop = MZ.STAGES[MZ.T.metroStage].pop; Tn.stageCheck(true); HW.all(99999); HW.clear(100, 260, 100, 260);
       const verts = k => { const g = L.state.glb[k], out = []; g.near.forEach(m => { const p = m.getVerticesData('position'); for (let i = 0; i < p.length; i += 3) out.push([p[i], p[i + 1], p[i + 2]]); }); return out; };
-      const face = (vs, p, w, d) => {   // 口の面の頂点から、口の真ん中（回す前・箱の中心から m）と幅を返す
+      const face = (vs, p, w, d, gc) => {   // 口の面の頂点から、口の真ん中（回す前・箱の中心から m）と幅を返す。gc＝ゲームの口の真ん中（同じ辺に口が複数ある部品は、その口の幅 ±6m の頂点だけ）
         const F = p.s === 'F' || p.s === 'B', edge = p.s === 'F' ? -d * C / 2 : p.s === 'B' ? d * C / 2 : p.s === 'L' ? -w * C / 2 : w * C / 2;
-        const sel = vs.filter(v => Math.abs((F ? v[2] : v[0]) - edge) < 0.03 && (p.lv === 1 ? v[1] > 4.3 && v[1] < 7.5 : v[1] > -0.01 && v[1] < 1.1));
+        const sel = vs.filter(v => Math.abs((F ? v[2] : v[0]) - edge) < 0.03 && (p.lv === 1 ? v[1] > 4.3 && v[1] < 7.5 : v[1] > -0.01 && v[1] < 1.1) && Math.abs((F ? v[0] : v[2]) - (F ? gc[0] : gc[1])) <= 6.03);
         if (!sel.length) return null;
         const t = sel.map(v => F ? v[0] : v[2]), mn = Math.min.apply(null, t), mx = Math.max.apply(null, t);
         return { c: F ? [(mn + mx) / 2, edge] : [edge, (mn + mx) / 2], width: mx - mn };
       };
       const game = (p, w, d) => { const along = (p.a + 3) * C; return p.s === 'F' ? [along - w * C / 2, -d * C / 2] : p.s === 'B' ? [along - w * C / 2, d * C / 2] : p.s === 'L' ? [-w * C / 2, along - d * C / 2] : [w * C / 2, along - d * C / 2]; };
-      ['hwy', 'hwycurve', 'hwyramp'].forEach(k => {
+      HWYK.forEach(k => {
         const vs = verts(k), sz = H.size(k);
         H.shape(k).ports.forEach((p, i) => {
-          const f = face(vs, p, sz.w, sz.d), gc = game(p, sz.w, sz.d);
+          const gc = game(p, sz.w, sz.d), f = face(vs, p, sz.w, sz.d, gc);
           if (!f) { o.fails.push(k + ' 口' + i + ' 面なし'); return; }
           const dd = Math.hypot(f.c[0] - gc[0], f.c[1] - gc[1]);
           o.rows.push([k, i, +dd.toFixed(3), +f.width.toFixed(2)]);
@@ -4696,14 +4696,14 @@ const DRIVE_HELPER = () => {
       });
       /* 置いて、向き r（0〜3）で世界の座標の口の真ん中を比べる（GLB の口を r 回して中心 c へ。ゲームの口は Tn.hwy.nodes の ports の線と始まりから） */
       o.world = [];
-            ['hwy', 'hwycurve', 'hwyramp'].forEach(k => {
+      HWYK.forEach(k => {
         const vs = verts(k), sz = H.size(k);
         for (let r = 0; r < 4; r++) {
           const m2 = Math.max(sz.w, sz.d) + 2, fr = HW.free(m2, m2, 100, 260, 100, 260); if (!fr) { o.fails.push('空き地なし ' + k + r); continue; }
           if (!MZ.place(k, fr[0] + 1, fr[1] + 1, r)) { o.fails.push('置けない ' + k + r); continue; }
           const b = Tn.over[Tn.over.length - 1], nd = Tn.hwy.nodes[b.id], c = Tn.center(b), ry = r * Math.PI / 2;
           H.shape(k).ports.forEach((p, i) => {
-            const f = face(vs, p, sz.w, sz.d); if (!f) return;
+            const f = face(vs, p, sz.w, sz.d, game(p, sz.w, sz.d)); if (!f) return;
             const wx = c[0] + f.c[0] * Math.cos(ry) + f.c[1] * Math.sin(ry), wz = c[1] - f.c[0] * Math.sin(ry) + f.c[1] * Math.cos(ry);
             const wp = nd.ports[i], gm = (wp.dir & 1) ? [(wp.a + 3 - N / 2) * C, (wp.line - N / 2) * C] : [(wp.line - N / 2) * C, (wp.a + 3 - N / 2) * C];
             o.world.push([k, r, i, +Math.hypot(wx - gm[0], wz - gm[1]).toFixed(3)]);
@@ -4713,8 +4713,8 @@ const DRIVE_HELPER = () => {
       });
       return o;
     });
-    ok('高速道路の GLB：口の面の真ん中がゲームの口（ports）と 0.05m 以内で、幅 12m（まっすぐ 2・曲がり 2・坂 2 の 6 つ）', pr.fails.length === 0 && pr.rows.length === 6 && pr.rows.every(x => x[2] <= 0.05 && Math.abs(x[3] - 12) < 0.15), JSON.stringify(pr));
-    ok('高速道路の GLB：向きを 0〜3 に置いても、世界の座標で口の真ん中がゲームの口と 0.05m 以内（3 種 × 4 向き × 口 2 つ = 24）', pr.world.length === 24 && pr.world.every(x => x[3] <= 0.05), JSON.stringify(pr.world.filter(x => x[3] > 0.05).concat([pr.world.length])));
+    ok('高速道路の GLB：口の面の真ん中がゲームの口（ports）と 0.05m 以内で、幅 12m（まっすぐ 2・曲がり 2・坂 2・分かれ道 3・インターチェンジ 4 の 13 こ）', pr.fails.length === 0 && pr.rows.length === 13 && pr.rows.every(x => x[2] <= 0.05 && Math.abs(x[3] - 12) < 0.15), JSON.stringify(pr));
+    ok('高速道路の GLB：向きを 0〜3 に置いても、世界の座標で口の真ん中がゲームの口と 0.05m 以内（5 種 × 4 向き × 口 13 こ = 52）', pr.world.length === 52 && pr.world.every(x => x[3] <= 0.05), JSON.stringify(pr.world.filter(x => x[3] > 0.05).concat([pr.world.length])));
     /* 柱：まっすぐの下はげたの下 4.4m まで、坂の柱は 2.4m まで（2.4 ÷ 4.4 に縮める）。GLB の柱は 1.5 つ（hwypier・hwypier2）が別の根で出る */
     const pi = await ev(a.pg, () => {
       const Tn = MZ.town, L = MZ.gfx.looks, o = {};
@@ -4731,15 +4731,15 @@ const DRIVE_HELPER = () => {
   }
   /* 低：最遠だけ（柱は遠く用）。近く用・遠く用・舗装の写真は読まない。焼き込み写真 3 枚は読む */
   {
-    const reqs = [], HRE = /b_hwy(curve|ramp|pier)?(_far|_xfar)?\.glb|m_(hwy|hwycurve|hwyramp)_bake\.jpg|m_asphalt_/;
+    const reqs = [], HRE = /b_hwy(curve|ramp|pier|fork|ic)?(_far|_xfar)?\.glb|m_(hwy|hwycurve|hwyramp|hwyfork|hwyic)_bake\.jpg|m_asphalt_/;
     const a = await open2({ pref: 'low', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
-    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp'].every(k => g[k] && g[k].xfar) && g.hwypier && g.hwypier.far && g.hwypier2 && g.hwypier2.far; }, null, { timeout: 240000 }).catch(() => { /* 下の項目で見る */ });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].every(k => g[k] && g[k].xfar) && g.hwypier && g.hwypier.far && g.hwypier2 && g.hwypier2.far; }, null, { timeout: 240000 }).catch(() => { /* 下の項目で見る */ });
     await loaded(a.pg);
-    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp', 'hwypier'].map(k => [!!(g[k] && g[k].near), !!(g[k] && g[k].far), !!(g[k] && g[k].xfar), MZ.gfx.look(k).src]); });
+    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic', 'hwypier'].map(k => [!!(g[k] && g[k].near), !!(g[k] && g[k].far), !!(g[k] && g[k].xfar), MZ.gfx.look(k).src]); });
     const post = reqs.filter(u => HRE.test(u)).map(u => u.split('?')[0]);
-    ok('高速道路（低）：部品 3 種は最遠だけ・柱は遠く用だけ読み、近く用・遠く用・舗装の写真は読まない。焼き込み写真 3 枚は読む', r.slice(0, 3).every(x => !x[0] && !x[1] && x[2] && x[3] === 'glb') && !r[3][0] && r[3][1] && r[3][3] === 'glb' && post.every(u => /_xfar\.glb|_bake\.jpg|b_hwypier_far\.glb/.test(u)) && new Set(post.filter(u => /_bake\.jpg/.test(u))).size === 3, JSON.stringify([r, post.length]));
+    ok('高速道路（低）：部品 5 種は最遠だけ・柱は遠く用だけ読み、近く用・遠く用・舗装の写真は読まない。焼き込み写真 5 枚は読む', r.slice(0, 5).every(x => !x[0] && !x[1] && x[2] && x[3] === 'glb') && !r[5][0] && r[5][1] && r[5][3] === 'glb' && post.every(u => /_xfar\.glb|_bake\.jpg|b_hwypier_far\.glb/.test(u)) && new Set(post.filter(u => /_bake\.jpg/.test(u))).size === 5, JSON.stringify([r, post.length]));
     ok('低で高速道路を読んでエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
@@ -4748,20 +4748,20 @@ const DRIVE_HELPER = () => {
     const a = await open2({ pref: 'low', route: c => c.route('**/m_hwy_bake.jpg', r => r.abort()) });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
-    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return g.hwycurve && g.hwycurve.xfar && g.hwyramp && g.hwyramp.xfar; }, null, { timeout: 240000 });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return g.hwycurve && g.hwycurve.xfar && g.hwyramp && g.hwyramp.xfar && g.hwyfork && g.hwyfork.xfar && g.hwyic && g.hwyic.xfar; }, null, { timeout: 240000 });
     await a.pg.waitForTimeout(25000);
-    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return { straight: !!(g.hwy && g.hwy.xfar), src: ['hwy', 'hwycurve', 'hwyramp'].map(k => MZ.gfx.look(k).src) }; });
-    ok('焼き込み写真が読めないとき：まっすぐ（m_hwy_bake.jpg）だけコードの形。曲がり・坂は GLB', !r.straight && r.src.join() === 'code,glb,glb', JSON.stringify(r));
+    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return { straight: !!(g.hwy && g.hwy.xfar), src: ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].map(k => MZ.gfx.look(k).src) }; });
+    ok('焼き込み写真が読めないとき：まっすぐ（m_hwy_bake.jpg）だけコードの形。曲がり・坂・分かれ道・インターチェンジは GLB', !r.straight && r.src.join() === 'code,glb,glb,glb,glb', JSON.stringify(r));
     await a.c.close();
   }
   {
     const a = await open2({ pref: 'mid', route: c => c.route('**/m_asphalt_col_512.jpg', r => r.abort()) });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
-    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp'].every(k => g[k] && g[k].far && g[k].xfar); }, null, { timeout: 400000 });
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].every(k => g[k] && g[k].far && g[k].xfar); }, null, { timeout: 400000 });
     await a.pg.waitForTimeout(25000);
-    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return { near: ['hwy', 'hwycurve', 'hwyramp'].map(k => !!(g[k] && g[k].near)), src: ['hwy', 'hwycurve', 'hwyramp'].map(k => MZ.gfx.look(k).src), pierNear: !!(g.hwypier && g.hwypier.near) }; });
-    ok('舗装の写真（m_asphalt_col_512）が読めないとき：部品の近く用は読めず、遠く用・最遠は GLB のまま（柱の近く用は読める）', r.near.every(x => !x) && r.src.join() === 'glb,glb,glb' && r.pierNear, JSON.stringify(r));
+    const r = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return { near: ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].map(k => !!(g[k] && g[k].near)), src: ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].map(k => MZ.gfx.look(k).src), pierNear: !!(g.hwypier && g.hwypier.near) }; });
+    ok('舗装の写真（m_asphalt_col_512）が読めないとき：部品の近く用は読めず、遠く用・最遠は GLB のまま（柱の近く用は読める）', r.near.every(x => !x) && r.src.join() === 'glb,glb,glb,glb,glb' && r.pierNear, JSON.stringify(r));
     await a.c.close();
   }
 
