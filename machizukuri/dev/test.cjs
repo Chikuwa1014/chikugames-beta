@@ -3689,6 +3689,7 @@ const DRIVE_HELPER = () => {
     ok('都市の組：つづきから読んだ街が都市なら、「はじめる」を押してから都市の組を読む（押す前は読まない）', reqBefore === 0 && reqs2.some(u => /b_tower\.glb/.test(u)) && st2.stage === 4 && st2.bus && st2.asked, JSON.stringify([reqBefore, st2]));
     await b.c.close();
   }
+  const fs = require('fs');
   /* ---- β0.6.2 区切り 2：高速の車が分かれ道・インターチェンジを通る（分かれ道は車ごとに半々で枝を選ぶ・インターチェンジは通る車の 3 割が坂を下りて消え、坂の下から出し直す・台数は一定） ---- */
   {
     const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v5-b060-metro10k.json'), 'utf8');
@@ -5448,7 +5449,7 @@ const DRIVE_HELPER = () => {
         if (iter % 10 === 0) log.push('iter' + iter + ' pop' + S.pop + ' t' + Math.round(st.tickSec) + ' hits' + st.hits + ' ' + f[0]);
       }
       let extra = 0;
-      for (; extra < 8 && MZ.currentGoal() !== 'ここまでが今の版です'; extra++) {
+      for (; extra < 8 && MZ.currentGoal() !== 'ここまでが今の版です' && !/分かれ道）を作ろう/.test(MZ.currentGoal()); extra++) {   // β0.6.2：人口 15000 のあとの目標は「分かれ道を作ろう」
         const I = Tn.info, on = [[I.homeSum, 'skyapt'], [I.water, 'waterplant'], [I.food, 'logistics'], [I.power, 'gasplant'], [I.school, 'university'], [I.shop, 'skyoffice'], [I.transit, transitKey(I)]].filter(x => x[0] === I.come);
         if (on.length) on.forEach(x => build8(x[1]));
         tick(30);
