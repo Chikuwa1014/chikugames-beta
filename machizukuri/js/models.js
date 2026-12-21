@@ -800,6 +800,10 @@
   M.hwy = () => merge('hwy', hwyBody(HW.shape('hwy').path, true));
   M.hwycurve = () => merge('hwycurve', hwyBody(HW.shape('hwycurve').path, true));
   M.hwyramp = () => merge('hwyramp', hwyBody(HW.shape('hwyramp').path, true));
+  /* β0.6.2：分かれ道・インターチェンジ。道すじごとに本体を作って 1 つにまとめる（コードの形。GLB は別の担当）。インターチェンジの坂は、本線へ合流する終わりのふたをしない（本線の面の中に入る） */
+  const multi = (name, key) => merge(name, [].concat.apply([], HW.shape(key).paths.map(pa => hwyBody(pa.pts, pa.joins == null || pa.joins < 0))));
+  M.hwyfork = () => multi('hwyfork', 'hwyfork');
+  M.hwyic = () => multi('hwyic', 'hwyic');
   /* 柱：足もとの台・柱・上の笠木（げたの下 4.6m に届く）。hwypier2 は坂の途中の低い柱（そこの面の高さ 4m） */
   const pier = hh => merge('hwypier', [box(2.8, 0.4, 2.8, 0, 0.2, 0, '#8F8D86'), box(2.2, hh, 2.2, 0, hh / 2, 0, '#A7A49C'), box(6.0, 0.6, 2.4, 0, hh + 0.3, 0, '#B2AFA6')]);
   M.hwypier = () => pier(4.0);

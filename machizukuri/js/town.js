@@ -9,7 +9,7 @@
   };
   MZ.build = { mode: 'none', key: null, r: 0, gx: 0, gz: 0, ok: false, reason: '', target: 0 };
 
-  Tn.over = []; Tn.hwy = { nodes: {}, list: [], edges: [] }; Tn.pierObjs = {}; Tn.ovCells = []; Tn.entry = {}; Tn.rampWhy = {};   // 高架の部品（id 順）・高架のつながりの表・柱の見た目・高架が決めたマス・坂の入口のマス → 坂の id・数えない坂の理由（β0.6.1）
+  Tn.over = []; Tn.hwy = { nodes: {}, list: [], edges: [] }; Tn.pierObjs = {}; Tn.ovCells = []; Tn.entry = {}; Tn.entryPath = {}; Tn.rampWhy = {};   // 高架の部品（id 順）・高架のつながりの表・柱の見た目・高架が決めたマス・坂の入口のマス → 坂の id・数えない坂の理由（β0.6.1）
   const H = MZ.HWY;
   Tn.all = []; Tn.ck = {}; Tn.gp = {};   // 全建物（id 順）・建物 id → 区画のキー・建物 id → [gx, gz]（全体の左上のマス）。保存には入れない
   const list = () => Tn.all;
@@ -99,11 +99,15 @@
   function standPiers(t, r, gx, gz) {
     return H.piers(t, r).filter(p => p.cells.every(q => { const g = groundAt(gx + q[0], gz + q[1]); return !(g && MZ.BUILDS[g.t].wide); }));
   }
-  /* 高架のつながりの表（部品の一覧 parts：[{ id, t, r, gx, gz }]）。{ nodes: { id: ノード }, list }。ノード：{ id, t, r, gx, gz, ports（世界の口）, links（口ごとのつながった id か 0）, edge（口ごとに世界の端か）, path, cum, len, nopier } */
+  /* 高架のつながりの表（部品の一覧 parts：[{ id, t, r, gx, gz }]）。{ nodes: { id: ノード }, list, comps }。
+     ノード：{ id, t, r, gx, gz, ports（世界の口）, links（口ごとのつながった id か 0）, edge（口ごとに世界の端か）, comp（つながりの組の番号）, reach（組に端の部品があるか）, nopier } 
+     （refreshOver が足す：piers・path・cum・len（＝道すじ 0）・paths（道すじの全部：H.worldPaths）・cx・cz）。
+     つながりの組 comps：[{ ids, edge }]。口で向かい合ってつながった部品の集まり（分かれ道があるので線は木の形）。組に端の部品が 1 つでもあれば、組の全部が「端につながる」（reach） */
   function buildGraph(parts) {
     const nodes = {}, list = [], map = {}, G0 = MZ.G0, GE = MZ.G0 + MZ.GN;
     parts.forEach(q => {
-      const n = { id: q.id, t: q.t, r: q.r, gx: q.gx, gz: q.gz, ports: H.worldPorts(q.t, q.r, q.gx, q.gz), links: [0, 0], edge: [false, false] };
+      const ports = H.worldPorts(q.t, q.r, q.gx, q.gz);
+      const n = { id: q.id, t: q.t, r: q.r, gx: q.gx, gz: q.gz, ports, links: ports.map(() => 0), edge: ports.map(() => false), comp: -1, reach: false };
       n.ports.forEach(p => {
         if (p.lv !== 1) return;
         n.edge[p.idx] = (p.dir === 0 && p.line === GE) || (p.dir === 2 && p.line === G0) || (p.dir === 1 && p.line === GE) || (p.dir === 3 && p.line === G0);
@@ -116,19 +120,24 @@
       const o = map[((p.dir + 2) & 3) + '|' + p.line + '|' + p.a];
       if (o && o.n !== n) n.links[p.idx] = o.n.id;
     }));
-    return { nodes, list };
+    const comps = [];
+    list.forEach(n => {
+      if (n.comp >= 0) return;
+      const c = { ids: [], edge: false }, st = [n.id]; n.comp = comps.length;
+      while (st.length) {
+        const m = nodes[st.pop()]; c.ids.push(m.id); if (m.edge.some(e => e)) c.edge = true;
+        m.links.forEach(l => { if (l && nodes[l].comp < 0) { nodes[l].comp = comps.length; st.push(l); } });
+      }
+      comps.push(c);
+    });
+    list.forEach(n => { n.reach = comps[n.comp].edge; });
+    return { nodes, list, comps };
   }
-  /* 柱なしが 3 つ続く（つながった順で）か：node から出る列を調べる */
+  /* 柱なしの部品が 3 つ以上つながっているか（つながった「柱なし」だけを数える。分かれ道があっても、3 つつながった組は 3 つの列ができる） */
   function pierlessRun(g, startId) {
-    const seen = new Set(), comp = [], st = [startId];
-    while (st.length) { const id = st.pop(); if (seen.has(id)) continue; seen.add(id); comp.push(id); g.nodes[id].links.forEach(l => { if (l && !seen.has(l)) st.push(l); }); }
-    const ends = comp.filter(id => g.nodes[id].links.filter(l => l).length < 2);
-    let order = [];
-    const walk = a => { let prev = 0, cur = a; for (let k = 0; k < comp.length; k++) { order.push(cur); const nx = g.nodes[cur].links.find(l => l && l !== prev && order.indexOf(l) < 0); if (!nx) break; prev = cur; cur = nx; } };
-    if (ends.length) walk(ends[0]); else { walk(comp[0]); order = order.concat(order); }   // 輪（端が無い）は 2 周ぶん見る
-    let run = 0;
-    for (const id of order) { run = g.nodes[id].nopier ? run + 1 : 0; if (run >= 3) return true; }
-    return false;
+    const seen = new Set([startId]), st = [startId];
+    while (st.length) { const id = st.pop(); g.nodes[id].links.forEach(l => { if (l && g.nodes[l].nopier && !seen.has(l)) { seen.add(l); st.push(l); } }); }
+    return seen.size >= 3;
   }
   /* 置く前の調べ：高架の部品を (gx, gz)・向き r に置けるか。{ ok, reason } */
   Tn.canPlaceOver = function (key, gx, gz, r) {
@@ -181,21 +190,33 @@
   /* 高架の層のマスの表・柱・つながり・柵の外の高架を作り直す（高架の部品を建てた・こわした・大通りをこわした・起動のときだけ） */
   Tn.refreshOver = function () {
     const W = MZ.world, old = Tn.ovCells;
-    W.ovOwner.fill(0); W.ovSolid.fill(0); Tn.entry = {};
+    W.ovOwner.fill(0); W.ovSolid.fill(0); Tn.entry = {}; Tn.entryPath = {};
     const cells = [], parts = [];
     Tn.over.forEach(b => {
       const g = Tn.gp[b.id];
       parts.push({ id: b.id, t: b.t, r: b.r, gx: g[0], gz: g[1] });
       cellsOf(b, ci => { W.ovOwner[ci] = b.id; cells.push(ci); });
       H.lowCells(b.t, b.r).forEach(q => { const ci = MZ.ci(g[0] + q[0], g[1] + q[1]); W.ovSolid[ci] = 1; });
-      H.entryCells(b.t, b.r).forEach(q => { const ci = MZ.ci(g[0] + q[0], g[1] + q[1]); W.ovSolid[ci] = 2; Tn.entry[ci] = b.id; });
+      H.entryPath(b.t, b.r).forEach(e => { const ci = MZ.ci(g[0] + e.cell[0], g[1] + e.cell[1]); W.ovSolid[ci] = 2; Tn.entry[ci] = b.id; Tn.entryPath[ci] = e.path; });
     });
     const gr = buildGraph(parts);
     gr.list.forEach(n => {
       const b = Tn.byId[n.id], g = Tn.gp[n.id], c = center(b);
       n.piers = standPiers(n.t, n.r, n.gx, n.gz);
       n.nopier = H.piers(n.t, n.r).length > 0 && n.piers.length === 0;
-      n.path = H.worldPath(n.t, n.r, c[0], c[1]); n.cum = H.cum(n.path); n.len = n.cum[n.cum.length - 1]; n.cx = c[0]; n.cz = c[1];
+      n.paths = H.worldPaths(n.t, n.r, c[0], c[1]); n.path = n.paths[0].pts; n.cum = n.paths[0].cum; n.len = n.paths[0].len; n.cx = c[0]; n.cz = c[1];
+      n.paths.forEach(pa => {   // 合流する道すじの終わりが本線のどこか・本線のどちら側か、分かれ道の枝がどちら側か（本線 or 幹の進む向きの右が +）
+        const t0 = pa.joins >= 0 ? n.paths[pa.joins] : pa, a = pa.joins >= 0 ? pa.pts[0] : pa.pts[0], b = pa.joins >= 0 ? pa.pts[pa.pts.length - 1] : pa.pts[pa.pts.length - 1];
+        if (pa.joins >= 0) {
+          const pj = H.project(t0.pts, t0.cum, b.x, b.z, {}), ps = H.project(t0.pts, t0.cum, a.x, a.z, {});
+          pa.joinS = pj.s; pa.side = ps.lat > 0 ? 1 : -1;
+        } else if (pa.split) {
+          const u = H.sample(pa.pts, pa.cum, pa.split, {}), e = pa.pts[pa.pts.length - 1];
+          pa.side = ((e.x - u.x) * u.tz - (e.z - u.z) * u.tx) > 0 ? 1 : -1;
+        }
+      });
+      n.exitPath = n.paths.findIndex(pa => pa.joins >= 0 && pa.side > 0);   // 本線を F へ向かって走る車が出る側（本線の進む向きの右）の坂。無ければ −1
+      n.entPath = n.paths.findIndex(pa => pa.joins >= 0 && pa.side < 0);
       n.piers.forEach(p => p.cells.forEach(q => { const ci = MZ.ci(g[0] + q[0], g[1] + q[1]); if (W.ovSolid[ci] === 0) W.ovSolid[ci] = 1; cells.push(ci); }));
     });
     Tn.hwy = gr; Tn.hwy.edges = [];
@@ -219,15 +240,13 @@
      {n, all, why}（why：id → ''（数える）か数えない理由）。Tn.recalc が Tn.wideConn を作ったあとに呼ぶ */
   Tn.countRamps = function () {
     const why = {}, gr = Tn.hwy; let all = 0, n = 0;
-    /* 端の部品までつながった部品の集まり */
-    const reach = new Set(), st = gr.edges.map(e => e.node.id);
-    while (st.length) { const id = st.pop(); if (reach.has(id)) continue; reach.add(id); gr.nodes[id].links.forEach(l => { if (l && !reach.has(l)) st.push(l); }); }
-    Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp').forEach(b => {
+    /* 出入口：坂（正面の口 1 つ）とインターチェンジ（坂の下の口 2 つ＝12 マス）。端の部品が 1 つでもある組につながっていれば「端につながっている」（reach） */
+    Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp' || MZ.BUILDS[b.t].hwy === 'ic').forEach(b => {
       all++;
-      const nd = gr.nodes[b.id], fp = nd.ports.find(p => p.idx === 0);
-      if (!reach.has(b.id)) { why[b.id] = '土地の端までつながっていない'; return; }
-      const wc = H.outsideCells(fp).filter(q => { const ci = MZ.ci(q[0], q[1]); return ci >= 0 && Tn.wideConn && Tn.wideConn.has(ci); }).length;
-      if (wc < 2) { why[b.id] = '大通りに面していない（正面を小屋につながった大通りに）'; return; }
+      const nd = gr.nodes[b.id], low = nd.ports.filter(p => p.lv === 0);
+      if (!nd.reach) { why[b.id] = '土地の端までつながっていない'; return; }
+      let wc = 0; low.forEach(fp => H.outsideCells(fp).forEach(q => { const ci = MZ.ci(q[0], q[1]); if (ci >= 0 && Tn.wideConn && Tn.wideConn.has(ci)) wc++; }));
+      if (wc < 2) { why[b.id] = '大通りに面していない（' + (low.length > 1 ? '坂の下の正面' : '正面') + 'を小屋につながった大通りに）'; return; }
       if (n >= T.rampMax) { why[b.id] = T.rampMax + ' こまでしか数えない'; return; }
       n++; why[b.id] = '';
     });
@@ -238,10 +257,12 @@
   Tn.groundSpot = function () {
     const p = MZ.state.player; let best = null, bd = 1e18;
     Tn.over.forEach(b => {
-      if (MZ.BUILDS[b.t].hwy !== 'ramp') return;
       const nd = Tn.hwy.nodes[b.id]; if (!nd) return;
-      const a = nd.path[0], d = (a.x - p.x) * (a.x - p.x) + (a.z - p.z) * (a.z - p.z);
-      if (d < bd) { bd = d; const tx = nd.path[0].x - nd.path[1].x, tz = nd.path[0].z - nd.path[1].z, L = Math.hypot(tx, tz); best = [a.x + tx / L * 3, a.z + tz / L * 3]; }
+      nd.paths.forEach(pa => {   // 坂の下（地面の口）から始まる道すじ（出入口の坂・インターチェンジの坂）
+        if (!pa.bottom) return;
+        const a = pa.pts[0], d = (a.x - p.x) * (a.x - p.x) + (a.z - p.z) * (a.z - p.z);
+        if (d < bd) { bd = d; const tx = pa.pts[0].x - pa.pts[1].x, tz = pa.pts[0].z - pa.pts[1].z, L = Math.hypot(tx, tz); best = [a.x + tx / L * 3, a.z + tz / L * 3]; }
+      });
     });
     if (best) return best;
     const hut = list().find(b => b.t === 'hut'), c = hut ? center(hut) : [0, 0];
@@ -816,8 +837,8 @@
   /* 主人公から T.near + w m 以内にある仕事場か商店のうち、いちばん近い 1 つ（無ければ null）。画面の下の 1 行（#wk）に使う */
   Tn.nearWork = function () {
     const p = MZ.state.player; let best = null, bd = Infinity;
-    list().concat(Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp')).forEach(b => {
-      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse && !d.parking && !d.car && !d.depot && d.hwy !== 'ramp') return;
+    list().concat(Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp' || MZ.BUILDS[b.t].hwy === 'ic')).forEach(b => {
+      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse && !d.parking && !d.car && !d.depot && d.hwy !== 'ramp' && d.hwy !== 'ic') return;
       const c = center(b), dist = Math.hypot(c[0] - p.x, c[1] - p.z);
       if (dist <= T.near + (d.d || d.w) && dist < bd) { bd = dist; best = b; }
     });

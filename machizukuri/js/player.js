@@ -157,39 +157,64 @@
   P.hwyBoard = function (hx, hz, v) {   // 坂の入口へ前の先が入ったら乗る
     if (P.onHwy || v < 0.5) return false;
     const s = MZ.state.player, Tn = MZ.town, tip = T.carCircleZ + T.carCircle + 0.2;
-    const id = Tn.entry[MZ.ci(MZ.cellOf(s.x + hx * tip), MZ.cellOf(s.z + hz * tip))], nd = id && Tn.hwy.nodes[id];
-    if (!nd) return false;
-    const a = nd.path[0], b = nd.path[1], L = Math.hypot(b.x - a.x, b.z - a.z);
+    const ci = MZ.ci(MZ.cellOf(s.x + hx * tip), MZ.cellOf(s.z + hz * tip)), id = Tn.entry[ci], nd = id && Tn.hwy.nodes[id], pi = Tn.entryPath[ci] || 0;
+    if (!nd || !nd.paths[pi]) return false;
+    const pts = nd.paths[pi].pts, a = pts[0], b = pts[1], L = Math.hypot(b.x - a.x, b.z - a.z);
     if ((hx * (b.x - a.x) + hz * (b.z - a.z)) / L < 0.3) return false;   // 坂へ向かっていないときは乗らない
-    P.onHwy = { id }; P.hwyRode = true; P.hwyMove(0, v, 0);
+    P.onHwy = { id, pi }; P.hwyRode = true; P.hwyMove(0, v, 0);
     MZ.ui.notice('高速道路に入った'); MZ.ui.dirty = true;
     return true;
   };
+  /* 部品 nd の道すじ pi へ点 (x, z) を落とす */
+  const projPath = (nd, pi, x, z) => MZ.HWY.project(nd.paths[pi].pts, nd.paths[pi].cum, x, z, HP);
   /* 1 フレームぶん進める。step は進む長さ。返すのは（壁・行き止まりで落とした）速さ */
   P.hwyMove = function (dt, v, step) {
-    const s = MZ.state.player, Tn = MZ.town, H = MZ.HWY, on = P.onHwy, tip = T.carCircleZ + T.carCircle, lim = T.hwyWall - T.carCircle;
+    const s = MZ.state.player, Tn = MZ.town, on = P.onHwy, tip = T.carCircleZ + T.carCircle, lim = T.hwyWall - T.carCircle;
     let nd = Tn.hwy.nodes[on.id];
     if (!nd) { P.hwyGone(); return v; }
+    if (!nd.paths[on.pi]) on.pi = 0;
     const hx = Math.sin(P.carHead), hz = Math.cos(P.carHead);
     s.x += hx * step; s.z += hz * step;
-    let pr = H.project(nd.path, nd.cum, s.x, s.z, HP), sw = 0;
-    for (let g = 0; g < 4; g++) {   // 端を越えたらつながった部品へ
-      const up = pr.s > nd.len, dn = pr.s < 0;
+    let pa = nd.paths[on.pi], pr = projPath(nd, on.pi, s.x, s.z);
+    for (let g = 0; g < 4; g++) {   // 端を越えたらつながった部品へ（坂の上の終わりは本線の道すじへ合流）
+      const up = pr.s > pa.len, dn = pr.s < 0;
       if (!up && !dn) break;
-      const l = nd.links[up ? 1 : 0];
+      const e = up ? pa.to : pa.from;
+      if (e < 0) { on.pi = pa.joins; pa = nd.paths[on.pi]; pr = projPath(nd, on.pi, s.x, s.z); continue; }
+      const l = nd.links[e];
       if (!l || !Tn.hwy.nodes[l]) break;
-      nd = Tn.hwy.nodes[l]; on.id = l; sw++;
-      pr = H.project(nd.path, nd.cum, s.x, s.z, HP);
+      const m = Tn.hwy.nodes[l], j = m.links.indexOf(nd.id);
+      let pi = m.paths.findIndex(q => q.from === j || q.to === j); if (pi < 0) pi = 0;
+      nd = m; on.id = l; on.pi = pi; pa = nd.paths[pi]; on.fk = 0;
+      pr = projPath(nd, pi, s.x, s.z);
     }
-    const ramp = MZ.BUILDS[nd.t].hwy === 'ramp';
-    if (ramp && pr.s < -(tip + 1.5)) {   // 坂の正面から出た：地面の運転へもどる
-      P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ui.notice('高速道路から出た'); MZ.ui.dirty = true; return v;
+    if (pa.bottom && pr.s < -(tip + 1.5)) {   // 坂の正面から出た：地面の運転へもどる（インターチェンジの坂なら、降りたことを覚える）
+      if (nd.t === 'hwyic') P.hwyIcExit = true;
+      P.onHwy = null; P.baseY = 0; P.tilt = 0; P.forkHint = 0; MZ.ui.notice('高速道路から出た'); MZ.ui.dirty = true; return v;
+    }
+    const dotT = hx * pr.tx + hz * pr.tz;
+    /* 分かれ道：幹の分かれ始め（口から 6m）で、道の中心より左にいれば左の枝・右にいれば右の枝（枝から幹へは合流するだけ） */
+    P.forkHint = 0;
+    if (pa.split && dotT > 0) {
+      if (pr.s < pa.split + 4) P.forkHint = pr.lat < -0.01 ? -1 : 1;   // 画面に「← 左の線／右の線 →」を出す。-1＝いま左、1＝いま右
+      if (pr.s >= pa.split && on.fk !== nd.id) {
+        on.fk = nd.id;
+        const want = pr.lat < 0 ? -1 : 1, pi = nd.paths.findIndex(q => q.split && q.side === want);
+        if (pi >= 0 && pi !== on.pi) { on.pi = pi; pa = nd.paths[pi]; pr = projPath(nd, pi, s.x, s.z); P.forkPick = want; }
+        else P.forkPick = want;
+      }
+    } else if (pa.split && pr.s < pa.split - 2) on.fk = 0;
+    /* インターチェンジ：本線を正面（F）へ向かって走るとき、坂の合流のあたり（本線の道すじの 18m 以降）で、外がわの車線（中心から 3m より外）にいると、その側の坂へ入る */
+    if (pa.joins < 0 && dotT < -0.3 && Math.abs(pr.lat) > 3) {
+      const ri = nd.paths.findIndex(q => q.joins === on.pi && q.side === (pr.lat > 0 ? 1 : -1));
+      if (ri >= 0 && pr.s >= nd.paths[ri].joinS - 18) { on.pi = ri; pa = nd.paths[ri]; pr = projPath(nd, ri, s.x, s.z); }
     }
     /* 行き止まり・端：先の端まで車の先が来たら止める */
-    const endUp = pr.s > nd.len - tip, endDn = pr.s < tip;
-    const mv = v * (hx * pr.tx + hz * pr.tz);   // 道すじの向きの速さ
-    if (endUp && !nd.links[1]) { const d = pr.s - (nd.len - tip); s.x -= pr.tx * d; s.z -= pr.tz * d; if (mv > 0) { v = 0; if (nd.edge[1]) P.edgeNote(); } }
-    else if (endDn && !nd.links[0] && !ramp) { const d = tip - pr.s; s.x += pr.tx * d; s.z += pr.tz * d; if (mv < 0) { v = 0; if (nd.edge[0]) P.edgeNote(); } }
+    const upDead = pa.to >= 0 && !nd.links[pa.to], dnDead = !pa.bottom && !(pa.from >= 0 && nd.links[pa.from]) && pa.joins < 0;
+    const endUp = pr.s > pa.len - tip, endDn = pr.s < tip;
+    const mv = v * dotT;   // 道すじの向きの速さ
+    if (endUp && upDead) { const d = pr.s - (pa.len - tip); s.x -= pr.tx * d; s.z -= pr.tz * d; if (mv > 0) { v = 0; if (nd.edge[pa.to]) P.edgeNote(); } }
+    else if (endDn && dnDead) { const d = tip - pr.s; s.x += pr.tx * d; s.z += pr.tz * d; if (mv < 0) { v = 0; if (nd.edge[pa.from]) P.edgeNote(); } }
     /* 横：壁 */
     if (Math.abs(pr.lat) > lim) {
       const ex = pr.lat > 0 ? pr.lat - lim : pr.lat + lim;
@@ -197,7 +222,7 @@
       const ang = Math.abs(hx * pr.tz - hz * pr.tx);   // 道すじとの角（sin）。はげしいほどよく止まる
       v *= Math.max(0, 1 - Math.min(1, dt * 10 * ang));
     }
-    pr = H.project(nd.path, nd.cum, s.x, s.z, HP);
+    pr = projPath(nd, on.pi, s.x, s.z);
     P.baseY = pr.y;
     const sl = pr.dy * (hx * pr.tx + hz * pr.tz), tt = -Math.atan(sl);
     P.tilt += (tt - P.tilt) * Math.min(1, dt ? dt * 8 : 1);
@@ -208,7 +233,7 @@
     if (P.edgeT <= 0) { MZ.ui.notice('ここから先は街の外', 'warn'); P.edgeT = 4; }
   };
   /* 高速道路の上から降ろす（部品が消えた・保存のとき）：位置は呼ぶ側が決める */
-  P.hwyDown = function () { P.onHwy = null; P.baseY = 0; P.tilt = 0; P.carV = 0; MZ.ui.dirty = true; };
+  P.hwyDown = function () { P.onHwy = null; P.baseY = 0; P.tilt = 0; P.carV = 0; P.forkHint = 0; MZ.ui.dirty = true; };
   P.hwyGone = function () { const sp = MZ.town.groundSpot(), s = MZ.state.player; s.x = sp[0]; s.z = sp[1]; P.hwyDown(); };
   P.hwyChanged = function () { if (P.onHwy && !MZ.town.hwy.nodes[P.onHwy.id]) P.hwyGone(); };
   const carKeyNow = third => {

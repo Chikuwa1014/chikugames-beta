@@ -38,7 +38,10 @@
     4: d => JSON.parse(JSON.stringify(d)),
     /* 版 5 → 版 6（β0.6.1）：形は変えない（高速道路の部品は区画の layers.over に、建物と同じ { id, t, x, z, r } で入る）。
        古い JS が新しい保存（高速道路）を読んで捨てて上書きしないように、版だけ上げるための直し */
-    5: d => JSON.parse(JSON.stringify(d))
+    5: d => JSON.parse(JSON.stringify(d)),
+    /* 版 6 → 版 7（β0.6.2）：形は変えない（分かれ道 hwyfork・インターチェンジ hwyic も layers.over の { id, t, x, z, r }）。
+       古い JS が新しい保存（分かれ道・インターチェンジ）を読んで捨てて上書きしないように、版だけ上げるための直し */
+    6: d => JSON.parse(JSON.stringify(d))
   };
 
   /* さいしょの状態 */
@@ -242,6 +245,18 @@
     const has = state.chunks && Object.keys(state.chunks).some(k => (state.chunks[k].layers.over || []).length > 0);
     if (shown || has) return '';
     return '高速道路が建てられるようになった';
+  };
+
+  /* β0.6.2：もう大都市の街を読んだとき、1 回だけ出す知らせ「分かれ道とインターチェンジが建てられるようになった」。別のキー（machizukuri-note-b062）で 1 回だけ。
+     段階が大都市より前は何もせず印も付けない。分かれ道・インターチェンジがもうある街・別の知らせ shown を出した街には印だけ付ける。「つづきから」のときだけ呼ぶ */
+  MZ.NOTE_B062 = 'machizukuri-note-b062';
+  MZ.forkNote = function (state, shown) {
+    if (!state || state.stage < T.metroStage) return '';
+    if (CG.ls.get(MZ.NOTE_B062, null) !== null) return '';
+    CG.ls.set(MZ.NOTE_B062, '1');
+    const has = state.chunks && Object.keys(state.chunks).some(k => (state.chunks[k].layers.over || []).some(b => b.t === 'hwyfork' || b.t === 'hwyic'));
+    if (shown || has) return '';
+    return '分かれ道とインターチェンジが建てられるようになった';
   };
 
   /* 保存する（新しい版のデータがあるときは上書きしない） */

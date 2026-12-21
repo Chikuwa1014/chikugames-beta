@@ -5,7 +5,7 @@
   MZ.GAME = 'machizukuri';
   MZ.VERSION = 'β0.6.1';
   MZ.SAVE_KEY = 'machizukuri-save';
-  MZ.SAVE_V = 6;
+  MZ.SAVE_V = 7;
 
   /* 調整用の数値 */
   MZ.T = {
@@ -207,13 +207,16 @@
        hwy：形（straight・curve・ramp。部品の道すじ・口・柱は town.js の HWY 表が持つ）、under：この建物の上に高速道路があってよい（道・公園・バス停）。見た目はコードの形（GLB は区切り 4） */
     hwy: { name: '高速道路（まっすぐ）', w: 6, solid: false, over: true, hwy: 'straight', cost: { concrete: 24, steel: 9 }, stage: 5, note: '高さ 6m の高架。幅 12m（片側 2 車線）。口どうしを向かい合わせてつなぐ。土地の端までつながると、出入口が交通 2,000 人分' },
     hwycurve: { name: '高速道路（大きな曲がり）', w: 18, solid: false, over: true, hwy: 'curve', cost: { concrete: 150, steel: 60 }, stage: 5, note: '90 度の曲がり（中心の線の半径 30m）。18×18 マス' },
-    hwyramp: { name: '高速道路の出入口（坂）', w: 6, d: 18, solid: false, over: true, hwy: 'ramp', cost: { concrete: 60, steel: 18 }, stage: 5, note: '高さ 6m から地面まで下りる坂（長さ 36m）。正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面していると交通 2,000 人分（3 こまで）' }
+    hwyramp: { name: '高速道路の出入口（坂）', w: 6, d: 18, solid: false, over: true, hwy: 'ramp', cost: { concrete: 60, steel: 18 }, stage: 5, note: '高さ 6m から地面まで下りる坂（長さ 36m）。正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面していると交通 2,000 人分（3 こまで）' },
+    /* β0.6.2：分かれ道（Y 字。1 本が左右 2 本に分かれる）とインターチェンジ（本線の横に、地面まで下りる坂 2 本。出入口として交通に数える） */
+    hwyfork: { name: '高速道路（分かれ道）', w: 18, solid: false, over: true, hwy: 'fork', cost: { concrete: 110, steel: 40 }, stage: 5, note: '1 本が左右 2 本に分かれる Y 字（枝は中心どうし 24m）。口は 3 つ。回すと「合流」にもなる。18×18 マス' },
+    hwyic: { name: '高速道路のインターチェンジ', w: 18, solid: false, over: true, hwy: 'ic', cost: { concrete: 140, steel: 45 }, stage: 5, note: '本線（高さ 6m）の両横に、地面まで下りる坂（出口と入口）。坂の下の正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面すると交通が 2000 人分（出入口と合わせて 3 こまで）' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
     'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park',
     'stable', 'horsestop',
     'skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer',
-    'hwy', 'hwycurve', 'hwyramp'];
+    'hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'];
 
   /* 自動でたまる材料の上限（どの物も同じ）。倉庫の store をたす。建物を数える街の側（town.js）が MZ.autoCap を作る */
 

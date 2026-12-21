@@ -77,6 +77,9 @@
     { done: () => MZ.town.info.ramps >= 1, text: () => '高速道路の出入口（' + MZ.BUILDS.hwyramp.name + '）を大通りにつなごう（正面を大通りに。端までつながった線の上に）' },
     { done: () => !!MZ.player.hwyRode, text: () => '車で高速道路を走ろう（C キーで車に乗って、出入口から入る）' },
     { done: () => MZ.state.pop >= T.metroGoal, text: () => '人口 ' + T.metroGoal + ' にしよう（家・水・食料・店・電気・学校・交通をふやす。高速の出入口は ' + T.rampMax + ' こまで交通に数える）（人口 ' + MZ.state.pop + '／' + T.metroGoal + '）' },
+    /* β0.6.2：分かれ道 → インターチェンジで降りる */
+    { done: () => MZ.town.has('hwyfork'), text: () => MZ.BUILDS.hwyfork.name + 'を作ろう（高速道路の線に置いて、1 本を左右 2 本に分ける。つながりの組に端の部品があれば、枝の先も端につながる）' },
+    { done: () => !!MZ.player.hwyIcExit, text: () => MZ.BUILDS.hwyic.name + 'で高速道路を降りよう（C キーで車に乗って高速道路を走り、本線の外がわの車線から坂へ。' + MZ.BUILDS.hwyic.name + 'も出入口として交通に数える）' },
     { done: () => false, text: () => 'ここまでが今の版です' }
   ];
   /* 町以上で、人口が来られる上限（電気・学校・交通）に当たっているとき（住める上限 live より、そのどれかのほうが小さい）は、その目標を先に出す。
@@ -197,7 +200,7 @@
   /* 仕事場タブ：仕事場（jobs か makes のある建物）と商店を id の順に。工房には、つくる物のボタン。
      ここが返すのは「一覧の形」だけ（建物の並び・ボタン・えらび）。秒数と状態の文は、各行の <span data-ws="建物 id"> に、
      U.render が textContent だけを書きかえる（形が変わったときだけ innerHTML を作り直す＝押している最中のボタン・スクロールの位置を失わない） */
-  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop || d.parking || d.car || d.hwy === 'ramp';
+  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop || d.parking || d.car || d.hwy === 'ramp' || d.hwy === 'ic';
   /* タブの上の 1 行（町以上）：電気 n／m・学校 n／m、都市からは 交通 n／m（n は人口、m は上限。足りないほうは注意の色） */
   function townLine() {
     const s = MZ.state, I = MZ.town.info;
@@ -236,7 +239,7 @@
       const on = Tn.facesWide(b);
       return '交通 ' + d.transit + ' 人分' + (on ? (Tn.info.stops < Tn.info.stopsAll ? '（車庫が足りず数えない分がある。数えるのは ' + Tn.info.stops + ' こ）' : '') : '（大通りに面していないので数えない）');
     }
-    if (d.hwy === 'ramp') {
+    if (d.hwy === 'ramp' || d.hwy === 'ic') {
       const why = Tn.rampWhy[b.id];
       return why === '' ? '交通 ' + T.rampTransit + ' 人分（数えている。いま ' + Tn.info.ramps + '／' + T.rampMax + ' こ）' : why ? '交通に数えない（' + why + '）' : '';
     }
@@ -245,7 +248,7 @@
     return '';
   }
   function workRows() {
-    const Tn = MZ.town, list = Tn.list().filter(b => isWork(MZ.BUILDS[b.t])), nth = {};
+    const Tn = MZ.town, list = Tn.list().concat(Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp' || MZ.BUILDS[b.t].hwy === 'ic')).filter(b => isWork(MZ.BUILDS[b.t])).sort((a, b) => a.id - b.id), nth = {};
     if (!list.length) return townLine() + '<p class="small">仕事場はまだ無い（' + MZ.BUILDS.lumber.name + 'は' + MZ.STAGES[MZ.BUILDS.lumber.stage].name + 'から、' + MZ.BUILDS.quarry.name + '・' + MZ.BUILDS.claypit.name + '・' + MZ.BUILDS.workshop.name + 'は' + MZ.STAGES[MZ.BUILDS.quarry.stage].name + 'から）</p>' + capLine();
     let h = townLine() + '<ul class="rl wk">';
     Tn.jobs();
@@ -360,6 +363,12 @@
       + (town ? '・<span' + cls('power') + '>電気 ' + I.power + '</span>・<span' + cls('school') + '>学校 ' + I.school + '</span>' : '')
       + (s.stage >= T.cityStage ? '・<span' + cls('transit') + '>交通 ' + I.transit + '</span>' : '')
       + (I.unconnected ? '<br><em>道が小屋とつながっていない家がある</em>' : '');
+    /* 分かれ道の手前：画面に「← 左の線／右の線 →」を出す（いま中心より左にいる側が明るい） */
+    const fh = $('#forkHint'), fk = MZ.player.onHwy ? MZ.player.forkHint || 0 : 0;
+    if (fh) {
+      if (fk) { const html = '<i class="' + (fk < 0 ? 'on' : '') + '">← 左の線</i>／<i class="' + (fk > 0 ? 'on' : '') + '">右の線 →</i>'; if (fh.innerHTML !== html) fh.innerHTML = html; if (fh.hidden) fh.hidden = false; }
+      else if (!fh.hidden) fh.hidden = true;
+    }
     /* ねらい */
     const a = MZ.aim, el = $('#aim'), dot = $('#dot');
     const rideNow = !!MZ.player.riding;   // β0.6.1：車・馬・自転車に乗っている間は、ねらいの文と照準（点）を出さない

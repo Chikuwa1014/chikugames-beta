@@ -1,5 +1,5 @@
-/* 荒野開拓記（仮） — 高速道路の形（β0.6.1。計算だけ。Babylon・ゲームの状態は使わない）
-   高速道路の部品（建物の表 MZ.BUILDS の over: true の 3 種：hwy＝まっすぐ・hwycurve＝大きな曲がり・hwyramp＝出入口の坂）の、
+/* 荒野開拓記（仮） — 高速道路の形（β0.6.1。β0.6.2 で分かれ道 hwyfork・インターチェンジ hwyic を足した。計算だけ。Babylon・ゲームの状態は使わない）
+   高速道路の部品（建物の表 MZ.BUILDS の over: true の 5 種：hwy＝まっすぐ・hwycurve＝大きな曲がり・hwyramp＝出入口の坂・hwyfork＝分かれ道・hwyic＝インターチェンジ）の、
    マスの数・口（つながり）・道すじ（車と主人公の車が走る線）・柱を、部品の「そのままの向き（r=0）」で表にして持ち、回した向き r（0〜3）に直す。
    使うのは town.js（置く・つながり）、save.js（読み込みの調べ）、gfx/bus.js（高速の車）、player.js（主人公の車）、gfx/ground.js（柵の外）、models.js（形）。
 
@@ -34,6 +34,21 @@
   const R30 = 30, ARC = 6;   // 曲がり：中心線の半径 30m、道すじは 6 区間（15 度ずつ）
   const curveW = MZ.BUILDS.hwycurve.w * C / 2;   // 箱の半分（m）
   const curvePath = []; for (let k = 0; k <= ARC; k++) { const f = k / ARC * Math.PI / 2; curvePath.push({ x: -curveW + R30 * Math.cos(f), z: -curveW + R30 * Math.sin(f), y: Y }); }
+  const ss = t => t * t * (3 - 2 * t);   // なめらかな 0→1
+  /* 分かれ道（18×18）：幹（正面 F a=6。x=0）が、幹の口から 6m 進んだ所（z=−12）から S 字に分かれ、うしろ（B）の a=0（x=−12）と a=12（x=+12）の 2 本の枝になる。中心どうし 24m（間に 12m の空き）。
+     枝は z=12 から B の端までまっすぐ。道すじは 2 本（0＝幹→a=0 の枝、1＝幹→a=12 の枝）。どちらも幹の 6m までは同じ線 */
+  const forkPath = sx => {
+    const pts = [{ x: 0, z: -18, y: Y }, { x: 0, z: -12, y: Y }];
+    for (let k = 1; k <= 8; k++) { const z = -12 + 3 * k; pts.push({ x: sx * 12 * ss((z + 12) / 24), z, y: Y }); }
+    pts.push({ x: sx * 12, z: 18, y: Y });
+    return pts;
+  };
+  /* インターチェンジ（18×18）：本線（F a=6 → B a=6。x=0。高さ 6m）と、坂 2 本（坂の下は正面 F の a=0・a=12＝x=∓12、地面）。坂は x=±12 のまま z=0 まで上り、そこからうしろの端（z=18）で本線の中心へ
+     なめらかに寄って高さ 6m で合流する（y は 36m で 0→6m の一定の勾配）。道すじは 3 本（0＝本線、1＝a=0 の坂、2＝a=12 の坂。坂の道すじの終わりは本線の道すじの終わりに合流する） */
+  const icRamp = sx => {
+    const pts = []; [-18, -12, -6, 0, 3, 6, 9, 12, 15, 18].forEach(z => pts.push({ x: z <= 0 ? sx * 12 : sx * 12 * (1 - ss(z / 18)), z, y: (z + 18) / 36 * Y }));
+    return pts;
+  };
   const SHAPE = {
     straight: {
       ports: [{ s: 'F', a: 0, lv: 1 }, { s: 'B', a: 0, lv: 1 }],
@@ -49,8 +64,22 @@
       ports: [{ s: 'F', a: 0, lv: 0 }, { s: 'B', a: 0, lv: 1 }],
       path: [{ x: 0, z: -18, y: 0 }, { x: 0, z: 18, y: Y }],
       piers: [{ x: 0, z: 6, ang: 0, k: 'hwypier2' }]   // 高い側の端（うしろ）から 6 マスの所。そこの面の高さは 4m
+    },
+    fork: {
+      ports: [{ s: 'F', a: 6, lv: 1 }, { s: 'B', a: 0, lv: 1 }, { s: 'B', a: 12, lv: 1 }],
+      paths: [{ from: 0, to: 1, pts: forkPath(-1), split: 6 }, { from: 0, to: 2, pts: forkPath(1), split: 6 }],
+      piers: [{ x: 0, z: -6, ang: 0, k: 'hwypier' }, { x: -12, z: 12, ang: 0, k: 'hwypier' }, { x: 12, z: 12, ang: 0, k: 'hwypier' }]
+    },
+    ic: {
+      ports: [{ s: 'F', a: 6, lv: 1 }, { s: 'B', a: 6, lv: 1 }, { s: 'F', a: 0, lv: 0 }, { s: 'F', a: 12, lv: 0 }],
+      paths: [{ from: 0, to: 1, pts: [{ x: 0, z: -18, y: Y }, { x: 0, z: 18, y: Y }] }, { from: 2, to: -1, joins: 0, pts: icRamp(-1) }, { from: 3, to: -1, joins: 0, pts: icRamp(1) }],
+      piers: [{ x: 0, z: 0, ang: 0, k: 'hwypier' }, { x: -12 * (1 - ss(1 / 3)), z: 6, ang: 0, k: 'hwypier2' }, { x: 12 * (1 - ss(1 / 3)), z: 6, ang: 0, k: 'hwypier2' }]   // 坂の柱は z=6（面の高さ 4m）。坂はそこで本線へ寄りはじめているので、その x
     }
   };
+  /* 道すじの表（paths）の無い形（まっすぐ・曲がり・坂）は、口 0 → 口 1 の 1 本 */
+  Object.keys(SHAPE).forEach(k => { const sh = SHAPE[k]; if (!sh.paths) sh.paths = [{ from: 0, to: 1, pts: sh.path }]; else sh.path = sh.paths[0].pts; });
+  /* 坂の下の列（口の列）：坂の低い所を空き地だけにする列の始まり（列の数は 6）。坂・インターチェンジだけ */
+  const RAMPCOLS = { ramp: [0], ic: [0, 12] };
   H.shape = key => SHAPE[MZ.BUILDS[key].hwy];
   /* 道すじの長さ（m） */
   const pathLen = p => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return s; };
@@ -58,6 +87,16 @@
 
   /* ---- マス ---- */
   /* 部品が占めるマス（回した向き r の、左上のマスからの [i, j] の並び）。曲がりは、道（弧）にかかるマスだけ（弧の内がわは空く）。まっすぐ・坂は箱の全部 */
+  /* 道すじ（折れ線）から点 (x, z) までの近さ（m） */
+  const segDist = (pts, x, z) => {
+    let best = 1e9;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L2)), px = a.x + dx * u, pz = a.z + dz * u;
+      best = Math.min(best, Math.hypot(x - px, z - pz));
+    }
+    return best;
+  };
   const cellCache = {};
   H.cells = (key, r) => {
     r &= 3; const ck = key + r;
@@ -67,6 +106,9 @@
       if (shape === 'curve') {
         const dd = C * Math.hypot(i + 0.5, j + 0.5);   // 曲がりの中心の角から、マスの中心まで
         if (dd - 1.42 >= 36 || dd + 1.42 <= 24) continue;
+      } else if (shape === 'fork' || shape === 'ic') {   // 道すじのどれかから 7m（道の半分 6m ＋ マスの半分 1m）以内のマスだけ
+        const x = (i + 0.5 - s.w / 2) * C, z = (j + 0.5 - s.d / 2) * C;
+        if (!SHAPE[shape].paths.some(pa => segDist(pa.pts, x, z) < 7)) continue;
       }
       out.push(H.rotCell(i, j, s.w, s.d, r));
     }
@@ -74,14 +116,24 @@
   };
   /* 出入口の坂の、地面の層で「solid」にするマス（高さ T.rampLow より低い所。正面から 8 マス分）と、車だけが入れる入口のマス（正面から 1 マス分）。坂以外は空 */
   H.lowCells = (key, r) => {
-    r &= 3; if (MZ.BUILDS[key].hwy !== 'ramp') return [];
+    r &= 3; const cols = RAMPCOLS[MZ.BUILDS[key].hwy]; if (!cols) return [];
     const s = H.size(key), n = Math.ceil(T.rampLow / Y * (s.d * C) / C - 1e-9), out = [];   // 高さが rampLow に着くまでの長さ（m）÷ マスの大きさ
-    for (let j = 0; j < n && j < s.d; j++) for (let i = 0; i < s.w; i++) out.push(H.rotCell(i, j, s.w, s.d, r));
+    for (let j = 0; j < n && j < s.d; j++) cols.forEach(c0 => { for (let k = 0; k < 6; k++) out.push(H.rotCell(c0 + k, j, s.w, s.d, r)); });
     return out;
   };
   H.entryCells = (key, r) => {
-    r &= 3; if (MZ.BUILDS[key].hwy !== 'ramp') return [];
-    const s = H.size(key), out = []; for (let i = 0; i < s.w; i++) out.push(H.rotCell(i, 0, s.w, s.d, r));
+    r &= 3; const cols = RAMPCOLS[MZ.BUILDS[key].hwy]; if (!cols) return [];
+    const s = H.size(key), out = []; cols.forEach(c0 => { for (let k = 0; k < 6; k++) out.push(H.rotCell(c0 + k, 0, s.w, s.d, r)); });
+    return out;
+  };
+  /* 坂の下の列ごとの入口のマス（部品の右・左は問わない。入口のマス [i, j] → 坂の道すじの番号）。主人公の車が、入口に入ったときに乗る道すじを知るため */
+  H.entryPath = (key, r) => {
+    r &= 3; const cols = RAMPCOLS[MZ.BUILDS[key].hwy]; if (!cols) return [];
+    const s = H.size(key), out = [], paths = SHAPE[MZ.BUILDS[key].hwy].paths;
+    cols.forEach(c0 => {
+      const portIdx = SHAPE[MZ.BUILDS[key].hwy].ports.findIndex(p => p.lv === 0 && p.s === 'F' && p.a === c0), pi = paths.findIndex(pa => pa.from === portIdx);
+      for (let k = 0; k < 6; k++) out.push({ cell: H.rotCell(c0 + k, 0, s.w, s.d, r), path: pi });
+    });
     return out;
   };
 
@@ -141,6 +193,14 @@
   /* ---- 道すじ ----
      部品 b（{ t, r }）の道すじを、世界の座標（m）で返す。cx・cz は箱の中心（m）。[{ x, z, y }]（口 0 から口 1 へ）。毎回新しい配列 */
   H.worldPath = (key, r, cx, cz) => H.shape(key).path.map(p => { const q = H.rotPt(p.x, p.z, r); return { x: cx + q[0], z: cz + q[1], y: p.y }; });
+  /* 道すじの全部（部品 1 つに 1〜3 本）：[{ from, to（口の番号。to が −1 なら別の道すじへ合流）, joins（合流する道すじの番号）, split（分かれ始める長さ m）, bottom（口 from が地面＝坂の下）, pts（世界の点）, cum, len }]。毎回新しい配列 */
+  H.worldPaths = (key, r, cx, cz) => {
+    const sh = H.shape(key);
+    return sh.paths.map(pa => {
+      const pts = pa.pts.map(p => { const q = H.rotPt(p.x, p.z, r); return { x: cx + q[0], z: cz + q[1], y: p.y }; }), cum = H.cum(pts);
+      return { from: pa.from, to: pa.to, joins: pa.joins == null ? -1 : pa.joins, split: pa.split || 0, bottom: pa.from >= 0 && sh.ports[pa.from].lv === 0, pts, cum, len: cum[cum.length - 1] };
+    });
+  };
 
   /* ---- 道すじの上の点（車と主人公の車が使う） ----
      path：[{ x, z, y }]（H.worldPath）。cum：道すじの先頭からの長さの並び（H.cum）。s は先頭からの長さ（m）。端の外（s < 0・s > 全長）は、端の区間の向きにまっすぐのばす（y は端のまま）。

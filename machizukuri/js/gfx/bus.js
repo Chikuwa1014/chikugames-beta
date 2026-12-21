@@ -290,7 +290,7 @@
     if (!MZ.state || !MZ.town || !MZ.town.hwy) return;
     const want = hwyWant();
     HF.count = want; HF.rebuilds++;
-    while (HF.buses.length < want) HF.buses.push({ idx: HF.buses.length, root: null, rootKey: '', roots: {}, axles: [], axleK: [], wr: 0.5, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, v: 0, on: false, hold: 0, ph: 0, hph: 0, nid: 0, dir: 1, s: 0, lane: 1, hx: 0, hz: 1, d: 0, blk: 0 });
+    while (HF.buses.length < want) HF.buses.push({ idx: HF.buses.length, root: null, rootKey: '', roots: {}, axles: [], axleK: [], wr: 0.5, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, v: 0, on: false, hold: 0, ph: 0, hph: 0, nid: 0, pi: 0, ps: 0, dir: 1, s: 0, lane: 1, hx: 0, hz: 1, d: 0, blk: 0 });
     HF.buses.forEach((b, i) => {
       const on = i < want;
       if (on) spawnH(b);
@@ -299,20 +299,38 @@
     });
     HF.lodAcc = 9;
   }
+  /* 車 b を、部品 n の口 port から入れる（over：口から道すじの上へ入った長さ m。負なら口の外）。口から始まる（または終わる）道すじが 2 本あれば（分かれ道の幹）、車ごとに半々で選ぶ */
+  function enterAt(b, n, port, over) {
+    const ci = []; n.paths.forEach((pa, i) => { if (pa.from === port || pa.to === port) ci.push(i); });
+    if (!ci.length) { b.on = false; return; }
+    b.pk = (b.pk || 0) + 1;
+    const pi = ci.length > 1 ? ci[hash3(T.seed, b.idx, b.pk * 7 + 3) < 0.5 ? 0 : 1] : ci[0], pa = n.paths[pi];
+    b.nid = n.id; b.pi = pi;
+    if (pa.from === port) { b.dir = 1; b.s = over; } else { b.dir = -1; b.s = pa.len - over; }
+    b.ps = b.dir < 0 ? pa.len + 1 : -1;
+  }
   /* 車 b を端の口から出し直す（出る時間を b.hold だけ待つ） */
   function spawnH(b, soon) {
     const es = MZ.town.hwy.edges; if (!es.length) { b.on = false; return; }
-    const e = es[(b.idx + (b.respawn || 0)) % es.length], n = e.node, first = e.port.idx === 0;
-    b.nid = n.id; b.dir = first ? 1 : -1; b.s = first ? -HWY_LEAD : n.len + HWY_LEAD; b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.9; b.blk = 0;
+    const e = es[(b.idx + (b.respawn || 0)) % es.length];
+    enterAt(b, e.node, e.port.idx, -HWY_LEAD); b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.9; b.blk = 0;
     b.hold = soon ? 1 + hash3(T.seed, b.idx, (b.respawn || 0) + 31) * 5 : b.idx * 1.3 + 0.1;
     b.respawn = (b.respawn || 0) + 1;
+    placeH(b); b.yaw = Math.atan2(b.hx, b.hz); b.pitch = b.slope;
+    if (b.root) show(b);
+  }
+  /* 車 b を、インターチェンジ n の入口の坂の下から出し直す（坂を下りて消えた分がここから入ってくる） */
+  function spawnRamp(b, n) {
+    b.nid = n.id; b.pi = n.entPath; b.dir = 1; b.s = 0; b.ps = -1; b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.5; b.blk = 0;
+    b.hold = 1 + hash3(T.seed, b.idx, (b.respawn || 0) + 57) * 4; b.respawn = (b.respawn || 0) + 1;
     placeH(b); b.yaw = Math.atan2(b.hx, b.hz); b.pitch = b.slope;
     if (b.root) show(b);
   }
   const _sp = {};
   function placeH(b) {
     const n = MZ.town.hwy.nodes[b.nid]; if (!n) return;
-    const sp = MZ.HWY.sample(n.path, n.cum, b.s, _sp), tx = sp.tx * b.dir, tz = sp.tz * b.dir, off = b.lane === 1 ? T.hwyLane1 : T.hwyLane2;
+    const pa = n.paths[b.pi];
+    const sp = MZ.HWY.sample(pa.pts, pa.cum, b.s, _sp), tx = sp.tx * b.dir, tz = sp.tz * b.dir, off = b.lane === 1 ? T.hwyLane1 : T.hwyLane2;
     b.x = sp.x - tz * off; b.z = sp.z + tx * off; b.y = sp.y; b.hx = tx; b.hz = tz; b.slope = -Math.atan(sp.dy * b.dir);
   }
   function stepH(dt) {
@@ -323,7 +341,7 @@
       if (b.hold > 0) {
         b.hold -= dt;
         if (b.hold <= 0) {   // 出る所の同じ車線に、出たばかりの車がいたら少し待つ（重ならない）
-          const busy = cars.some(o => o !== b && o.on && o.hold <= 0 && o.lane === b.lane && o.nid === b.nid && o.dir === b.dir && Math.abs(o.s - b.s) < len + 6);
+          const busy = cars.some(o => o !== b && o.on && o.hold <= 0 && o.lane === b.lane && o.nid === b.nid && o.pi === b.pi && o.dir === b.dir && Math.abs(o.s - b.s) < len + 6);
           if (busy) b.hold = 0.25; else show(b);
         }
         continue;
@@ -341,17 +359,29 @@
       }
       b.v += Math.max(-BRAKE * dt, Math.min(ACC * dt, vt - b.v));
       b.s += b.dir * b.v * dt;
-      /* 部品の端をこえた：つながった部品へ。端の口は柵の外へ HWY_LEAD m 出たら消える。行き止まりは端で消える */
-      for (let g = 0; g < 2; g++) {
+      /* 道すじの端をこえた：つながった部品へ（分かれ道の幹では半々で枝を選ぶ）。坂が本線へ合流する終わりは本線の道すじへ。端の口は柵の外へ HWY_LEAD m 出たら消える。行き止まり・坂の下は消えて出し直す */
+      for (let g = 0; g < 3; g++) {
         const nn = hw.nodes[b.nid]; if (!nn) break;
-        const over = b.dir > 0 ? b.s - nn.len : -b.s;
+        const pa = nn.paths[b.pi], over = b.dir > 0 ? b.s - pa.len : -b.s;
         if (over <= 0) break;
-        const e = b.dir > 0 ? 1 : 0, l = nn.links[e], pt = nn.ports.find(q => q.idx === e);
+        const e = b.dir > 0 ? pa.to : pa.from;
+        if (e < 0) { b.pi = pa.joins; b.s = pa.joinS + over; b.ps = -1; continue; }   // 合流
+        const l = nn.links[e], pt = nn.ports.find(q => q.idx === e);
         if (l && hw.nodes[l]) {
-          const m = hw.nodes[l], j = m.links.indexOf(nn.id);
-          b.nid = m.id; b.dir = j === 0 ? 1 : -1; b.s = j === 0 ? over : m.len - over;
+          const m = hw.nodes[l];
+          enterAt(b, m, m.links.indexOf(nn.id), over);
+          if (b.on === false) break;
         } else if (nn.edge[e] && pt.lv === 1) { if (over > HWY_LEAD) { spawnH(b, true); } break; }
+        else if (pa.bottom && nn.entPath >= 0 && b.dir < 0) { spawnRamp(b, nn); break; }   // インターチェンジの坂を下りた：入口の坂の下から出し直す
         else { spawnH(b, true); break; }
+      }
+      {   // インターチェンジ：本線を F へ向かって走る車の 3 割は、坂（本線の進む向きの右がわ＝左車線の外がわ）へ下りる
+        const nn = hw.nodes[b.nid];
+        if (nn && nn.exitPath >= 0 && b.pi === 0 && b.dir < 0 && b.ps > nn.paths[0].len && b.s <= nn.paths[0].len) {
+          b.xk = (b.xk || 0) + 1;
+          if (hash3(T.seed, b.idx, b.xk * 13 + 5) < 0.3) { const rp = nn.paths[nn.exitPath]; b.pi = nn.exitPath; b.s = rp.len - (nn.paths[0].len - b.s); b.exits = (b.exits || 0) + 1; }
+        }
+        b.ps = b.s;
       }
       placeH(b);
       let dy = Math.atan2(b.hx, b.hz) - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -369,7 +399,7 @@
   /* 高架のつながりの表を作り直したとき（Tn.refreshOver から。高架の部品を建てた・こわしたときだけ）：台数を合わせて、全部の車を出し直す */
   function rebuildHwy() { setCountH(); }
   const hwyStats = () => ({ count: HF.count, rebuilds: HF.rebuilds, entries: MZ.town.hwy ? MZ.town.hwy.edges.length : 0,
-    cars: HF.buses.filter(b => b.on).map(b => ({ idx: b.idx, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), v: +b.v.toFixed(2), lane: b.lane, dir: b.dir, nid: b.nid, s: +b.s.toFixed(1), hold: +b.hold.toFixed(1), hx: +b.hx.toFixed(2), hz: +b.hz.toFixed(2), enabled: !!(b.root && b.root.isEnabled()) })) });
+    cars: HF.buses.filter(b => b.on).map(b => ({ idx: b.idx, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), v: +b.v.toFixed(2), lane: b.lane, dir: b.dir, nid: b.nid, pi: b.pi, s: +b.s.toFixed(1), hold: +b.hold.toFixed(1), hx: +b.hx.toFixed(2), hz: +b.hz.toFixed(2), enabled: !!(b.root && b.root.isEnabled()) })) });
 
   /* 描く物の位置を書く（毎フレーム。作らない） */
   function draw(F) {
