@@ -153,7 +153,7 @@
   /* ---------- 高速道路の上を走る（β0.6.1） ----------
      P.onHwy = { id }（高架の部品。保存しない）。P.baseY は面の高さ（地面は 0）、P.tilt は車の鼻の下がり（上りは負）。位置 s.x・s.z・向き P.carHead はそのまま使い、
      毎フレーム、いまの部品の道すじ（Tn.hwy.nodes[id].path）へ落として、横のはみ出しを ±(T.hwyWall − T.carCircle) に収め、高さを面にそろえる。部品の端を越えたらつながった部品へ移る */
-  const HP = {};
+  const HP = {}, HQ = {};
   P.hwyBoard = function (hx, hz, v) {   // 坂の入口へ前の先が入ったら乗る
     if (P.onHwy || v < 0.5) return false;
     const s = MZ.state.player, Tn = MZ.town, tip = T.carCircleZ + T.carCircle + 0.2;
@@ -204,10 +204,10 @@
         else P.forkPick = want;
       }
     } else if (pa.split && pr.s < pa.split - 2) on.fk = 0;
-    /* インターチェンジ：本線を正面（F）へ向かって走るとき、坂の合流のあたり（本線の道すじの 18m 以降）で、外がわの車線（中心から 3m より外）にいると、その側の坂へ入る */
+    /* インターチェンジ：本線を正面（F）へ向かって走るとき、外がわの車線（中心から 3m より外）にいて、その側の坂の中心線（横 3.2m 以内）に近づいたら、その坂へ入る（横にはとばない） */
     if (pa.joins < 0 && dotT < -0.3 && Math.abs(pr.lat) > 3) {
       const ri = nd.paths.findIndex(q => q.joins === on.pi && q.side === (pr.lat > 0 ? 1 : -1));
-      if (ri >= 0 && pr.s >= nd.paths[ri].joinS - 18) { on.pi = ri; pa = nd.paths[ri]; pr = projPath(nd, ri, s.x, s.z); }
+      if (ri >= 0) { const pq = MZ.HWY.project(nd.paths[ri].pts, nd.paths[ri].cum, s.x, s.z, HQ); if (Math.abs(pq.lat) < 3.2 && pq.s > 0 && pq.s < nd.paths[ri].len) { on.pi = ri; pa = nd.paths[ri]; pr = projPath(nd, ri, s.x, s.z); } }   // 坂の中心線に近づいたら（横にとびはしない）その坂へ
     }
     /* 行き止まり・端：先の端まで車の先が来たら止める */
     const upDead = pa.to >= 0 && !nd.links[pa.to], dnDead = !pa.bottom && !(pa.from >= 0 && nd.links[pa.from]) && pa.joins < 0;
