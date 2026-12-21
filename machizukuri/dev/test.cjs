@@ -877,13 +877,13 @@ const HWY_HELPER = () => {
       out.clean = Tn.over.length;
       return out;
     });
-    ok('置く：空き地に置け、材料が減る（まっすぐ 2 つで コンクリート 60・鋼材 24）', !!R3.fr && R3.cost.join() === '60,24', JSON.stringify([R3.fr, R3.cost]));
+    ok('置く：空き地に置け、材料が減る（まっすぐ 2 つで コンクリート 48・鋼材 18）', !!R3.fr && R3.cost.join() === '48,18', JSON.stringify([R3.fr, R3.cost]));
     const lk = R3.links && JSON.parse(R3.links), sk = R3.skew && JSON.parse(R3.skew);
     ok('つながり：置いた 2 つはたがいにつながり（もう片方の口は空き）、1 マスずらした 3 つめはつながらない', lk && lk[0][0] === 0 && lk[0][1] > 0 && lk[1][0] > 0 && lk[1][1] === 0 && sk[0][1] === 0 && sk[1][0] === 0 && sk[1][1] === 0, JSON.stringify([R3.links, R3.skew]));
     ok('重ならない：部品の上（向き違い・曲がり・口の 1 マスぶん重ね）は赤（「高速道路と重なる」）。マスの持ち主が部品の番号', R3.overlap === '高速道路と重なる|高速道路と重なる|高速道路と重なる' && R3.ovOwner.every(Boolean), JSON.stringify([R3.overlap, R3.ovOwner]));
     ok('下：家（under でない建物）がある所には置けず（「下に建物がある」）、道の上には置ける。置いたあとは、下に家は置けない（「上に高速道路がある」）・柱でないマスの道は置ける・柱のマスはだめ',
       R3.houseOk && R3.onHouse === '下に建物がある' && R3.roadUnder === true && R3.road1[0] === true && R3.road1[1] === true && R3.afterRoad === 'placed' && R3.underNow === '上に高速道路がある|ok|上に高速道路がある', JSON.stringify([R3.houseOk, R3.onHouse, R3.road1, R3.afterRoad, R3.underNow]));
-    ok('柱：まっすぐは中央の 2×2（4 マスが柱のマス＝地面で通れない・ovSolid 1）・土地の外は赤・こわすと材料が半分もどってマスが空く', R3.pier[0] === 1 && R3.pier[1] === 1 && R3.pier[2] === 1 && R3.outside.ok === false && R3.outside.reason === '土地の外' && R3.outside2.reason === '土地の外' && R3.refund.join() === '15,6' && R3.freed.join() === '0,0,false' && R3.clean === 0, JSON.stringify([R3.pier, R3.outside, R3.outside2, R3.refund, R3.freed, R3.clean]));
+    ok('柱：まっすぐは中央の 2×2（4 マスが柱のマス＝地面で通れない・ovSolid 1）・土地の外は赤・こわすと材料が半分もどってマスが空く', R3.pier[0] === 1 && R3.pier[1] === 1 && R3.pier[2] === 1 && R3.outside.ok === false && R3.outside.reason === '土地の外' && R3.outside2.reason === '土地の外' && R3.refund.join() === '12,4' && R3.freed.join() === '0,0,false' && R3.clean === 0, JSON.stringify([R3.pier, R3.outside, R3.outside2, R3.refund, R3.freed, R3.clean]));
     await a.c.close();
   }
   /* ---- β0.6.1 区切り 1・2：柱なし・坂の低い所・端・数える出入口・目標・柵の口・柵の外の延長 ---- */
