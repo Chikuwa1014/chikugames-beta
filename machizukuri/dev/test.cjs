@@ -5990,7 +5990,7 @@ const DRIVE_HELPER = () => {
     await a.pg.click('#tbtn .go');
     await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
     await ev(a.pg, HELPERS); await ev(a.pg, HWY_HELPER); await ev(a.pg, DRIVE_HELPER); await ev(a.pg, PLAYLIB);
-    const I0 = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; return { pop: MZ.state.pop, stage: MZ.state.stage, goal: MZ.currentGoal(), ramps: I.ramps, tHwy: I.tHwy, over: Tn.over.map(b => b.t + ':' + b.id).join(','), car: MZ.state.tools.car, inv: JSON.stringify(MZ.state.inv), ws: Tn.list().filter(b => b.t === 'workshop').length }; });
+    const I0 = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; return { pop: MZ.state.pop, stage: MZ.state.stage, goal: MZ.GOALS.find(x => !x.done()).text(), ramps: I.ramps, tHwy: I.tHwy, over: Tn.over.map(b => b.t + ':' + b.id).join(','), car: MZ.state.tools.car, inv: JSON.stringify(MZ.state.inv), ws: Tn.list().filter(b => b.t === 'workshop').length }; });
     console.log('  通しの試験（10）の始め：' + JSON.stringify(I0));
     /* 足す：線 2・線 1 の曲がりとその先をこわし（線 2 は 7 部品、線 1 は 2 部品）、線 1 の出入口の坂（gx 216）とインターチェンジ（gx 222。正面は北の大通り）を、分かれ道（合流の向き。gx 216, gz 42）でつないで、
        幹の先に曲がり（gx 222, gz 60）で東の端へ。出入口の坂 2 本（線 1・線 3）とインターチェンジで、数える出入口は 3 こ */
@@ -6011,7 +6011,7 @@ const DRIVE_HELPER = () => {
       o.inode = { links: nd[ic].links, edge: nd[ic].edge };
       o.cnode = { links: nd[cv].links, edge: nd[cv].edge };
       o.info = { ramps: I.ramps, rampsAll: I.rampsAll, tHwy: I.tHwy, transit: I.transit, edges: Tn.hwy.edges.length, comps: Tn.hwy.comps.map(c => c.ids.join('+') + (c.edge ? 'E' : '')).join(' | '), why: Object.keys(Tn.rampWhy || {}).map(k => k + ':' + Tn.rampWhy[k]).join(',') };
-      o.goal = MZ.currentGoal();
+      o.goal = MZ.GOALS.find(x => !x.done()).text();
       o.cnt = {}; Tn.over.forEach(b => { o.cnt[b.t] = (o.cnt[b.t] || 0) + 1; });
       o.piers = Object.keys(Tn.pierObjs).reduce((x, k) => x + Tn.pierObjs[k].length, 0);
       o.d = { hits: PL.st.hits - st0.hits, sec: Math.round(PL.st.tickSec - st0.sec), crafts: PL.st.craftCalls - st0.crafts, byT: PL.st.byT, used: Object.keys(PL.st.used).reduce((x, k) => { const v = PL.st.used[k] - (st0.used[k] || 0); if (v) x[k] = v; return x; }, {}), byK: Object.keys(PL.st.byK).reduce((x, k) => { const v = PL.st.byK[k] - (st0.hbyk[k] || 0); if (v) x[k] = v; return x; }, {}) };
@@ -6036,7 +6036,7 @@ const DRIVE_HELPER = () => {
       out.ride = MZ.ride('car'); MZ.ride(null);
       /* A：線 1 の坂から端まで */
       if (window.DBG10) window.DRLOG = [];
-      up(rn, 0); const rA = DR.run(1400, () => 0); if (window.DBG10) out.log = window.DRLOG.join(' '); out.A = sum(rA); out.A.goal = MZ.currentGoal(); out.A.end = [!!P.onHwy, P.onHwy && P.onHwy.id, P.carV < 0.5, out.notes.includes('ここから先は街の外'), out.notes.includes('高速道路に入った')];
+      up(rn, 0); const rA = DR.run(1400, () => 0); if (window.DBG10) out.log = window.DRLOG.join(' '); out.A = sum(rA); out.A.goal = MZ.GOALS.find(x => !x.done()).text(); out.A.end = [!!P.onHwy, P.onHwy && P.onHwy.id, P.carV < 0.5, out.notes.includes('ここから先は街の外'), out.notes.includes('高速道路に入った')];
       /* B・C：端の部品（曲がり）から、幹の左・右がわの位置で分かれ道へ。分かれ道の左の枝＝どちらの部品へつながるか */
       const toward = side => fn.links[sideTo(side)];
       out.sides = { left: toward(-1), right: toward(1), ramp: rampId, ic: icId }; const want0 = toward(-1) === rampId ? -1 : 1; out.want = { ramp: want0, ic: -want0 };
@@ -6049,19 +6049,19 @@ const DRIVE_HELPER = () => {
       const side = { ramp: toward(-1) === rampId ? -1 : 1 }; side.ic = -side.ramp;
       const b = pick(side.ramp); out.B = sum(b.r); out.B.pick = b.pick; out.B.end = [!!P.onHwy, P.baseY, out.notes.includes('高速道路から出た'), P.riding];
       const c = pick(side.ic); out.C = sum(c.r); out.C.pick = c.pick; out.C.end = [!!P.onHwy, P.baseY, P.hwyIcExit === true, out.notes.includes('高速道路から出た'), P.riding, +sp.x.toFixed(1), +sp.z.toFixed(1)];
-      out.C.goal = MZ.currentGoal();
+      out.C.goal = MZ.GOALS.find(x => !x.done()).text();
       /* D：インターチェンジの坂の下（入口の坂）から上がって本線に合流し、分かれ道の枝から幹・端まで */
       out.notes.length = 0; up(ic, ic.entPath); const rD = DR.run(1500, () => 0); out.D = sum(rD); out.D.end = [!!P.onHwy, P.onHwy && P.onHwy.id, P.carV < 0.5, out.notes.includes('ここから先は街の外')];
       /* 終わり：車を降りて、線 1 の坂の下の地面に立つ（降りられるか。高架の上では降りられない） */
       out.offOnDeck = [MZ.ride(null), P.riding];
       P.keys.KeyW = false; P.keys.KeyA = false; P.keys.KeyD = false; P.carV = 0;
       const pa = rn.paths[0].pts[0]; P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ride(null); sp.x = pa.x; sp.z = pa.z - 9; sp.yaw = 0; sp.pitch = 0;
-      out.off = !P.riding; out.goalEnd = MZ.currentGoal(); out.exit = P.hwyIcExit === true;
+      out.off = !P.riding; out.goalEnd = MZ.GOALS.find(x => !x.done()).text(); out.exit = P.hwyIcExit === true;
       MZ.paused = false; MZ.ui.notice = oldN;
       return out;
     }, { rampId: 729, icId: B10.ic, forkId: B10.fork, curveId: B10.curve });
     console.log('  高速道路を走る：' + JSON.stringify(D10));
-    const X10 = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; return { goal: MZ.currentGoal(), pop: MZ.state.pop, stage: MZ.state.stage, ramps: I.ramps, tHwy: I.tHwy, transit: I.transit, edges: Tn.hwy.edges.length, hwyCars: MZ.gfx.bus.hwyStats ? MZ.gfx.bus.hwyStats().cars : -1, banner: !!document.querySelector('#banner') && document.querySelector('#banner').textContent }; });
+    const X10 = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; return { goal: MZ.GOALS.find(x => !x.done()).text(), pop: MZ.state.pop, stage: MZ.state.stage, ramps: I.ramps, tHwy: I.tHwy, transit: I.transit, edges: Tn.hwy.edges.length, hwyCars: MZ.gfx.bus.hwyStats ? MZ.gfx.bus.hwyStats().cars : -1, banner: !!document.querySelector('#banner') && document.querySelector('#banner').textContent }; });
     if (process.env.DUMP10) {   // 確認用の街（shiken/）に使う保存を書き出す（試験の数には入れない）
       const sv = await ev(a.pg, () => JSON.stringify(CG.save.wrap(MZ.state, MZ.SAVE_V)), null);
       fs10.writeFileSync(process.env.DUMP10, sv);
