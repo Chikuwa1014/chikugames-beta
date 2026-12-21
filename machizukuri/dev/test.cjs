@@ -974,7 +974,7 @@ const HWY_HELPER = () => {
       out.ext = G.ground.hwyExt.map(m => m.metadata.len);
       out.extTris = G.ground.hwyExt.map(m => m.metadata.tris);
       /* 柵の外の起伏：高架の帯（幅 30m・口から 300m）の下は上の面の 2m 下（4.0m）以下。帯の外は今までの高さ（hOut）のまま */
-      { const ed = Tn.hwy.edges[0], p = ed.port, Nn = MZ.GN, Cc = MZ.T.cell, ex = (p.dir & 1) ? (p.a + 3 - Nn / 2) * Cc : (p.line - Nn / 2) * Cc, ez = (p.dir & 1) ? (p.line - Nn / 2) * Cc : (p.a + 3 - Nn / 2) * Cc, dx = MZ.HWY.DX[p.dir], dz = MZ.HWY.DZ[p.dir];
+      { const ed = Tn.hwy.edges[0], p = ed.port, Nn = MZ.T.chunk, Cc = MZ.T.cell, ex = (p.dir & 1) ? (p.a + 3 - Nn / 2) * Cc : (p.line - Nn / 2) * Cc, ez = (p.dir & 1) ? (p.line - Nn / 2) * Cc : (p.a + 3 - Nn / 2) * Cc, dx = MZ.HWY.DX[p.dir], dz = MZ.HWY.DZ[p.dir];
         let mb = 0, mr = 0, same = true, over4 = 0;
         for (let sd = 12; sd <= 300; sd += 4) for (let l = -15; l <= 15; l += 3) { const x = ex + dx * sd + dz * l, z = ez + dz * sd - dx * l, hb = G.ground.hBand(x, z), hr = G.ground.hOut(x, z); mb = Math.max(mb, hb); mr = Math.max(mr, hr); if (hr > 4.001) over4++; }
         for (let sd = 12; sd <= 300; sd += 12) { const x = ex + dx * sd + dz * 70, z = ez + dz * sd - dx * 70; if (G.ground.hBand(x, z) !== G.ground.hOut(x, z)) same = false; }
@@ -4306,7 +4306,7 @@ const HWY_HELPER = () => {
     ok('高速道路の GLB：都市になってから届く（3 種の近く用・遠く用・最遠と柱の近く用・遠く用の 11 本、焼き込み写真 3 枚、舗装の写真 3 枚）', HWYK.every(k => ['b_' + k + '.glb', 'b_' + k + '_far.glb', 'b_' + k + '_xfar.glb', 'm_' + k + '_bake.jpg'].every(n => post.some(u => u.indexOf(n) >= 0))) && post.some(u => /b_hwypier\.glb/.test(u)) && post.some(u => /b_hwypier_far\.glb/.test(u)) && ['col', 'nrm', 'orm'].every(t => post.some(u => u.indexOf('m_asphalt_' + t + '_512.jpg') >= 0)), post.length + ' 本');
     /* 口の位置：GLB の口の面（辺の上の、げたの高さの頂点）の真ん中が、ゲームの口（ports。6 マスの辺の真ん中）と 0.05m 以内。向きを 4 通りに置いて、世界の座標でも */
     const pr = await ev(a.pg, () => {
-      const L = MZ.gfx.looks, Tn = MZ.town, H = MZ.HWY, C = MZ.T.cell, N = MZ.GN, o = { fails: [], rows: [] };
+      const L = MZ.gfx.looks, Tn = MZ.town, H = MZ.HWY, C = MZ.T.cell, N = MZ.T.chunk, o = { fails: [], rows: [] };
       HW.all(99999); HW.clear(100, 260, 100, 260);
       const verts = k => { const g = L.state.glb[k], out = []; g.near.forEach(m => { const p = m.getVerticesData('position'); for (let i = 0; i < p.length; i += 3) out.push([p[i], p[i + 1], p[i + 2]]); }); return out; };
       const face = (vs, p, w, d) => {   // 口の面の頂点から、口の真ん中（回す前・箱の中心から m）と幅を返す
