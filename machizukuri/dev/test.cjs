@@ -3193,7 +3193,7 @@ const DRIVE_HELPER = () => {
       out.paths = ic.paths.map(q => [q.from, q.to, q.joins, q.side, q.bottom].join()).join('|'); out.ex = [ic.exitPath, ic.entPath];
       const mk = (lat, hold) => {
         P.hwyIcExit = false; P.hwyRode = false;
-        DR.put(ic, 0, len0 - 0.5, -1, 0, 14);   // 本線の B 端の中心から走り出し、lat の位置まで寄る（GLB の坂は B 端の近くで本線の外がわの車線に寄るので、最初から外がわに置くと 1 フレーム目に坂へ入ってしまう）
+        DR.put(ic, 0, len0 - 0.5, -1, Math.sign(lat) * Math.min(Math.abs(lat), lat < 0 ? 3.4 : 2.9), 14);   // 本線の B 端の外がわの車線の手前（中心から 2.9m 以内）から走り出し、lat の位置まで寄る（GLB の坂は B 端の近くで本線の外がわの車線に寄るので、最初から外がわに置くと 1 フレーム目に坂へ入ってしまう）
         const r = DR.run(hold === 1 ? 100 : 80, (on, nd) => (nd.id === iid && on.pi === 0 && hold) ? lat : 0);
         return { trail: r.trail.join('>'), jump: +r.maxJump.toFixed(2), exit: P.hwyIcExit === true, on: !!P.onHwy, baseY: P.baseY, y: [+r.minY.toFixed(2), +r.maxY.toFixed(2)], x: +sp.x.toFixed(1), z: +sp.z.toFixed(1), tilt: +P.tilt.toFixed(3), msg: notes.slice(-2).join('/') };
       };
