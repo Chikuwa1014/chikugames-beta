@@ -61,12 +61,13 @@
     if (!m._lv[key]) {
       const v = m.clone(m.name + '_L' + key), mt = m.material.clone('M_line_' + key);
       mt.albedoColor = B.Color3.FromHexString(c >= 0 ? lineHex(c) : '#9AA0A6').toLinearSpace();
+      mt._noAir = m.material._noAir;
       v.material = mt; v.setEnabled(false); v.layerMask = m.layerMask; m._lv[key] = v;
     }
     return m._lv[key];
   };
   const inst = (src, parent) => {
-    const i = src.createInstance(src.name + '_i'); i.parent = parent; i.layerMask = UG; i.isPickable = false; i.alwaysSelectAsActiveMesh = true; i.receiveShadows = false;
+    const i = src.createInstance(src.name + '_i'); i.parent = parent; i.layerMask = UG; i.isPickable = false; i.alwaysSelectAsActiveMesh = true;
     return i;
   };
   const lineCOf = b => { const li = b ? Mt().lineOfStation(b.id) : -1; return li >= 0 ? Mt().lines()[li].c : -1; };

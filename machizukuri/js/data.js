@@ -41,7 +41,7 @@
     subLines: 3,      // 線の数の上限（色で分ける）
     subStations: 8,   // 1 本の線の駅の数の上限
     subDepth: 12,     // 地下のホームの深さ（m）
-    subSeg: 6,        // 線路の材料は 6m ごと（コンクリート 6・鋼材 4）
+    subSeg: 6,        // 線路の材料は 6m ごと（コンクリート 3・鋼材 2。β0.6.3 の通しの試験で 6・4 から直した）
     trainEvery: 30,   // 電車がホームに着く間かく（秒。仮）
     trainOpen: 10,    // 扉が開いている秒
     trainSpeed: 20,   // 電車の速さ（m/s。乗って運ばれる秒は 距離 ÷ これ・trainMax まで）
@@ -225,9 +225,9 @@
     hwyic: { name: '高速道路のインターチェンジ', w: 18, solid: false, over: true, hwy: 'ic', cost: { concrete: 140, steel: 45 }, stage: 5, note: '本線（高さ 6m）の両横に、地面まで下りる坂（出口と入口）。坂の下の正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面すると交通が 2000 人分（出入口と合わせて 3 こまで）' },
     /* β0.6.3：地下鉄（段階 5＝大都市）。sub：地下鉄の部品（depot＝車両基地 8×8・station＝駅の入口 2×2（地下のホームは 4×36 マス＝8m×72m。入口を真ん中に、回す向きにのびる）・track＝線路（地下。
        駅と駅を結ぶ。マスには置かず、MZ.metro が 2 つを指して引く。cost は 6m ごと））。hole：地面のシェーダーが描かないマス（駅の入口は全部・車両基地は口の 4×4）。見た目はコードの形（GLB は区切り 4） */
-    metrodepot: { name: '車両基地', w: 8, solid: true, sub: 'depot', hole: true, cost: { concrete: 120, steel: 60 }, lot: 'concrete', stage: 5, note: '地下鉄の線の始まり（1 つで線 1 本）。口から地下へ下りる線路が見える。8×8 マス' },
-    substation: { name: '地下鉄の駅', w: 2, solid: false, sub: 'station', hole: true, cost: { concrete: 40, steel: 10, glass: 4 }, stage: 5, note: '道に面して置く。入口の階段を下りると地下のホーム（深さ 12m・4×36 マス）。車両基地とつながった線の上にあると、交通が 1,000 人分（数に上限なし）' },
-    subtrack: { name: '線路（地下）', w: 1, solid: false, sub: 'track', track: true, cost: { concrete: 6, steel: 4 }, stage: 5, note: '車両基地（または線の端の駅）→ 次の駅、の順に 2 つ指すと、まっすぐ・L 字に自動で引く（6m ごとに材料）。線は 3 本まで・1 本に駅 8 つまで' }
+    metrodepot: { name: '車両基地', w: 8, solid: true, sub: 'depot', hole: true, cost: { concrete: 100, steel: 40 }, lot: 'concrete', stage: 5, note: '地下鉄の線の始まり（1 つで線 1 本）。口から地下へ下りる線路が見える。8×8 マス' },
+    substation: { name: '地下鉄の駅', w: 2, solid: false, sub: 'station', hole: true, cost: { concrete: 40, steel: 8, glass: 4 }, stage: 5, note: '道に面して置く。入口の階段を下りると地下のホーム（深さ 12m・4×36 マス）。車両基地とつながった線の上にあると、交通が 1,000 人分（数に上限なし）' },
+    subtrack: { name: '線路（地下）', w: 1, solid: false, sub: 'track', track: true, cost: { concrete: 3, steel: 2 }, stage: 5, note: '車両基地（または線の端の駅）→ 次の駅、の順に 2 つ指すと、まっすぐ・L 字に自動で引く（6m ごとに材料）。線は 3 本まで・1 本に駅 8 つまで' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
     'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park',

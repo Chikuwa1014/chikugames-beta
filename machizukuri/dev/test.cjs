@@ -6,7 +6,7 @@
 const { chromium } = require('playwright');
 /* 機械の GL ドライバが出す「GL Driver Message（GPU stall due to ReadPixels など）」はゲームのエラーではないので数えない（2026-12-15。クラウドの機械が変わって出はじめた） */
 const path = require('path');
-const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^([1-9]|10)$/.test(a)) || 0), DIR = ARGS.find(a => !/^([1-9]|10)$/.test(a));
+const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^([1-9]|1[01])$/.test(a)) || 0), DIR = ARGS.find(a => !/^([1-9]|1[01])$/.test(a));
 const OUT = (DIR || path.join(require('os').tmpdir(), 'machizukuri-shots')) + '/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'http://localhost:8000/machizukuri/';
@@ -3290,7 +3290,7 @@ const DRIVE_HELPER = () => {
     await ev(a.pg, SUB_HELPER);
     const F = await ev(a.pg, () => {
       const D = MZ.BUILDS, T = MZ.T, Tn = MZ.town, Mt = MZ.metro, out = {}, c = k => JSON.stringify(D[k].cost);
-      out.table = D.metrodepot.w === 8 && D.metrodepot.stage === 5 && c('metrodepot') === '{"concrete":120,"steel":60}' && D.substation.w === 2 && D.substation.stage === 5 && c('substation') === '{"concrete":40,"steel":10,"glass":4}' && c('subtrack') === '{"concrete":6,"steel":4}' && D.subtrack.track === true
+      out.table = D.metrodepot.w === 8 && D.metrodepot.stage === 5 && c('metrodepot') === '{"concrete":100,"steel":40}' && D.substation.w === 2 && D.substation.stage === 5 && c('substation') === '{"concrete":40,"steel":8,"glass":4}' && c('subtrack') === '{"concrete":3,"steel":2}' && D.subtrack.track === true
         && MZ.BUILD_ORDER.slice(-3).join() === 'metrodepot,substation,subtrack';
       out.T = T.subTransit === 1000 && T.subLines === 3 && T.subStations === 8 && T.subDepth === 12 && T.subSeg === 6 && T.trainEvery === 30 && T.trainOpen === 10 && T.trainSpeed === 20 && T.trainMax === 30 && T.trainCars === 4 && T.trainCar === 20 && T.subFade === 0.5 && T.metroGoal === 20000 && T.metroGoal1 === 15000;
       out.tBefore = Tn.info.transit;
@@ -3308,9 +3308,9 @@ const DRIVE_HELPER = () => {
       out.counts = [st.length, dp.length, Mt.lines().length];
       out.unlinked = Tn.info.tSub === 0 && Tn.info.transit === out.tBefore;
       /* 線を引く：車両基地→A→B */
-      const pl = Mt.plan('depot', dp[0], st[0]); out.plan = [pl.ok, pl.len > 0, pl.cost.concrete === pl.n * 6 && pl.cost.steel === pl.n * 4, pl.n === Math.ceil(pl.len / 6)];
+      const pl = Mt.plan('depot', dp[0], st[0]); out.plan = [pl.ok, pl.len > 0, pl.cost.concrete === pl.n * 3 && pl.cost.steel === pl.n * 2, pl.n === Math.ceil(pl.len / 6)];
       const inv0 = MZ.state.inv.concrete; const d1 = Mt.draw('depot', dp[0], st[0]);
-      out.spent = inv0 - MZ.state.inv.concrete === d1.n * 6;
+      out.spent = inv0 - MZ.state.inv.concrete === d1.n * 3;
       const d2 = Mt.draw('station', st[0], st[1]);
       out.draw = [d1.ok, d2.ok, JSON.stringify(MZ.state.lines) === JSON.stringify([{ c: 0, d: dp[0], s: [st[0], st[1]] }])];
       Tn.recalc(); out.after = [Tn.info.tSub, Tn.info.transit - out.tBefore];
@@ -3329,10 +3329,10 @@ const DRIVE_HELPER = () => {
       out.goalTxt = MZ.GOALS.filter(x => /地下鉄に乗ろう/.test(x.text())).map(x => x.done()).join() + '|' + MZ.GOALS.filter(x => /^車両基地を建てよう|^駅を 2 つ線で/.test(x.text())).map(x => x.done()).join();
       return out;
     });
-    ok('地下鉄の表：車両基地 8×8（コンクリート 120・鋼材 60）・駅 2×2（40・10・ガラス 4）・線路（6・4）・段階 5・BUILD_ORDER の終わり・T の値', F.table && F.T, JSON.stringify([F.table, F.T]));
+    ok('地下鉄の表：車両基地 8×8（コンクリート 100・鋼材 40）・駅 2×2（40・8・ガラス 4）・線路（3・2）・段階 5・BUILD_ORDER の終わり・T の値', F.table && F.T, JSON.stringify([F.table, F.T]));
     ok('置く決まり：道に面さない駅は置けない・離れた所の駅 A・B と車両基地 D は置ける・ホームが重なる駅は置けない', /道/.test(F.noRoad.reason) && F.okA && F.okB && F.okD && !F.overlapPlat.ok && /ホーム|重なる/.test(F.overlapPlat.reason), JSON.stringify([F.noRoad, F.okA, F.overlapPlat, F.okB, F.okD]));
     ok('線につながる前の駅は交通に数えない（tSub 0）', F.counts.join() === '2,1,0' && F.unlinked, JSON.stringify([F.counts, F.unlinked]));
-    ok('線を引く：長さを 6m で切り上げた数 × (コンクリート 6・鋼材 4) を使う・車両基地→駅 A→駅 B（色 0・駅 2 つ）・線路は 2〜3 点の整数', F.plan.every(Boolean) && F.spent && F.draw.every(Boolean) && F.tracks.length === 2 && F.tracks.every(Boolean) && F.plats === 2, JSON.stringify([F.plan, F.spent, F.draw, F.tracks, F.plats]));
+    ok('線を引く：長さを 6m で切り上げた数 × (コンクリート 3・鋼材 2) を使う・車両基地→駅 A→駅 B（色 0・駅 2 つ）・線路は 2〜3 点の整数', F.plan.every(Boolean) && F.spent && F.draw.every(Boolean) && F.tracks.length === 2 && F.tracks.every(Boolean) && F.plats === 2, JSON.stringify([F.plan, F.spent, F.draw, F.tracks, F.plats]));
     ok('数える：線の駅 2 つ × 1,000 = 地下鉄 2,000（交通が 2,000 ふえる）', F.after[0] === 2000 && F.after[1] === 2000, JSON.stringify(F.after));
     ok('穴：駅の入口は 4 マス・車両基地の口は 16 マス（正面中央の 4×4）・穴のマスに草・採れる物は無い', F.holes.join() === '4,16' && F.nodesIn === 0, JSON.stringify([F.holes, F.nodesIn]));
     ok('目標：「車両基地を建てよう」「駅を 2 つ線でつなごう」が済み、「地下鉄に乗ろう」はまだ', F.goalTxt === 'false|true,true', F.goalTxt);
@@ -5061,7 +5061,7 @@ const DRIVE_HELPER = () => {
      外形・穴との合い方（地面の下にある頂点はすべて穴の四角の中）・三角形（近く用 > 遠く用 > 最遠 と上限）・地下の組の大きさ（3MiB 以下）・ホームと電車（扉がすべる・線の色・地下だけの光・霧なし・描く三角形）・車両基地の電車 */
   {
     const reqs = [], SRE = /b_subway_(ent|depot|platform)(_far|_xfar)?\.glb|b_train_car(_far)?\.glb|m_(subway_ent|subway_depot|train_car)_bake\.jpg|m_(tile|sign|stain)_/;
-    const raw7 = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v7-b062-metro15k.json'), 'utf8');
+    const fs = require('fs'), raw7 = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v7-b062-metro15k.json'), 'utf8');
     const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '').split('?')[0]); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
     await a.c.addInitScript(sv => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', sv); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062', 'b063'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw7);
     await a.pg.goto(URL);
@@ -5079,7 +5079,7 @@ const DRIVE_HELPER = () => {
       const tr = ms => Math.round(ms.reduce((t, m) => t + m.getTotalIndices() / 3, 0));
       ['substation', 'metrodepot'].forEach(k => {
         const g = L.state.glb[k], below = [];
-        g.near.forEach(m => { const p = m.getVerticesData('position'); for (let i = 0; i < p.length; i += 3) if (p[i + 1] < -0.03) below.push([p[i], p[i + 2]]); });
+        g.near.forEach(m => { const p = m.getVerticesData('position'); for (let i = 0; i < p.length; i += 3) if (p[i + 1] < -0.3) below.push([p[i], p[i + 2]]); });
         const xs = below.map(v => v[0]), zs = below.map(v => v[1]);
         o[k] = { bb: bb(g.near), tris: [tr(g.near), tr(g.far), tr(g.xfar)], below: below.length ? [Math.min.apply(null, xs), Math.max.apply(null, xs), Math.min.apply(null, zs), Math.max.apply(null, zs)].map(v => +v.toFixed(2)) : null, src: MZ.gfx.look(k).src };
       });
@@ -5088,7 +5088,7 @@ const DRIVE_HELPER = () => {
     const e = r.substation, d = r.metrodepot;
     ok('入口の GLB：敷地 4m 四方（x・z ±2.0）・地下 3.1m まで（足もとをそろえない）・屋根の上 3.9m まで・三角形 近く用 > 遠く用 > 最遠 で 6000・400・80 以下', e.src === 'glb' && e.bb[0][0] >= -2.02 && e.bb[1][0] <= 2.02 && e.bb[0][2] >= -2.02 && e.bb[1][2] <= 2.02 && Math.abs(e.bb[0][1] + 3.1) < 0.06 && e.bb[1][1] < 4.0 && e.tris[0] > e.tris[1] && e.tris[1] > e.tris[2] && e.tris[0] <= 6000 && e.tris[1] <= 400 && e.tris[2] <= 80, JSON.stringify(e));
     ok('車両基地の GLB：敷地 16m 四方・地下 3m まで・三角形 近く用 > 遠く用 > 最遠 で 25000・1000・300 以下', d.src === 'glb' && d.bb[0][0] >= -8.02 && d.bb[1][0] <= 8.02 && d.bb[0][2] >= -8.02 && d.bb[1][2] <= 8.02 && Math.abs(d.bb[0][1] + 3.0) < 0.06 && d.tris[0] > d.tris[1] && d.tris[1] > d.tris[2] && d.tris[0] <= 25000 && d.tris[1] <= 1000 && d.tris[2] <= 300, JSON.stringify(d));
-    ok('穴との合い方：地面の下にある頂点は、入口は穴の 4m 四方の中、車両基地は穴（正面の中央 8m×8m＝x ±4・z −8〜0）の中だけ（地面を突き抜けない・穴からはみ出さない）', e.below && e.below[0] >= -2.02 && e.below[1] <= 2.02 && e.below[2] >= -2.02 && e.below[3] <= 2.02 && d.below && d.below[0] >= -4.02 && d.below[1] <= 4.02 && d.below[2] >= -8.02 && d.below[3] <= 0.05, JSON.stringify([e.below, d.below]));
+    ok('穴との合い方：地面の下（0.3m より深い）にある頂点は、入口は穴の 4m 四方の中、車両基地は穴（正面の中央 8m×8m＝x ±4・z −8〜0）の中だけ（地面を突き抜けない・穴からはみ出さない）', e.below && e.below[0] >= -2.02 && e.below[1] <= 2.02 && e.below[2] >= -2.02 && e.below[3] <= 2.02 && d.below && d.below[0] >= -4.02 && d.below[1] <= 4.02 && d.below[2] >= -8.02 && d.below[3] <= 0.05, JSON.stringify([e.below, d.below]));
     /* 建てる→地下の組が届く */
     await ev(a.pg, () => { MZ.place('substation', SUB.A[0], SUB.A[1], 0); MZ.place('substation', SUB.B[0], SUB.B[1], 0); MZ.place('metrodepot', SUB.D[0], SUB.D[1], 0); window.__a = MZ.metro.stations().map(b => b.id); window.__d = MZ.metro.depots()[0].id; MZ.metro.draw('depot', __d, __a[0]); MZ.metro.draw('station', __a[0], __a[1]); });
     await a.pg.waitForFunction(() => { const U = MZ.gfx.under.glb; return U.plat && U.car && U.carFar; }, null, { timeout: 400000 });
@@ -5104,7 +5104,7 @@ const DRIVE_HELPER = () => {
     await settle(a.pg, 4);
     const P1 = await ev(a.pg, () => {
       const U = MZ.gfx.under, G = MZ.gfx, o = {}, tr = U.train, Mt = MZ.metro;
-      o.glb = !!(U.platGlb && tr && tr.glb); o.doors = tr ? tr.doors.length : 0; o.cars = tr ? tr.root.getChildren().length : 0;
+      o.glb = !!(U.platGlb && tr && tr.glb); o.doors = tr ? tr.doors.length : 0; /* 扉 1 枚は 5 つのメッシュ（材質ごと）。4 両 × 4 枚 × 5 */ o.cars = tr ? tr.root.getChildren().length : 0;
       o.open = tr ? tr.doors.map(d => +d.m.position.z.toFixed(2)) : [];
       o.lights = !!U.lt && (G.sun.excludeWithLayerMask & U.UG) !== 0 && (G.hemi.excludeWithLayerMask & U.UG) !== 0 && U.lt.every(l => l.includeOnlyWithLayerMask === U.UG);
       const ms = G.scene.meshes.filter(m => m.isEnabled() && (m.layerMask & G.cam.layerMask) !== 0 && m.material && m.material.getClassName() === 'PBRMaterial');
@@ -5113,14 +5113,17 @@ const DRIVE_HELPER = () => {
       // 扉：開いているとき（open=1）と閉まっているとき
       Mt.clock = 3 - (__a[0] * 7) % 30; return o;
     });
+    await ev(a.pg, () => { const id = __a[0]; MZ.metro.clock = 0 - (id * 7) % 30; });
+    await settle(a.pg, 3);
+    const P2 = await ev(a.pg, () => { const tr = MZ.gfx.under.train, ts = MZ.metro.trainState(__a[0], MZ.metro.clock); return { on: tr.root.isEnabled(), closed: tr.doors.every(d => Math.abs(d.m.position.z) < 0.01), ts: [ts.state, +ts.open.toFixed(2), +ts.phase.toFixed(2)], z: tr.doors.slice(0, 3).map(d => d.m.position.z) }; });
     await ev(a.pg, () => { const id = __a[0]; MZ.metro.clock = 20 - (id * 7) % 30; });
     await settle(a.pg, 3);
-    const P2 = await ev(a.pg, () => { const tr = MZ.gfx.under.train; return { on: tr.root.isEnabled(), closed: tr.doors.every(d => Math.abs(d.m.position.z) < 0.01) }; });
+    const P2b = await ev(a.pg, () => MZ.gfx.under.train.root.isEnabled());
     await ev(a.pg, () => { const id = __a[0]; MZ.metro.clock = 3 - (id * 7) % 30; });
     await settle(a.pg, 3);
     const P3 = await ev(a.pg, () => { const tr = MZ.gfx.under.train; return { on: tr.root.isEnabled(), z: tr.doors.map(d => +d.m.position.z.toFixed(2)), u: +tr.root.position.z.toFixed(2) }; });
-    ok('GLB のホーム：電車 4 両・扉 4 つ（door_L1〜4）・地下だけの光（太陽・半球光は UG を照らさない）・霧なし。描く三角形は上限（中 90 万）の 50% 以下', P1.glb && P1.cars === 4 && P1.doors === 4 && P1.lights && P1.noAir && P1.tris > 0 && P1.tris <= 450000, JSON.stringify(P1));
-    ok('扉は 1.3m すべって開く（前の扉は前へ・次の扉はうしろへ）。いないときは電車が消え、着いたとき（open=1）は ±1.3、電車は真ん中（局所 u=0）', P3.on && P3.z.join() === '-1.3,1.3,-1.3,1.3' && Math.abs(P3.u) < 0.01 && !P2.on, JSON.stringify([P2, P3]));
+    ok('GLB のホーム：電車 4 両・扉 16 枚（door_L1〜4 × 4 両）・地下だけの光（太陽・半球光は UG を照らさない）・霧なし。描く三角形は上限（中 90 万）の 50% 以下', P1.glb && P1.cars === 4 && P1.doors === 80 && P1.lights && P1.noAir && P1.tris > 0 && P1.tris <= 450000, JSON.stringify(P1));
+    ok('扉は 1.3m すべって開く（前の扉は前へ・次の扉はうしろへ）。着いたとき（open=1）は ±1.3・着いた直後（open=0）は閉まっている・いないときは電車が消える。電車は真ん中（局所 u=0）', P3.on && P3.z.filter((v, i) => i % 5 === 0).join() === '-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3'.split(',').filter((v, i) => i < 16).join() && P3.z.every((v, i) => v === P3.z[i - (i % 5)]) && Math.abs(P3.u) < 0.01 && P2.on && P2.closed && !P2b, JSON.stringify([P2, P2b, P3.u, P3.z.slice(0, 10)]));
     /* ホームのうごき：階段の上は歩けず、足もと（u −3.6〜−2.2・島の真ん中）に入ると上がる */
     const S1 = await ev(a.pg, () => {
       const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[0]]), out = {}; Mt.graceT = 999;
@@ -5895,7 +5898,99 @@ const DRIVE_HELPER = () => {
       log.push('最後の足し ' + extra + ' 回 @' + Math.round(st.tickSec));
       return { iter, extra };
     }
-    window.PL = { st, log, tick, procure: procure7, stand, hwyPut, hwyAdd, hwyOpen, run200, run1000, run5000, run10000, hwyBuild, run15000, wsCnt, wsState, tBy, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
+    window.PL = { st, log, tick, procure: procure7, stand, count, setKey: k => { curKey = k; }, hwyPut, hwyAdd, hwyOpen, run200, run1000, run5000, run10000, hwyBuild, run15000, wsCnt, wsState, tBy, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
+  };
+
+  /* ---- 通しの試験 11（β0.6.3 区切り 5）：人口 1.5 万 → 2 万（T.metroGoal）。地下鉄をつくる。使うのは試験 5〜10 と同じ道具（PL。ゲームの関数と主人公の場所だけ）。
+     新しい大通り：小屋の道（gz=61）から南へ幹（gx 117〜119・gz 62〜100）、gz=98 の行を gx 60〜236 へ。幅に合う側に建てる（南の側 gz=101・北の側 gz=98−幅）。
+     2 万の内わけの目安（要件 3.6）：家 高層マンション 12（公園つき）・店 高層オフィス 5・食料 物流センター 1・水 浄水センター 1・電気 ガス発電所 2・学校 大学 1・交通 地下鉄の駅 2（車両基地 1・線 1）。
+     空き地の草・木・岩は、置く場所の分だけ直接片づける（採れる物は持ち物に入れない。試験 9・10 の高速道路の空き地と同じ） ---- */
+  const PLAY11 = () => {
+    const S = MZ.state, Tn = MZ.town, W = MZ.world, B = MZ.BUILDS, T = MZ.T, st = PL.st, Mt = MZ.metro;
+    const log = [], clr = { n: 0 };
+    const clearAt = (gx, gz, w) => { for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const ni = W.cellNode[MZ.ci(gx + i, gz + j)]; if (ni >= 0 && W.nodeActive(ni)) { W.take(ni, -1); clr.n++; } } };
+    const put = (key, gx, gz) => {
+      const d = B[key]; while (S.stage < (d.stage || 0)) PL.tick(30);
+      PL.procure(d.cost); clearAt(gx, gz, d.w); PL.stand(-100, -100);
+      if (!MZ.place(key, gx, gz, 0)) throw new Error('置けない ' + key + ' ' + gx + ',' + gz + ' ' + JSON.stringify(Tn.canPlace(key, gx, gz, 0)));
+      st.placed++; return Tn.list()[Tn.list().length - 1].id;
+    };
+    const cellsPut = (cells, key) => {   // 大通りのマス（3×3）を 6 つずつ：材料をそろえてから置く
+      const todo = cells.filter(c => !W.owner[MZ.ci(c[0], c[1])]);
+      for (let i = 0; i < todo.length; i += 6) {
+        const part = todo.slice(i, i + 6), c = B[key].cost, need = {}; Object.keys(c).forEach(k => { need[k] = c[k] * part.length; });
+        PL.procure(need); PL.stand(-100, -100);
+        part.forEach(q => { clearAt(q[0], q[1], 3); if (!MZ.place(key, q[0], q[1], 0)) throw new Error('大通りが置けない ' + q + ' ' + JSON.stringify(Tn.canPlace(key, q[0], q[1], 0))); st.placed++; });
+      }
+    };
+    const strips = { SE: { s: true, dir: 1, cur: 120, lim: 236 }, SW: { s: true, dir: -1, cur: 115, lim: 6 }, NE: { s: false, dir: 1, cur: 120, lim: 204 }, NW: { s: false, dir: -1, cur: 115, lim: 6 } };
+    const strip = (name, key) => {
+      const s = strips[name], w = B[key].w;
+      for (let t = 0; t < 60; t++) {
+        const gx = s.dir > 0 ? s.cur : s.cur - w + 1, gz = s.s ? 101 : 98 - w;
+        if (s.dir > 0 ? gx + w - 1 > s.lim : gx < s.lim) throw new Error('帯の場所がない ' + name + ' ' + key);
+        const mine = new Set(); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const ni = W.cellNode[MZ.ci(gx + i, gz + j)]; if (ni >= 0) mine.add(ni); }
+        const r = Tn.canPlace(key, gx, gz, 0);
+        if (r.ok || /と重なる/.test(r.reason) && !/建物|高速/.test(r.reason)) { const id = put(key, gx, gz); s.cur = s.dir > 0 ? gx + w : gx - 1; return id; }
+        s.cur += s.dir;
+      }
+      throw new Error('帯に置けない ' + name + ' ' + key);
+    };
+    const seq = {};
+    const apt = name => {   // 公園・マンション・マンションの繰り返し（どのマンションも公園に面する）。マンションを 1 つ置いたら返る
+      for (let g = 0; g < 4; g++) {
+        const item = (seq[name] || 0) % 3 === 0 ? 'park' : 'skyapt';
+        seq[name] = (seq[name] || 0) + 1; strip(name, item);
+        if (item === 'skyapt') return true;
+      }
+    };
+    const track = {};
+    window.P11 = {
+      log, clr, strips, track, extra: true,
+      avenues() {
+        PL.setKey('大通り');
+        const cells = []; for (let z = 62; z <= 98; z += 3) cells.push([117, z]);
+        for (let x = 60; x <= 234; x += 3) if (x !== 117) cells.push([x, 98]);
+        cells.sort((p, q) => (Math.abs(p[0] - 117) + Math.abs(p[1] - 98)) - (Math.abs(q[0] - 117) + Math.abs(q[1] - 98)));   // 幹の根もと（小屋の道）から遠ざかる順は避け、つながりをたもつ：行の近い所から
+        const trunk = cells.filter(c => c[0] === 117).sort((p, q) => p[1] - q[1]), row = cells.filter(c => c[0] !== 117 && c[1] === 98).sort((p, q) => Math.abs(p[0] - 117) - Math.abs(q[0] - 117));
+        cellsPut(trunk, 'avenue'); cellsPut(row, 'avenue');
+        return { trunk: trunk.length, row: row.length, wide: Tn.wideConn ? Tn.wideConn.has(MZ.ci(117, 98)) : null };
+      },
+      wide() {   // 物流センター 1・高層オフィス 5（北の帯の東）
+        PL.setKey('logistics'); strip('NE', 'logistics');
+        PL.setKey('skyoffice'); for (let i = 0; i < 5; i++) strip('NE', 'skyoffice');
+        return { shop: Tn.info.shop, food: Tn.info.food };
+      },
+      apts(n) {
+        PL.setKey('skyapt'); const names = ['SE', 'SW']; let k = 0;
+        for (let i = 0; i < n; i++) { apt(names[k % 2]); k++; }
+        return { home: Tn.info.homeSum };
+      },
+      plants() {   // 大通りに面さなくてよい物は、南の 2 列め（gz 110）に
+        const row = (key, gx) => { PL.setKey(key); put(key, gx, 110); };
+        row('waterplant', 130); row('gasplant', 138); row('gasplant', 146); row('university', 154);
+        return { water: Tn.info.water, power: Tn.info.power, school: Tn.info.school };
+      },
+      subway() {
+        PL.setKey('地下鉄');
+        const dep = put('metrodepot', 20, 110), A = put('substation', 64, 96), Bs = put('substation', 108, 96);
+        const plan = (kind, id, to) => { const p = Mt.plan(kind, id, to); if (p.cost) { PL.procure(p.cost); Object.keys(p.cost).forEach(k => { track[k] = (track[k] || 0) + p.cost[k]; }); } return Mt.draw(kind, id, to); };
+        const r1 = plan('depot', dep, A), r2 = plan('station', A, Bs);
+        const ex = [], xs = []; const more = (cands) => { const prev = S.lines[0].s[S.lines[0].s.length - 1]; for (const x of cands) { if (xs.some(q => Math.abs(q - x) < 44)) continue; if (!Tn.canPlace('substation', x, 96, 0).ok) continue; const id = put('substation', x, 96), r = plan('station', prev, id); ex.push(r.ok ? true : (r.reason || r.msg || JSON.stringify(r))); if (r.ok) { xs.push(x); return id; } } return null; };
+        xs.push(64, 108); if (P11.extra) { more([232, 228, 224, 220, 216, 212, 208, 204, 200, 196, 192, 188, 184, 180, 176, 172, 168, 164, 160, 156, 152]); more([188, 184, 180, 176, 172, 168, 164, 160, 156, 152, 148, 144, 140, 136, 132]); }
+        return { dep, A, B: Bs, ok: [r1.ok, r2.ok].concat(ex), lines: JSON.stringify(S.lines), len: [Math.round(r1.len), Math.round(r2.len)] };
+      },
+      ride(dep, A, Bs) {   // 駅 A の入口に入ってホームに立ち、電車が着くのを待ち、駅 B へ乗る（暗転・車内・暗転を待つのはページの外）
+        const g = Mt.geomOf(Tn.byId[A]); PL.stand(g.cx, g.cz); Mt.graceT = 0; return Mt.enter(A);
+      },
+      waitPop(maxSec) {
+        PL.setKey('人口待ち'); let t0 = st.tickSec, n = 0;
+        while (S.pop < T.metroGoal && st.tickSec - t0 < maxSec) { PL.tick(30); n++; if (n % 40 === 0) log.push('pop' + S.pop + ' t' + Math.round(st.tickSec)); }
+        let extra = 0;
+        for (; extra < 8 && MZ.currentGoal() !== 'ここまでが今の版です'; extra++) PL.tick(30);
+        return { pop: S.pop, sec: Math.round(st.tickSec - t0), extra };
+      }
+    };
   };
   const playInfo = () => {
     const S = MZ.state, Tn = MZ.town, types = {}; Tn.list().forEach(b => { types[b.t] = (types[b.t] || 0) + 1; });
@@ -6198,6 +6293,108 @@ const DRIVE_HELPER = () => {
     ok('通しの試験（10）：高架の上では降りられず（C キーは車のまま）、地面ではもどって降りられた', D10.offOnDeck[1] === 'car' && D10.off === true && D10.exit === true, JSON.stringify([D10.offOnDeck, D10.off, D10.exit]));
     ok('通しの試験（10）：手でたたく回数 ' + B10.d.hits + '（種類ごと ' + JSON.stringify(B10.d.byK) + '）・手でつくる回数 ' + B10.d.crafts + '・ゲームの中の時間 ' + B10.d.sec + ' 秒（' + (B10.d.sec / 3600).toFixed(2) + ' 時間）・建てた物 ' + JSON.stringify(B10.d.byT) + '・材料の使った量 ' + JSON.stringify(B10.d.used) + '・実時間 ' + sec10.toFixed(0) + ' 秒', true);
     ok('通しの試験（10）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  }
+
+
+  if (want(11)) {
+  cur = 11;
+  /* ================= 通しの試験 11（β0.6.3 区切り 5）：人口 1.5 万の街（版 7 の見本）に、家・店・食料・水・電気・学校・交通（地下鉄）を足して 2 万に ================= */
+  {
+    const fs11 = require('fs'), t11 = Date.now();
+    const raw11 = fs11.readFileSync(path.join(__dirname, 'fixtures', 'save-v7-b062-metro15k.json'), 'utf8');
+    const a = await open2({});
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062', 'b063'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw11);
+    await a.pg.goto(URL);
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    await a.pg.click('#tbtn .go');
+    await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    await ev(a.pg, HELPERS); await ev(a.pg, HWY_HELPER); await ev(a.pg, DRIVE_HELPER); await ev(a.pg, PLAYLIB); await ev(a.pg, PLAY11);
+    const snap = () => ev(a.pg, () => { const Tn = MZ.town, I = Tn.info, S = MZ.state, st = PL.st; return { pop: S.pop, stage: S.stage, goal: MZ.currentGoal(), info: { home: I.homeSum, water: I.water, food: I.food, shop: I.shop, power: I.power, school: I.school, transit: I.transit, tBus: I.tBus, tCar: I.tCar, tHwy: I.tHwy, tSub: I.tSub, tBase: MZ.T.transitFree }, hits: st.hits, byK: JSON.parse(JSON.stringify(st.byK)), crafts: st.craftCalls, wsCnt: JSON.parse(JSON.stringify(PL.wsCnt)), sec: Math.round(st.tickSec), byT: JSON.parse(JSON.stringify(st.byT)), used: JSON.parse(JSON.stringify(st.used)), inv: JSON.stringify(S.inv) }; });
+    const I0 = await snap();
+    console.log('  通しの試験（11）の始め：' + JSON.stringify(I0));
+    /* 高速道路の目標（走る・インターチェンジで降りる）は、保存しない印なので、版 7 の街を読むと、もう一度走る必要がある（試験 10 と同じ走り方） */
+    const ids = await ev(a.pg, () => {
+      const Tn = MZ.town, fk = Tn.over.find(b => b.t === 'hwyfork'), nd = Tn.hwy.nodes[fk.id], o = { forkId: fk.id };
+      nd.links.forEach(id => { if (id >= 0 && id != null) { const t = Tn.byId[id].t; if (t === 'hwyramp') o.rampId = id; else if (t === 'hwyic') o.icId = id; else if (t === 'hwycurve') o.curveId = id; } });
+      return o;
+    });
+    const D11 = await ev(a.pg, ({ rampId, icId, forkId, curveId }) => {
+      const Tn = MZ.town, P = MZ.player, sp = MZ.state.player, out = { notes: [] };
+      MZ.noSave = true; MZ.paused = true;
+      const oldN = MZ.ui.notice; MZ.ui.notice = t => { out.notes.push(t); };
+      const up = (nd, pi) => {
+        const pa = nd.paths[pi], p0 = pa.pts[0], p1 = pa.pts[1], L = Math.hypot(p1.x - p0.x, p1.z - p0.z), tx = (p1.x - p0.x) / L, tz = (p1.z - p0.z) / L;
+        P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ride(null); MZ.ride('car'); sp.x = p0.x - tx * 7; sp.z = p0.z - tz * 7; P.carHead = Math.atan2(tx, tz); sp.yaw = P.carHead; P.carV = 8;
+        DR.run(3, () => 0);
+      };
+      const sum = r => ({ trail: r.trail.join('>'), jump: +r.maxJump.toFixed(2), y: [+r.minY.toFixed(2), +r.maxY.toFixed(2)] });
+      const rn = Tn.hwy.nodes[rampId], fn = Tn.hwy.nodes[forkId], cn = Tn.hwy.nodes[curveId];
+      const sidePi = side => fn.paths.findIndex(q => q.split && q.side === side), sideTo = side => fn.paths[sidePi(side)].to;
+      MZ.ride('car'); MZ.ride(null);
+      up(rn, 0); const rA = DR.run(1400, () => 0); out.A = sum(rA); out.A.rode = !!P.hwyRode;
+      const toward = side => fn.links[sideTo(side)];
+      const e = cn.links.indexOf(forkId), dirT = e === 1 ? 1 : -1;
+      const side = { ramp: toward(-1) === rampId ? -1 : 1 }; side.ic = -side.ramp;
+      const pick = want => { const Lt = want * dirT * 2.6; out.notes.length = 0; P.hwyIcExit = false; DR.put(cn, 0, e === 1 ? cn.paths[0].len - 9 : 9, dirT, Lt, 12); return { Lt, r: DR.run(260, (on, nd) => (nd.id === curveId || nd.id === forkId) ? Lt : (nd.id === icId ? 4 : 0)), pick: P.forkPick }; };
+      const c = pick(side.ic); out.C = sum(c.r); out.C.end = [!!P.onHwy, P.baseY, P.hwyIcExit === true, P.riding];
+      out.goal = MZ.currentGoal();
+      P.keys.KeyW = false; P.keys.KeyA = false; P.keys.KeyD = false; P.carV = 0;
+      const pa = rn.paths[0].pts[0]; P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ride(null); sp.x = pa.x; sp.z = pa.z - 9; sp.yaw = 0; sp.pitch = 0;
+      out.off = !P.riding; MZ.paused = false; MZ.ui.notice = oldN;
+      return out;
+    }, ids);
+    console.log('  高速道路を走る：' + JSON.stringify(D11));
+    const R1 = await ev(a.pg, () => P11.avenues());
+    console.log('  大通り：' + JSON.stringify(R1));
+    const R2 = await ev(a.pg, () => P11.wide()); console.log('  店・食料：' + JSON.stringify(R2));
+    const R3 = await ev(a.pg, () => P11.apts(12)); console.log('  家：' + JSON.stringify(R3));
+    const R4 = await ev(a.pg, () => P11.plants()); console.log('  水・電気・学校：' + JSON.stringify(R4));
+    const R5 = await ev(a.pg, () => P11.subway()); console.log('  地下鉄：' + JSON.stringify(R5));
+    const S5 = await snap();
+    console.log('  通しの試験（11）：建てたあと ' + JSON.stringify({ pop: S5.pop, info: S5.info, goal: S5.goal, sec: S5.sec, hits: S5.hits }));
+    /* 地下鉄に乗る：駅 A の入口に入る → ホームで電車が着くのを待つ → 乗って駅 B へ → 階段で地上へ */
+    const en = await ev(a.pg, ({ dep, A, B }) => P11.ride(dep, A, B), R5);
+    await a.pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade, null, { timeout: 60000 }).catch(async e => { console.log('  ホームに入れない', JSON.stringify([en, await ev(a.pg, () => ({ mode: MZ.metro.mode, fade: !!MZ.metro.fade, paused: MZ.paused, started: MZ.started, riding: MZ.player.riding, hidden: document.hidden, id: MZ.metro.cur }))])); throw e; });
+    const ride = await ev(a.pg, ({ A, B }) => {
+      const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[A]), id = A, o = {};
+      Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 8, -2.0), s = MZ.state.player; s.x = w[0]; s.z = w[1];
+      return o;
+    }, R5);
+    await a.pg.waitForFunction(() => MZ.metro.trainReady(), null, { timeout: 90000 }).catch(() => {});
+    Object.assign(ride, await ev(a.pg, ({ A }) => { const Mt = MZ.metro; return { can: Mt.canBoard(), btn: document.querySelector('#bMetro').textContent, ds: Mt.destinations(A).map(d => [d.id, Math.round(d.dist), Math.ceil(d.sec)]) }; }, R5));
+    await ev(a.pg, ({ B }) => { MZ.metro.board(B); }, R5);
+    await a.pg.waitForFunction(() => MZ.metro.mode === 'train' && !MZ.metro.fade, null, { timeout: 60000 });
+    await ev(a.pg, () => { MZ.metro.skip(); });
+    await a.pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade, null, { timeout: 60000 });
+    const arrived = await ev(a.pg, ({ B }) => ({ cur: MZ.metro.cur === B, rode: MZ.metro.rode }), R5);
+    await ev(a.pg, ({ B }) => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[B]); Mt.graceT = 0; const w = MZ.gfx.under.platGlb ? Mt.toWorld(g, -3.0, -2.15) : Mt.toWorld(g, 0, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; }, R5);   // GLB のホームは島の真ん中の階段の足もと・コードの形（低）は壁がわの階段
+    await a.pg.waitForFunction(() => MZ.metro.mode === 'surface' && !MZ.metro.fade, null, { timeout: 60000 });
+    const surf = await ev(a.pg, () => ({ mode: MZ.metro.mode, y: MZ.player.baseY, rode: MZ.metro.rode, goal: MZ.currentGoal() }));
+    console.log('  地下鉄：' + JSON.stringify({ ride, arrived, surf }));
+    const W11 = await ev(a.pg, () => P11.waitPop(36000));
+    console.log('  人口待ち：' + JSON.stringify(W11) + ' ' + JSON.stringify(await ev(a.pg, () => P11.log.slice(-6))));
+    const F = await snap();
+    const ext = await ev(a.pg, () => { const Tn = MZ.town; return { cnt: Tn.list().length, hwy: Tn.over.length, subs: MZ.metro.stations().length, track: P11.track, clr: P11.clr.n, ws: Tn.list().filter(b => b.t === 'workshop').length, goalDone: MZ.GOALS.filter(g => g.done()).length + '/' + MZ.GOALS.length, trafficTotal: MZ.town.info.transit, errs: window.__errs || 0, tBy: PL.tBy }; });
+    if (process.env.DUMP11) {   // 確認用の街（shiken/）に使う保存を書き出す（試験の数には入れない）
+      const sv = await ev(a.pg, () => JSON.stringify(CG.save.wrap(MZ.state, MZ.SAVE_V)), null);
+      fs11.writeFileSync(process.env.DUMP11, sv);
+      console.log('  保存を書き出した：' + process.env.DUMP11 + '（' + sv.length + ' 文字）');
+    }
+    const sec11 = (Date.now() - t11) / 1000;
+    console.log('  通しの試験（11）の終わり：' + JSON.stringify(F));
+    console.log('  通しの試験（11）：' + JSON.stringify(ext));
+    console.log('  通しの試験の実時間 ' + sec11.toFixed(0) + ' 秒');
+    ok('通しの試験（11）：版 7 の 1.5 万の街（人口 ' + I0.pop + '・目標「' + I0.goal + '」）を読んで、高速道路を走り（A）・インターチェンジで降りて（C）、目標が先へ進んだ', I0.pop >= 15000 && I0.stage === 5 && D11.A.rode === true && D11.C.end[2] === true, JSON.stringify([I0.goal, D11.A, D11.C, D11.goal]));
+    ok('通しの試験（11）：大通り（幹 ' + R1.trunk + '・行 ' + R1.row + '）が小屋までつながり、高層マンション 12（公園つき）・高層オフィス 5・物流センター 1・浄水センター 1・ガス発電所 2・大学 1 を足せた', R1.wide === true && (F.byT.skyapt || 0) === 12 && (F.byT.skyoffice || 0) === 5 && (F.byT.logistics || 0) === 1 && (F.byT.waterplant || 0) === 1 && (F.byT.gasplant || 0) === 2 && (F.byT.university || 0) === 1, JSON.stringify(F.byT));
+    ok('通しの試験（11）：車両基地 1・駅 4 を建て、線 1 本（車両基地 → 駅 A → 駅 B → …）を引けた。交通に地下鉄 4,000（駅 4 × 1,000）', R5.ok.every(Boolean) && R5.lines.indexOf('"s":[' + R5.A + ',' + R5.B + ',') > 0 && S5.info.tSub === 4000, JSON.stringify([R5, S5.info]));
+    ok('通しの試験（11）：ホームに入り、電車が着いて扉が開いた所で「電車に乗る」→ 駅 B のホームに着き、階段で地上の駅 B の入口の前に出た（地下鉄に乗った印）', ride.can && ride.btn === '電車に乗る' && ride.ds.length >= 1 && ride.ds.some(d => d[0] === R5.B) && arrived.cur && arrived.rode === true && surf.mode === 'surface' && surf.y === 0, JSON.stringify([ride, arrived, surf]));
+    ok('通しの試験（11）：人口 20000（T.metroGoal）に届き、目標が「ここまでが今の版です」になった（人口 ' + F.pop + '・目標「' + F.goal + '」）', F.pop >= 20000 && F.goal === 'ここまでが今の版です', JSON.stringify([F.pop, F.goal, W11]));
+    ok('通しの試験（11）：最後の 7 項目がどれも 2 万以上（家 ' + F.info.home + '・水 ' + F.info.water + '・食料 ' + F.info.food + '・店 ' + F.info.shop + '・電気 ' + F.info.power + '・学校 ' + F.info.school + '・交通 ' + F.info.transit + '）', F.info.home >= 20000 && F.info.water >= 20000 && F.info.food >= 20000 && F.info.shop >= 20000 && F.info.power >= 20000 && F.info.school >= 20000 && F.info.transit >= 20000, JSON.stringify(F.info));
+    const d11 = { hits: F.hits - I0.hits, sec: F.sec - I0.sec, crafts: F.crafts - I0.crafts, ws: F.wsCnt };
+    ok('通しの試験（11）：手でたたく回数 ' + d11.hits + '（種類ごと ' + JSON.stringify(F.byK) + '）・手でつくる回数 ' + d11.crafts + '・工房でつくった回数 ' + JSON.stringify(d11.ws) + '・ゲームの中の時間 ' + d11.sec + ' 秒（' + (d11.sec / 3600).toFixed(2) + ' 時間）・建てた物 ' + JSON.stringify(F.byT) + '・線路（材料）' + JSON.stringify(ext.track) + '・材料の使った量 ' + JSON.stringify(F.used) + '・交通の内わけ 基本 ' + F.info.tBase + '・バス ' + F.info.tBus + '・車 ' + F.info.tCar + '・高速 ' + F.info.tHwy + '・地下鉄 ' + F.info.tSub, d11.hits <= 200 && d11.sec <= 5 * 3600, JSON.stringify(d11));
+    ok('通しの試験（11）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
   }
