@@ -696,7 +696,7 @@ const HWY_HELPER = () => {
       out.tools = [JSON.stringify(t0), t1.bike, t5.bike, 'bike' in t0b, t1.axe, t1.pick];
       return out;
     }, [fj, { v1a: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v1-b010.json'), 'utf8'), v1b: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v1-b020.json'), 'utf8'), v2a: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b030-1.json'), 'utf8'), v2b: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b032-town.json'), 'utf8'), v3: raw }]);
-    ok('migrate[3]：持ち物に steel 0・glass 0 を足すだけ（元の物は書きかえず、建物・採った物・時間・番号・区画は触らない。持っている steel は上書きしない）。migrate は 1・2・3・4・5・6', mg.only && mg.vals && mg.keep && mg.noOverwrite && mg.keys === '1,2,3,4,5', JSON.stringify(mg));
+    ok('migrate[3]：持ち物に steel 0・glass 0 を足すだけ（元の物は書きかえず、建物・採った物・時間・番号・区画は触らない。持っている steel は上書きしない）。migrate は 1・2・3・4・5・6', mg.only && mg.vals && mg.keep && mg.noOverwrite && mg.keys === '1,2,3,4,5,6', JSON.stringify(mg));
     ok('版 1（2 つ）・版 2（2 つ）・版 3 の見本が、4 まで順に直って読める（steel・glass・concrete が 0）', Object.keys(mg.loads).length === 5 && Object.values(mg.loads).every(Boolean), JSON.stringify(mg.loads));
     ok('道具の読み込み：bike を持っていれば 1 で残る（5 は 1 にそろえる）・無ければ欄を作らず・0 も作らない。斧・つるはしはそのまま', mg.tools[0] === '{"axe":1,"pick":1}' && mg.tools[1] === 1 && mg.tools[2] === 1 && mg.tools[3] === false && mg.tools[4] === sd.tools.axe && mg.tools[5] === sd.tools.pick, JSON.stringify(mg.tools));
     ok('版 3 の都市の見本の読み込みで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
@@ -1014,7 +1014,7 @@ const HWY_HELPER = () => {
     ok('端の口：柵の杭が口のぶん抜ける（杭が減る）・柵の外へ 300m のびる（三角形は少ない）', R5.fence[1] < R5.fence[0] && R5.ext.join() === '300' && R5.extTris[0] > 0 && R5.extTris[0] < 6000, JSON.stringify([R5.fence, R5.ext, R5.extTris]));
     ok('柵の外の起伏：高架の帯（幅 30m・300m）の下は、上の面の 2m 下（4.0m）より高くならない。帯の外はもとの高さのまま。描く起伏のメッシュも帯の中は 4.0m 以下', R5.band[0] <= 4.0001 && R5.band[2] === true && R5.bandMesh[0] > 20 && R5.bandMesh[1] <= 4.0001, JSON.stringify([R5.band, R5.bandMesh]));
     ok('目標：人口 1 万のあと「土地の端まで引こう」→（端ができて出入口がまだ）「出入口を大通りにつなごう」→（数える出入口ができて）「車で高速道路を走ろう」→（走ったら）人口 15000', /土地の端まで引こう/.test(R5.goalA) && /車で高速道路を走ろう/.test(R5.goalB) && /車で高速道路を走ろう/.test(R5.goalB) && /人口 15000/.test(R5.goalC) && R5.noRamp[4].includes('出入口') && /出入口/.test(R5.noRamp[4]), JSON.stringify([R5.goalA, R5.goalB, R5.goalC, R5.noRamp[4]]));
-    ok('人口 15000 になったら次の目標「分かれ道を作ろう」（β0.6.2。そのあとインターチェンジ → ここまでが今の版です）', /分かれ道を作ろう/.test(R5.goalD), R5.goalD);
+    ok('人口 15000 になったら次の目標「分かれ道を作ろう」（β0.6.2。そのあとインターチェンジ → ここまでが今の版です）', /分かれ道）を作ろう/.test(R5.goalD), R5.goalD);
     ok('坂をこわすと数えず（ramps 0・tHwy 0）、端の部品をこわすと「土地の端までつながっていない」・柵の杭がもどり延長も消える。つなぎ直すと数える・杭が抜ける・延長が出る',
       R5.noRamp.slice(0, 3).join() === '0,0,0' && R5.noRamp[3] === 1 && R5.noEdge[0] === 0 && R5.noEdge[1] === 0 && R5.noEdge[2] === 0 && /端までつながっていない/.test(R5.noEdge[3]) && R5.noEdge[4] === R5.fence[0] && R5.noEdge[5] === 0 && R5.again[0] === 1 && R5.again[1] === 2000 && R5.again[2] === 1 && R5.again[3] === R5.fence[1] && R5.again[4] === 1, JSON.stringify([R5.noRamp, R5.noEdge, R5.again]));
     ok('数える出入口：大通りに面していない坂は数えない（「大通りに面していない」）・数えるのは 3 こまで（id の小さい順。4 つめ以降は「3 こまで」）・tHwy は 数えた数 × 2000', R5.placedEast >= 4 && /大通りに面していない/.test(R5.facing[2]) && R5.facing[0] === 1 && R5.limit[0] === 3 && R5.limit[1] === R5.placedEast + 1 && R5.limit[2] === '' && R5.limit[3] === '' && /3 こま/.test(R5.limit[4]) && R5.restored.join() === '1,1,2000', JSON.stringify([R5.placedEast, R5.facing, R5.limit, R5.restored]));
@@ -2447,7 +2447,7 @@ const HWY_HELPER = () => {
       return ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, key: localStorage.getItem('machizukuri-note-b051'), v: JSON.parse(localStorage.getItem('machizukuri-save')).v, save: localStorage.getItem('machizukuri-save') }));
     };
     const n1 = await readBanner();
-    ok('版 4 の町の街（保存し直すと版 7）を「つづきから」で読む：「厩舎と乗合馬車の停留所が建てられるようになった」が出る（別のキーは読む前は無い）', keyBefore === null && n1.b === '厩舎と乗合馬車の停留所が建てられるようになった' && /show/.test(n1.cls) && n1.v === 6, JSON.stringify([keyBefore, n1.b, n1.v]));
+    ok('版 4 の町の街（保存し直すと版 7）を「つづきから」で読む：「厩舎と乗合馬車の停留所が建てられるようになった」が出る（別のキーは読む前は無い）', keyBefore === null && n1.b === '厩舎と乗合馬車の停留所が建てられるようになった' && /show/.test(n1.cls) && n1.v === 7, JSON.stringify([keyBefore, n1.b, n1.v]));
     ok('知らせを出したあと、別のキーに印が付き、保存データ（machizukuri-save）には何も足さない', n1.key === '1' && !/b051|note/.test(n1.save), JSON.stringify([n1.key]));
     const n2 = await readBanner();
     ok('知らせは 1 回だけ（もう一度「つづきから」で読んでも出ない）', n2.b === '' && !/show/.test(n2.cls), JSON.stringify(n2.b));
@@ -5277,7 +5277,7 @@ const HWY_HELPER = () => {
     }
     const I = I9.info, T9 = X9.tr;
     ok('通しの試験（9）：人口 1 万から 1.5 万（' + 15000 + '）まで行ける（人口 ' + I9.pop + '・段階 ' + I9.stage + '）', I9.stage === 5 && I9.pop >= 15000, JSON.stringify([I9.stage, I9.pop, run9]));
-    ok('通しの試験（9）：目標が「分かれ道を作ろう」になった（高速道路の目標 3 つ → 人口 15000 → β0.6.2 の目標）', /分かれ道を作ろう/.test(X9.goal), X9.goal);
+    ok('通しの試験（9）：目標が「分かれ道を作ろう」になった（高速道路の目標 3 つ → 人口 15000 → β0.6.2 の目標）', /分かれ道）を作ろう/.test(X9.goal), X9.goal);
     ok('通しの試験（9）：高速道路を 3 本つくった（出入口の坂 3・曲がり 3・まっすぐ ' + (hinfo.cnt.hwy || 0) + '・柱 ' + hinfo.piers + '。線ごとの部品数 ' + hb.lines.map(l => l.length).join('・') + '）。3 本とも土地の端までつながり、数える出入口が 3 こ（交通 2,000 × 3 = 6,000）', hinfo.cnt.hwyramp === 3 && hinfo.cnt.hwycurve === 3 && hinfo.cnt.hwy >= 3 && hinfo.edges === 3 && hinfo.ramps === 3 && hinfo.rampsAll === 3 && hinfo.tHwy === 6000 && hinfo.piers > 0, JSON.stringify(hinfo));
     ok('通しの試験（9）：主人公の車で、3 本とも出入口から上がって高架（面の高さ 6m）を走り、土地の端で止まり（「ここから先は街の外」）、降りられず、もどって出入口から出られた', drive.lines.length === 3 && drive.lines.every(o => o.rideOn && o.board[0] && o.board[1] && o.board[2] && o.out[1] >= 3 && o.out[2] >= 5.9 && o.out[3] && o.lastEdge && o.noOff[1] === 'car' && o.noOff[2] && o.back[1] && o.back[2] === 0 && o.back[3] && o.back[4] === 'car' && o.off) && drive.rode, JSON.stringify(drive));
     ok('通しの試験（9）：高速の車が走っている（端の口 ' + 3 + ' × 8 まで・画質の上限。' + X9.hwyCars + ' 台）', X9.hwyCars > 0, X9.hwyCars);
