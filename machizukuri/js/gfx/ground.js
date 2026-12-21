@@ -43,6 +43,7 @@
   const AV_A = 120, PK_A = 20;
   /* 敷地の地面（β0.5.0 の直し。建物の表の lot）：建物のマスと、そのまわり LOT_R マスの空いたマスに敷く。A＝42 コンクリートの打ちっぱなし・44 アスファルト・46 玉砂利・48 芝生（公園の 20〜35 と舗装道路の 110 の間。写真の sampler は足さない） */
   const LOT_R = T.lotR;   // 建物のまわりに敷くマスの数（2 マス＝4m。town.js もこの範囲の木・岩を片づける）
+  const HOLE_A = 250;   // 穴のマス（A＝250。シェーダーは A が 0.97〜0.99 のマスを discard。石畳は A が 0.995 より上）
   const LOT_A = { concrete: 42, asphalt: 44, gravel: 46, lawn: 48 };
   const lotOfCell = (gx, gz) => { const ci = MZ.ci(gx, gz); if (ci < 0) return 0; const id = MZ.world.owner[ci]; if (!id) return 0; const b = MZ.town.byId[id], d = b && MZ.BUILDS[b.t]; return (d && d.lot && LOT_A[d.lot]) || 0; };
   const lotAt = ci => { const a = mark.data[ci * 4 + 3]; return a >= 41 && a <= 50; };
@@ -85,6 +86,7 @@
       mark.data[o + 3] = (k === 6 ? AV_A : PK_A) + lineBits(bd, gx, gz);
     }
     if (k === 3) { const la = lotOfCell(gx, gz); if (la) mark.data[o + 3] = la; }
+    if (k === 3 && MZ.metro) { const hb = MZ.town.byId[MZ.world.owner[MZ.ci(gx, gz)]]; if (hb && MZ.BUILDS[hb.t].hole && MZ.metro.isHole(hb, gx, gz)) mark.data[o + 3] = HOLE_A; }   // 穴（β0.6.3）：駅の入口・車両基地の口のマス。シェーダーが描かない
     else if (k === 0 && MZ.landAt(gx, gz)) {   // 空いたマス：LOT_R マス以内の建物に敷地の地面があれば同じ物を敷く
       let la = 0;
       for (let dz = -LOT_R; dz <= LOT_R && !la; dz++) for (let dx = -LOT_R; dx <= LOT_R && !la; dx++) la = lotOfCell(gx + dx, gz + dz);
@@ -168,10 +170,11 @@
       }
       prepareDefines(defines) { defines.GPHOTO = this.on; defines.GCOBBLE = !!this.cob; defines.GCNRM = !!this.cobN; defines.GCORM = !!this.cobO; defines.GASPH = !!this.asp; defines.GANRM = !!this.aspN; defines.GAORM = !!this.aspO; }
       getClassName() { return 'GroundPlugin'; }
-      getUniforms() { return { ubo: [{ name: 'gRect', size: 4, type: 'vec4' }], fragment: 'uniform vec4 gRect;' }; }
+      getUniforms() { return { ubo: [{ name: 'gRect', size: 4, type: 'vec4' }, { name: 'gMapDark', size: 1, type: 'float' }], fragment: 'uniform vec4 gRect; uniform float gMapDark;' }; }
       getSamplers(samplers) { samplers.push('gMarkSampler', 'gDirtSampler', 'gPathSampler', 'gFarmSampler', 'gCobSampler', 'gCobNSampler', 'gCobOSampler', 'gAspSampler', 'gAspNSampler', 'gAspOSampler'); }
       bindForSubMesh(ubo) {
         ubo.updateFloat4('gRect', this.rect[0], this.rect[1], this.rect[2], this.rect[3]);
+        ubo.updateFloat('gMapDark', this.mapDark || 0);
         ubo.setTexture('gMarkSampler', this.mark);
         if (this.cob) { ubo.setTexture('gCobSampler', this.cob); if (this.cobN) ubo.setTexture('gCobNSampler', this.cobN); if (this.cobO) ubo.setTexture('gCobOSampler', this.cobO); }
         if (this.asp) { ubo.setTexture('gAspSampler', this.asp); if (this.aspN) ubo.setTexture('gAspNSampler', this.aspN); if (this.aspO) ubo.setTexture('gAspOSampler', this.aspO); }
@@ -215,6 +218,11 @@
           CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
             {
               vec2 wp = vPositionW.xz;
+              /* 穴（β0.6.3）：駅の入口・車両基地の口のマス（表の A が 250）は描かない（階段・坂の囲いと底は入口のモデルが持つ） */
+              {
+                vec2 hc = (floor(wp / 2.0) + 0.5) * 2.0;
+                if (abs(hc.x) < ${MK_HALF} && abs(hc.y) < ${MK_HALF}) { float ha = texture2D(gMarkSampler, (hc + ${MK_HALF}) / ${MK_SPAN}).a; if (ha > 0.97 && ha < 0.99) discard; }
+              }
               /* 柵の外の見た目の基準：持っている区画を囲む長方形からのはみ出し（チェビシェフ距離）＋ 120。"0,0" だけなら max(|x|, |z|) と同じ */
               float co = max(max(max(gRect.x - wp.x, wp.x - gRect.y), max(gRect.z - wp.y, wp.y - gRect.w)), 0.0) + ${HALF.toFixed(1)};
               vec2 wr = mat2(0.8, -0.6, 0.6, 0.8) * wp;
@@ -263,7 +271,7 @@
               /* 石畳：表の A（マスの中心の画素。補間しない）が 255 のマス。1 マス（2m）に写真を 1 枚、マスごとに 90° ずつ回す。縁ははっきり出す */
               {
                 vec2 cc = (floor(wp / 2.0) + 0.5) * 2.0;
-                if (abs(cc.x) < ${MK_HALF} && abs(cc.y) < ${MK_HALF} && texture2D(gMarkSampler, (cc + ${MK_HALF}) / ${MK_SPAN}).a > 0.7) {
+                if (abs(cc.x) < ${MK_HALF} && abs(cc.y) < ${MK_HALF} && texture2D(gMarkSampler, (cc + ${MK_HALF}) / ${MK_SPAN}).a > 0.995) {
                   vec2 lp = wp - cc;
                   float k = floor(gH(floor(wp / 2.0)) * 4.0);
                   vec2 uv = gRot(lp, k) * 0.5 + 0.5;
@@ -412,7 +420,7 @@
                   col = mix(col, lc * mix(1.0, 0.72, ed), inside);
                 }
               }
-              surfaceAlbedo = col;
+              surfaceAlbedo = col * mix(1.0, 0.16, gMapDark);   /* 地下の地図（β0.6.3）：地面を暗くする */
             }
 `
         };

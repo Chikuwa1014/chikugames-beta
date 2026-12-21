@@ -412,7 +412,17 @@
   /* 大都市の組（metro: true。β0.6.0）は、段階が「都市」（MZ.T.cityStage）以上になってから（大都市に着く前に裏で）待ち行列に入れる */
   A.metroOn = () => !!(MZ.state && MZ.T && MZ.state.stage >= MZ.T.cityStage);
   A.metroAsked = false;
-  A.groupsFor = tier => G.MANIFEST.filter(g => g.tiers.indexOf(tier) >= 0 && (!g.town || A.townOn()) && (!g.city || A.cityOn()) && (!g.metro || A.metroOn()));
+  /* 地下の組（under: true。β0.6.3。ホーム・電車・車両基地の近く用。3MiB 以下の見込み）は、最初の駅か車両基地を建てたとき（つづきから読んだ街にもうあるときは起動のとき）に待ち行列に入れる。
+     地下に入らない人は読まない。いまは GLB が無い（コードの形）ので、組は空。GLB が届いたら MANIFEST に under: true で足す（区切り 4） */
+  A.underOn = () => !!(MZ.town && MZ.town.all && MZ.town.all.some(b => b.t === 'metrodepot' || b.t === 'substation'));
+  A.underAsked = false;
+  A.groupsFor = tier => G.MANIFEST.filter(g => g.tiers.indexOf(tier) >= 0 && (!g.town || A.townOn()) && (!g.city || A.cityOn()) && (!g.metro || A.metroOn()) && (!g.under || A.underOn()));
+  A.underCheck = function () {
+    if (A.underAsked || !A.underOn() || !G.key) return false;
+    A.underAsked = true;
+    G.MANIFEST.forEach(g => { if (g.under && g.tiers.indexOf(G.key) >= 0) { const pr = A.prioOf(g); filesOf(g, G.key).forEach(f => { A.forget(f); need(f, pr); }); } });
+    return true;
+  };
   /* 画質に必要な組を取りに行く（足りない分だけ）。必須がそろったら解決する Promise を返す */
   A.loadTier = function (tier) {
     const gs = A.groupsFor(tier), req = [];
