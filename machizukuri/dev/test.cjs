@@ -3689,6 +3689,62 @@ const DRIVE_HELPER = () => {
     ok('都市の組：つづきから読んだ街が都市なら、「はじめる」を押してから都市の組を読む（押す前は読まない）', reqBefore === 0 && reqs2.some(u => /b_tower\.glb/.test(u)) && st2.stage === 4 && st2.bus && st2.asked, JSON.stringify([reqBefore, st2]));
     await b.c.close();
   }
+  /* ---- β0.6.2 区切り 2：高速の車が分かれ道・インターチェンジを通る（分かれ道は車ごとに半々で枝を選ぶ・インターチェンジは通る車の 3 割が坂を下りて消え、坂の下から出し直す・台数は一定） ---- */
+  {
+    const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v5-b060-metro10k.json'), 'utf8');
+    const a = await open2({});
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw);
+    await a.pg.goto(URL);
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    await a.pg.click('#tbtn .go');
+    await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    await ev(a.pg, HELPERS);
+    await ev(a.pg, HWY_HELPER);
+    const RB = await ev(a.pg, () => {
+      const Tn = MZ.town, G = MZ.gfx, out = {}; MZ.noSave = true; HW.all(99999); HW.wipe(); HW.clear(200, 239, 30, 119);
+      const fr = HW.free(18, 18, 222, 223, 30, 110); out.fr = fr; if (!fr) return out;
+      /* 分かれ道：幹を東の端へ（r=3）。枝（うしろ）は西へ行き止まり。端の口は 1 つ */
+      HW.all(99999); out.f = MZ.place('hwyfork', fr[0], fr[1], 3); const fid = Tn.over[Tn.over.length - 1].id, fn = Tn.hwy.nodes[fid];
+      out.edge = [Tn.hwy.edges.length, fn.edge.map(x => x ? 1 : 0).join()];
+      G.bus.apply(); const hs = G.bus.hwyStats(); out.count = [hs.count, hs.entries];
+      const seen = {}, perPath = [0, 0]; let onN = [], lenOK = true;
+      for (let i = 0; i < 3500; i++) {
+        G.bus.step(0.1);
+        G.bus.hwy.buses.forEach(b => { if (b.on && b.hold <= 0 && b.nid === fid) { const k = b.idx + ':' + b.pk; if (!(k in seen)) { seen[k] = b.pi; perPath[b.pi]++; } } });
+        if (i % 50 === 0) onN.push(G.bus.hwy.buses.filter(b => b.on).length);
+      }
+      out.visits = perPath; out.onN = [Math.min(...onN), Math.max(...onN)];
+      /* 入ったあとの車が、選んだ枝を最後まで走って、行き止まり（枝の先）で消える（出し直し）。止まったままの車がいない */
+      out.stuck = G.bus.hwy.buses.filter(b => b.on && b.hold <= 0 && b.v < 0.5).length;
+      HW.wipe();
+      /* インターチェンジ：本線のうしろ（B）を東の端へ（r=1）。通る車（F へ向かう）の 3 割が右の坂へ下りて消え、坂の下の入口の坂から出し直す */
+      HW.all(99999); out.i = MZ.place('hwyic', fr[0], fr[1], 1); const iid = Tn.over[Tn.over.length - 1].id, ic = Tn.hwy.nodes[iid];
+      out.iedge = [Tn.hwy.edges.length, ic.edge.map(x => x ? 1 : 0).join(), ic.exitPath, ic.entPath];
+      G.bus.apply(); const h2 = G.bus.hwyStats(); out.icount = [h2.count, h2.entries];
+      const seenE = {}, exits = {}, ups = {}; const on2 = [];
+      let enter = 0, exit = 0, upN = 0;
+      for (let i = 0; i < 4500; i++) {
+        G.bus.step(0.1);
+        G.bus.hwy.buses.forEach(b => {
+          if (!b.on || b.nid !== iid) return;
+          const k = b.idx + ':' + b.pk + ':' + (b.respawn || 0);
+          if (b.hold <= 0 && b.pi === 0 && b.dir < 0 && !(k in seenE)) { seenE[k] = 1; enter++; }
+          if (b.hold <= 0 && b.pi === ic.exitPath && !(k in exits)) { exits[k] = 1; exit++; }
+          if (b.pi === ic.entPath && b.dir > 0 && !(k in ups)) { ups[k] = 1; upN++; }
+        });
+        if (i % 50 === 0) on2.push(G.bus.hwy.buses.filter(b => b.on).length);
+      }
+      out.flow = [enter, exit, upN, +(exit / Math.max(1, enter)).toFixed(2)]; out.on2 = [Math.min(...on2), Math.max(...on2), h2.count];
+      out.exitsSum = G.bus.hwy.buses.reduce((x, b) => x + (b.exits || 0), 0);
+      out.ys = [...new Set(G.bus.hwyStats().cars.map(c => c.y > 5.9 ? 'hi' : c.y < 0.1 ? 'low' : 'mid'))].sort().join();
+      HW.wipe();
+      return out;
+    });
+    ok('高速の車（分かれ道）：幹から入る車は、枝を半々で選ぶ（左右とも 25〜75%・' + (RB.visits ? RB.visits.join('／') : '') + ' 回）。端の口 1 つ・台数は端の口 × 8 と画質の上限の小さいほう', RB.f === true && RB.edge[0] === 1 && RB.count[0] === Math.min(4, RB.count[1] * 8) && RB.visits[0] + RB.visits[1] >= 20 && RB.visits[0] / (RB.visits[0] + RB.visits[1]) >= 0.25 && RB.visits[0] / (RB.visits[0] + RB.visits[1]) <= 0.75 && RB.onN[0] === RB.onN[1] && RB.stuck === 0, JSON.stringify([RB.edge, RB.count, RB.visits, RB.onN, RB.stuck]));
+    ok('高速の車（インターチェンジ）：通る車の 3 割ほど（15〜50%）が右の坂へ下りて消え、坂の下から（入口の坂へ）出し直される・出た数と入る数は同じくらい・台数は一定', RB.i === true && RB.iedge[0] === 1 && RB.iedge[2] >= 0 && RB.iedge[3] >= 0 && RB.flow[0] >= 20 && RB.flow[3] >= 0.15 && RB.flow[3] <= 0.5 && RB.flow[2] >= RB.flow[1] * 0.7 && RB.on2[0] === RB.on2[1] && RB.on2[0] === RB.on2[2], JSON.stringify([RB.iedge, RB.flow, RB.on2, RB.exitsSum]));
+    ok('高速の車（分かれ道・インターチェンジ）：どちらも上の面（6m）か坂の上を走る・エラー・警告が 0', a.list.length === 0 && /hi/.test(RB.ys), JSON.stringify([RB.ys, a.list.slice(0, 3)]));
+    await a.c.close();
+  }
 
   }
   if (want(3)) {
