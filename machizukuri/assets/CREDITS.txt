@@ -108,3 +108,6 @@ brown_leather      馬（鞍・手綱・おもがい）・乗合馬車        �
 assetId            使った物                                   用途                                        作者（Poly Haven の表記）                              ライセンス  URL
 clean_asphalt      高速道路の上の面（assets/models/tex/m_asphalt_*_512.jpg）  舗装道路と同じ写真（assets/tex/asphalt_*）を 512px にしたもの    Dimitrios Savva                                        CC0  https://polyhaven.com/a/clean_asphalt
 concrete_floor_worn_001  高速道路のげた・壁・柱（m_concrete_*_512.jpg。前から使っている物）  コンクリート                       Dimitrios Savva (photo), Rico Cilliers (processing)  CC0  https://polyhaven.com/a/concrete_floor_worn_001
+
+--- 分かれ道・インターチェンジ（β0.6.2 区切り 3。b_hwyfork・b_hwyic：b_<種類>.glb・_far.glb・_xfar.glb） ---
+形はすべて自作（Blender の Python）。近く用の GLB が指す写真は、高速道路の部品と同じ m_asphalt_*_512.jpg・m_concrete_*_512.jpg だけで、新しい素材は足していない。遠く用・最遠は、近く用から Cycles で焼きこんだ 1 枚（m_hwyfork_bake.jpg・m_hwyic_bake.jpg）を共有する。

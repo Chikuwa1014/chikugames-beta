@@ -173,7 +173,9 @@ const DRIVE_HELPER = () => {
         } else { P.keys.KeyA = false; P.keys.KeyD = false; }
         P.keys.KeyW = true;
         P.update(1 / 30); P.updateCamera(1 / 30);
-        out.maxJump = Math.max(out.maxJump, Math.hypot(sp.x - px, sp.z - pz)); px = sp.x; pz = sp.z;
+        const jmp = Math.hypot(sp.x - px, sp.z - pz); out.maxJump = Math.max(out.maxJump, jmp);
+        if (window.DRLOG && (jmp > 1.1 || i % 20 === 0)) window.DRLOG.push([i, P.onHwy ? P.onHwy.id + ':' + P.onHwy.pi : 'g', +sp.x.toFixed(1), +sp.z.toFixed(1), +jmp.toFixed(2), +P.baseY.toFixed(2)].join(','));
+        px = sp.x; pz = sp.z;
         const k = P.onHwy ? P.onHwy.id + ':' + P.onHwy.pi : 'ground';
         if (out.trail[out.trail.length - 1] !== k) out.trail.push(k);
         if (P.onHwy) { out.minY = Math.min(out.minY, P.baseY); out.maxY = Math.max(out.maxY, P.baseY); }
@@ -3191,7 +3193,7 @@ const DRIVE_HELPER = () => {
       out.paths = ic.paths.map(q => [q.from, q.to, q.joins, q.side, q.bottom].join()).join('|'); out.ex = [ic.exitPath, ic.entPath];
       const mk = (lat, hold) => {
         P.hwyIcExit = false; P.hwyRode = false;
-        DR.put(ic, 0, len0 - 0.5, -1, lat, 14);
+        DR.put(ic, 0, len0 - 0.5, -1, 0, 14);   // 本線の B 端の中心から走り出し、lat の位置まで寄る（GLB の坂は B 端の近くで本線の外がわの車線に寄るので、最初から外がわに置くと 1 フレーム目に坂へ入ってしまう）
         const r = DR.run(hold === 1 ? 100 : 80, (on, nd) => (nd.id === iid && on.pi === 0 && hold) ? lat : 0);
         return { trail: r.trail.join('>'), jump: +r.maxJump.toFixed(2), exit: P.hwyIcExit === true, on: !!P.onHwy, baseY: P.baseY, y: [+r.minY.toFixed(2), +r.maxY.toFixed(2)], x: +sp.x.toFixed(1), z: +sp.z.toFixed(1), tilt: +P.tilt.toFixed(3), msg: notes.slice(-2).join('/') };
       };
@@ -5749,6 +5751,7 @@ const DRIVE_HELPER = () => {
     });
     console.log('  通しの試験（10）：足した ' + JSON.stringify(B10));
     /* 主人公の車：(A) 線 1 の坂から上がって分かれ道（枝から幹へ合流）・曲がり・端まで (B) 端から分かれ道で左の枝（坂へ）(C) 右の枝（インターチェンジ）→ 外がわの車線で坂へ下りて降りる → 坂の下から上がって本線に合流 → 分かれ道の枝から幹・端まで */
+    if (process.env.DBG10) await ev(a.pg, () => { window.DBG10 = true; });   // 1 フレームごとの様子（飛んだ所）を D10.log に入れる
     const D10 = await ev(a.pg, ({ rampId, icId, forkId, curveId }) => {
       const Tn = MZ.town, P = MZ.player, sp = MZ.state.player, out = { notes: [] };
       MZ.noSave = true; MZ.paused = true;
@@ -5756,13 +5759,15 @@ const DRIVE_HELPER = () => {
       const up = (nd, pi) => {   // 坂（nd の道すじ pi）の下の口の外 7m から、坂へ向かって走り出す
         const pa = nd.paths[pi], p0 = pa.pts[0], p1 = pa.pts[1], L = Math.hypot(p1.x - p0.x, p1.z - p0.z), tx = (p1.x - p0.x) / L, tz = (p1.z - p0.z) / L;
         P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ride(null); MZ.ride('car'); sp.x = p0.x - tx * 7; sp.z = p0.z - tz * 7; P.carHead = Math.atan2(tx, tz); sp.yaw = P.carHead; P.carV = 8;
+        DR.run(3, () => 0);   // 乗った直後の 2〜3 フレームは車の位置がなじむので、数えない（地面での話。高速道路とは別）
       };
       const sum = r => ({ trail: r.trail.join('>'), jump: +r.maxJump.toFixed(2), y: [+r.minY.toFixed(2), +r.maxY.toFixed(2)] });
       const rn = Tn.hwy.nodes[rampId], ic = Tn.hwy.nodes[icId], fn = Tn.hwy.nodes[forkId], cn = Tn.hwy.nodes[curveId];
       const sidePi = side => fn.paths.findIndex(q => q.split && q.side === side), sideTo = side => fn.paths[sidePi(side)].to;
       out.ride = MZ.ride('car'); MZ.ride(null);
       /* A：線 1 の坂から端まで */
-      up(rn, 0); const rA = DR.run(1400, () => 0); out.A = sum(rA); out.A.end = [!!P.onHwy, P.onHwy && P.onHwy.id, P.carV < 0.5, out.notes.includes('ここから先は街の外'), out.notes.includes('高速道路に入った')];
+      if (window.DBG10) window.DRLOG = [];
+      up(rn, 0); const rA = DR.run(1400, () => 0); if (window.DBG10) out.log = window.DRLOG.join(' '); out.A = sum(rA); out.A.goal = MZ.currentGoal(); out.A.end = [!!P.onHwy, P.onHwy && P.onHwy.id, P.carV < 0.5, out.notes.includes('ここから先は街の外'), out.notes.includes('高速道路に入った')];
       /* B・C：端の部品（曲がり）から、幹の左・右がわの位置で分かれ道へ。分かれ道の左の枝＝どちらの部品へつながるか */
       const toward = side => fn.links[sideTo(side)];
       out.sides = { left: toward(-1), right: toward(1), ramp: rampId, ic: icId }; const want0 = toward(-1) === rampId ? -1 : 1; out.want = { ramp: want0, ic: -want0 };
@@ -5795,12 +5800,12 @@ const DRIVE_HELPER = () => {
     }
     const sec10 = (Date.now() - t10) / 1000;
     console.log('  通しの試験の実時間 ' + sec10.toFixed(0) + ' 秒');
-    ok('通しの試験（10）：版 6 の 1.5 万の街（人口 ' + I0.pop + '・目標「' + I0.goal + '」・出入口 ' + I0.ramps + ' こ）を読んで、分かれ道 1・インターチェンジ 1・曲がり 1 を足せた（こわした部品 ' + B10.gone + '）', I0.pop >= 15000 && I0.stage === 5 && /分かれ道）を作ろう/.test(I0.goal) && I0.ramps === 3 && !!B10.ic && !!B10.fork && !!B10.curve && B10.cnt.hwyfork === 1 && B10.cnt.hwyic === 1, JSON.stringify([I0.goal, B10.cnt]));
+    ok('通しの試験（10）：版 6 の 1.5 万の街（人口 ' + I0.pop + '・目標「' + I0.goal + '」・出入口 ' + I0.ramps + ' こ）を読んで、分かれ道 1・インターチェンジ 1・曲がり 1 を足せた（こわした部品 ' + B10.gone + '）', I0.pop >= 15000 && I0.stage === 5 && /車で高速道路を走ろう/.test(I0.goal) && I0.ramps === 3 && !!B10.ic && !!B10.fork && !!B10.curve && B10.cnt.hwyfork === 1 && B10.cnt.hwyic === 1, JSON.stringify([I0.goal, B10.cnt]));
     ok('通しの試験（10）：分かれ道の口 3 つが全部つながり（幹は曲がり・枝は坂とインターチェンジ）、曲がりが土地の端につながる。つながりは 1 つの木（端あり）', B10.fnode.links.filter(x => x >= 0 && x != null).length === 3 && B10.fnode.links.indexOf(729) >= 0 && B10.fnode.links.indexOf(B10.ic) >= 0 && B10.fnode.links.indexOf(B10.curve) >= 0 && B10.cnode.edge.some(Boolean), JSON.stringify([B10.fnode, B10.inode, B10.cnode, B10.info.comps]));
-    ok('通しの試験（10）：数える出入口が 3 こ（坂 2・インターチェンジ 1。交通 2,000 × 3 = 6,000）・端の部品 ' + X10.edges + '・目標が「インターチェンジで高速道路を降りよう」になった', B10.info.ramps === 3 && B10.info.tHwy === 6000 && B10.info.edges >= 2 && /インターチェンジで高速道路を降りよう/.test(B10.goal), JSON.stringify([B10.info, B10.goal]));
+    ok('通しの試験（10）：数える出入口が 3 こ（坂 2・インターチェンジ 1。交通 2,000 × 3 = 6,000）・端の部品 ' + B10.info.edges + '。目標は、読んだ直後が「車で高速道路を走ろう」（走った印は保存しない）・足したあと走ると「インターチェンジで高速道路を降りよう」になった', B10.info.ramps === 3 && B10.info.tHwy === 6000 && B10.info.edges >= 2 && /車で高速道路を走ろう/.test(B10.goal) && /インターチェンジで高速道路を降りよう/.test(D10.A.goal), JSON.stringify([B10.info, B10.goal, D10.A.goal]));
     const okRun = (r, ids) => r && r.jump < 1.1 && r.y[1] < 6.05 && r.y[0] > -0.1 && ids.every(s => r.trail.split('>').some(x => x.split(':')[0] === String(s)));
     ok('通しの試験（10）：主人公の車で、線 1 の坂から上がり、分かれ道（枝から幹へ合流）・曲がりを通って土地の端で止まった（「ここから先は街の外」・飛ばない・高さ 6m）', okRun(D10.A, [729, B10.fork, B10.curve]) && D10.A.end[0] && D10.A.end[1] === B10.curve && D10.A.end[2] && D10.A.end[3] && D10.A.end[4] && D10.A.y[1] > 5.9, JSON.stringify(D10.A));
-    ok('通しの試験（10）：端から分かれ道で、幹の位置で枝をえらべた（坂側の枝へ入ると坂を下りて地面へ出る）', okRun(D10.B, [B10.curve, B10.fork, 729]) && D10.B.pick === D10.want.ramp && D10.C.pick === D10.want.ic && D10.B.end[0] === false && D10.B.end[1] === 0 && D10.B.end[2] && D10.B.end[4] === 'car' && D10.sides.left !== D10.sides.right, JSON.stringify([D10.B, D10.sides]));
+    ok('通しの試験（10）：端から分かれ道で、幹の位置で枝をえらべた（坂側の枝へ入ると坂を下りて地面へ出る）', okRun(D10.B, [B10.curve, B10.fork, 729]) && D10.B.pick === D10.want.ramp && D10.C.pick === D10.want.ic && D10.B.end[0] === false && D10.B.end[1] === 0 && D10.B.end[2] && D10.B.end[3] === 'car' && D10.sides.left !== D10.sides.right, JSON.stringify([D10.B, D10.sides]));
     ok('通しの試験（10）：もう一方の枝（インターチェンジ）へ入り、本線の外がわの車線から坂へ下りて、地面で降りられた（降りた印 hwyIcExit・目標が「ここまでが今の版です」になった）', okRun(D10.C, [B10.curve, B10.fork, B10.ic]) && D10.C.end[0] === false && D10.C.end[1] === 0 && D10.C.end[2] === true && D10.C.end[3] && D10.C.end[4] === 'car' && D10.C.goal === 'ここまでが今の版です', JSON.stringify(D10.C));
     ok('通しの試験（10）：インターチェンジの入口の坂（地面）から上がって本線に合流し、分かれ道の枝から幹・端まで行けた（飛ばない）', okRun(D10.D, [B10.ic, B10.fork, B10.curve]) && D10.D.end[0] && D10.D.end[1] === B10.curve && D10.D.end[2] && D10.D.end[3], JSON.stringify(D10.D));
     ok('通しの試験（10）：高架の上では降りられず（C キーは車のまま）、地面ではもどって降りられた', D10.offOnDeck[1] === 'car' && D10.off === true && D10.exit === true, JSON.stringify([D10.offOnDeck, D10.off, D10.exit]));
