@@ -57,7 +57,7 @@
       const pk = key + ':' + slot;
       if (g[slot] || !name || L.pend[pk]) return;
       L.pend[pk] = true;
-      todo.push(A.model(name).then(m => { if (!d.hwy) fixFoot(m, key, d.fix); else if (d.fix && d.fix.yaw) m.forEach(x => { x.bakeTransformIntoVertices(B.Matrix.RotationY(d.fix.yaw)); x.refreshBoundingInfo(); });   // 高速道路の部品は、上の面が y=6（足もとが y=0 ではない）ので足もとは調べない
+      todo.push(A.model(name).then(m => { if (!d.hwy && !d.keepY) fixFoot(m, key, d.fix); else if (d.fix && d.fix.yaw) m.forEach(x => { x.bakeTransformIntoVertices(B.Matrix.RotationY(d.fix.yaw)); x.refreshBoundingInfo(); });   // 高速道路の部品は、上の面が y=6（足もとが y=0 ではない）ので足もとは調べない
          if (caster) m.forEach(x => { if (G.post) G.post.addCaster(x); }); g[slot] = m; if (after) after(); }).then(repose, () => { /* コードの形のまま。画質を変えたとき、読み直せるように印をもどす */ L.pend[pk] = false; }));
     };
     const sep = !!(d.xfar && d.xfar !== d.far);   // 最遠のファイルが遠く用と別にあるか（無ければ遠く用を最遠にも使う）
@@ -151,6 +151,7 @@
     L.key = key;
     Object.keys(G.BUILD_MODELS).forEach(loadBuild);
     loadVehicles();
+    if (G.under && G.under.loadGlb && A.underOn && A.underOn()) G.under.loadGlb();   // 画質を変えたとき、ホーム・電車の GLB も（低はコードの形）
     applyChars();
     repose();
     if (L.key === 'low') releaseNear();
@@ -181,13 +182,20 @@
       return inst;
     };
     const drop = a => { a.forEach(i => i.dispose()); a.length = 0; };
+    /* 駅の入口・車両基地の近く用は、線の色の帯（材質 M_line）を、その線の色にした複製を使う（線に入っていない駅は灰色）。遠く用・最遠は焼き込みで、色は変わらない */
+    const lineVar = m => {
+      if ((key !== 'substation' && key !== 'metrodepot') || !G.under || !G.under.lineSrc || !MZ.metro) return m;
+      const Mt = MZ.metro, li = key === 'substation' ? Mt.lineOfStation(bid) : Mt.lineOfDepot(bid);
+      return G.under.lineSrc(m, li >= 0 && Mt.lines()[li] ? Mt.lines()[li].c : -1);
+    };
+    obj.reline = function () { if (obj.nearOn) { drop(obj.near); obj.nearOn = false; obj.setNear(true); } };
     obj.build = function () {
       drop(obj.inst); drop(obj.near); drop(obj.xf); obj.nearOn = false; obj.mode = 'far';
       obj.dropCars();
       if ((MZ.BUILDS[key] || {}).road) return;   // 道（土の道・石畳の道。road の欄がある建物）は、どの画質でもメッシュを置かず、地面のマスの表で描く
       look(key).base.forEach((m, i) => { obj.inst.push(mk(m, i, '_')); if (hwyKey(key) && G.post && G.post.addCaster) G.post.addCaster(m); });
       L.nacc = 9;   // 近くの建物の係を、次のフレームで回す
-      if (key === 'dealer') obj.showCars();
+      if (key === 'dealer' || key === 'metrodepot') obj.showCars();
     };
     /* いまの姿を、near・mode から決めて、有効・無効を直す */
     obj.show = function () {
@@ -199,8 +207,24 @@
        コードの形の販売店は、車を自分で持っている。自動車の GLB が届いたとき（vehChanged）・建物を置き直したとき（build）に作り直す */
     obj.cars = [];
     obj.dropCars = function () { obj.cars.forEach(c => c.dispose(false, false)); obj.cars.length = 0; };
+    /* 車両基地（GLB のとき）：外の 2 本の線路（空ノード rail_L・rail_R）に電車（b_train_car_far。短く縮めた 1 両）を止めて並べる。真ん中の線路はトンネルの口へ下りるので空ける
+       （電車の高さ 3.6m は口の 2.5m に入らないので、電車を口へ出入りさせず、地上に止めたまま）。GLB は yaw=π で焼いてあるので、空ノードの位置も（x・z の符号を）回す */
+    function depotTrains() {
+      const U = G.under, ms = U && U.glb && U.glb.carFar, g = L.glb[key] || {}, mks = (g.near && g.near.marks) || (g.far && g.far.marks) || (g.xfar && g.xfar.marks) || {};
+      if (!ms || !ms.length || look(key).src !== 'glb' || L.key === 'low') return;
+      const TR = (G.BUILD_MODELS[key] || {}).trains || { z0: 4.8, k: 0.4 };
+      ['rail_L', 'rail_R'].forEach(nm => {
+        const m = mks[nm]; if (!m) return;
+        B.Matrix.RotationYToRef(ry, _sm); B.Vector3.TransformCoordinatesToRef(new B.Vector3(-m.x, m.y, TR.z0), _sm, _cv);
+        const root = new B.TransformNode('depotTrain', G.scene); root.position.set(x + _cv.x, m.y + 1.1, z + _cv.z); root.rotation.y = ry; root.scaling.z = TR.k;
+        ms.forEach((mm, i) => { const c = mm.createInstance('dt' + i); c.parent = root; c.isPickable = false; c.alwaysSelectAsActiveMesh = true; });
+        obj.cars.push(root);
+      });
+      obj.show();
+    }
     obj.showCars = function () {
       obj.dropCars();
+      if (key === 'metrodepot') { depotTrains(); return; }
       if (key !== 'dealer' || look(key).src !== 'glb') return;
       const g = L.glb[key] || {}, mks = (g.far && g.far.marks) || (g.near && g.near.marks) || (g.xfar && g.xfar.marks) || {}, lv = vehicleLevel('car', 'far');
       if (!lv || !G.makeCar) return;
@@ -219,7 +243,7 @@
       if (on === obj.nearOn) return true;
       if (on) {
         const lk = look(key); if (!lk.near) return false;
-        obj.near = lk.near.map((m, i) => mk(m, i, '_n'));
+        obj.near = lk.near.map((m, i) => mk(lineVar(m), i, '_n'));
       } else drop(obj.near);
       obj.nearOn = on; obj.show(); return true;
     };
@@ -596,6 +620,9 @@
 
   G.look = look; G.put = put; G.preview = preview; G.setPreviewOk = setPreviewOk; G.repose = repose;
   G.glbSlot = (key, slot) => { const a = L.glb[key] && L.glb[key][slot]; return a && a.length ? a : null; };   // 読めている GLB（近く用 near・遠く用 far・最遠 xfar）のメッシュ。無ければ null（ground.js の柵の外の高架が使う）
-  G.looks = { apply, loadTown, loadCity, loadMetro, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, fpArms, holdTool, toolClones, onPlayer: null };
+  /* 線が変わったとき、入口・車両基地の近く用の帯の色を直す。電車の GLB が届いたとき、車両基地の電車を置く */
+  function relineAll() { L.objs.forEach(o => { if (o.key === 'substation' || o.key === 'metrodepot') o.reline(); }); }
+  function trainsChanged() { L.objs.forEach(o => { if (o.key === 'metrodepot') o.showCars(); }); }
+  G.looks = { relineAll, trainsChanged, apply, loadTown, loadCity, loadMetro, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, fpArms, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

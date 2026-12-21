@@ -1,8 +1,9 @@
 /* 荒野開拓記（仮） — 描画の層：地下鉄（β0.6.3。5p 章）
    ・地下の地図：地下の部品（車両基地・駅・線路）をえらぶと、カメラが空から見下ろす（地面・線路・ホーム・電車の点だけ。ほかはカメラの layerMask で描かない）。地面を暗くするのは GroundPlugin の
      uniform（gMapDark。写真・sampler は足さない）。
-   ・ホーム：地下 12m の、その駅の真下。ホームにいる間は地上の物（地面・建物・草・木・人・車・空）を描かない（カメラの layerMask が UG の物だけ）。ホーム・電車はコードの形（GLB は区切り 4）。
-   ・電車の中：車内の一人称。窓の外をトンネルの明かりが流れる。
+   ・ホーム：地下 12m の、その駅の真下。ホームにいる間は地上の物（地面・建物・草・木・人・車・空）を描かない（カメラの layerMask が UG の物だけ）。ホーム・電車は GLB（b_subway_platform・b_train_car。高・中。
+     低と読めないときはコードの形）。GLB の材質は地下だけの光（ugHemi・ugDir。太陽・半球光は UG を照らさない）と、霧なし（_noAir）で描く。
+   ・電車の中：車内の一人称。窓の外をトンネルの壁と明かりが流れる。
    描く物はどれも専用の layerMask（地下 UG・地図 MAP）を持つ。ふだんのカメラの layerMask は 0x0FFFFFFF（元のまま）。 */
 (function () {
   const MZ = window.MZ, B = BABYLON, G = MZ.gfx, T = MZ.T;
@@ -30,6 +31,46 @@
   };
   const dispose = n => { if (!n) return; n.getChildMeshes(false).forEach(m => m.dispose(false, false)); n.dispose(false, false); };
 
+  /* ---------- GLB（β0.6.3 区切り 4）：ホーム b_subway_platform・電車 b_train_car（近く用。写真 tile・stain） ----------
+     読み込んだ GLB の座標（左手系に直した後。x は GLB の README と逆向き）：ホームの床 y=0・レールの頭 y=−1.1。線路は x=+2.98（track_L）と −2.98（track_R）、島式ホームは x ±1.5、階段は真ん中（z −2.7〜+2.76）。
+     ゲームのホームの局所座標（u＝のびる向き・v＝階段がわが −）へは、GLB を y まわりに 90° 回し（u＝z・v＝−x）、島の真ん中を v＝−2.15（歩ける v −3.6〜−0.7 の真ん中）に置く。電車は x=−2.98 の線路（局所 v＝+0.83）に止め、島がわ（+x）の扉 door_L1〜4 が開く。 */
+  const GL = U.glb = { plat: null, car: null, carFar: null, pend: {} }, VC = -2.15, TRX = -2.98;
+  const lineHex = c => Mt().COLORS[c].hex;
+  const prepGlb = ms => ms.forEach(m => { m.layerMask = UG; const mt = m.material; if (mt) { mt._noAir = true; if (mt.environmentIntensity !== undefined) mt.environmentIntensity = 0.3; mt.maxSimultaneousLights = 4; } });
+  U.loadGlb = () => {
+    const a = G.assets; if (!a || !a.loaderOk || !a.loaderOk() || !G.key || G.key === 'low') return;
+    [['plat', 'b_subway_platform'], ['car', 'b_train_car'], ['carFar', 'b_train_car_far']].forEach(k => {
+      if (GL[k[0]] || GL.pend[k[0]]) return;
+      GL.pend[k[0]] = true;
+      a.model(k[1]).then(ms => { if (k[0] !== 'carFar') prepGlb(ms); GL[k[0]] = ms; U.glbVer = (U.glbVer || 0) + 1; if (k[0] === 'carFar' && G.looks && G.looks.trainsChanged) G.looks.trainsChanged(); }, () => { GL.pend[k[0]] = false; });   // 読めなければコードの形のまま（carFar は車両基地の電車。地上に出る）
+    });
+  };
+  U.glbOk = () => G.key !== 'low' && !!GL.plat && !!GL.car;
+  /* 地下だけの光。太陽・半球光（・たき火の光）は UG の物を照らさない。ホーム・電車の GLB の材質だけが使う */
+  U.ensureLights = () => {
+    if (U.lt) return; const sc = G.scene;
+    const h = new B.HemisphericLight('ugHemi', new B.Vector3(0.15, 1, 0.1), sc); h.diffuse = new B.Color3(1, 0.96, 0.88); h.groundColor = new B.Color3(0.45, 0.45, 0.5); h.specular = B.Color3.Black(); h.intensity = 1.5; h.includeOnlyWithLayerMask = UG;
+    const d = new B.DirectionalLight('ugDir', new B.Vector3(-0.35, -1, 0.25), sc); d.diffuse = new B.Color3(1, 0.95, 0.86); d.specular = new B.Color3(0.3, 0.3, 0.3); d.intensity = 1.2; d.includeOnlyWithLayerMask = UG;
+    [G.sun, G.hemi, G.fire && G.fire.light].forEach(l => { if (l) l.excludeWithLayerMask = (l.excludeWithLayerMask | UG) >>> 0; });
+    U.lt = [h, d];
+  };
+  /* 線の色の物：材質 M_line を、線の色 c（Mt.COLORS の番号。−1 は線に入っていない駅の灰色）にした複製（元のメッシュごとに色ごと 1 つだけ作る。形は元と共有） */
+  U.lineSrc = (m, c) => {
+    if (!m.material || m.material.name !== 'M_line') return m;
+    const key = c >= 0 ? c : 'x'; m._lv = m._lv || {};
+    if (!m._lv[key]) {
+      const v = m.clone(m.name + '_L' + key), mt = m.material.clone('M_line_' + key);
+      mt.albedoColor = B.Color3.FromHexString(c >= 0 ? lineHex(c) : '#9AA0A6').toLinearSpace();
+      v.material = mt; v.setEnabled(false); v.layerMask = m.layerMask; m._lv[key] = v;
+    }
+    return m._lv[key];
+  };
+  const inst = (src, parent) => {
+    const i = src.createInstance(src.name + '_i'); i.parent = parent; i.layerMask = UG; i.isPickable = false; i.alwaysSelectAsActiveMesh = true; i.receiveShadows = false;
+    return i;
+  };
+  const lineCOf = b => { const li = b ? Mt().lineOfStation(b.id) : -1; return li >= 0 ? Mt().lines()[li].c : -1; };
+
   /* ---------- カメラの見えるもの・地面の暗さ ---------- */
   let clear0 = null;
   function applyMask() {
@@ -47,7 +88,6 @@
   U.setMap = on => { applyMask(); if (on) U.mapBuild(); };
 
   /* ---------- 地下の地図 ---------- */
-  const lineHex = c => Mt().COLORS[c].hex;
   U.mapBuild = () => {
     dispose(U.mapRoot); const M = Mt(), root = U.mapRoot = new B.TransformNode('mapRoot', G.scene), Y = 0.12;
     U.dots.forEach(d => d.dispose(false, false)); U.dots = [];
@@ -109,10 +149,11 @@
   /* ---------- ホーム ---------- */
   const DEPTH = () => -T.subDepth;
   U.buildPlatform = b => {
-    U.dropPlatform();
+    U.dropPlatform(); U.platGlb = false;
     const M = Mt(), g = M.geomOf(b), root = U.platRoot = new B.TransformNode('plat', G.scene);
     root.position.set(g.cx, DEPTH(), g.cz); root.rotation.y = M.platYaw(g);
     const li = M.lineOfStation(b.id), lh = li >= 0 ? lineHex(M.lines()[li].c) : '#9AA0A6', P = root, L = 110;
+    if (U.glbOk()) { U.platGlb = true; buildPlatformGlb(root, li >= 0 ? M.lines()[li].c : -1); return; }
     /* 床：ホーム（v −4〜−0.5・y 0）と線路の床（y −1）。トンネルは u ±110 まで */
     bx(P, UG, 72, 1.0, 3.5, 0, -0.5, -2.25, '#B9B6AC'); bx(P, UG, 72, 0.02, 3.5, 0, 0.01, -2.25, '#C9C6BC');
     bx(P, UG, 2 * L, 0.2, 8, 0, -1.1, 0, '#2E2D2B');
@@ -153,12 +194,29 @@
     }
     tr.root.setEnabled(false);
   };
+  /* ホーム（GLB）：GLB を回して置き、電車 4 両（20m）を x=−2.98 の線路に止める。電車は tr.root.position.z（局所の u）で前後に動かし、扉 door_L* を z へ 1.3m すべらせて開く */
+  function buildPlatformGlb(P, c) {
+    U.ensureLights();
+    const gl = new B.TransformNode('platGl', G.scene); gl.parent = P; gl.position.set(0, 0, VC); gl.rotation.y = Math.PI / 2;
+    GL.plat.forEach(m => inst(U.lineSrc(m, c), gl));
+    const tr = U.train = { root: new B.TransformNode('train', G.scene), doors: [], glb: true };
+    tr.root.parent = gl; tr.root.position.set(TRX, 0, 0);
+    for (let k = 0; k < T.trainCars; k++) {
+      const car = new B.TransformNode('car' + k, G.scene); car.parent = tr.root; car.position.z = (k - (T.trainCars - 1) / 2) * T.trainCar;
+      GL.car.forEach(m => {
+        const i = inst(U.lineSrc(m, c), car), dm = /^door_L(\d)/.exec(m.name);
+        if (dm) tr.doors.push({ m: i, dir: (+dm[1] % 2) ? -1 : 1 });   // 前の扉は前（−z）へ、次の扉はうしろへ（開いても隣の扉にかぶさらない）
+      });
+    }
+    tr.root.setEnabled(false);
+  }
   U.dropPlatform = () => { dispose(U.platRoot); U.platRoot = null; U.train = null; };
 
   function platUpdate() {
     const M = Mt(), tr = U.train; if (!tr) return;
     const ts = M.trainState(M.cur, M.clock);
     tr.root.setEnabled(ts.present); if (!ts.present) return;
+    if (tr.glb) { tr.root.position.z = ts.u; tr.doors.forEach(d => { d.m.position.z = d.dir * 1.3 * ts.open; }); return; }
     tr.root.position.x = ts.u;
     const o = ts.open * 0.78;
     tr.doors.forEach(d => { d.p1.position.x = d.du - 0.36 - o; d.p2.position.x = d.du + 0.36 + o; });
@@ -170,6 +228,14 @@
     const root = U.intRoot = new B.TransformNode('int', G.scene), P = root, W = 1.45, M = Mt();
     root.position.set(M.INT.x, DEPTH(), M.INT.z - M.INT.z); // 床の高さ（x・z は世界の原点まわり）
     const li = M.ride ? M.ride.li : 0, lh = li >= 0 && M.lines()[li] ? lineHex(M.lines()[li].c) : '#3FA7E0';
+    if (U.glbOk()) {   // GLB の車内：電車 1 両（空ノード eye＝車の真ん中の目の高さ 1.6 が、主人公の目）。扉は閉まっている
+      U.ensureLights();
+      root.position.set(M.INT.x, DEPTH(), M.INT.z);
+      const c = li >= 0 && M.lines()[li] ? M.lines()[li].c : -1;
+      GL.car.forEach(m => inst(U.lineSrc(m, c), root));
+      tunnelOutside(P, true);
+      return;
+    }
     bx(P, UG, 2 * W, 0.1, 19.6, 0, -0.05, 0, '#7B6C5A'); bx(P, UG, 2 * W, 0.1, 19.6, 0, 2.45, 0, '#EDEAE0');
     for (const sg of [-1, 1]) {
       bx(P, UG, 0.1, 0.85, 19.6, sg * W, 0.425, 0, '#C9CCC8'); bx(P, UG, 0.1, 0.5, 19.6, sg * W, 2.2, 0, '#C9CCC8'); bx(P, UG, 0.12, 0.12, 19.6, sg * W, 0.92, 0, lh);
@@ -180,18 +246,33 @@
     }
     bx(P, UG, 2 * W, 2.5, 0.1, 0, 1.2, -9.8, '#B7BBB6'); bx(P, UG, 2 * W, 2.5, 0.1, 0, 1.2, 9.8, '#B7BBB6'); bx(P, UG, 1.0, 1.9, 0.05, 0, 1.0, -9.74, '#8A9096'); bx(P, UG, 1.0, 1.9, 0.05, 0, 1.0, 9.74, '#8A9096');
     for (let z = -8; z <= 8; z += 3.2) bx(P, UG, 0.5, 0.05, 1.6, 0, 2.38, z, '#FFFFFF');
-    /* 窓の外：トンネルのかべと、流れる明かり */
-    for (const sg of [-1, 1]) bx(P, UG, 0.2, 3.6, 180, sg * 2.4, 1.4, 0, '#15181C');
-    bx(P, UG, 5, 0.2, 180, 0, -0.3, 0, '#1F1E1C');
-    U.lamps = [];
-    for (const sg of [-1, 1]) for (let i = 0; i < 20; i++) U.lamps.push({ m: bx(P, UG, 0.2, 0.25, 1.4, sg * 2.28, 2.2, 0, '#FFE9A8'), i });
+    tunnelOutside(P, false);
   };
+  /* 窓の外：トンネルのかべ（明るい灰色のタイル）・ケーブルの棚・床の道床とレール、流れる物（9m ごと：明かりの帯と、かべの照らされた所、うしろの柱形。床の枕木）。
+     窓は床から 0.88〜1.82m なので、明かりは目の高さ（1.55m）に置く（前は 2.2m で窓から見えず真っ黒だった）。tall: GLB の電車（床が y=0・窓の外が近い） */
+  function tunnelOutside(P, tall) {
+    const X = 2.5;
+    for (const sg of [-1, 1]) {
+      bx(P, UG, 0.2, 4.4, 180, sg * (X + 0.1), 1.6, 0, '#8E959E');
+      bx(P, UG, 0.12, 0.18, 180, sg * (X - 0.02), 0.95, 0, '#2A2E34'); bx(P, UG, 0.12, 0.18, 180, sg * (X - 0.02), 2.05, 0, '#2A2E34');
+      bx(P, UG, 0.08, 0.1, 180, sg * (X - 0.03), 1.25, 0, '#C26A3A');   // 銅色のケーブル
+    }
+    bx(P, UG, 5.4, 0.2, 180, 0, -0.3, 0, '#3A3835'); bx(P, UG, 5.4, 0.2, 180, 0, 3.7, 0, '#2A2D33');
+    for (const sg of [-1, 1]) bx(P, UG, 0.1, 0.1, 180, sg * 0.72, -0.12, 0, '#8A8F96');   // レール
+    U.lamps = [];
+    for (const sg of [-1, 1]) for (let i = 0; i < 20; i++) {
+      U.lamps.push({ m: bx(P, UG, 0.12, 0.3, 1.6, sg * (X - 0.05), 1.55, 0, '#FFFFFF'), i, off: 0 });          // 明かりの帯
+      U.lamps.push({ m: bx(P, UG, 0.04, 1.5, 4.6, sg * (X - 0.02), 1.35, 0, '#D2D0C6'), i, off: 0 });           // 明かりに照らされたかべ
+      U.lamps.push({ m: bx(P, UG, 0.3, 4.0, 0.5, sg * (X - 0.1), 1.6, 0, '#4C525B'), i, off: 4.5 });             // かべのうしろの柱形
+    }
+    for (let i = 0; i < 20; i++) U.lamps.push({ m: bx(P, UG, 4.0, 0.06, 0.28, 0, -0.17, 0, '#4A3F34'), i, off: 4.5, flat: true });   // 枕木
+  }
   U.dropInterior = () => { dispose(U.intRoot); U.intRoot = null; U.lamps = []; };
   function intUpdate() {
     const M = Mt(), t = M.ride ? M.ride.t : 0, v = T.trainSpeed, per = 9, n = 20, span = per * n;
     const k = Math.min(1, t / 2.5, M.ride ? (M.ride.dur - t) / 2.5 + 0.15 : 1), sp = Math.max(0.15, k) * v;   // 出発・到着でゆっくり
     U.lampPh = (U.lampPh || 0) + sp * (U.dtLast || 0.016);
-    U.lamps.forEach(l => { let z = ((l.i * per - U.lampPh) % span + span) % span - span / 2; l.m.position.z = z; });
+    U.lamps.forEach(l => { let z = ((l.i * per + (l.off || 0) - U.lampPh) % span + span) % span - span / 2; l.m.position.z = z; });
   }
 
   U.update = dt => {

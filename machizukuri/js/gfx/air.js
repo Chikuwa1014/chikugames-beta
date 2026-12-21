@@ -29,7 +29,7 @@
     airRegistered = true;
     class AirPlugin extends B.MaterialPluginBase {
       constructor(material) { super(material, 'Air', 300, { AIR: false }); this._enable(true); }
-      prepareDefines(defines) { defines.AIR = true; }
+      prepareDefines(defines) { defines.AIR = !(this._material && this._material._noAir); }   // 地下（ホーム・電車。_noAir）は霧をかけない
       getClassName() { return 'AirPlugin'; }
       getCustomCode(type) {
         if (type !== 'fragment') return null;

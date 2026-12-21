@@ -3953,6 +3953,14 @@ const DRIVE_HELPER = () => {
     await settle(pg, 3);
     const U4 = await ev(pg, () => { const tr = MZ.gfx.under.train; return { on: tr && tr.root.isEnabled() }; });
     ok('電車の絵：着いているとき出る（ホームの中心）・いないとき出ない', U3.on === true && Math.abs(U3.x) < 0.01 && U4.on === false, JSON.stringify([U3, U4]));
+    /* 扉が開いて電車が着いている間は、縁から離れていても（壁がわ v=-3.4）ボタンは「電車に乗る」（前は縁の近くでないと「電車を待つ」のままだった。β0.6.3 区切り 4）。電車がいない間は「電車を待つ」 */
+    await ev(pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 9, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+    await settle(pg, 3);
+    const BF = await ev(pg, () => ({ btn: document.querySelector('#bMetro').textContent, can: MZ.metro.canBoard(), ready: MZ.metro.trainReady() }));
+    await ev(pg, () => { const Mt = MZ.metro, id = __a[0]; Mt.clock = 20 - (id * 7) % 30; });
+    await settle(pg, 3);
+    const BW = await ev(pg, () => ({ btn: document.querySelector('#bMetro').textContent, can: MZ.metro.canBoard() }));
+    ok('ホームで電車が着いて扉が開いている間は、縁から離れていてもボタンが「電車に乗る」。いない間は「電車を待つ」', BF.btn === '電車に乗る' && BF.can && BF.ready && BW.btn === '電車を待つ' && !BW.can, JSON.stringify([BF, BW]));
     /* 乗る：扉のそばでボタン→行き先→車内→着く */
     await ev(pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 0, -1.2), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
     await settle(pg, 3);
@@ -5047,6 +5055,116 @@ const DRIVE_HELPER = () => {
     });
     ok('高速道路の GLB：まっすぐの柱は上が 4.4m（そのまま）・坂の柱は 2.4m（げたの下。2.4÷4.4 倍に縮めて置く）・どちらも GLB', pi.rampPlaced && pi.straight.length === 1 && pi.straight[0].k === 'hwypier' && Math.abs(pi.straight[0].y - 4.4) < 0.06 && Math.abs(pi.straight[0].s - 1) < 0.001 && pi.ramp.length === 1 && pi.ramp[0].k === 'hwypier2' && Math.abs(pi.ramp[0].y - 2.4) < 0.06 && Math.abs(pi.ramp[0].s - 2.4 / 4.4) < 0.002 && pi.straight[0].glb === 'glb' && pi.ramp[0].glb === 'glb', JSON.stringify(pi));
     ok('高速道路の GLB（中）を調べてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* β0.6.3 区切り 4：地下鉄の GLB。入口・車両基地は大都市の組（段階が都市になってから）、ホーム・電車は地下の組（最初の駅か車両基地を建てるまで読まない）。
+     外形・穴との合い方（地面の下にある頂点はすべて穴の四角の中）・三角形（近く用 > 遠く用 > 最遠 と上限）・地下の組の大きさ（3MiB 以下）・ホームと電車（扉がすべる・線の色・地下だけの光・霧なし・描く三角形）・車両基地の電車 */
+  {
+    const reqs = [], SRE = /b_subway_(ent|depot|platform)(_far|_xfar)?\.glb|b_train_car(_far)?\.glb|m_(subway_ent|subway_depot|train_car)_bake\.jpg|m_(tile|sign|stain)_/;
+    const raw7 = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v7-b062-metro15k.json'), 'utf8');
+    const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '').split('?')[0]); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
+    await a.c.addInitScript(sv => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', sv); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062', 'b063'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw7);
+    await a.pg.goto(URL);
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    await a.pg.click('#tbtn .go');
+    await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    await ev(a.pg, HELPERS); await ev(a.pg, SUB_HELPER);
+    await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['substation', 'metrodepot'].every(k => g[k] && g[k].near && g[k].far && g[k].xfar); }, null, { timeout: 400000 });
+    await loaded(a.pg); await settle(a.pg, 2);
+    const pre = reqs.filter(u => SRE.test(u)).map(u => u.replace(/^.*\//, ''));
+    ok('地下鉄の GLB：入口・車両基地（近く用・遠く用・最遠）は都市の街で届き、駅も車両基地も建てないうちは、ホーム・電車・電車の写真は 1 本も取りに行かない', ['b_subway_ent.glb', 'b_subway_ent_far.glb', 'b_subway_ent_xfar.glb', 'b_subway_depot.glb', 'b_subway_depot_far.glb', 'b_subway_depot_xfar.glb', 'm_subway_ent_bake.jpg', 'm_subway_depot_bake.jpg', 'm_tile_col_512.jpg', 'm_sign_col_1024.jpg'].every(n => pre.indexOf(n) >= 0) && !pre.some(n => /platform|train_car|stain/.test(n)), JSON.stringify(pre));
+    const r = await ev(a.pg, () => {
+      const L = MZ.gfx.looks, o = {};
+      const bb = ms => { let b0 = [1e9, 1e9, 1e9], b1 = [-1e9, -1e9, -1e9]; ms.forEach(m => { m.refreshBoundingInfo(); const b = m.getBoundingInfo().boundingBox; ['x', 'y', 'z'].forEach((k, i) => { b0[i] = Math.min(b0[i], b.minimum[k]); b1[i] = Math.max(b1[i], b.maximum[k]); }); }); return [b0.map(v => +v.toFixed(2)), b1.map(v => +v.toFixed(2))]; };
+      const tr = ms => Math.round(ms.reduce((t, m) => t + m.getTotalIndices() / 3, 0));
+      ['substation', 'metrodepot'].forEach(k => {
+        const g = L.state.glb[k], below = [];
+        g.near.forEach(m => { const p = m.getVerticesData('position'); for (let i = 0; i < p.length; i += 3) if (p[i + 1] < -0.03) below.push([p[i], p[i + 2]]); });
+        const xs = below.map(v => v[0]), zs = below.map(v => v[1]);
+        o[k] = { bb: bb(g.near), tris: [tr(g.near), tr(g.far), tr(g.xfar)], below: below.length ? [Math.min.apply(null, xs), Math.max.apply(null, xs), Math.min.apply(null, zs), Math.max.apply(null, zs)].map(v => +v.toFixed(2)) : null, src: MZ.gfx.look(k).src };
+      });
+      return o;
+    });
+    const e = r.substation, d = r.metrodepot;
+    ok('入口の GLB：敷地 4m 四方（x・z ±2.0）・地下 3.1m まで（足もとをそろえない）・屋根の上 3.9m まで・三角形 近く用 > 遠く用 > 最遠 で 6000・400・80 以下', e.src === 'glb' && e.bb[0][0] >= -2.02 && e.bb[1][0] <= 2.02 && e.bb[0][2] >= -2.02 && e.bb[1][2] <= 2.02 && Math.abs(e.bb[0][1] + 3.1) < 0.06 && e.bb[1][1] < 4.0 && e.tris[0] > e.tris[1] && e.tris[1] > e.tris[2] && e.tris[0] <= 6000 && e.tris[1] <= 400 && e.tris[2] <= 80, JSON.stringify(e));
+    ok('車両基地の GLB：敷地 16m 四方・地下 3m まで・三角形 近く用 > 遠く用 > 最遠 で 25000・1000・300 以下', d.src === 'glb' && d.bb[0][0] >= -8.02 && d.bb[1][0] <= 8.02 && d.bb[0][2] >= -8.02 && d.bb[1][2] <= 8.02 && Math.abs(d.bb[0][1] + 3.0) < 0.06 && d.tris[0] > d.tris[1] && d.tris[1] > d.tris[2] && d.tris[0] <= 25000 && d.tris[1] <= 1000 && d.tris[2] <= 300, JSON.stringify(d));
+    ok('穴との合い方：地面の下にある頂点は、入口は穴の 4m 四方の中、車両基地は穴（正面の中央 8m×8m＝x ±4・z −8〜0）の中だけ（地面を突き抜けない・穴からはみ出さない）', e.below && e.below[0] >= -2.02 && e.below[1] <= 2.02 && e.below[2] >= -2.02 && e.below[3] <= 2.02 && d.below && d.below[0] >= -4.02 && d.below[1] <= 4.02 && d.below[2] >= -8.02 && d.below[3] <= 0.05, JSON.stringify([e.below, d.below]));
+    /* 建てる→地下の組が届く */
+    await ev(a.pg, () => { MZ.place('substation', SUB.A[0], SUB.A[1], 0); MZ.place('substation', SUB.B[0], SUB.B[1], 0); MZ.place('metrodepot', SUB.D[0], SUB.D[1], 0); window.__a = MZ.metro.stations().map(b => b.id); window.__d = MZ.metro.depots()[0].id; MZ.metro.draw('depot', __d, __a[0]); MZ.metro.draw('station', __a[0], __a[1]); });
+    await a.pg.waitForFunction(() => { const U = MZ.gfx.under.glb; return U.plat && U.car && U.carFar; }, null, { timeout: 400000 });
+    await loaded(a.pg);
+    const post = reqs.filter(u => SRE.test(u)).map(u => u.replace(/^.*\//, ''));
+    const sizes = post.filter(n => /platform|train_car|stain|_tile_|m_tile/.test(n)).concat(['b_subway_platform.glb']).filter((n, i, ar) => ar.indexOf(n) === i);
+    ok('地下の組：駅・車両基地を建てると、ホーム・電車（近く用・遠く用）・車のよごれの写真が届く', ['b_subway_platform.glb', 'b_train_car.glb', 'b_train_car_far.glb', 'm_stain_col_512.jpg', 'm_train_car_bake.jpg'].every(n => post.indexOf(n) >= 0), JSON.stringify(post.filter(n => /platform|train|stain/.test(n))));
+    const under = fs.readdirSync(path.join(__dirname, '..', 'assets', 'models')), usz = ['b_subway_platform.glb', 'b_train_car.glb', 'b_train_car_far.glb', 'tex/m_stain_col_512.jpg', 'tex/m_stain_nrm_512.jpg', 'tex/m_stain_orm_512.jpg', 'tex/m_train_car_bake.jpg'].reduce((t, f) => t + fs.statSync(path.join(__dirname, '..', 'assets', 'models', f)).size, 0);
+    ok('地下の組の大きさは 3MiB 以下（' + (usz / 1048576).toFixed(2) + ' MiB）', usz <= 3 * 1048576, String(usz));
+    /* ホームに入る：GLB のホーム・電車 4 両・扉がすべる・線の色・光・霧なし */
+    await ev(a.pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; Mt.enter(id); });
+    await a.pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade, null, { timeout: 60000 });
+    await settle(a.pg, 4);
+    const P1 = await ev(a.pg, () => {
+      const U = MZ.gfx.under, G = MZ.gfx, o = {}, tr = U.train, Mt = MZ.metro;
+      o.glb = !!(U.platGlb && tr && tr.glb); o.doors = tr ? tr.doors.length : 0; o.cars = tr ? tr.root.getChildren().length : 0;
+      o.open = tr ? tr.doors.map(d => +d.m.position.z.toFixed(2)) : [];
+      o.lights = !!U.lt && (G.sun.excludeWithLayerMask & U.UG) !== 0 && (G.hemi.excludeWithLayerMask & U.UG) !== 0 && U.lt.every(l => l.includeOnlyWithLayerMask === U.UG);
+      const ms = G.scene.meshes.filter(m => m.isEnabled() && (m.layerMask & G.cam.layerMask) !== 0 && m.material && m.material.getClassName() === 'PBRMaterial');
+      o.noAir = ms.length > 0 && ms.every(m => (m.sourceMesh || m).material._noAir === true);
+      o.tris = G.trisView(); o.lim = G.Q.mid.tris || null;
+      // 扉：開いているとき（open=1）と閉まっているとき
+      Mt.clock = 3 - (__a[0] * 7) % 30; return o;
+    });
+    await ev(a.pg, () => { const id = __a[0]; MZ.metro.clock = 20 - (id * 7) % 30; });
+    await settle(a.pg, 3);
+    const P2 = await ev(a.pg, () => { const tr = MZ.gfx.under.train; return { on: tr.root.isEnabled(), closed: tr.doors.every(d => Math.abs(d.m.position.z) < 0.01) }; });
+    await ev(a.pg, () => { const id = __a[0]; MZ.metro.clock = 3 - (id * 7) % 30; });
+    await settle(a.pg, 3);
+    const P3 = await ev(a.pg, () => { const tr = MZ.gfx.under.train; return { on: tr.root.isEnabled(), z: tr.doors.map(d => +d.m.position.z.toFixed(2)), u: +tr.root.position.z.toFixed(2) }; });
+    ok('GLB のホーム：電車 4 両・扉 4 つ（door_L1〜4）・地下だけの光（太陽・半球光は UG を照らさない）・霧なし。描く三角形は上限（中 90 万）の 50% 以下', P1.glb && P1.cars === 4 && P1.doors === 4 && P1.lights && P1.noAir && P1.tris > 0 && P1.tris <= 450000, JSON.stringify(P1));
+    ok('扉は 1.3m すべって開く（前の扉は前へ・次の扉はうしろへ）。いないときは電車が消え、着いたとき（open=1）は ±1.3、電車は真ん中（局所 u=0）', P3.on && P3.z.join() === '-1.3,1.3,-1.3,1.3' && Math.abs(P3.u) < 0.01 && !P2.on, JSON.stringify([P2, P3]));
+    /* ホームのうごき：階段の上は歩けず、足もと（u −3.6〜−2.2・島の真ん中）に入ると上がる */
+    const S1 = await ev(a.pg, () => {
+      const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[0]]), out = {}; Mt.graceT = 999;
+      const c = (u, v) => { const w = Mt.toWorld(g, u, v), q = Mt.clampPlat(w[0], w[1]), l = Mt.toLocal(g, q[0], q[1]); return [+l[0].toFixed(2), +l[1].toFixed(2)]; };
+      out.block = [c(0, -2.15), c(1, -1.6), c(1, -2.7)];
+      const w = Mt.toWorld(g, -3.0, -2.15), s = MZ.state.player; s.x = w[0]; s.z = w[1]; out.near1 = Mt.nearStairs();
+      const w2 = Mt.toWorld(g, -3.0, -3.2), w3 = Mt.toWorld(g, 0, -1.2); s.x = w2[0]; s.z = w2[1]; out.near2 = Mt.nearStairs(); s.x = w3[0]; s.z = w3[1]; out.near3 = Mt.nearStairs();
+      return out;
+    });
+    ok('ホームの階段：階段の上は歩けず（島の左右のわきを通る）・足もと（u −3.0・v −2.15）で「階段を上がる」・わきを通るだけ（v −3.2・−1.2）では上がらない', S1.block.every(q => Math.abs(q[1] + 2.15) >= 0.85 - 0.01) && S1.near1 === true && S1.near2 === false && S1.near3 === false, JSON.stringify(S1));
+    /* 線の色：赤線（c=0）のホームの帯は赤（材質 M_line の複製）。線の外の駅は灰色・色ごとに複製は 1 つだけ */
+    const LC = await ev(a.pg, () => {
+      const U = MZ.gfx.under, o = {}, red = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), 0), red2 = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), 0), none = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), -1);
+      o.same = red === red2; o.red = red.material.albedoColor.asArray().map(v => +v.toFixed(2)); o.none = none.material.albedoColor.asArray().map(v => +v.toFixed(2));
+      o.lines = MZ.state.lines.map(l => l.c);
+      return o;
+    });
+    ok('線の色：赤線の帯は赤（材質 M_line を線の色にした複製。色ごとに 1 つ）・線に入っていない駅は灰色', LC.same && LC.red[0] > 0.6 && LC.red[2] < 0.3 && LC.none[0] > 0.2 && Math.abs(LC.none[0] - LC.none[2]) < 0.1 && LC.lines.join() === '0', JSON.stringify(LC));
+    /* 車内：電車 1 両・窓の外（トンネルの壁・明かり）が真っ黒でない（明かりは窓の高さ 0.88〜1.82m にある） */
+    await ev(a.pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]), s = MZ.state.player; Mt.graceT = 999; Mt.clock = 3 - (id * 7) % 30; const w = Mt.toWorld(g, 8, -2.0); s.x = w[0]; s.z = w[1]; Mt.board(__a[1]); });
+    await a.pg.waitForFunction(() => MZ.metro.mode === 'train' && !MZ.metro.fade, null, { timeout: 60000 });
+    await ev(a.pg, () => { MZ.metro.ride.t = 2; const s = MZ.state.player; s.yaw = Math.PI / 2; s.pitch = 0; });
+    await settle(a.pg, 3);
+    const I1 = await ev(a.pg, () => {
+      const U = MZ.gfx.under, o = {};
+      o.glb = U.intRoot && U.intRoot.getChildMeshes().some(m => /^body_/.test(m.name));
+      const lamp = U.lamps.filter(l => l.m.material && l.m.material.emissiveColor && l.m.position.y > 0.88 && l.m.position.y < 1.82);
+      o.lampsInWindow = lamp.length; o.wall = U.intRoot.getChildMeshes().some(m => Math.abs(Math.abs(m.position.x) - 2.6) < 0.05);
+      o.tris = MZ.gfx.trisView(); o.doorsClosed = true;
+      return o;
+    });
+    const shot = await a.pg.screenshot();
+    const png = await a.pg.evaluate(async () => { const c = document.querySelector('canvas'); return c ? c.width + 'x' + c.height : ''; });
+    ok('車内（GLB）：電車 1 両の車内・窓の高さの明かりが流れる（窓の外が真っ黒でない）・描く三角形が少ない', I1.glb && I1.lampsInWindow >= 20 && I1.wall && I1.tris > 0 && I1.tris <= 450000, JSON.stringify(I1) + png);
+    await ev(a.pg, () => { MZ.metro.forceSurface(); });
+    /* 車両基地の電車：外の 2 本の線路に止めて並べる（真ん中はトンネルの口へ下りるので空ける）。入口の近く用の帯の色は線の色 */
+    await ev(a.pg, () => { const g = MZ.metro.geomOf(MZ.town.byId[__d]), s = MZ.state.player; s.x = g.cx; s.z = g.cz - 14; });
+    await settle(a.pg, 3);
+    const DT = await ev(a.pg, () => {
+      const c = MZ.gfx.looks.state.objs; let obj = null; c.forEach(q => { if (q.key === 'metrodepot') obj = q; });
+      return { n: obj ? obj.cars.length : -1, ys: obj ? obj.cars.map(t => +t.position.y.toFixed(2)) : [], xs: obj ? obj.cars.map(t => +(t.position.x - obj.x).toFixed(2)).sort((p, q) => p - q) : [], k: obj ? obj.cars[0].scaling.z : 0 };
+    });
+    ok('車両基地の電車：外の 2 本の線路（x ±4.5）に 1 両ずつ（床はレールの頭 +1.1m）止めて並べる。口（真ん中）は空ける', DT.n === 2 && DT.ys.every(y => Math.abs(y - 1.4) < 0.01) && Math.abs(DT.xs[0] + 4.5) < 0.05 && Math.abs(DT.xs[1] - 4.5) < 0.05, JSON.stringify(DT));
+    ok('地下鉄の GLB（中）を調べてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
   /* 低：最遠だけ（柱は遠く用）。近く用・遠く用・舗装の写真は読まない。焼き込み写真 3 枚は読む */

@@ -139,6 +139,7 @@
     drop.forEach(t => { refundTrack(t).forEach(x => back.push(x)); });
     dropUnder(u => drop.has(u));
     Mt.sel = null; Mt.ver++;
+    if (MZ.gfx.looks && MZ.gfx.looks.relineAll) MZ.gfx.looks.relineAll();
     return back;
   };
 
@@ -211,6 +212,7 @@
     s.chunks[key.key].layers.under.push({ id: s.nextId++, t: 'track', c: l.c, f: from, to, x: key.lx, z: key.lz, pts: p.pts.map(q => [q[0], q[1]]) });
     l.s.push(to);
     Mt.sel = null; Mt.ver++; Tn().recalc(); MZ.saveNow(); MZ.ui.dirty = true;
+    if (MZ.gfx.looks && MZ.gfx.looks.relineAll) MZ.gfx.looks.relineAll();   // 入口・車両基地の近く用の帯の色
     MZ.ui.notice(Mt.lineName(li) + 'を引いた（' + Math.round(p.len) + 'm・' + Mt.stName(to) + '）');
     p.li = li;
     return p;
@@ -292,13 +294,17 @@
   Mt.toLocal = (g, x, z) => g.ax === 'x' ? [x - g.cx, z - g.cz] : [z - g.cz, g.cx - x];
   Mt.toWorld = (g, u, v) => g.ax === 'x' ? [g.cx + u, g.cz + v] : [g.cx - v, g.cz + u];
   Mt.platYaw = g => g.ax === 'x' ? 0 : -Math.PI / 2;   // 局所のむき（v の正のほう＝線路のほう）を向く yaw
-  Mt.STAIR = [0, -3.5];   // 階段の足もと（u, v）
-  Mt.PLAT_V = [-3.6, -0.7];   // 歩ける v の範囲
+  Mt.STAIR = [0, -3.5];   // 階段の足もと（u, v）（コードの形のホーム。壁がわの真ん中）
+  Mt.STAIR_G = { u: [-3.6, -2.2], v0: -2.15, hw: 0.85, ub: [-2.2, 2.95] };   // GLB のホーム：階段は島の真ん中（u −2.7〜+2.76・幅 1.6）。足もとの 1.4m 四方（u の範囲 u・v は v0 ± hw）に入ると上がる。階段の上は歩けない（ub の範囲）
+  Mt.PLAT_V = [-3.6, -0.7];   // 歩ける v の範囲（島式ホーム 3.0m の幅）
+  const glbPlat = () => !!(MZ.gfx.under && MZ.gfx.under.platGlb);
   const curStation = () => Tn().byId[Mt.cur];
   const curGeom = () => { const b = curStation(); return b ? geomOf(b) : null; };
   Mt.clampPlat = (x, z) => {
     const g = curGeom(); if (!g) return [x, z];
-    const q = Mt.toLocal(g, x, z), u = Math.max(-35.4, Math.min(35.4, q[0])), v = Math.max(Mt.PLAT_V[0], Math.min(Mt.PLAT_V[1], q[1]));
+    const q = Mt.toLocal(g, x, z), u = Math.max(-35.4, Math.min(35.4, q[0]));
+    let v = Math.max(Mt.PLAT_V[0], Math.min(Mt.PLAT_V[1], q[1]));
+    if (glbPlat()) { const S = Mt.STAIR_G; if (u > S.ub[0] && u < S.ub[1] && Math.abs(v - S.v0) < S.hw) v = v > S.v0 ? S.v0 + S.hw : S.v0 - S.hw; }   // 階段（島の真ん中）の上は歩けない：左右のわきを通る
     return Mt.toWorld(g, u, v);
   };
   /* 入口の前の地上の場所（保存・降りるとき）：{ x, z, yaw } */
@@ -376,18 +382,20 @@
   };
   /* 駅や線をこわすときなど：暗転なしで地上へ */
   Mt.forceSurface = () => { Mt.fade = null; const el = fadeEl(); if (el) el.style.opacity = '0'; Mt.toSurface(); };
-  /* ホームで、電車に乗れる場所か（電車が止まって扉が開いていて、線路がわの縁の近く） */
+  /* ホームで、電車に乗れるか（電車が止まって扉が開いている間。島式ホームは 3m の幅で、電車は 80m あるので、どこにいても扉は近い）。
+     前は、線路がわの縁の近くだけ乗れて、扉が開いていても縁から離れているとボタンが「電車を待つ」のままだった（β0.6.3 区切り 4 で直した） */
+  Mt.trainReady = () => { if (Mt.mode !== 'platform') return false; const ts = Mt.trainState(Mt.cur, Mt.clock); return ts.present && ts.open >= 0.5 && ts.state === 'stop'; };
   Mt.canBoard = () => {
-    if (Mt.mode !== 'platform') return false;
+    if (!Mt.trainReady()) return false;
     const g = curGeom(); if (!g) return false;
-    const ts = Mt.trainState(Mt.cur, Mt.clock); if (!ts.present || ts.open < 0.5) return false;
-    const s = MZ.state.player, q = Mt.toLocal(g, s.x, s.z);
-    return q[1] > -2.0 && Math.abs(q[0] - ts.u) < T.trainCars * T.trainCar / 2 - 1;
+    const ts = Mt.trainState(Mt.cur, Mt.clock), s = MZ.state.player, q = Mt.toLocal(g, s.x, s.z);
+    return Math.abs(q[0] - ts.u) < T.trainCars * T.trainCar / 2 - 1;
   };
   Mt.nearStairs = () => {
     if (Mt.mode !== 'platform') return false;
     const g = curGeom(); if (!g) return false;
     const s = MZ.state.player, q = Mt.toLocal(g, s.x, s.z);
+    if (glbPlat()) { const S = Mt.STAIR_G; return q[0] >= S.u[0] && q[0] <= S.u[1] && Math.abs(q[1] - S.v0) <= S.hw; }
     return Math.hypot(q[0] - Mt.STAIR[0], q[1] - Mt.STAIR[1]) < 2.3;
   };
   /* 行き先の駅（同じ線の駅。いまの駅以外）：[{ id, name, dist, sec }] */

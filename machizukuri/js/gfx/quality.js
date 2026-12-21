@@ -122,6 +122,21 @@
     return Math.round(t);
   };
 
+  /* カメラの layerMask に入るメッシュだけの三角形（地下のホーム・電車の中は、地上の物を描かないので、G.tris より少ない。β0.6.3 区切り 4。測る道具。予算には使わない） */
+  G.trisView = function () {
+    let t = 0;
+    const ms = G.scene.meshes, lm0 = G.cam ? G.cam.layerMask : 0x0FFFFFFF;
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i];
+      if (!m.isEnabled() || !m.isVisible || !m.getTotalIndices || m._masterMesh || (m.layerMask & lm0) === 0) continue;
+      if (m.parent && m.parent.isEnabled && !m.parent.isEnabled()) continue;
+      const n = m.getTotalIndices() / 3;
+      if (!n) continue;
+      t += n * (m.hasThinInstances ? m.thinInstanceCount : 1);
+    }
+    return Math.round(t);
+  };
+
   /* 予算：2 秒ごとに数え、上限を超えたら 1 回に 1 段、次の順に下げる：1 草を 10% へらす（最小 0.1）→ 2 建物の近く用の距離を 2.5m 縮める（15m まで）→ 3 木の近く用の距離を 0.85 倍（60% まで）。
      上限の 85% を下回ったら、逆の順（3 → 2 → 1）に少しずつもどす */
   G.budgetAcc = 0; G.lastTris = 0;
