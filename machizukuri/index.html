@@ -106,6 +106,21 @@ body.touch.removing #bRot{display:none}
 body.panelopen .rb{display:none!important}
 @media (orientation:landscape){body.panelopen #topbox{right:min(46vw,420px)}body.panelopen #goal{max-width:calc(100vw - min(46vw,420px) - 24px)}}
 
+
+/* 地下鉄（β0.6.3）：暗転・「乗る」ボタン・行き先えらび。地下では手持ちの乗り物・たたくボタンを隠す */
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40}
+#bMetro{display:block;width:150px;height:52px;border-radius:26px;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));font-size:15px}
+#bMetro[hidden]{display:none}
+@media (orientation:landscape) and (max-height:480px){#bMetro{bottom:calc(20px + env(safe-area-inset-bottom,0px))}}
+body.under #wk,body.touch.under #wk{left:50%;transform:translateX(-50%);max-width:92vw;text-align:center;border-radius:999px;bottom:calc(150px + 62px + env(safe-area-inset-bottom,0px))}
+@media (orientation:landscape) and (max-height:480px){body.under #wk,body.touch.under #wk{bottom:calc(20px + 62px + env(safe-area-inset-bottom,0px))}}
+body.under #bHit,body.under #bBike,body.under #bHorse,body.under #bCar,body.under #landBtn{display:none!important}
+#subPick{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px;max-width:92vw;max-height:80vh;overflow-y:auto;min-width:240px}
+#subPick[hidden]{display:none}
+#subPick h3{margin:0 0 6px;font-size:15px}
+#subList{display:flex;flex-direction:column;gap:6px}
+#subList button{padding:10px 12px;font-size:14px;text-align:left}
+
 /* パネル：縦持ちは下半分、横持ちは右側 */
 #panel{position:fixed;z-index:15;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(3px);
   right:0;top:0;bottom:0;width:min(46vw,420px);border-left:1px solid var(--line);
@@ -201,6 +216,9 @@ body.panelopen .rb{display:none!important}
 <button class="rb" id="bBike" aria-label="自転車に乗る・降りる">乗る</button>
 <button class="rb" id="bHorse" aria-label="馬に乗る・降りる">馬に乗る</button>
 <button class="rb" id="bCar" aria-label="自動車に乗る・降りる">車に乗る</button>
+<button class="rb" id="bMetro" hidden>電車に乗る</button>
+<div id="subPick" hidden><h3>どの駅へ行く？</h3><div id="subList"></div></div>
+<div id="fade"></div>
 
 <section id="panel" hidden>
   <div id="tabs">
@@ -237,28 +255,30 @@ body.panelopen .rb{display:none!important}
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
 <!-- 自分のスクリプトは ?v=版 を付けて読む（スマホのブラウザが古い JS を使い続けて、直したはずの不具合が残って見えたため。β0.3.2）。版を上げたら全部そろえて変える -->
-<script src="js/data.js?v=b062"></script>
-<script src="js/hwy.js?v=b062"></script>
-<script src="js/models.js?v=b062"></script>
-<script src="js/gfx/util.js?v=b062"></script>
-<script src="js/gfx/air.js?v=b062"></script>
-<script src="js/gfx/sky.js?v=b062"></script>
-<script src="js/gfx/photo.js?v=b062"></script>
-<script src="js/gfx/ground.js?v=b062"></script>
-<script src="js/gfx/grass.js?v=b062"></script>
-<script src="js/gfx/assets.js?v=b062"></script>
-<script src="js/gfx/looks.js?v=b062"></script>
-<script src="js/gfx/nodes.js?v=b062"></script>
-<script src="js/gfx/fire.js?v=b062"></script>
-<script src="js/gfx/bus.js?v=b062"></script>
-<script src="js/gfx/post.js?v=b062"></script>
-<script src="js/gfx/quality.js?v=b062"></script>
-<script src="js/world.js?v=b062"></script>
-<script src="js/player.js?v=b062"></script>
-<script src="js/town.js?v=b062"></script>
-<script src="js/ui.js?v=b062"></script>
-<script src="js/save.js?v=b062"></script>
-<script src="js/main.js?v=b062"></script>
+<script src="js/data.js?v=b063"></script>
+<script src="js/hwy.js?v=b063"></script>
+<script src="js/models.js?v=b063"></script>
+<script src="js/gfx/util.js?v=b063"></script>
+<script src="js/gfx/air.js?v=b063"></script>
+<script src="js/gfx/sky.js?v=b063"></script>
+<script src="js/gfx/photo.js?v=b063"></script>
+<script src="js/gfx/ground.js?v=b063"></script>
+<script src="js/gfx/grass.js?v=b063"></script>
+<script src="js/gfx/assets.js?v=b063"></script>
+<script src="js/gfx/looks.js?v=b063"></script>
+<script src="js/gfx/nodes.js?v=b063"></script>
+<script src="js/gfx/fire.js?v=b063"></script>
+<script src="js/gfx/bus.js?v=b063"></script>
+<script src="js/gfx/post.js?v=b063"></script>
+<script src="js/gfx/quality.js?v=b063"></script>
+<script src="js/gfx/under.js?v=b063"></script>
+<script src="js/world.js?v=b063"></script>
+<script src="js/player.js?v=b063"></script>
+<script src="js/town.js?v=b063"></script>
+<script src="js/metro.js?v=b063"></script>
+<script src="js/ui.js?v=b063"></script>
+<script src="js/save.js?v=b063"></script>
+<script src="js/main.js?v=b063"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), MZ = window.MZ;
@@ -286,7 +306,8 @@ body.panelopen .rb{display:none!important}
     if (cont) { const t = MZ.stableNote(state, shown); if (t) { MZ.ui.banner(t); shown = true; } }   // もう町以上の版 4 の街への知らせ（β0.5.1。別のキーで 1 回だけ）
     if (cont) { const t = MZ.metroNote(state, shown); if (t) { MZ.ui.banner(t); shown = true; } }   // もう大都市の版 4 の街への知らせ（β0.6.0。別のキーで 1 回だけ）
     if (cont) { const t = MZ.hwyNote(state, shown); if (t) { MZ.ui.banner(t); shown = true; } }   // もう大都市の街への知らせ（β0.6.1。別のキーで 1 回だけ）
-    if (cont) { const t = MZ.forkNote(state, shown); if (t) MZ.ui.banner(t); }   // もう大都市の街への知らせ（β0.6.2。別のキーで 1 回だけ）
+    if (cont) { const t = MZ.forkNote(state, shown); if (t) { MZ.ui.banner(t); shown = true; } }   // β0.6.2
+    if (cont) { const t = MZ.subNote(state, shown); if (t) MZ.ui.banner(t); }   // もう大都市の街への知らせ（β0.6.3。別のキーで 1 回だけ）   // もう大都市の街への知らせ（β0.6.2。別のキーで 1 回だけ）
   };
   const G = MZ.gfx;
   const r = MZ.loadSave();

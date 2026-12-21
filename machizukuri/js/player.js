@@ -538,6 +538,7 @@
     });
   };
 
+  const UG = () => !!(MZ.metro && MZ.metro.mode !== 'surface');   // 地下（駅のホーム・電車の中）にいる（β0.6.3）
   const fwd = () => { const p = MZ.state.player; return [Math.sin(p.yaw), Math.cos(p.yaw)]; };
 
   /* ---------- 毎フレーム ---------- */
@@ -567,14 +568,15 @@
     if (P.moving) {
       const [fx, fz] = fwd(), dx = (fx * f + fz * r) * sp * dt, dz = (fz * f - fx * r) * sp * dt;
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
-      for (let i = 0; i < n; i++) { const q = MZ.world.collide(s.x + dx / n, s.z + dz / n, T.radius); s.x = q[0]; s.z = q[1]; }
+      if (UG()) { if (MZ.metro.mode === 'platform') { s.x += dx; s.z += dz; } }   // 地下（β0.6.3）：地上の物にぶつからない。ホームの幅は metro.step がおさえる。電車の中は歩かない
+      else for (let i = 0; i < n; i++) { const q = MZ.world.collide(s.x + dx / n, s.z + dz / n, T.radius); s.x = q[0]; s.z = q[1]; }
       P.walkPh += dt * (run ? 11 : 8);
     }
     }
     P.edgeT -= dt;
     /* くり返したたく */
     P.cool -= dt;
-    if (P.onHwy) P.hitHeld = false;
+    if (P.onHwy || UG()) P.hitHeld = false;
     if (P.hitHeld && MZ.build.mode === 'none' && P.cool <= 0) { MZ.hit(); P.cool = T.hitCool; }
     P.aimT -= dt;
     if (P.aimT <= 0) { P.aimT = 0.1; P.updateAim(); }
@@ -583,12 +585,13 @@
   /* ---------- カメラ・見た目（止まっていても毎フレーム） ---------- */
   P.updateCamera = function (dt) {
     const s = MZ.state.player, cam = MZ.world.camera;
+    const ug = UG();
     const cp = Math.cos(s.pitch), f = P.camDir;
     f.set(Math.sin(s.yaw) * cp, -Math.sin(s.pitch), Math.cos(s.yaw) * cp);
     const by = P.baseY, drv0 = P.riding === 'car';
     cam.rotation.set(s.pitch + (drv0 && P.onHwy ? P.tilt : 0), s.yaw, 0);
     const eye = V.eye.set(s.x, T.eye + by, s.z);
-    const third = s.view === 3, drv = P.riding === 'car';
+    const third = s.view === 3 && !ug, drv = P.riding === 'car';
     if (!third && drv) {   // 一人称の運転：運転席の目（車の空ノード eye。右ハンドル）の位置から見る
       P.pickCar(false);
       const ce = P.car.metadata.marks.eye, w = P.carWorld(P.carHead, s.x, s.z, ce.x, ce.z);
@@ -604,6 +607,9 @@
         last.copyFrom(q);
       }
       cam.position.copyFrom(last);
+    }
+    if (MZ.metro && MZ.metro.map) {   // 地下の地図（β0.6.3）：真上から見おろす（地面は平らなので、ねらう点は主人公の足もと）
+      cam.position.set(MZ.metro.mapX(), MZ.metro.MAP_H, MZ.metro.mapZ()); cam.rotation.set(Math.PI / 2 - 1e-4, s.yaw, 0); f.set(0, -1, 0);
     }
     P.camPos.copyFrom(cam.position);
     /* 主人公の姿（GLB が届いたら、画質に合うほうに替える） */
@@ -717,7 +723,7 @@
     else if (cr) P.layoutCar(P.carGrips);
     /* 一人称：手に持つ道具を振る（自転車に乗っている間は持たない） */
     const k = P.lastTool;
-    ['axe', 'pick'].forEach(n => P.showHand(n, MZ.state.tools[n] | 0, !third && !rid && MZ.build.mode === 'none' && n === k && MZ.state.tools[n] > 0));
+    ['axe', 'pick'].forEach(n => P.showHand(n, MZ.state.tools[n] | 0, !third && !rid && !ug && MZ.build.mode === 'none' && n === k && MZ.state.tools[n] > 0));
     if (P.swing > 0) P.swing = Math.max(0, P.swing - dt / 0.28);
     const h = P.hands[k].root, bob = P.moving ? Math.sin(P.walkPh) * 0.012 : 0;
     const sw = Math.sin(P.swing * Math.PI);   // 振るときは、頭が画面の中央へ来る弧
@@ -772,7 +778,7 @@
 
   /* ---------- ねらい（数式で選ぶ。scene.pick は使わない） ---------- */
   P.updateAim = function () {
-    if (P.onHwy) { MZ.aim = null; return; }   // 高速道路の上では、地面の物をねらわない（β0.6.1）
+    if (P.onHwy || UG()) { MZ.aim = null; return; }   // 高速道路の上では、地面の物をねらわない（β0.6.1）
     const s = MZ.state.player, W = MZ.world, [fx, fz] = fwd();
     let best = null, bc = -2, bd = 0;
     const gx = MZ.cellOf(s.x), gz = MZ.cellOf(s.z), R = Math.ceil((T.reach + 3.5) / T.cell), g0 = MZ.G0, g1 = MZ.G0 + MZ.GN - 1;   // 近くのマスだけ調べる（世界の範囲で切る）
@@ -790,6 +796,7 @@
   };
   /* 今ねらっている物を 1 回たたく（くり返しの間かくは呼ぶ側が見る）。何かしたら true */
   MZ.hit = function () {
+    if (P.onHwy || UG()) return false;
     if (P.onHwy) return false;   // 高速道路の上では何もたたかない（β0.6.1）
     P.updateAim();
     const nd = MZ.aim, s = MZ.state;
@@ -838,6 +845,7 @@
     document.body.classList.toggle('touch', MZ.touch);
     const locked = () => document.pointerLockElement === canvas;
     const primary = () => {
+      if (UG()) { MZ.metro.action(); return; }
       if (MZ.build.mode === 'place') MZ.placeHere();
       else if (MZ.build.mode === 'remove') MZ.removeHere();
       else P.hitHeld = true;

@@ -147,6 +147,20 @@ const HWY_HELPER = () => {
       };
 };
 
+/* β0.6.3：地下鉄の見本を作る（人口 1.5 万の見本の空いた帯に、道 70 マス・駅 A・B・車両基地 D。線は引かない）。window.SUB に置き場所を入れる */
+const SUB_HELPER = () => {
+  MZ.noSave = true; MZ.timeFix = 5;
+  const s = MZ.state, W = MZ.world; Object.keys(s.inv).forEach(k => { s.inv[k] = 999999; });
+  let at = null;
+  for (let gx = 0; gx < 156 && !at; gx++) for (let gz = 0; gz < 92 && !at; gz++) {
+    let ok = true;
+    for (let j = 0; j < 28 && ok; j++) for (let i = 0; i < 84 && ok; i++) { const ci = MZ.ci(gx + i, gz + j); if (!MZ.landAt(gx + i, gz + j) || W.owner[ci] || W.ovOwner[ci]) ok = false; }
+    if (ok) at = [gx, gz];
+  }
+  W.nodes.forEach(nd => { if (nd.gx >= at[0] - 2 && nd.gx <= at[0] + 86 && nd.gz >= at[1] - 2 && nd.gz <= at[1] + 30) W.take(nd.idx, -1); });
+  let roads = 0; for (let i = 0; i < 70; i++) if (MZ.place('pavedroad', at[0] + 4 + i, at[1] + 2, 0)) roads++;
+  window.SUB = { at, roads, A: [at[0] + 20, at[1] + 3], B: [at[0] + 66, at[1] + 3], D: [at[0] + 30, at[1] + 10] };
+};
 /* β0.6.2：主人公の車を高速道路の道すじへ乗せて走らせる補助（テスト用） */
 const DRIVE_HELPER = () => {
   const P = MZ.player, Tn = MZ.town, H = MZ.HWY, sp = MZ.state.player, HPR = {};
@@ -396,7 +410,7 @@ const DRIVE_HELPER = () => {
   /* 保存 → 読み直し → つづきから */
   before = await ev(page, () => { MZ.saveNow(); const raw = localStorage.getItem('machizukuri-save'); return raw; });
   const bj = JSON.parse(before);
-  ok('保存の形：game・v・at・data.land・data.chunks["0,0"].layers.ground/under/over', bj.game === 'machizukuri' && bj.v === 7 && Array.isArray(bj.data.land) && bj.data.land[0] === '0,0' && typeof bj.at === 'string' && Array.isArray(bj.data.chunks['0,0'].layers.ground) && Array.isArray(bj.data.chunks['0,0'].layers.under) && Array.isArray(bj.data.chunks['0,0'].layers.over) && typeof bj.data.chunks['0,0'].taken === 'object' && bj.data.player && bj.data.inv && bj.data.tools && bj.data.timers, Object.keys(bj.data).join(','));
+  ok('保存の形：game・v・at・data.land・data.chunks["0,0"].layers.ground/under/over', bj.game === 'machizukuri' && bj.v === 8 && Array.isArray(bj.data.land) && bj.data.land[0] === '0,0' && typeof bj.at === 'string' && Array.isArray(bj.data.chunks['0,0'].layers.ground) && Array.isArray(bj.data.chunks['0,0'].layers.under) && Array.isArray(bj.data.chunks['0,0'].layers.over) && typeof bj.data.chunks['0,0'].taken === 'object' && bj.data.player && bj.data.inv && bj.data.tools && bj.data.timers, Object.keys(bj.data).join(','));
   ok('消えている採れる物が保存に入っている', Object.keys(bj.data.chunks['0,0'].taken).length > 5, Object.keys(bj.data.chunks['0,0'].taken).length);
   require('fs').writeFileSync(OUT + 'save.json', before);
   await page.reload(); await page.waitForTimeout(500);
@@ -588,7 +602,7 @@ const DRIVE_HELPER = () => {
       localStorage.setItem('machizukuri-save', raw);
       return out;
     });
-    ok('保存の形が版 7：v === 7、data.land が ["0,0"]', r.v === 7 && r.vland.join() === '0,0', JSON.stringify([r.v, r.vland]));
+    ok('保存の形が版 8：v === 8、data.land が ["0,0"]', r.v === 8 && r.vland.join() === '0,0', JSON.stringify([r.v, r.vland]));
     ok('版 2 の行き来：保存 → 読み直し → MZ.state の JSON が同じ', r.roundTrip === true);
     ok('持っていない区画は捨てる：land に無い "1,0"（建物入り）は読むと無い', r.dropChunk === true);
     ok('land：範囲の外・書式がちがう物・重なりは捨てる', r.dropLand === true, JSON.stringify(r.dropLand));
@@ -639,7 +653,7 @@ const DRIVE_HELPER = () => {
       return { cap, before, popAfter, logAfter, road, hit, gone, grass: MZ.state.inv.grass - g0, v: box.v, again: l.status === 'ok' && JSON.stringify(l.state) === cur, land: box.data.land, jobs: Object.keys(MZ.state.timers.jobs).length, lumber: MZ.town.workState(MZ.town.list().find(b => b.t === 'lumber')).st };
     });
     ok('版 1 の見本（' + fx + '）：そのまま遊べる（MZ.tick で人口が上限まで動き、原木が 100 をこえた古い街ではきこり小屋が上限いっぱいで止まる・道が置ける・物がたたける）', pl.popAfter === pl.cap && pl.logAfter >= pl.before.log && pl.lumber === 'full' && pl.road === true && pl.hit && pl.gone && pl.grass > 0 && pl.jobs >= 1, JSON.stringify(pl));
-    ok('版 1 の見本（' + fx + '）：保存し直すと v が 7 になり、読み直しても同じ', pl.v === 7 && pl.again === true && pl.land.join() === '0,0', JSON.stringify([pl.v, pl.again, pl.land]));
+    ok('版 1 の見本（' + fx + '）：保存し直すと v が 7 になり、読み直しても同じ', pl.v === 8 && pl.again === true && pl.land.join() === '0,0', JSON.stringify([pl.v, pl.again, pl.land]));
     ok('版 1 の見本（' + fx + '）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
@@ -686,12 +700,12 @@ const DRIVE_HELPER = () => {
       return { s, hash: (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length, meshes: Object.keys(MZ.town.meshes).length, v: box.v, conc: box.data.inv.concrete, V: MZ.SAVE_V };
     });
     const sd = st.s, n0 = fd.chunks['0,0'].layers.ground.length + fd.chunks['1,0'].layers.ground.length;
-    ok('版 2 の町の見本：「つづきから」で遊べ、版 2 の保存が版 7 として読める（SAVE_V 7）', fj.v === 2 && !('concrete' in fd.inv) && st.V === 7 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
+    ok('版 2 の町の見本：「つづきから」で遊べ、版 2 の保存が版 8 として読める（SAVE_V 8）', fj.v === 2 && !('concrete' in fd.inv) && st.V === 8 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
     ok('版 2 の町の見本：持ち物にコンクリート 0 が足され、ほかの持ち物はそのまま', sd.inv.concrete === 0 && Object.keys(fd.inv).every(k => sd.inv[k] === fd.inv[k]), JSON.stringify(sd.inv));
     ok('版 2 の町の見本：人口 210・段階 3（町）・持っている区画 0,0 と 1,0 がそのまま', sd.pop === fd.pop && fd.pop > 200 && sd.stage === 3 && sd.land.join('|') === '0,0|1,0' && sd.land.join() === fd.land.join(), JSON.stringify([sd.pop, sd.stage, sd.land]));
     ok('版 2 の町の見本：建物（2 区画の id・t・x・z・r の並び）・採った物のキー・仕事場の時間（見本のキーは残る）・番号が見本と同じ', ['0,0', '1,0'].every(k => JSON.stringify(sd.chunks[k].layers.ground) === JSON.stringify(fd.chunks[k].layers.ground)) && Object.keys(sd.chunks['0,0'].taken).join() === Object.keys(fd.chunks['0,0'].taken).join() && sd.nextId === fd.nextId && Object.keys(fd.timers.jobs).every(k => k in sd.timers.jobs) && n0 > 25, n0 + ' ' + sd.nextId + '/' + fd.nextId);
     ok('版 2 の町の見本：建物がそろって描かれる・配置のハッシュ 79e4b006:444 が変わらない', st.meshes === n0 && st.hash === '79e4b006:444', JSON.stringify([st.meshes, st.hash]));
-    ok('版 2 の町の見本：保存し直すと版 7・concrete 0 になる', st.v === 7 && st.conc === 0, JSON.stringify([st.v, st.conc]));
+    ok('版 2 の町の見本：保存し直すと版 8・concrete 0 になる', st.v === 8 && st.conc === 0, JSON.stringify([st.v, st.conc]));
     /* 版 2 → 3 の直しは、持ち物以外に触らない。版 1 は 1 → 2 → 3 と順に直る */
     const mg = await ev(a.pg, d => {
       const m = MZ.migrate, o = JSON.parse(JSON.stringify(d.data)), same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -699,7 +713,7 @@ const DRIVE_HELPER = () => {
       const out = { only: same(noInv(m3), noInv(o)), conc: m3.inv.concrete, keep: !same(m3, o) && o.inv.concrete === undefined };
       const v1 = JSON.parse(JSON.stringify(o)); delete v1.land; v1.chunks = { '0,0': v1.chunks['0,0'] };
       const m13 = m[2](m[1](v1));
-      out.chain = same(m13.land, ['0,0']) && m13.inv.concrete === 0 && same(m13.chunks['0,0'], o.chunks['0,0']) && Object.keys(m).join() === '1,2,3,4,5,6';
+      out.chain = same(m13.land, ['0,0']) && m13.inv.concrete === 0 && same(m13.chunks['0,0'], o.chunks['0,0']) && Object.keys(m).join() === '1,2,3,4,5,6,7';
       return out;
     }, fj);
     ok('migrate[2]：持ち物に concrete 0 を足すだけ（元の物は書きかえず、建物・採った物・時間・番号・区画は触らない）。migrate[1]→[2] も順に直る', mg.only && mg.conc === 0 && mg.keep && mg.chain, JSON.stringify(mg));
@@ -727,12 +741,12 @@ const DRIVE_HELPER = () => {
       return { s, hash: (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length, meshes: Object.keys(MZ.town.meshes).length, v: box.v, steel: box.data.inv.steel, glass: box.data.inv.glass, V: MZ.SAVE_V, banner: document.querySelector('#banner').textContent, info: JSON.parse(JSON.stringify({ pop: MZ.state.pop, home: MZ.town.info.homeSum })) };
     });
     const sd = st.s, nb = ['0,0', '1,0'].reduce((x, k) => x + fd.chunks[k].layers.ground.length, 0);
-    ok('版 3 の都市の見本：「つづきから」で遊べ、版 3 の保存が版 7 として読める（SAVE_V 7）', fj.v === 3 && !('steel' in fd.inv) && !('glass' in fd.inv) && st.V === 7 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
+    ok('版 3 の都市の見本：「つづきから」で遊べ、版 3 の保存が版 8 として読める（SAVE_V 8）', fj.v === 3 && !('steel' in fd.inv) && !('glass' in fd.inv) && st.V === 8 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
     ok('版 3 の都市の見本：鋼材 0・ガラス 0 が足され、ほかの持ち物はそのまま', sd.inv.steel === 0 && sd.inv.glass === 0 && Object.keys(fd.inv).every(k => sd.inv[k] === fd.inv[k]), JSON.stringify(sd.inv));
     ok('版 3 の都市の見本：人口 1000（住める上限が低い見本なので、都市の間かく 0.6 秒で数人出ていく）・段階 4（都市）・持っている区画 0,0 と 1,0 がそのまま', sd.pop <= 1000 && sd.pop >= 980 && sd.stage === 4 && sd.land.join('|') === '0,0|1,0' && sd.land.join() === fd.land.join(), JSON.stringify([sd.pop, sd.stage, sd.land]));
     ok('版 3 の都市の見本：建物（2 区画の id・t・x・z・r の並び）・採った物のキー・仕事場の時間のキー（見本のキーは残る）・番号が見本と同じ', ['0,0', '1,0'].every(k => JSON.stringify(sd.chunks[k].layers.ground) === JSON.stringify(fd.chunks[k].layers.ground)) && Object.keys(sd.chunks['0,0'].taken).join() === Object.keys(fd.chunks['0,0'].taken).join() && Object.keys(fd.timers.jobs).every(k => k in sd.timers.jobs) && sd.nextId === fd.nextId, JSON.stringify([sd.nextId, fd.nextId]));
     ok('版 3 の都市の見本：建物がそろって描かれる・配置のハッシュ 79e4b006:444 が変わらない', st.meshes === nb && st.hash === '79e4b006:444', JSON.stringify([st.meshes, nb, st.hash]));
-    ok('版 3 の都市の見本：保存し直すと版 7・steel 0・glass 0 になる', st.v === 7 && st.steel === 0 && st.glass === 0, JSON.stringify([st.v, st.steel, st.glass]));
+    ok('版 3 の都市の見本：保存し直すと版 8・steel 0・glass 0 になる', st.v === 8 && st.steel === 0 && st.glass === 0, JSON.stringify([st.v, st.steel, st.glass]));
     ok('版 3 の都市の見本：都市の知らせ（STAGES の都市の banner）が 1 回出る', /^都市になった！/.test(st.banner), st.banner);
     /* migrate[3] は持ち物以外に触らない。版 1・2 の見本は 1 → 2 → 3 → 4 と順に直って読める */
     const mg = await ev(a.pg, ([d, fx]) => {
@@ -752,7 +766,7 @@ const DRIVE_HELPER = () => {
       out.tools = [JSON.stringify(t0), t1.bike, t5.bike, 'bike' in t0b, t1.axe, t1.pick];
       return out;
     }, [fj, { v1a: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v1-b010.json'), 'utf8'), v1b: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v1-b020.json'), 'utf8'), v2a: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b030-1.json'), 'utf8'), v2b: fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v2-b032-town.json'), 'utf8'), v3: raw }]);
-    ok('migrate[3]：持ち物に steel 0・glass 0 を足すだけ（元の物は書きかえず、建物・採った物・時間・番号・区画は触らない。持っている steel は上書きしない）。migrate は 1・2・3・4・5・6', mg.only && mg.vals && mg.keep && mg.noOverwrite && mg.keys === '1,2,3,4,5,6', JSON.stringify(mg));
+    ok('migrate[3]：持ち物に steel 0・glass 0 を足すだけ（元の物は書きかえず、建物・採った物・時間・番号・区画は触らない。持っている steel は上書きしない）。migrate は 1・2・3・4・5・6・7', mg.only && mg.vals && mg.keep && mg.noOverwrite && mg.keys === '1,2,3,4,5,6,7', JSON.stringify(mg));
     ok('版 1（2 つ）・版 2（2 つ）・版 3 の見本が、4 まで順に直って読める（steel・glass・concrete が 0）', Object.keys(mg.loads).length === 5 && Object.values(mg.loads).every(Boolean), JSON.stringify(mg.loads));
     ok('道具の読み込み：bike を持っていれば 1 で残る（5 は 1 にそろえる）・無ければ欄を作らず・0 も作らない。斧・つるはしはそのまま', mg.tools[0] === '{"axe":1,"pick":1}' && mg.tools[1] === 1 && mg.tools[2] === 1 && mg.tools[3] === false && mg.tools[4] === sd.tools.axe && mg.tools[5] === sd.tools.pick, JSON.stringify(mg.tools));
     ok('版 3 の都市の見本の読み込みで出たエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
@@ -780,11 +794,11 @@ const DRIVE_HELPER = () => {
       return { s, hash: (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length, meshes: Object.keys(MZ.town.meshes).length, v: box.v, V: MZ.SAVE_V, mig: same(m5, o) && m5 !== o, keys: Object.keys(MZ.migrate).join(), tools: JSON.stringify(box.data.tools) };
     });
     const sd = st.s, nb = ['0,0', '1,0'].reduce((x, k) => x + fd.chunks[k].layers.ground.length, 0);
-    ok('版 4 の大都市の見本：「つづきから」で遊べ、版 4 の保存が版 7 として読める（SAVE_V 7）', fj.v === 4 && st.V === 7 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
+    ok('版 4 の大都市の見本：「つづきから」で遊べ、版 4 の保存が版 8 として読める（SAVE_V 8）', fj.v === 4 && st.V === 8 && title.includes('つづきから'), JSON.stringify([fj.v, st.V, title]));
     ok('版 4 の大都市の見本：段階 5（大都市）・持っている区画 0,0 と 1,0・持ち物・自転車と馬がそのまま', sd.stage === 5 && sd.land.join('|') === '0,0|1,0' && Object.keys(fd.inv).every(k => sd.inv[k] === fd.inv[k]) && sd.tools.bike === 1 && sd.tools.horse === 1, JSON.stringify([sd.stage, sd.land, sd.tools]));
     ok('版 4 の大都市の見本：建物（2 区画の id・t・x・z・r の並び）・採った物のキー・番号が見本と同じ・建物がそろって描かれる', ['0,0', '1,0'].every(k => JSON.stringify(sd.chunks[k].layers.ground) === JSON.stringify(fd.chunks[k].layers.ground)) && Object.keys(sd.chunks['0,0'].taken).join() === Object.keys(fd.chunks['0,0'].taken).join() && sd.nextId === fd.nextId && st.meshes === nb, JSON.stringify([sd.nextId, fd.nextId, st.meshes, nb]));
-    ok('版 4 の大都市の見本：配置のハッシュ 79e4b006:444 が変わらない・保存し直すと版 7', st.hash === '79e4b006:444' && st.v === 7, JSON.stringify([st.hash, st.v]));
-    ok('migrate[4]：形を変えない（何も足さず、元の物は書きかえない）。migrate は 1・2・3・4・5・6', st.mig && st.keys === '1,2,3,4,5,6', JSON.stringify([st.mig, st.keys]));
+    ok('版 4 の大都市の見本：配置のハッシュ 79e4b006:444 が変わらない・保存し直すと版 8', st.hash === '79e4b006:444' && st.v === 8, JSON.stringify([st.hash, st.v]));
+    ok('migrate[4]：形を変えない（何も足さず、元の物は書きかえない）。migrate は 1・2・3・4・5・6・7', st.mig && st.keys === '1,2,3,4,5,6,7', JSON.stringify([st.mig, st.keys]));
     /* 知らせ（β0.6.0）：もう大都市の版 4 の街を「つづきから」で読むと、別のキー machizukuri-note-b060 で 1 回だけ「高層ビル・自動車などが建てられるようになった」。保存データには足さない */
     const nm60 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, key: localStorage.getItem('machizukuri-note-b060') }));
     ok('版 4 の大都市の街を「つづきから」で読む：「高層ビル・自動車などが建てられるようになった」が出て、別のキーに印が付く（保存データには足さない）', nm60.b === '高層ビル・自動車などが建てられるようになった' && /show/.test(nm60.cls) && nm60.key === '1', JSON.stringify(nm60));
@@ -827,10 +841,10 @@ const DRIVE_HELPER = () => {
       return { s, hash: (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length, meshes: Object.keys(MZ.town.meshes).length, v: box.v, V: MZ.SAVE_V, mig: same(m6, o) && m6 !== o, keys: Object.keys(MZ.migrate).join(), over: ['0,0', '1,0'].map(k => box.data.chunks[k].layers.over.length), banner: document.querySelector('#banner').textContent, k60: localStorage.getItem('machizukuri-note-b060'), k61: localStorage.getItem('machizukuri-note-b061') };
     });
     const sd = st.s, nb = ['0,0', '1,0'].reduce((x, k) => x + fd.chunks[k].layers.ground.length, 0);
-    ok('版 5 の大都市の見本（人口 1 万）：「つづきから」で遊べ、版 5 の保存が版 7 として読める（SAVE_V 7）', fj.v === 5 && st.V === 7 && title.includes('つづきから') && sd.stage === 5 && sd.pop >= 10000, JSON.stringify([fj.v, st.V, title, sd.stage, sd.pop]));
+    ok('版 5 の大都市の見本（人口 1 万）：「つづきから」で遊べ、版 5 の保存が版 8 として読める（SAVE_V 8）', fj.v === 5 && st.V === 8 && title.includes('つづきから') && sd.stage === 5 && sd.pop >= 10000, JSON.stringify([fj.v, st.V, title, sd.stage, sd.pop]));
     ok('版 5 の見本：建物（2 区画の id・t・x・z・r の並び）・番号が見本と同じ・建物がそろって描かれる・高架の層は空', ['0,0', '1,0'].every(k => JSON.stringify(sd.chunks[k].layers.ground) === JSON.stringify(fd.chunks[k].layers.ground)) && sd.nextId === fd.nextId && st.meshes === nb && sd.land.join('|') === '0,0|1,0', JSON.stringify([sd.nextId, fd.nextId, st.meshes, nb]));
-    ok('版 5 の見本：配置のハッシュ 79e4b006:444 が変わらない・保存し直すと版 7（高架の層は空のまま）', st.hash === '79e4b006:444' && st.v === 7 && st.over.join() === '0,0', JSON.stringify([st.hash, st.v, st.over]));
-    ok('migrate[5]：形を変えない（何も足さず、元の物は書きかえない）。migrate は 1・2・3・4・5・6', st.mig && st.keys === '1,2,3,4,5,6', JSON.stringify([st.mig, st.keys]));
+    ok('版 5 の見本：配置のハッシュ 79e4b006:444 が変わらない・保存し直すと版 8（高架の層は空のまま）', st.hash === '79e4b006:444' && st.v === 8 && st.over.join() === '0,0', JSON.stringify([st.hash, st.v, st.over]));
+    ok('migrate[5]：形を変えない（何も足さず、元の物は書きかえない）。migrate は 1・2・3・4・5・6・7', st.mig && st.keys === '1,2,3,4,5,6,7', JSON.stringify([st.mig, st.keys]));
     ok('知らせ（β0.6.1）：もう大都市の街を「つづきから」で読むと、別のキー machizukuri-note-b061 で 1 回だけ「高速道路が建てられるようになった」。保存データには足さない', st.banner === '高速道路が建てられるようになった' && st.k61 === '1', JSON.stringify([st.banner, st.k61, st.k60]));
     const nf = await ev(a.pg, () => {
       const out = {}, K = MZ.NOTE_B061, st = (stage, o) => Object.assign({ stage, tools: { axe: 1, pick: 1 }, chunks: { '0,0': { layers: { ground: [{ t: 'hut' }], over: [] } } } }, o || {});
@@ -854,7 +868,7 @@ const DRIVE_HELPER = () => {
         && D.hwy.w === 6 && D.hwycurve.w === 18 && D.hwyramp.w === 6 && D.hwyramp.d === 18 && ['hwy', 'hwycurve', 'hwyramp'].every(k => D[k].over === true && D[k].stage === 5 && T.metroStage === 5 && MZ.BUILD_ORDER.includes(k))
         && MZ.BUILD_ORDER.indexOf('hwy') > MZ.BUILD_ORDER.indexOf('dealer')
         && ['road', 'stoneroad', 'pavedroad', 'avenue', 'park', 'busstop', 'horsestop'].every(k => D[k].under === true) && !D.house.under && !D.hut.under
-        && T.metroGoal === 15000 && T.metroGoal0 === 10000 && T.rampMax === 3 && T.rampTransit === 2000 && T.carHwy === 28 && T.hwyCar === 22 && MZ.SAVE_V === 7;
+        && T.metroGoal1 === 15000 && T.metroGoal === 20000 && T.metroGoal0 === 10000 && T.rampMax === 3 && T.rampTransit === 2000 && T.carHwy === 28 && T.hwyCar === 22 && MZ.SAVE_V === 8;
       out.models = {};
       ['hwy', 'hwycurve', 'hwyramp', 'hwypier', 'hwypier2'].forEach(k => {
         const m = MZ.getModel(k); m.refreshBoundingInfo();
@@ -1143,7 +1157,7 @@ const DRIVE_HELPER = () => {
     ok('高速道路の上：C キー・降りる・自転車・もう一度 C・たたくは何も起きず（「高速道路の上では降りられない」）、車に乗ったまま。ボタンの文字は「出口まで」', R6.block[0] === true && R6.block[1] === true && R6.block[2] === true && R6.block[3] === false && R6.block[4] === 'car' && R6.block[5] === true && R6.block[6] === '出口まで' && R6.block[7] === true, JSON.stringify(R6.block));
     ok('端まで走る（坂 → 曲がり → まっすぐ）：つながった部品へ移り、東の端で止まって（速さ 0・面の高さ 6・水平）「ここから先は街の外」。端は x 357.4（車の先が端の 360 まで）', R6.end[0] === true && R6.end[1] === 0 && Math.abs(R6.end[2] - 6) < 0.01 && Math.abs(R6.end[3] - 357.4) < 1.0 && R6.end[4] === true && R6.end[5] < 0.02, JSON.stringify(R6.end));
     ok('壁：斜めに突っこんでも面の横 ±4.7（5.6 − 車の半幅 0.9）から出ず、速さが落ちる', R6.wall[0] <= 4.72 && R6.wall[0] >= 4.0 && R6.wall[1] < 14, JSON.stringify(R6.wall));
-    ok('保存：高架の上では、いちばん近い出入口の正面の外に置いて保存し（onHwy などは保存データに入らない）、保存のあとは車はもとの位置にいる', Math.abs(R6.save[0]) < 0.01 && Math.abs(R6.save[1]) < 0.01 && R6.save[2] === true && R6.save[3] === false && R6.save[4] === 7, JSON.stringify(R6.save));
+    ok('保存：高架の上では、いちばん近い出入口の正面の外に置いて保存し（onHwy などは保存データに入らない）、保存のあとは車はもとの位置にいる', Math.abs(R6.save[0]) < 0.01 && Math.abs(R6.save[1]) < 0.01 && R6.save[2] === true && R6.save[3] === false && R6.save[4] === 8, JSON.stringify(R6.save));
     ok('坂の正面から出ると地面の運転にもどる（onHwy なし・高さ 0・知らせ「高速道路から出た」・車に乗ったまま）。乗っている部品をこわすと地面へ降ろす（出入口の外・高さ 0）', R6.exit[0] === false && R6.exit[1] === 0 && R6.exit[2] === true && R6.exit[3] === 'car' && R6.exit[4] < 0 && R6.drop[0] === false && R6.drop[1] === 0 && Math.abs(R6.drop[2]) < 0.01 && Math.abs(R6.drop[3]) < 0.01, JSON.stringify([R6.exit, R6.drop]));
     ok('高速道路のエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
@@ -1481,7 +1495,7 @@ const DRIVE_HELPER = () => {
     await start(a);
     const t1 = await ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, v: JSON.parse(localStorage.getItem('machizukuri-save')).v, stage: MZ.state.stage }));
     ok('版 2 の町の保存を読む：町の知らせ（STAGES の町の banner）が出る', t1.stage === 3 && t1.b === '町になった！ 舗装道路・集合住宅・発電所・学校・給水塔・農場・厩舎・乗合馬車の停留所・コンクリートが作れる' && /show/.test(t1.cls), JSON.stringify(t1));
-    ok('読んだあとの保存は版 7（次から読むときは migrate を通らない）', t1.v === 7, t1.v);
+    ok('読んだあとの保存は版 8（次から読むときは migrate を通らない）', t1.v === 8, t1.v);
     await a.pg.reload();
     await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
     await start(a);
@@ -1499,13 +1513,13 @@ const DRIVE_HELPER = () => {
     const t4 = await ev(a.pg, () => document.querySelector('#banner').textContent);
     ok('版 2 の集落の保存を読んでも、知らせは出ない', t4 === '', t4);
     await a.c.close();
-    /* 版 8 の保存は読まず、上書きしない */
-    const v4 = JSON.stringify({ game: 'machizukuri', v: 8, at: 'x', data: { marker: 'v8' } });
+    /* 版 9 の保存は読まず、上書きしない */
+    const v4 = JSON.stringify({ game: 'machizukuri', v: 9, at: 'x', data: { marker: 'v9' } });
     a = await seed(v4);
     const t5 = await ev(a.pg, () => ({ msg: document.querySelector('#tmsg').textContent, go: document.querySelectorAll('#tbtn button').length, raw: localStorage.getItem('machizukuri-save') }));
-    ok('版 8 の保存は読まず（「新しい版のデータです」・遊ぶボタンなし）、上書きしない', /新しい版のデータです/.test(t5.msg) && t5.go === 0 && t5.raw === v4, JSON.stringify([t5.msg, t5.go]));
+    ok('版 9 の保存は読まず（「新しい版のデータです」・遊ぶボタンなし）、上書きしない', /新しい版のデータです/.test(t5.msg) && t5.go === 0 && t5.raw === v4, JSON.stringify([t5.msg, t5.go]));
     await a.pg.reload(); await a.pg.waitForTimeout(500);
-    ok('読み直しても版 8 の保存はそのまま', (await ev(a.pg, () => localStorage.getItem('machizukuri-save'))) === v4);
+    ok('読み直しても版 9 の保存はそのまま', (await ev(a.pg, () => localStorage.getItem('machizukuri-save'))) === v4);
     await a.c.close();
   }
   /* ---- β0.4.0 区切り 2：HUD 6 項目（4 けたの数字）。PC・スマホ縦（360×640）・スマホ横（640×360）で、人口の行が 3 行以内・目標・ボタンと重ならない。絵は HUD_DIR（既定は OUT）へ ---- */
@@ -2245,7 +2259,7 @@ const DRIVE_HELPER = () => {
       out.table = D.stable.w === 3 && D.stable.horse === true && D.stable.omni === 1 && D.stable.horseStops === 6 && JSON.stringify(D.stable.cost) === JSON.stringify({ plank: 30, brick: 12, log: 10, grass: 40 })
         && D.horsestop.w === 1 && D.horsestop.horseStop === true && D.horsestop.migrateCut === 0.05 && D.horsestop.transit === 50 && JSON.stringify(D.horsestop.cost) === JSON.stringify({ plank: 6, brick: 4, ingot: 1 })
         && T.horse === 10 && T.horseRoad === 11 && T.omniSpeed === 4 && T.omniStop === 4 && T.migrateCutMax === 0.3
-        && NEW.every(k => D[k].stage === 3 && MZ.BUILD_ORDER.includes(k) && D[k].solid === true) && MZ.SAVE_V === 7;
+        && NEW.every(k => D[k].stage === 3 && MZ.BUILD_ORDER.includes(k) && D[k].solid === true) && MZ.SAVE_V === 8;
       s.stage = 2; out.lock2 = NEW.every(k => Tn.lockReason(k) !== '' && !MZ.startBuild(k));
       s.stage = 3; out.lock3 = NEW.every(k => Tn.lockReason(k) === '');
       /* 2 コードの形 */
@@ -2503,7 +2517,7 @@ const DRIVE_HELPER = () => {
       return ev(a.pg, () => ({ b: document.querySelector('#banner').textContent, cls: document.querySelector('#banner').className, key: localStorage.getItem('machizukuri-note-b051'), v: JSON.parse(localStorage.getItem('machizukuri-save')).v, save: localStorage.getItem('machizukuri-save') }));
     };
     const n1 = await readBanner();
-    ok('版 4 の町の街（保存し直すと版 7）を「つづきから」で読む：「厩舎と乗合馬車の停留所が建てられるようになった」が出る（別のキーは読む前は無い）', keyBefore === null && n1.b === '厩舎と乗合馬車の停留所が建てられるようになった' && /show/.test(n1.cls) && n1.v === 7, JSON.stringify([keyBefore, n1.b, n1.v]));
+    ok('版 4 の町の街（保存し直すと版 8）を「つづきから」で読む：「厩舎と乗合馬車の停留所が建てられるようになった」が出る（別のキーは読む前は無い）', keyBefore === null && n1.b === '厩舎と乗合馬車の停留所が建てられるようになった' && /show/.test(n1.cls) && n1.v === 8, JSON.stringify([keyBefore, n1.b, n1.v]));
     ok('知らせを出したあと、別のキーに印が付き、保存データ（machizukuri-save）には何も足さない', n1.key === '1' && !/b051|note/.test(n1.save), JSON.stringify([n1.key]));
     const n2 = await readBanner();
     ok('知らせは 1 回だけ（もう一度「つづきから」で読んでも出ない）', n2.b === '' && !/show/.test(n2.cls), JSON.stringify(n2.b));
@@ -3002,7 +3016,7 @@ const DRIVE_HELPER = () => {
   {
     const rawB = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v5-b060-metro10k.json'), 'utf8');
     const a = await open2({});
-    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, rawB);
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062', 'b063'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, rawB);
     await a.pg.goto(URL);
     await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
     await a.pg.click('#tbtn .go');
@@ -3138,7 +3152,7 @@ const DRIVE_HELPER = () => {
       localStorage.setItem(K, '1');
       return out;
     });
-    ok('目標：人口 15000 のあと「分かれ道を作ろう」→（作ったら）「インターチェンジで高速道路を降りよう」→（降りたら）「ここまでが今の版です」', F4.ramps >= 1 && /分かれ道）を作ろう/.test(F4.goalFork) && /インターチェンジで高速道路を降りよう/.test(F4.goalIc) && F4.goalLast === 'ここまでが今の版です', JSON.stringify([F4.goalFork, F4.goalIc, F4.goalLast]));
+    ok('目標：人口 15000 のあと「分かれ道を作ろう」→（作ったら）「インターチェンジで高速道路を降りよう」→（降りたら）「車両基地を建てよう」（β0.6.3）', F4.ramps >= 1 && /分かれ道）を作ろう/.test(F4.goalFork) && /インターチェンジで高速道路を降りよう/.test(F4.goalIc) && /^車両基地を建てよう/.test(F4.goalLast), JSON.stringify([F4.goalFork, F4.goalIc, F4.goalLast]));
     ok('知らせ（β0.6.2）：大都市より前は出さず印も付けない・大都市は 1 回だけ（別のキー machizukuri-note-b062）・分かれ道がある街・別の知らせを出したときは印だけ',
       F4.nCity[0] === '' && F4.nCity[1] === null && /分かれ道とインターチェンジ/.test(F4.nMetro[0]) && F4.nMetro[1] === '1' && F4.nAgain === '' && F4.nParts[0] === '' && F4.nParts[1] === '1' && F4.nShown[0] === '' && F4.nShown[1] === '1', JSON.stringify([F4.nCity, F4.nMetro, F4.nAgain, F4.nParts, F4.nShown]));
     ok('仕事場タブ・画面にインターチェンジの行が出る', F4.row === true, JSON.stringify(F4.row));
@@ -3221,7 +3235,7 @@ const DRIVE_HELPER = () => {
     ok('分かれ道・インターチェンジのエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
-  /* ---- β0.6.2：版 6 の見本（人口 1.5 万・高速道路つき）を読む：保存し直すと版 7・配置が変わらない・高架の部品が同じ ---- */
+  /* ---- β0.6.2：版 6 の見本（人口 1.5 万・高速道路つき）を読む：保存し直すと版 8・配置が変わらない・高架の部品が同じ ---- */
   {
     const raw6 = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v6-b061-metro15k.json'), 'utf8'), fj6 = JSON.parse(raw6);
     const a = await open2({});
@@ -3245,9 +3259,127 @@ const DRIVE_HELPER = () => {
       return out;
     });
     const ov6 = ['0,0', '1,0'].map(k => (fj6.data.chunks[k] && fj6.data.chunks[k].layers.over || []).map(b => b.t + ':' + b.id).join(',')).join('|');
-    ok('版 6 の見本（人口 1.5 万）：読んで保存し直すと版 7・高架の部品が同じ・配置のハッシュ 79e4b006:444 が変わらない・出入口 3 こを数える', fj6.v === 6 && S6.v === 7 && S6.overSaved === ov6 && S6.hash === '79e4b006:444' && S6.ramps[0] === 3 && S6.ramps[1] === 6000, JSON.stringify([fj6.v, S6.v, S6.hash, S6.ramps, S6.overSaved === ov6]));
+    ok('版 6 の見本（人口 1.5 万）：読んで保存し直すと版 8・高架の部品が同じ・配置のハッシュ 79e4b006:444 が変わらない・出入口 3 こを数える', fj6.v === 6 && S6.v === 8 && S6.overSaved === ov6 && S6.hash === '79e4b006:444' && S6.ramps[0] === 3 && S6.ramps[1] === 6000, JSON.stringify([fj6.v, S6.v, S6.hash, S6.ramps, S6.overSaved === ov6]));
     ok('版 6 の見本：知らせ「分かれ道とインターチェンジが建てられるようになった」が 1 回出る（キー machizukuri-note-b062）', /分かれ道とインターチェンジ/.test(S6.banner) && S6.k62 === '1', JSON.stringify([S6.banner, S6.k62]));
     ok('版 6 の見本のエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  /* ---- β0.6.3 区切り 1：地下鉄のしくみ（版 7 の見本を読む→版 8・表・置く決まり・線を引く・数える・穴・目標・知らせ・保存して読み直す・こわす・サンプラー 15 のまま） ---- */
+  {
+    const raw7 = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v7-b062-metro15k.json'), 'utf8'), fj7 = JSON.parse(raw7);
+    const a = await open2({});
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw7);
+    await a.pg.goto(URL);
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    await a.pg.click('#tbtn .go');
+    await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    const S7 = await ev(a.pg, () => {
+      const Tn = MZ.town, out = {};
+      let h = 2166136261; const str = MZ.world.nodes.filter(n => n.ck === '0,0').map(n => [n.idx, n.k, n.x, n.z, n.s.toFixed(6), n.ry.toFixed(6), n.k === 'tree' ? n.g.vi : 0].join(',')).join(';');
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      out.hash = (h >>> 0).toString(16) + ':' + MZ.world.nodes.filter(n => n.ck === '0,0').length;
+      out.lines0 = JSON.stringify(MZ.state.lines); out.underOn0 = MZ.gfx.assets.underOn();
+      out.banner = document.querySelector('#banner') ? document.querySelector('#banner').textContent : ''; out.k63 = localStorage.getItem('machizukuri-note-b063');
+      MZ.noSave = false; MZ.saveNow(); MZ.noSave = true;
+      const box = JSON.parse(localStorage.getItem('machizukuri-save'));
+      out.v = box.v; out.lines = JSON.stringify(box.data.lines); out.keys = Object.keys(CG.save.migrate || {}).join();
+      return out;
+    });
+    ok('版 7 の見本（人口 1.5 万）：読んで保存し直すと版 8・data.lines が空・配置のハッシュ 79e4b006:444 が変わらない・地下の組はまだ読まない', fj7.v === 7 && S7.v === 8 && S7.lines === '[]' && S7.lines0 === '[]' && S7.hash === '79e4b006:444' && S7.underOn0 === false, JSON.stringify([fj7.v, S7.v, S7.lines, S7.hash, S7.underOn0]));
+    ok('版 7 の見本：知らせ「地下鉄…が建てられるようになった」が 1 回出る（キー machizukuri-note-b063）', /地下鉄/.test(S7.banner) && S7.k63 === '1', JSON.stringify([S7.banner, S7.k63]));
+    await ev(a.pg, SUB_HELPER);
+    const F = await ev(a.pg, () => {
+      const D = MZ.BUILDS, T = MZ.T, Tn = MZ.town, Mt = MZ.metro, out = {}, c = k => JSON.stringify(D[k].cost);
+      out.table = D.metrodepot.w === 8 && D.metrodepot.stage === 5 && c('metrodepot') === '{"concrete":120,"steel":60}' && D.substation.w === 2 && D.substation.stage === 5 && c('substation') === '{"concrete":40,"steel":10,"glass":4}' && c('subtrack') === '{"concrete":6,"steel":4}' && D.subtrack.track === true
+        && MZ.BUILD_ORDER.slice(-3).join() === 'metrodepot,substation,subtrack';
+      out.T = T.subTransit === 1000 && T.subLines === 3 && T.subStations === 8 && T.subDepth === 12 && T.subSeg === 6 && T.trainEvery === 30 && T.trainOpen === 10 && T.trainSpeed === 20 && T.trainMax === 30 && T.trainCars === 4 && T.trainCar === 20 && T.subFade === 0.5 && T.metroGoal === 20000 && T.metroGoal1 === 15000;
+      out.tBefore = Tn.info.transit;
+      /* 置く決まり：道に面さない駅・土地の外・ホームが重なる駅・基地が重なる */
+      const at = SUB.at, A = SUB.A, B = SUB.B, Dp = SUB.D;
+      out.noRoad = Tn.canPlace('substation', at[0] + 40, at[1] + 20, 0);
+      out.okA = Tn.canPlace('substation', A[0], A[1], 0).ok;
+      const idA = (MZ.place('substation', A[0], A[1], 0), Mt.stations()[0].id);
+      out.overlapPlat = Tn.canPlace('substation', A[0] + 8, A[1], 0);
+      out.okB = Tn.canPlace('substation', B[0], B[1], 0).ok;
+      MZ.place('substation', B[0], B[1], 0);
+      out.okD = Tn.canPlace('metrodepot', Dp[0], Dp[1], 0).ok;
+      MZ.place('metrodepot', Dp[0], Dp[1], 0);
+      const st = Mt.stations().map(b => b.id), dp = Mt.depots().map(b => b.id);
+      out.counts = [st.length, dp.length, Mt.lines().length];
+      out.unlinked = Tn.info.tSub === 0 && Tn.info.transit === out.tBefore;
+      /* 線を引く：車両基地→A→B */
+      const pl = Mt.plan('depot', dp[0], st[0]); out.plan = [pl.ok, pl.len > 0, pl.cost.concrete === pl.n * 6 && pl.cost.steel === pl.n * 4, pl.n === Math.ceil(pl.len / 6)];
+      const inv0 = MZ.state.inv.concrete; const d1 = Mt.draw('depot', dp[0], st[0]);
+      out.spent = inv0 - MZ.state.inv.concrete === d1.n * 6;
+      const d2 = Mt.draw('station', st[0], st[1]);
+      out.draw = [d1.ok, d2.ok, JSON.stringify(MZ.state.lines) === JSON.stringify([{ c: 0, d: dp[0], s: [st[0], st[1]] }])];
+      Tn.recalc(); out.after = [Tn.info.tSub, Tn.info.transit - out.tBefore];
+      out.pop = MZ.state.pop;
+      out.tracks = Mt.tracks().map(t => t.pts.length >= 2 && t.pts.length <= 3 && t.pts.every(p => Number.isInteger(p[0]) && Number.isInteger(p[1])));
+      out.plats = Mt.plats().length;
+      /* 3 本・8 駅まで */
+      out.line2 = (() => { const r = Mt.startOf('station', st[0]); return [r.ok, r.reason]; })();
+      /* 穴 */
+      const A_ = Tn.byId[st[0]], D_ = Tn.byId[dp[0]], gA = Tn.gp[A_.id], gD = Tn.gp[D_.id];
+      let hA = 0, hD = 0; for (let j = -1; j < 10; j++) for (let i = -1; i < 10; i++) { if (Mt.isHole(A_, gA[0] + i, gA[1] + j)) hA++; if (Mt.isHole(D_, gD[0] + i, gD[1] + j)) hD++; }
+      out.holes = [hA, hD];
+      /* 穴のマスの草・採れる物は無い */
+      let nodesIn = 0; MZ.world.nodes.forEach(nd => { if (!MZ.world.nodeActive(nd.idx)) return; for (const [b, g] of [[A_, gA], [D_, gD]]) { if (Mt.isHole(b, nd.gx, nd.gz)) nodesIn++; } }); out.nodesIn = nodesIn;
+      /* 目標 */
+      out.goalTxt = MZ.GOALS.filter(x => /地下鉄に乗ろう/.test(x.text())).map(x => x.done()).join() + '|' + MZ.GOALS.filter(x => /^車両基地を建てよう|^駅を 2 つ線で/.test(x.text())).map(x => x.done()).join();
+      return out;
+    });
+    ok('地下鉄の表：車両基地 8×8（コンクリート 120・鋼材 60）・駅 2×2（40・10・ガラス 4）・線路（6・4）・段階 5・BUILD_ORDER の終わり・T の値', F.table && F.T, JSON.stringify([F.table, F.T]));
+    ok('置く決まり：道に面さない駅は置けない・離れた所の駅 A・B と車両基地 D は置ける・ホームが重なる駅は置けない', /道/.test(F.noRoad.reason) && F.okA && F.okB && F.okD && !F.overlapPlat.ok && /ホーム|重なる/.test(F.overlapPlat.reason), JSON.stringify([F.noRoad, F.okA, F.overlapPlat, F.okB, F.okD]));
+    ok('線につながる前の駅は交通に数えない（tSub 0）', F.counts.join() === '2,1,0' && F.unlinked, JSON.stringify([F.counts, F.unlinked]));
+    ok('線を引く：長さを 6m で切り上げた数 × (コンクリート 6・鋼材 4) を使う・車両基地→駅 A→駅 B（色 0・駅 2 つ）・線路は 2〜3 点の整数', F.plan.every(Boolean) && F.spent && F.draw.every(Boolean) && F.tracks.length === 2 && F.tracks.every(Boolean) && F.plats === 2, JSON.stringify([F.plan, F.spent, F.draw, F.tracks, F.plats]));
+    ok('数える：線の駅 2 つ × 1,000 = 地下鉄 2,000（交通が 2,000 ふえる）', F.after[0] === 2000 && F.after[1] === 2000, JSON.stringify(F.after));
+    ok('穴：駅の入口は 4 マス・車両基地の口は 16 マス（正面中央の 4×4）・穴のマスに草・採れる物は無い', F.holes.join() === '4,16' && F.nodesIn === 0, JSON.stringify([F.holes, F.nodesIn]));
+    ok('目標：「車両基地を建てよう」「駅を 2 つ線でつなごう」が済み、「地下鉄に乗ろう」はまだ', F.goalTxt === 'false|true,true', F.goalTxt);
+    /* 線の規則・こわす・保存して読み直す */
+    const R = await ev(a.pg, () => {
+      const Tn = MZ.town, Mt = MZ.metro, out = {}, s = MZ.state; const st = Mt.stations().map(b => b.id), dp = Mt.depots().map(b => b.id);
+      /* 同じ駅・同じ線の端でない駅から引こうとすると断る。同じ駅どうしは断る */
+      out.selfNg = !Mt.plan('station', st[1], st[1]).ok; out.midNg = !Mt.startOf('station', st[0]).ok;
+      out.endOk = Mt.startOf('station', st[1]).ok;
+      /* 保存 → 読み直し */
+      MZ.noSave = false; MZ.saveNow(); MZ.noSave = true;
+      const box = JSON.parse(localStorage.getItem('machizukuri-save'));
+      out.saved = [box.v, JSON.stringify(box.data.lines) === JSON.stringify(s.lines), Object.keys(box.data.chunks).reduce((a, k) => a + box.data.chunks[k].layers.under.length, 0)];
+      out.underTypes = Object.keys(box.data.chunks).reduce((a, k) => a.concat(box.data.chunks[k].layers.under.map(u => u.t)), []).sort().join();
+      return out;
+    });
+    /* 読み直し：線を引いた街の保存を「つづきから」で読むと、線・ホーム・穴・数えが同じ */
+    await a.pg.reload();
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    await a.pg.click('#tbtn .go');
+    await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    const L2 = await ev(a.pg, () => {
+      const Mt = MZ.metro, Tn = MZ.town, out = {}; MZ.noSave = true;
+      out.lines = JSON.stringify(MZ.state.lines); out.n = [Mt.stations().length, Mt.depots().length, Mt.tracks().length, Mt.plats().length];
+      out.tSub = Tn.info.tSub; out.underOn = MZ.gfx.assets.underOn();
+      const A_ = Mt.stations()[0], gA = Tn.gp[A_.id]; let hA = 0; for (let j = -1; j < 4; j++) for (let i = -1; i < 4; i++) if (Mt.isHole(A_, gA[0] + i, gA[1] + j)) hA++;
+      out.hA = hA; return out;
+    });
+    ok('読み直し：線・駅・基地・線路・ホームが同じ・地下鉄 2,000 を数える・穴 4 マス・地下の組を読む', L2.n.join() === '2,1,2,2' && L2.tSub === 2000 && L2.hA === 4 && L2.underOn === true && JSON.parse(L2.lines).length === 1, JSON.stringify(L2));
+    const R2 = await ev(a.pg, () => {
+      const Tn = MZ.town, Mt = MZ.metro, out = {}, s = MZ.state; const st = Mt.stations().map(b => b.id), dp = Mt.depots().map(b => b.id);
+      /* 駅 B をこわす：線は B から先を切る・線路の材料を半分もどす・ホームも消える */
+      const inv0 = s.inv.concrete, trackB = Mt.tracks().filter(t => t.to === st[1]).length;
+      MZ.remove(st[1]);
+      out.rmB = [Mt.lines()[0].s.join() === String(st[0]), Mt.tracks().length === 1, Mt.plats().length === 1, trackB, s.inv.concrete > inv0];
+      MZ.remove(dp[0]);
+      out.rmD = [Mt.lines().length, Mt.tracks().length];
+      return out;
+    });
+    ok('線の規則：同じ駅どうしは引けない・線の途中の駅からは引けず・端の駅からは引ける', R.selfNg && R.midNg && R.endOk, JSON.stringify([R.selfNg, R.midNg, R.endOk]));
+    ok('保存：版 8・lines が状態と同じ・地下の層に subplat 2 つと track 2 つ', R.saved[0] === 8 && R.saved[1] && R.saved[2] === 4 && R.underTypes === 'subplat,subplat,track,track', JSON.stringify([R.saved, R.underTypes]));
+    ok('こわす：駅 B をこわすと B から先の線が消えて材料が半分もどる・ホームも消える。車両基地をこわすと線がぜんぶ消える', R2.rmB[0] && R2.rmB[1] && R2.rmB[2] && R2.rmB[3] === 1 && R2.rmB[4] && R2.rmD.join() === '0,0', JSON.stringify([R2.rmB, R2.rmD]));
+    const srcG = await ev(a.pg, async () => (await (await fetch('js/gfx/ground.js')).text()));
+    const smp = (/getSamplers\(samplers\) \{ samplers\.push\(([^)]*)\)/.exec(srcG) || [0, ''])[1].split(',').length;
+    ok('地面のシェーダーのサンプラーは増やしていない（getSamplers は 10 本のまま。全体で 15）', smp === 10, smp);
+    ok('地下鉄の仕組みのエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    /* 読み直し：線を引いた街の保存を「つづきから」で読む */
     await a.c.close();
   }
   }
@@ -3696,7 +3828,7 @@ const DRIVE_HELPER = () => {
   {
     const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v5-b060-metro10k.json'), 'utf8');
     const a = await open2({});
-    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw);
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062', 'b063'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw);
     await a.pg.goto(URL);
     await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
     await a.pg.click('#tbtn .go');
@@ -3749,6 +3881,143 @@ const DRIVE_HELPER = () => {
     await a.c.close();
   }
 
+  /* ---- β0.6.3 区切り 1〜3：地下鉄の遊び（地図・指して引く・駅の中に入る・地上は描かない・電車が着く・乗る・着いた駅・階段で入口の前・保存されない・地下の組・スマホの画面） ---- */
+  {
+    const raw7 = fs.readFileSync(path.join(__dirname, 'fixtures', 'save-v7-b062-metro15k.json'), 'utf8');
+    const seed = async c => c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062', 'b063'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw7);
+    const startSeeded = async a => {
+      await seed(a.c);
+      await a.pg.goto(URL);
+      await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+      await a.pg.click('#tbtn .go');
+      await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+      await ev(a.pg, HELPERS); await ev(a.pg, SUB_HELPER);
+    };
+    const a = await open2({});
+    await startSeeded(a);
+    const pg = a.pg;
+    await ev(pg, () => { MZ.place('substation', SUB.A[0], SUB.A[1], 0); MZ.place('substation', SUB.B[0], SUB.B[1], 0); MZ.place('metrodepot', SUB.D[0], SUB.D[1], 0); window.__a = MZ.metro.stations().map(b => b.id); window.__d = MZ.metro.depots()[0].id; });
+    ok('地下の組：駅・車両基地を建てるまで読まず、最初の 1 つを建てると読む（underOn）', await ev(pg, () => MZ.gfx.assets.underOn() === true && MZ.gfx.assets.underAsked !== undefined), '');
+    /* 地図：地下の部品（線路）をえらぶと上から見た地図になり、やめるともとの見え方 */
+    const M1 = await ev(pg, () => { const G = MZ.gfx; return { n0: G.cam.layerMask, map0: MZ.metro.map }; });
+    await ev(pg, () => { const g = MZ.metro.geomOf(MZ.town.byId[__d]), s = MZ.state.player; s.x = g.cx; s.z = g.cz; s.yaw = 0; s.pitch = 0; MZ.startBuild('subtrack'); });
+    await settle(pg, 4);
+    const M2 = await ev(pg, () => { const G = MZ.gfx; return { mask: G.cam.layerMask, map: MZ.metro.map, hover: MZ.metro.hover && MZ.metro.hover.kind, dark: G.ground.plugin && G.ground.plugin.mapDark, cd: G.cam.rotation.x, ok: MZ.build.ok, msg: MZ.build.msg }; });
+    ok('地図：線路をえらぶと地図（カメラの層が MAP・地面は暗い・真下を見る）。指した所は車両基地', M2.map === true && M2.mask === 0x20000000 && M2.dark === 1 && Math.abs(M2.cd - Math.PI / 2) < 0.01 && M2.hover === 'depot' && M2.ok === true, JSON.stringify([M1, M2]));
+    /* 指して引く：基地を指して置く→駅 A を指して置く→駅 B（端の A から）で、線を引く */
+    const pick = async (id) => { await ev(pg, id => { const g = MZ.metro.geomOf(MZ.town.byId[id]), s = MZ.state.player; s.x = g.cx; s.z = g.cz; }, id); await settle(pg, 3); return ev(pg, () => { MZ.town.updatePreview(); return MZ.placeHere(); }); };
+    const p1 = await pick(await ev(pg, () => __d)), p2 = await pick(await ev(pg, () => __a[0])), p3 = await pick(await ev(pg, () => __a[0])), p4 = await pick(await ev(pg, () => __a[1]));
+    const M3 = await ev(pg, () => ({ lines: JSON.stringify(MZ.state.lines), id: [__d, __a[0], __a[1]], sel: !!MZ.metro.sel }));
+    ok('指して引く：基地→駅 A で引く→駅 A（端）→駅 B で続けて引くと、線 1 本・駅 2 つ', M3.lines === JSON.stringify([{ c: 0, d: M3.id[0], s: [M3.id[1], M3.id[2]] }]), JSON.stringify([p1, p2, p3, p4, M3]));
+    await ev(pg, () => { const g = MZ.metro.geomOf(MZ.town.byId[__a[0]]), s = MZ.state.player; s.x = g.cx; s.z = g.cz - 14; MZ.cancelBuild(); });
+    await settle(pg, 3);
+    const M4 = await ev(pg, () => ({ mask: MZ.gfx.cam.layerMask, map: MZ.metro.map, dark: MZ.gfx.ground.plugin.mapDark }));
+    ok('地図をやめると、もとの見え方にもどる（層 0x0FFFFFFF・地面の暗さ 0）', M4.mask === 0x0FFFFFFF && !M4.map && M4.dark === 0, JSON.stringify(M4));
+    /* 駅の入口に入る→暗転→ホーム */
+    await ev(pg, () => { const g = MZ.metro.geomOf(MZ.town.byId[__a[0]]), s = MZ.state.player; s.x = g.cx; s.z = g.cz - 6; s.yaw = 0; s.pitch = 0; MZ.metro.graceT = 0; });
+    await settle(pg, 2);
+    await ev(pg, () => { const g = MZ.metro.geomOf(MZ.town.byId[__a[0]]), s = MZ.state.player; s.x = g.cx; s.z = g.cz; });
+    await pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade, null, { timeout: 60000 });
+    await settle(pg, 3);
+    const U1 = await ev(pg, () => {
+      const Mt = MZ.metro, P = MZ.player, s = MZ.state.player, g = Mt.geomOf(MZ.town.byId[__a[0]]), q = Mt.toLocal(g, s.x, s.z), cam = MZ.gfx.cam, out = {};
+      out.mode = Mt.mode; out.y = P.baseY; out.mask = cam.layerMask; out.local = q.map(v => +v.toFixed(1));
+      const am = MZ.world.scene.getActiveMeshes().data.filter((m, i) => i < MZ.world.scene.getActiveMeshes().length);
+      out.surfaceActive = am.filter(m => (m.layerMask & cam.layerMask) !== 0 && (m.layerMask & 0x10000000) === 0).length;
+      out.bodyOff = !P.model.isEnabled() && !P.horseFp.isEnabled() && !P.bikeFp.isEnabled();
+      out.hands = ['axe', 'pick'].every(k => !P.hands[k].root.isEnabled());
+      out.hit = MZ.hit() === false; P.updateAim(); out.aim = MZ.aim === null;
+      out.under = document.body.classList.contains('under') && getComputedStyle(document.querySelector('#bHit')).display === 'none';
+      out.mapOff = !Mt.map;
+      return out;
+    });
+    ok('ホームに入る：深さ -12・層は UG だけ・地上の物は 1 つも描かない・一人称（体・手は出ない）・たたけない・ねらえない・たたくボタンは隠れる', U1.mode === 'platform' && U1.y === -12 && U1.mask === 0x10000000 && U1.surfaceActive === 0 && U1.bodyOff && U1.hands && U1.hit && U1.aim && U1.under && Math.abs(U1.local[1] + 2) < 1.2, JSON.stringify(U1));
+    const U2 = await ev(pg, () => {
+      const Mt = MZ.metro, id = __a[0], E = MZ.T.trainEvery, off = (id * 7) % E, out = {};
+      Mt.clock = E - 2 - off; const a1 = Mt.trainState(id, Mt.clock);                       /* 着くところ（phase 28） */
+      Mt.clock = 3 - off; const a2 = Mt.trainState(id, Mt.clock);                           /* 止まって扉が開いている（phase 3） */
+      Mt.clock = 20 - off; const a3 = Mt.trainState(id, Mt.clock);                          /* いない（phase 20） */
+      Mt.clock = 12 - off; const a4 = Mt.trainState(id, Mt.clock);                          /* 出ていく（phase 12） */
+      out.s = [a1.state + (a1.u < 0 ? '-' : '+'), a2.state + a2.open.toFixed(1), a3.state, a4.state + (a4.u > 0 ? '+' : '-')].join();
+      out.open10 = (() => { let n = 0; for (let t = 0; t < 30; t += 0.5) if (Mt.trainState(id, t - off).open >= 0.5) n++; return n; })();
+      out.every = Mt.trainState(id, 3 - off).phase === 3 && Mt.trainState(id, 33 - off).phase === 3;
+      out.cars = MZ.T.trainCars * MZ.T.trainCar;
+      return out;
+    });
+    ok('電車：30 秒おきに着く（入る・止まって扉が開く 10 秒・出ていく・いない）・4 両 × 20m = 80m', U2.s === 'arrive-,stop1.0,away,leave+' && U2.open10 >= 17 && U2.open10 <= 21 && U2.every && U2.cars === 80, JSON.stringify(U2));
+    /* 電車を描く：着いたときはいて、いないときはいない */
+    await ev(pg, () => { const Mt = MZ.metro, id = __a[0]; Mt.clock = 3 - (id * 7) % 30; });
+    await settle(pg, 3);
+    const U3 = await ev(pg, () => { const tr = MZ.gfx.under.train; return { on: tr && tr.root.isEnabled(), x: tr && tr.root.position.x }; });
+    await ev(pg, () => { const Mt = MZ.metro, id = __a[0]; Mt.clock = 20 - (id * 7) % 30; });
+    await settle(pg, 3);
+    const U4 = await ev(pg, () => { const tr = MZ.gfx.under.train; return { on: tr && tr.root.isEnabled() }; });
+    ok('電車の絵：着いているとき出る（ホームの中心）・いないとき出ない', U3.on === true && Math.abs(U3.x) < 0.01 && U4.on === false, JSON.stringify([U3, U4]));
+    /* 乗る：扉のそばでボタン→行き先→車内→着く */
+    await ev(pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 0, -1.2), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+    await settle(pg, 3);
+    const B1 = await ev(pg, () => ({ can: MZ.metro.canBoard(), btn: document.querySelector('#bMetro').textContent, vis: !document.querySelector('#bMetro').hidden, ds: MZ.metro.destinations(__a[0]).map(d => [d.id, Math.round(d.dist), Math.ceil(d.sec)]) }));
+    ok('ホームの扉のそば：「電車に乗る」が出る・行き先は同じ線の駅 B（距離 92m・5 秒）', B1.can && B1.btn === '電車に乗る' && B1.vis && B1.ds.length === 1 && B1.ds[0][0] > 0 && B1.ds[0][2] === Math.ceil(B1.ds[0][1] / 20), JSON.stringify(B1));
+    await ev(pg, () => { MZ.metro.action(); });
+    await settle(pg, 2);
+    const B2 = await ev(pg, () => ({ pick: !document.querySelector('#subPick').hidden, list: document.querySelectorAll('#subList button').length, modal: MZ.ui.modal }));
+    ok('「乗る」で行き先のえらびが出る（駅 B とやめる）', B2.pick && B2.list === 2 && B2.modal === true, JSON.stringify(B2));
+    await ev(pg, () => { MZ.metro.board(__a[1]); });
+    await pg.waitForFunction(() => MZ.metro.mode === 'train' && !MZ.metro.fade, null, { timeout: 60000 });
+    await settle(pg, 3);
+    const B3 = await ev(pg, () => { const Mt = MZ.metro, P = MZ.player, cam = MZ.gfx.cam; return { mode: Mt.mode, dur: Mt.ride.dur, mask: cam.layerMask, lamps: MZ.gfx.under.lamps.length, int: !!MZ.gfx.under.intRoot, plat: !MZ.gfx.under.platRoot, hands: ['axe', 'pick'].every(k => !P.hands[k].root.isEnabled()) && !P.model.isEnabled(), btn: document.querySelector('#bMetro').textContent, info: document.querySelector('#wk').textContent }; });
+    ok('車内：一人称の車内（天井の灯りが流れる）・乗っている時間は 距離 ÷ 20m/s（92m ÷ 20 = 4.6 秒）・体と手は出ない・ボタンは「着くまでとばす」', B3.mode === 'train' && Math.abs(B3.dur - 4.6) < 0.01 && B3.mask === 0x10000000 && B3.lamps > 0 && B3.int && B3.plat && B3.hands && B3.btn === '着くまでとばす' && /あと/.test(B3.info), JSON.stringify(B3));
+    const l1 = await ev(pg, () => { const L = MZ.gfx.under.lamps[0]; return L ? L.m.position.z : null; });
+    await settle(pg, 3);
+    const l2 = await ev(pg, () => { const L = MZ.gfx.under.lamps[0]; return L ? L.m.position.z : null; });
+    ok('車内の灯りは動く（トンネルの灯りが窓の外を流れる）', l1 !== null && l1 !== l2, JSON.stringify([l1, l2]));
+    await ev(pg, () => { MZ.metro.skip(); });
+    await pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade && MZ.metro.cur === __a[1], null, { timeout: 60000 });
+    const B4 = await ev(pg, () => { const Mt = MZ.metro, s = MZ.state.player, g = Mt.geomOf(MZ.town.byId[__a[1]]), q = Mt.toLocal(g, s.x, s.z); return { cur: Mt.cur === __a[1], rode: Mt.rode, y: MZ.player.baseY, q: q.map(v => +v.toFixed(1)), goal: MZ.GOALS.filter(x => /地下鉄に乗ろう/.test(x.text())).map(x => x.done()).join() + '|' + MZ.GOALS.filter(x => /人口 20000 にしよう/.test(x.text())).map(x => x.text()).length }; });
+    ok('着く：駅 B のホーム（深さ -12・扉のそば）に立つ・「地下鉄に乗ろう」が済む（次は人口 20000）', B4.cur && B4.rode === true && B4.y === -12 && Math.abs(B4.q[1] + 2) < 0.6 && B4.goal === 'true|1', JSON.stringify(B4));
+    /* 保存されない：ホームにいるまま保存しても、つづきは入口の前 */
+    const B5 = await ev(pg, () => { MZ.noSave = false; MZ.saveNow(); MZ.noSave = true; const box = JSON.parse(localStorage.getItem('machizukuri-save')), g = MZ.metro.geomOf(MZ.town.byId[__a[1]]), p = box.data.player; return { d: Math.hypot(p.x - g.cx, p.z - g.cz), json: /platform|baseY|ride|train/i.test(JSON.stringify(box.data)), z: p.z - g.cz }; });
+    ok('保存されない：ホームの中で保存しても、位置は駅 B の入口の前（道がわ・' + B5.d.toFixed(1) + 'm）・地下・電車のしるしは保存データに入らない', B5.d > 1.5 && B5.d < 8 && B5.z < 0 && !B5.json, JSON.stringify(B5));
+    /* 階段を上がる：入口の前 */
+    await ev(pg, () => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[1]]); Mt.graceT = 0; const w = Mt.toWorld(g, 0, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+    await pg.waitForFunction(() => MZ.metro.mode === 'surface' && !MZ.metro.fade, null, { timeout: 60000 });
+    await settle(pg, 3);
+    const B6 = await ev(pg, () => { const Mt = MZ.metro, s = MZ.state.player, g = Mt.geomOf(MZ.town.byId[__a[1]]), cam = MZ.gfx.cam; return { y: MZ.player.baseY, mask: cam.layerMask, d: Math.hypot(s.x - g.cx, s.z - g.cz), z: s.z - g.cz, hud: document.querySelector('#bMetro').hidden, body: document.body.classList.contains('under') }; });
+    ok('階段を上がる：地上（層はもとどおり）・駅 B の入口の前（道がわ）に立つ・ボタンは隠れる', B6.y === 0 && B6.mask === 0x0FFFFFFF && B6.d > 1.5 && B6.d < 8 && B6.z < 0 && B6.hud && !B6.body, JSON.stringify(B6));
+    /* 穴のマスは地面のシェーダーが描かない：地表の色が抜ける（駅の入口の中心の真上から撮り、中心の色が地面でない） */
+    ok('地下鉄の遊びのエラー・警告が 0', a.list.length === 0, a.list.slice(0, 5).join(' | '));
+    await a.c.close();
+    /* スマホの画面：縦 360×640・横 640×360。ホーム（電車が着いている・行き先のえらび）で、ボタンが重ならず、画面の中にある */
+    for (const [nm, w, h] of [['phone-portrait', 360, 640], ['phone-landscape', 640, 360]]) {
+      const c = await br.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+      await c.addInitScript(LOW);
+      const b = { c, pg: await c.newPage(), list: [] };
+      b.pg.on('pageerror', e => b.list.push('pageerror ' + e.message)); b.pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) b.list.push(m.type() + ' ' + m.text()); });
+      await startSeeded(b);
+      await ev(b.pg, () => { MZ.place('substation', SUB.A[0], SUB.A[1], 0); MZ.place('substation', SUB.B[0], SUB.B[1], 0); MZ.place('metrodepot', SUB.D[0], SUB.D[1], 0); window.__a = MZ.metro.stations().map(x => x.id); const d = MZ.metro.depots()[0].id; MZ.metro.draw('depot', d, __a[0]); MZ.metro.draw('station', __a[0], __a[1]); MZ.state.tools.bike = 1; MZ.state.tools.horse = 1; MZ.state.tools.car = 1; MZ.ui.update(1); }).catch(() => 0);
+      await ev(b.pg, () => { MZ.metro.enter(__a[0]); });
+      await b.pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade, null, { timeout: 60000 });
+      await ev(b.pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 0, -1.2), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+      await settle(b.pg, 3);
+      const rectOv = async (label) => ev(b.pg, () => {
+        const r = s => { const e = document.querySelector(s); if (!e || e.hidden) return null; const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') return null; const q = e.getBoundingClientRect(); if (!q.width || !q.height) return null; return { l: q.left, r: q.right, t: q.top, b: q.bottom }; };
+        const hit = (p, q) => p.l < q.r && p.r > q.l && p.t < q.b && p.b > q.t;
+        const names = ['#bMetro', '#bHit', '#bBike', '#bHorse', '#bCar', '#landBtn', '#bBag', '#bView', '#bQual', '#goal', '#wk', '#pop', 'header a', '#subPick'].map(s => [s, r(s)]).filter(x => x[1]), ov = [];
+        for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(names[i][1], names[j][1]) && /#bMetro|#subPick|#wk|#bHit|#bBike|#bHorse|#bCar|#landBtn/.test(names[i][0] + names[j][0])) ov.push(names[i][0] + '×' + names[j][0]);   // 上のぶん（#goal・#bBag など）の重なりは前からのもの（別の試験で見る）
+        const bm = r('#bMetro'), sp = r('#subPick');
+        return { names: names.map(x => x[0]).join(), ov, bmIn: !!bm && bm.l >= 0 && bm.r <= innerWidth && bm.t >= 0 && bm.b <= innerHeight, spIn: !sp || (sp.l >= 0 && sp.r <= innerWidth && sp.t >= 0 && sp.b <= innerHeight) };
+      });
+      const o1 = await rectOv();
+      await ev(b.pg, () => { MZ.metro.action(); });
+      await settle(b.pg, 2);
+      const o2 = await rectOv();
+      ok('スマホ（' + nm + '）：ホームで「電車に乗る」ボタンが画面の中・ほかのボタン・文と重ならない', o1.bmIn && o1.ov.length === 0, JSON.stringify(o1));
+      ok('スマホ（' + nm + '）：行き先のえらびが画面の中に収まり、ほかと重ならない（えらびの出ている間は丸いボタンが隠れる）', o2.spIn && o2.ov.filter(x => !/#subPick/.test(x)).length === 0, JSON.stringify(o2));
+      await ev(b.pg, () => { MZ.metro.closePick(); MZ.metro.forceSurface(); });
+      ok('スマホ（' + nm + '）のエラー・警告が 0', b.list.length === 0, b.list.slice(0, 4).join(' | '));
+      await c.close();
+    }
+  }
   }
   if (want(3)) {
   cur = 3;
@@ -5487,7 +5756,7 @@ const DRIVE_HELPER = () => {
     }
     function run15000() {
       waitLimit = 600; PRODUCER.grass = ['bigfield', 'farm'];
-      const goalPop = MZ.T.metroGoal;
+      const goalPop = MZ.T.metroGoal1;
       let iter = 0;
       while (!(S.pop >= goalPop) && iter++ < 3000) {
         tooLong();
@@ -5715,7 +5984,7 @@ const DRIVE_HELPER = () => {
     const fs10 = require('fs'), t10 = Date.now();
     const raw10 = fs10.readFileSync(path.join(__dirname, 'fixtures', 'save-v6-b061-metro15k.json'), 'utf8');
     const a = await open2({});
-    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw10);
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062', 'b063'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw10);
     await a.pg.goto(URL);
     await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
     await a.pg.click('#tbtn .go');
@@ -5806,7 +6075,7 @@ const DRIVE_HELPER = () => {
     const okRun = (r, ids) => r && r.jump < 1.1 && r.y[1] < 6.05 && r.y[0] > -0.1 && ids.every(s => r.trail.split('>').some(x => x.split(':')[0] === String(s)));
     ok('通しの試験（10）：主人公の車で、線 1 の坂から上がり、分かれ道（枝から幹へ合流）・曲がりを通って土地の端で止まった（「ここから先は街の外」・飛ばない・高さ 6m）', okRun(D10.A, [729, B10.fork, B10.curve]) && D10.A.end[0] && D10.A.end[1] === B10.curve && D10.A.end[2] && D10.A.end[3] && D10.A.end[4] && D10.A.y[1] > 5.9, JSON.stringify(D10.A));
     ok('通しの試験（10）：端から分かれ道で、幹の位置で枝をえらべた（坂側の枝へ入ると坂を下りて地面へ出る）', okRun(D10.B, [B10.curve, B10.fork, 729]) && D10.B.pick === D10.want.ramp && D10.C.pick === D10.want.ic && D10.B.end[0] === false && D10.B.end[1] === 0 && D10.B.end[2] && D10.B.end[3] === 'car' && D10.sides.left !== D10.sides.right, JSON.stringify([D10.B, D10.sides]));
-    ok('通しの試験（10）：もう一方の枝（インターチェンジ）へ入り、本線の外がわの車線から坂へ下りて、地面で降りられた（降りた印 hwyIcExit・目標が「ここまでが今の版です」になった）', okRun(D10.C, [B10.curve, B10.fork, B10.ic]) && D10.C.end[0] === false && D10.C.end[1] === 0 && D10.C.end[2] === true && D10.C.end[3] && D10.C.end[4] === 'car' && D10.C.goal === 'ここまでが今の版です', JSON.stringify(D10.C));
+    ok('通しの試験（10）：もう一方の枝（インターチェンジ）へ入り、本線の外がわの車線から坂へ下りて、地面で降りられた（降りた印 hwyIcExit・目標が「車両基地を建てよう」になった）', okRun(D10.C, [B10.curve, B10.fork, B10.ic]) && D10.C.end[0] === false && D10.C.end[1] === 0 && D10.C.end[2] === true && D10.C.end[3] && D10.C.end[4] === 'car' && /^車両基地を建てよう/.test(D10.C.goal), JSON.stringify(D10.C));
     ok('通しの試験（10）：インターチェンジの入口の坂（地面）から上がって本線に合流し、分かれ道の枝から幹・端まで行けた（飛ばない）', okRun(D10.D, [B10.ic, B10.fork, B10.curve]) && D10.D.end[0] && D10.D.end[1] === B10.curve && D10.D.end[2] && D10.D.end[3], JSON.stringify(D10.D));
     ok('通しの試験（10）：高架の上では降りられず（C キーは車のまま）、地面ではもどって降りられた', D10.offOnDeck[1] === 'car' && D10.off === true && D10.exit === true, JSON.stringify([D10.offOnDeck, D10.off, D10.exit]));
     ok('通しの試験（10）：手でたたく回数 ' + B10.d.hits + '（種類ごと ' + JSON.stringify(B10.d.byK) + '）・手でつくる回数 ' + B10.d.crafts + '・ゲームの中の時間 ' + B10.d.sec + ' 秒（' + (B10.d.sec / 3600).toFixed(2) + ' 時間）・建てた物 ' + JSON.stringify(B10.d.byT) + '・材料の使った量 ' + JSON.stringify(B10.d.used) + '・実時間 ' + sec10.toFixed(0) + ' 秒', true);

@@ -26,6 +26,7 @@
     W.engine.runRenderLoop(() => {
       const now = performance.now(), real = (now - last) / 1000, dt = Math.min(0.1, real); last = now;   // real は実時間（画質の自動判定に使う）
       if (!MZ.paused) MZ.player.update(dt);
+      if (MZ.metro && !MZ.paused) MZ.metro.step(dt);   // 地下鉄（β0.6.3）：暗転・駅の中・電車
       if (MZ.timeFix == null) MZ.tick(dt);   // 世界の時間（移住・仕事・また出る）は、パネルを開いていても進める
       MZ.player.updateCamera(dt);
       MZ.town.updatePreview();
