@@ -773,16 +773,37 @@
     for (let k = 0; k <= n; k++) { HW.sample(path, cum, s0 + (s1 - s0) * k / n, o); out.push({ x: o.x, z: o.z, y: o.y }); }
     return out;
   }
+  /* 道すじの s0〜s1 の部分（元の点は残す。両端は正確な点） */
+  function sliceTo(path, cum, s0, s1) {
+    const out = [], o = {}; HW.sample(path, cum, s0, o); out.push({ x: o.x, z: o.z, y: o.y });
+    for (let i = 0; i < path.length; i++) if (cum[i] > s0 + 0.01 && cum[i] < s1 - 0.01) out.push(path[i]);
+    HW.sample(path, cum, s1, o); out.push({ x: o.x, z: o.z, y: o.y });
+    return out;
+  }
+  /* 壁の切れ目のふた（外へ向かう向き t。side は −1 左・1 右の壁） */
+  function wallCap(p, t, side, hex) {
+    const pos = [], nor = [], idx = [], po = side < 0 ? [[-6, 0], [-5.6, 0], [-5.6, 1], [-6, 1]] : [[5.6, 0], [6, 0], [6, 1], [5.6, 1]];
+    po.forEach(q => { pos.push(p.x + t[1] * q[0], p.y + q[1], p.z - t[0] * q[0]); nor.push(t[0], 0, t[1]); });
+    idx.push(0, 1, 2, 0, 2, 3);
+    return meshOf(pos, nor, idx, hex);
+  }
   /* 道すじ path の高速道路の本体（上の面・壁・げた・車線）。ends：両端のふたをするか */
-  function hwyBody(path, ends) {
+  function hwyBody(path, ends, cut) {
     const cum = HW.cum(path), L = cum[cum.length - 1], parts = [];
+    /* cut（分かれ道・インターチェンジ）：{ sides: [-1 左 / 1 右 …], s0, s1 }。その側の壁は、道すじの s0〜s1 の間だけ作る（ほかの道すじの面と重なる所の壁を省く。切れ目にはふたをする） */
+    const wl = side => (cut && cut.sides.indexOf(side) >= 0) ? sliceTo(path, cum, cut.s0, cut.s1) : path;
     const CON = '#A7A49C', DARK = '#6E6C66', ASP = '#3A3C40', WALL = '#B9B6AD', LINE = '#E4E2D6';
     parts.push(ribbon(path, [[-5.6, 0], [5.6, 0]], ASP, [0, 1]));
     parts.push(ribbon(path, [[-4, -1.4], [4, -1.4]], DARK, [0, -1]));
     parts.push(ribbon(path, [[-6, -0.1], [-4, -1.4]], '#8F8D86', [-1, -0.6]), ribbon(path, [[4, -1.4], [6, -0.1]], '#8F8D86', [1, -0.6]));
-    parts.push(ribbon(path, [[-6, 1], [-6, -0.1]], CON, [-1, 0]), ribbon(path, [[6, -0.1], [6, 1]], CON, [1, 0]));
-    parts.push(ribbon(path, [[-6, 1], [-5.6, 1]], WALL, [0, 1]), ribbon(path, [[5.6, 1], [6, 1]], WALL, [0, 1]));
-    parts.push(ribbon(path, [[-5.6, 1], [-5.6, 0]], CON, [1, 0]), ribbon(path, [[5.6, 0], [5.6, 1]], CON, [-1, 0]));
+    parts.push(ribbon(wl(-1), [[-6, 1], [-6, -0.1]], CON, [-1, 0]), ribbon(wl(1), [[6, -0.1], [6, 1]], CON, [1, 0]));
+    parts.push(ribbon(wl(-1), [[-6, 1], [-5.6, 1]], WALL, [0, 1]), ribbon(wl(1), [[5.6, 1], [6, 1]], WALL, [0, 1]));
+    parts.push(ribbon(wl(-1), [[-5.6, 1], [-5.6, 0]], CON, [1, 0]), ribbon(wl(1), [[5.6, 0], [5.6, 1]], CON, [-1, 0]));
+    if (cut) cut.sides.forEach(side => {   // 壁の切れ目のふた（切れ目が道すじの端でないとき）
+      const w = sliceTo(path, cum, cut.s0, cut.s1), o = {};
+      if (cut.s0 > 0.01) { HW.sample(path, cum, cut.s0, o); parts.push(wallCap(w[0], [-o.tx, -o.tz], side, CON)); }
+      if (cut.s1 < L - 0.01) { HW.sample(path, cum, cut.s1, o); parts.push(wallCap(w[w.length - 1], [o.tx, o.tz], side, CON)); }
+    });
     /* 車線（上の面より 2cm 上）：中央の実線・路肩の実線・±2.9 の点線（3m 描いて 3m あける） */
     const Y = 0.025;
     parts.push(ribbon(path, [[-0.12, Y], [0.12, Y]], LINE, [0, 1]), ribbon(path, [[-5.1, Y], [-4.9, Y]], LINE, [0, 1]), ribbon(path, [[4.9, Y], [5.1, Y]], LINE, [0, 1]));
@@ -801,7 +822,19 @@
   M.hwycurve = () => merge('hwycurve', hwyBody(HW.shape('hwycurve').path, true));
   M.hwyramp = () => merge('hwyramp', hwyBody(HW.shape('hwyramp').path, true));
   /* β0.6.2：分かれ道・インターチェンジ。道すじごとに本体を作って 1 つにまとめる（コードの形。GLB は別の担当）。インターチェンジの坂は、本線へ合流する終わりのふたをしない（本線の面の中に入る） */
-  const multi = (name, key) => merge(name, [].concat.apply([], HW.shape(key).paths.map(pa => hwyBody(pa.pts, pa.joins == null || pa.joins < 0))));
+  /* 道すじごとに本体を作って 1 つにまとめる。ほかの道すじの面と重なる所の壁は省く：
+     分かれ道は、枝の内がわの壁を、2 本の面が 12m はなれたあと（中心の x がちょうど ±6 になる所）から。インターチェンジは、本線の両がわの壁を坂の面と重なる前（本線の前半）だけ、坂の本線がわの壁を前半（高さ 0〜3m の所）だけ。 */
+  const multi = (name, key) => {
+    const sh = HW.shape(key), isFork = key === 'hwyfork';
+    return merge(name, [].concat.apply([], sh.paths.map((pa, k) => {
+      const cum = HW.cum(pa.pts), L = cum[cum.length - 1];
+      let cut = null;
+      if (isFork) { let i = 0; const other = sh.paths[1 - k].pts; while (i < pa.pts.length - 1 && Math.abs(pa.pts[i].x - other[i].x) < 11.99) i++; cut = { sides: [pa.pts[pa.pts.length - 1].x < 0 ? 1 : -1], s0: cum[i], s1: L }; }
+      else if (pa.joins != null && pa.joins >= 0) { const iz = pa.pts.findIndex(q => q.z >= -0.01); cut = { sides: [pa.pts[0].x < 0 ? 1 : -1], s0: 0, s1: cum[Math.max(1, iz)] }; }
+      else if (key === 'hwyic') cut = { sides: [-1, 1], s0: 0, s1: L / 2 };
+      return hwyBody(pa.pts, pa.joins == null || pa.joins < 0, cut);
+    })));
+  };
   M.hwyfork = () => multi('hwyfork', 'hwyfork');
   M.hwyic = () => multi('hwyic', 'hwyic');
   /* 柱：足もとの台・柱・上の笠木（げたの下 4.6m に届く）。hwypier2 は坂の途中の低い柱（そこの面の高さ 4m） */
