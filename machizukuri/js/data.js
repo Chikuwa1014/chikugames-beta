@@ -5,7 +5,7 @@
   MZ.GAME = 'machizukuri';
   MZ.VERSION = 'β0.6.2';
   MZ.SAVE_KEY = 'machizukuri-save';
-  MZ.SAVE_V = 7;
+  MZ.SAVE_V = 8;
 
   /* 調整用の数値 */
   MZ.T = {
@@ -34,8 +34,20 @@
     migrateMetro: 0.25, // 段階が metroStage 以上のときの移住の間かく（秒）。1 万 5 千人がそろうのに、ほかの条件を満たしていても約 1 時間
     busCap: 6000,     // 交通：バス停・乗合馬車の停留所の合計で数える上限（バスだけでは道が混んで運べない）
     parkMax: 10,      // 交通：立体駐車場（parking × 数）で数える上限の個数
-    metroGoal: 15000, // 最後の目標の人口（そのあとは「ここまでが今の版です」。大都市では needGoal もここまで。β0.6.0 は 10000、β0.6.1 で 15000）
+    metroGoal: 20000, // 最後の目標の人口（そのあとは「ここまでが今の版です」。大都市では needGoal もここまで。β0.6.0 は 10000、β0.6.1 で 15000、β0.6.3 で 20000）
     metroGoal0: 10000, // β0.6.0 の目標の人口（目標の表の前の 1 行として残す）
+    metroGoal1: 15000, // β0.6.1 の目標の人口（目標の表の前の 1 行として残す。β0.6.3 で T.metroGoal は 2 万になった）
+    subTransit: 1000, // 地下鉄：車両基地とつながった線の上の駅 1 つの交通の人数（上限なし。β0.6.3）
+    subLines: 3,      // 線の数の上限（色で分ける）
+    subStations: 8,   // 1 本の線の駅の数の上限
+    subDepth: 12,     // 地下のホームの深さ（m）
+    subSeg: 6,        // 線路の材料は 6m ごと（コンクリート 6・鋼材 4）
+    trainEvery: 30,   // 電車がホームに着く間かく（秒。仮）
+    trainOpen: 10,    // 扉が開いている秒
+    trainSpeed: 20,   // 電車の速さ（m/s。乗って運ばれる秒は 距離 ÷ これ・trainMax まで）
+    trainMax: 30,     // 乗っている秒の上限
+    trainCars: 4, trainCar: 20, // 電車は 4 両・1 両 20m
+    subFade: 0.5,     // 階段を下りる・上がる暗転の秒（暗くなる 0.25＋明るくなる 0.25）
     hwyY: 6.0,        // 高速道路の上の面の高さ（m。β0.6.1）
     hwyHalf: 6.0,     // 高速道路の幅の半分（m。壁の外のふちまで）
     hwyWall: 5.6,     // 壁の内がわ（中心から m。主人公の車は、ここから車の半幅 carCircle を引いた所まで走れる）
@@ -210,13 +222,19 @@
     hwyramp: { name: '高速道路の出入口（坂）', w: 6, d: 18, solid: false, over: true, hwy: 'ramp', cost: { concrete: 60, steel: 18 }, stage: 5, note: '高さ 6m から地面まで下りる坂（長さ 36m）。正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面していると交通 2,000 人分（3 こまで）' },
     /* β0.6.2：分かれ道（Y 字。1 本が左右 2 本に分かれる）とインターチェンジ（本線の横に、地面まで下りる坂 2 本。出入口として交通に数える） */
     hwyfork: { name: '高速道路（分かれ道）', w: 18, solid: false, over: true, hwy: 'fork', cost: { concrete: 110, steel: 40 }, stage: 5, note: '1 本が左右 2 本に分かれる Y 字（枝は中心どうし 24m）。口は 3 つ。回すと「合流」にもなる。18×18 マス' },
-    hwyic: { name: '高速道路のインターチェンジ', w: 18, solid: false, over: true, hwy: 'ic', cost: { concrete: 140, steel: 45 }, stage: 5, note: '本線（高さ 6m）の両横に、地面まで下りる坂（出口と入口）。坂の下の正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面すると交通が 2000 人分（出入口と合わせて 3 こまで）' }
+    hwyic: { name: '高速道路のインターチェンジ', w: 18, solid: false, over: true, hwy: 'ic', cost: { concrete: 140, steel: 45 }, stage: 5, note: '本線（高さ 6m）の両横に、地面まで下りる坂（出口と入口）。坂の下の正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面すると交通が 2000 人分（出入口と合わせて 3 こまで）' },
+    /* β0.6.3：地下鉄（段階 5＝大都市）。sub：地下鉄の部品（depot＝車両基地 8×8・station＝駅の入口 2×2（地下のホームは 4×36 マス＝8m×72m。入口を真ん中に、回す向きにのびる）・track＝線路（地下。
+       駅と駅を結ぶ。マスには置かず、MZ.metro が 2 つを指して引く。cost は 6m ごと））。hole：地面のシェーダーが描かないマス（駅の入口は全部・車両基地は口の 4×4）。見た目はコードの形（GLB は区切り 4） */
+    metrodepot: { name: '車両基地', w: 8, solid: true, sub: 'depot', hole: true, cost: { concrete: 120, steel: 60 }, lot: 'concrete', stage: 5, note: '地下鉄の線の始まり（1 つで線 1 本）。口から地下へ下りる線路が見える。8×8 マス' },
+    substation: { name: '地下鉄の駅', w: 2, solid: false, sub: 'station', hole: true, cost: { concrete: 40, steel: 10, glass: 4 }, stage: 5, note: '道に面して置く。入口の階段を下りると地下のホーム（深さ 12m・4×36 マス）。車両基地とつながった線の上にあると、交通が 1,000 人分（数に上限なし）' },
+    subtrack: { name: '線路（地下）', w: 1, solid: false, sub: 'track', track: true, cost: { concrete: 6, steel: 4 }, stage: 5, note: '車両基地（または線の端の駅）→ 次の駅、の順に 2 つ指すと、まっすぐ・L 字に自動で引く（6m ごとに材料）。線は 3 本まで・1 本に駅 8 つまで' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
     'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park',
     'stable', 'horsestop',
     'skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer',
-    'hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'];
+    'hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic',
+    'metrodepot', 'substation', 'subtrack'];
 
   /* 自動でたまる材料の上限（どの物も同じ）。倉庫の store をたす。建物を数える街の側（town.js）が MZ.autoCap を作る */
 

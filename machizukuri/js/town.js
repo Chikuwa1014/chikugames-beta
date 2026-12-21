@@ -50,7 +50,9 @@
     MZ.gfx.ground.markAll();   // 塗り分けの表は、全部置いてから 1 回で書く
     /* 住民：部品ごとの thin instance の入れ物（服の色ちがいが 4 種。近い人だけ近く用）。決まりは gfx/looks.js */
     Tn.pgroups = MZ.gfx.people.init(T.maxPeople);
+    if (MZ.metro) MZ.metro.init();
     Tn.recalc(true); Tn.stageCheck(true);
+    if (MZ.gfx.assets && MZ.gfx.assets.underCheck) MZ.gfx.assets.underCheck();
     if (MZ.gfx.bus) { MZ.gfx.bus.rebuild(); MZ.gfx.bus.rebuildOmni(); if (MZ.gfx.bus.rebuildCar) MZ.gfx.bus.rebuildCar(); }   // 大通りのつながりの表（バス）・舗装道路の表（乗合馬車）は、道を建てた・こわしたときと、ここだけで作る
   };
 
@@ -286,6 +288,7 @@
       const px = Math.max(x0, Math.min(x0 + s, p.x)), pz = Math.max(z0, Math.min(z0 + s, p.z));
       if (Math.hypot(p.x - px, p.z - pz) < T.radius + 0.05) return { ok: false, reason: '自分の体と重なる' };
     }
+    if (d.sub) return MZ.metro.canPlaceSub(key, gx, gz, r || 0);   // 地下鉄：道に面している・地下のホームが重ならない（β0.6.3）
     return { ok: true, reason: '' };
   };
   /* えらべるか（空なら OK、そうでなければ理由） */
@@ -312,6 +315,7 @@
       return true;
     }
     ch.layers.ground.push(b); rebuildAll(); addBuilding(b);
+    if (d.sub) MZ.metro.onPlace(b);   // 地下のホーム・地下の組（β0.6.3）
     if (d.horse && !(s.tools.horse >= 1)) { s.tools.horse = 1; MZ.ui.notice('馬を手に入れた'); MZ.ui.dirty = true; }   // 厩舎を建てると馬を 1 頭（こわしても残る。2 頭目は無い）
     if (d.car && !(s.tools.car >= 1)) { s.tools.car = 1; MZ.ui.notice('自動車を手に入れた'); MZ.ui.dirty = true; }   // 自動車の販売店を建てると自動車を 1 台（β0.6.0。こわしても残る。2 台目は無い）
     Tn.recalc(); busDirty(d); MZ.saveNow();
@@ -336,6 +340,7 @@
       MZ.ui.notice(d.name + 'をこわした' + (back.length ? '（' + back.join('・') + ' もどる）' : '')); MZ.ui.dirty = true;
       return true;
     }
+    if (d.sub) { const bk = MZ.metro.onRemove(b); if (bk.length) back.push.apply(back, bk); }   // 地下のホーム・つながる線路をかたづける（β0.6.3）
     cellsOf(b, ci => { W.owner[ci] = 0; Tn.fixSolid(ci); });
     Tn.meshes[id].dispose(); delete Tn.meshes[id]; delete Tn.byId[id];
     MZ.gfx.ground.mark(b);
@@ -422,7 +427,7 @@
     parks.sort((a, c) => c - a);
     const parkN = Math.min(parks.length, T.parkMax); let tCar = 0; for (let i = 0; i < parkN; i++) tCar += parks[i];
     const rc = Tn.countRamps();   // 高速道路の出入口（β0.6.1。端までつながり、大通りに面した物を T.rampMax こまで）
-    const tBus = Math.min(busSum + htransit, T.busCap), tHwy = rc.n * T.rampTransit, tSub = 0;
+    const tBus = Math.min(busSum + htransit, T.busCap), tHwy = rc.n * T.rampTransit, tSub = MZ.metro ? MZ.metro.countStations() * T.subTransit : 0;   // 地下鉄：車両基地とつながった線の上の駅（β0.6.3）
     const transit = T.transitFree + tBus + tCar + tHwy + tSub;
     hcut = Math.min(hcut, T.migrateCutMax);
     const cap = Math.min(home, water, food, shop), come = Math.min(cap, power, school, transit), mn = come;
@@ -772,6 +777,7 @@
   MZ.placeHere = function () {
     const b = MZ.build;
     if (b.mode !== 'place') return false;
+    if (MZ.BUILDS[b.key].track) return MZ.metro.trackPick();
     if (!b.ok) { MZ.ui.notice('ここには置けない（' + b.reason + '）'); return false; }
     const key = b.key;
     if (!MZ.place(key, b.gx, b.gz, b.r)) return false;
@@ -789,7 +795,9 @@
     const b = MZ.build, W = MZ.world;
     if (b.mode === 'none') return;
     const p = MZ.player.rayPoint();
+    if (b.mode === 'place' && MZ.BUILDS[b.key].track) { MZ.metro.trackPreview(p); hidePreview(); return; }   // 線路：2 つを指して引く（β0.6.3）
     if (b.mode === 'place') {
+      b.msg = '';
       const d = MZ.BUILDS[b.key];
       let w = d.w, dd = w;
       if (d.over) { const q = H.dims(b.key, b.r); w = q.fw; dd = q.fd; }
@@ -838,7 +846,7 @@
   Tn.nearWork = function () {
     const p = MZ.state.player; let best = null, bd = Infinity;
     list().concat(Tn.over.filter(b => MZ.BUILDS[b.t].hwy === 'ramp' || MZ.BUILDS[b.t].hwy === 'ic')).forEach(b => {
-      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse && !d.parking && !d.car && !d.depot && d.hwy !== 'ramp' && d.hwy !== 'ic') return;
+      const d = MZ.BUILDS[b.t]; if (!d.jobs && !d.shop && !d.power && !d.school && !d.staff && !d.transit && !d.horse && !d.parking && !d.car && !d.depot && d.hwy !== 'ramp' && d.hwy !== 'ic' && d.sub !== 'station') return;
       const c = center(b), dist = Math.hypot(c[0] - p.x, c[1] - p.z);
       if (dist <= T.near + (d.d || d.w) && dist < bd) { bd = dist; best = b; }
     });

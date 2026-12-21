@@ -76,10 +76,15 @@
     { done: () => MZ.town.hwy.edges.length > 0, text: () => MZ.BUILDS.hwy.name + 'を土地の端まで引こう（高速道路の部品を 1 つ置いて、つなげて端まで。出入口は ' + MZ.BUILDS.hwyramp.name + '）' },
     { done: () => MZ.town.info.ramps >= 1, text: () => '高速道路の出入口（' + MZ.BUILDS.hwyramp.name + '）を大通りにつなごう（正面を大通りに。端までつながった線の上に）' },
     { done: () => !!MZ.player.hwyRode, text: () => '車で高速道路を走ろう（C キーで車に乗って、出入口から入る）' },
-    { done: () => MZ.state.pop >= T.metroGoal, text: () => '人口 ' + T.metroGoal + ' にしよう（家・水・食料・店・電気・学校・交通をふやす。高速の出入口は ' + T.rampMax + ' こまで交通に数える）（人口 ' + MZ.state.pop + '／' + T.metroGoal + '）' },
+    { done: () => MZ.state.pop >= T.metroGoal1, text: () => '人口 ' + T.metroGoal1 + ' にしよう（家・水・食料・店・電気・学校・交通をふやす。高速の出入口は ' + T.rampMax + ' こまで交通に数える）（人口 ' + MZ.state.pop + '／' + T.metroGoal1 + '）' },
     /* β0.6.2：分かれ道 → インターチェンジで降りる */
     { done: () => MZ.town.has('hwyfork'), text: () => MZ.BUILDS.hwyfork.name + 'を作ろう（高速道路の線に置いて、1 本を左右 2 本に分ける。つながりの組に端の部品があれば、枝の先も端につながる）' },
     { done: () => !!MZ.player.hwyIcExit, text: () => MZ.BUILDS.hwyic.name + 'で高速道路を降りよう（C キーで車に乗って高速道路を走り、本線の外がわの車線から坂へ。' + MZ.BUILDS.hwyic.name + 'も出入口として交通に数える）' },
+    /* β0.6.3：車両基地 → 駅 2 つを線でつなぐ → 地下鉄に乗る → 人口 2 万 */
+    { done: () => MZ.town.has('metrodepot'), text: () => MZ.BUILDS.metrodepot.name + 'を建てよう（建てるタブの「' + MZ.BUILDS.metrodepot.name + '」。地下の部品をえらぶと、地下の地図になる）' },
+    { done: () => MZ.metro.lines().some(l => l.s.length >= 2), text: () => '駅を 2 つ線でつなごう（' + MZ.BUILDS.substation.name + 'を 2 つ建てる。入口は道に面して。「' + MZ.BUILDS.subtrack.name + '」で車両基地→駅→駅の順に指す。駅は交通 ' + T.subTransit + ' 人分）' },
+    { done: () => !!MZ.metro.rode, text: () => '地下鉄に乗ろう（駅の入口から階段を下りて、ホームで電車を待ち、「電車に乗る」。保存されない）' },
+    { done: () => MZ.state.pop >= T.metroGoal, text: () => '人口 ' + T.metroGoal + ' にしよう（家・水・食料・店・電気・学校・交通をふやす。地下鉄の駅は 1 つ交通 ' + T.subTransit + ' 人分）（人口 ' + MZ.state.pop + '／' + T.metroGoal + '）' },
     { done: () => false, text: () => 'ここまでが今の版です' }
   ];
   /* 町以上で、人口が来られる上限（電気・学校・交通）に当たっているとき（住める上限 live より、そのどれかのほうが小さい）は、その目標を先に出す。
@@ -200,7 +205,7 @@
   /* 仕事場タブ：仕事場（jobs か makes のある建物）と商店を id の順に。工房には、つくる物のボタン。
      ここが返すのは「一覧の形」だけ（建物の並び・ボタン・えらび）。秒数と状態の文は、各行の <span data-ws="建物 id"> に、
      U.render が textContent だけを書きかえる（形が変わったときだけ innerHTML を作り直す＝押している最中のボタン・スクロールの位置を失わない） */
-  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop || d.parking || d.car || d.hwy === 'ramp' || d.hwy === 'ic';
+  const isWork = d => d.jobs || d.shop || d.makes || d.power || d.school || d.staff || d.transit || d.horse || d.horseStop || d.parking || d.car || d.hwy === 'ramp' || d.hwy === 'ic' || d.sub === 'station';
   /* タブの上の 1 行（町以上）：電気 n／m・学校 n／m、都市からは 交通 n／m（n は人口、m は上限。足りないほうは注意の色） */
   function townLine() {
     const s = MZ.state, I = MZ.town.info;
@@ -239,6 +244,11 @@
       const on = Tn.facesWide(b);
       return '交通 ' + d.transit + ' 人分' + (on ? (Tn.info.stops < Tn.info.stopsAll ? '（車庫が足りず数えない分がある。数えるのは ' + Tn.info.stops + ' こ）' : '') : '（大通りに面していないので数えない）');
     }
+    if (d.sub === 'station') {
+      const li = MZ.metro.lineOfStation(b.id);
+      return li < 0 ? '交通に数えない（線につながっていない）' : '交通 ' + T.subTransit + ' 人分（数えている。' + MZ.metro.stName(b.id) + '）';
+    }
+    if (d.sub === 'depot') return '地下鉄の車両基地（線は ' + MZ.metro.lines().filter(l => l.d === b.id).length + ' 本）';
     if (d.hwy === 'ramp' || d.hwy === 'ic') {
       const why = Tn.rampWhy[b.id];
       return why === '' ? '交通 ' + T.rampTransit + ' 人分（数えている。いま ' + Tn.info.ramps + '／' + T.rampMax + ' こ）' : why ? '交通に数えない（' + why + '）' : '';
@@ -411,8 +421,10 @@
     /* 近くの仕事場・商店の 1 行（パネルを開いているとき・建築中は出さない） */
     const wk = $('#wk');
     if (wk) {
-      const nb = (U.open || MZ.build.mode !== 'none') ? null : MZ.town.nearWork();
-      if (!nb) wk.hidden = true;
+      const ug = MZ.metro && MZ.metro.mode !== 'surface', it = ug ? MZ.metro.infoText() : '';
+      const nb = (U.open || MZ.build.mode !== 'none' || ug) ? null : MZ.town.nearWork();
+      if (ug && it) { wk.hidden = false; if (wk.textContent !== it) wk.textContent = it; }
+      else if (!nb) wk.hidden = true;
       else {
         const d = MZ.BUILDS[nb.t];
         let txt;
@@ -427,7 +439,7 @@
     else {
       hint.hidden = false;
       const keys = MZ.touch ? '' : (b.mode === 'place' ? '　R 回す・左クリック／E 置く・Q やめる' : '　左クリック／E こわす・Q やめる');
-      if (b.mode === 'place') hint.innerHTML = MZ.BUILDS[b.key].name + (b.ok ? '' : '　<em>置けない（' + b.reason + '）</em>') + keys;
+      if (b.mode === 'place') hint.innerHTML = MZ.BUILDS[b.key].name + (b.ok || !b.reason ? '' : '　<em>置けない（' + b.reason + '）</em>') + (b.msg ? '　' + b.msg : '') + keys;
       else hint.innerHTML = (b.target ? MZ.BUILDS[MZ.town.byId[b.target].t].name + 'をこわす' : 'こわす物をねらう') + keys;
     }
     if (U.open) U.render();

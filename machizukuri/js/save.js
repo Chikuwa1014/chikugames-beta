@@ -41,7 +41,10 @@
     5: d => JSON.parse(JSON.stringify(d)),
     /* 版 6 → 版 7（β0.6.2）：形は変えない（分かれ道 hwyfork・インターチェンジ hwyic も layers.over の { id, t, x, z, r }）。
        古い JS が新しい保存（分かれ道・インターチェンジ）を読んで捨てて上書きしないように、版だけ上げるための直し */
-    6: d => JSON.parse(JSON.stringify(d))
+    6: d => JSON.parse(JSON.stringify(d)),
+    /* 版 7 → 版 8（β0.6.3）：線の並び data.lines（色・車両基地の id・駅の id の順）を空で足す。線路・地下のホームは区画ごとの layers.under（空のまま）。
+       古い JS が新しい保存（地下鉄）を読んで捨てて上書きしないように、版を上げる */
+    7: d => { const c = JSON.parse(JSON.stringify(d)); if (c && typeof c === 'object' && !Array.isArray(c.lines)) c.lines = []; return c; }
   };
 
   /* さいしょの状態 */
@@ -54,6 +57,7 @@
       timers: { migrate: 0, jobs: {} },
       nextId: 2,
       land: ['0,0'],
+      lines: [],
       chunks: { '0,0': { layers: { ground: [{ id: 1, t: 'hut', x: 59, z: 59, r: 0 }], under: [], over: [] }, taken: {} } }
     };
   };
@@ -157,6 +161,52 @@
         cells.forEach(ci => { ov[ci] = 1; });
         ids.add(b.id); maxId = Math.max(maxId, b.id); okO.add(b);
       }));
+      /* 3c. 地下鉄（β0.6.3）：駅のホーム（地下の四角）が土地の外・ほかのホーム・車両基地と重なる駅と、重なる車両基地を捨てる（id の順）。
+         線 lines は、車両基地・駅が残っている物だけ（駅は並びの途中でとぎれたらそこまで）。線路は線の色・着く駅・始まりが合う物だけ。ホームは駅ごとに作り直す */
+      const M = MZ.metro, subB = [], rects = [];
+      land.forEach(k => src[k].ground.forEach(b => {
+        if (!okB.has(b)) return; const d = MZ.BUILDS[b.t]; if (d.sub !== 'station' && d.sub !== 'depot') return;
+        const c = k.indexOf(','); subB.push({ b, k, gx: +k.slice(0, c) * N + b.x, gz: +k.slice(c + 1) * N + b.z, r: ((b.r | 0) % 4 + 4) % 4 });
+      }));
+      subB.sort((a, c) => a.b.id - c.b.id);
+      const goodSub = new Map();
+      subB.forEach(q => {
+        const g = M.geom(q.b.t, q.gx, q.gz, q.r); let ok = true;
+        for (let x = g.rect.x0 + 1; x < g.rect.x1 && ok; x += T.cell) for (let z = g.rect.z0 + 1; z < g.rect.z1 && ok; z += T.cell) if (!landSet.has(Math.floor(Math.floor(x / T.cell + N / 2) / N) + ',' + Math.floor(Math.floor(z / T.cell + N / 2) / N))) ok = false;
+        if (ok && rects.some(r => M.rectsOverlap(r, g.rect, 0.01))) ok = false;
+        if (!ok) { okB.delete(q.b); return; }
+        rects.push(g.rect); goodSub.set(q.b.id, { q, g });
+      });
+      const dOk = new Set(), sOk = new Set();
+      goodSub.forEach((v, id) => { (MZ.BUILDS[v.q.b.t].sub === 'depot' ? dOk : sOk).add(id); });
+      const lines = [], uC = new Set(), uS = new Set(), uD = new Set(), trOk = [];
+      const srcTr = []; land.forEach(k => src[k].under.forEach(u => { if (u && u.t === 'track') srcTr.push(u); }));
+      (Array.isArray(d.lines) ? d.lines : []).forEach(l => {
+        if (!l || lines.length >= T.subLines || !Number.isInteger(l.c) || l.c < 0 || l.c >= MZ.metro.COLORS.length || uC.has(l.c) || !dOk.has(l.d) || uD.has(l.d)) return;
+        const st = []; let prev = l.d;
+        for (const id of (Array.isArray(l.s) ? l.s : [])) {
+          if (st.length >= T.subStations || !sOk.has(id) || uS.has(id) || st.indexOf(id) >= 0) break;
+          const t = srcTr.find(q => q.c === l.c && q.to === id && q.f === prev && Array.isArray(q.pts) && q.pts.length >= 2 && q.pts.length <= 3 && q.pts.every(p => Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1])) && !trOk.includes(q));
+          if (!t) break;
+          trOk.push(t); st.push(id); prev = id;
+        }
+        uC.add(l.c); uD.add(l.d); st.forEach(id => uS.add(id)); lines.push({ c: l.c, d: l.d, s: st });
+      });
+      s.lines = lines;
+      const underOut = {};
+      land.forEach(k => { underOut[k] = []; });
+      goodSub.forEach(v => {
+        if (MZ.BUILDS[v.q.b.t].sub !== 'station') return;
+        const old = land.reduce((a, k) => a || src[k].under.find(u => u && u.t === 'subplat' && u.st === v.q.b.id && Number.isInteger(u.id) && !ids.has(u.id)), null);
+        const id = old ? old.id : ++maxId; ids.add(id); maxId = Math.max(maxId, id);
+        underOut[v.q.k].push({ id, t: 'subplat', st: v.q.b.id, x: v.q.b.x, z: v.q.b.z, r: v.q.r });
+      });
+      trOk.forEach(t => {
+        if (!Number.isInteger(t.id) || ids.has(t.id)) { t.id = ++maxId; }
+        ids.add(t.id); maxId = Math.max(maxId, t.id);
+        const key = MZ.chunkOfCell(Math.floor(t.pts[0][0] / T.cell + N / 2), Math.floor(t.pts[0][1] / T.cell + N / 2));
+        if (underOut[key.key]) underOut[key.key].push({ id: t.id, t: 'track', c: t.c, f: t.f, to: t.to, x: key.lx, z: key.lz, pts: t.pts.map(p => [p[0], p[1]]) });
+      });
       const chunks = {};
       land.forEach(k => {
         const ground = [];
@@ -168,7 +218,7 @@
         });
         /* 6. taken：値が数のキーだけ残す（番号の範囲は W.applyTaken が見る） */
         const tk = {}; Object.keys(src[k].taken).forEach(q => { if (num(src[k].taken[q])) tk[q] = src[k].taken[q]; });
-        chunks[k] = { layers: { ground, under: src[k].under, over: src[k].over.filter(b => okO.has(b)).map(b => ({ id: b.id, t: b.t, x: b.x, z: b.z, r: ((b.r | 0) % 4 + 4) % 4 })) }, taken: tk };
+        chunks[k] = { layers: { ground, under: underOut[k], over: src[k].over.filter(b => okO.has(b)).map(b => ({ id: b.id, t: b.t, x: b.x, z: b.z, r: ((b.r | 0) % 4 + 4) % 4 })) }, taken: tk };
       });
       /* 4. 小屋が 1 つも無ければ壊れている */
       if (!chunks['0,0'].layers.ground.some(b => b.t === 'hut')) return null;
@@ -259,13 +309,26 @@
     return '分かれ道とインターチェンジが建てられるようになった';
   };
 
+  /* β0.6.3：もう大都市の街を読んだとき、1 回だけ出す知らせ「地下鉄が建てられるようになった」。別のキー（machizukuri-note-b063）で 1 回だけ。
+     段階が大都市より前は何もせず印も付けない。地下鉄の部品がもうある街・別の知らせ shown を出した街には印だけ付ける。「つづきから」のときだけ呼ぶ */
+  MZ.NOTE_B063 = 'machizukuri-note-b063';
+  MZ.subNote = function (state, shown) {
+    if (!state || state.stage < T.metroStage) return '';
+    if (CG.ls.get(MZ.NOTE_B063, null) !== null) return '';
+    CG.ls.set(MZ.NOTE_B063, '1');
+    const has = state.chunks && Object.keys(state.chunks).some(k => state.chunks[k].layers.ground.some(b => b.t === 'metrodepot' || b.t === 'substation'));
+    if (shown || has) return '';
+    return '地下鉄（車両基地・駅・線路）が建てられるようになった';
+  };
+
   /* 保存する（新しい版のデータがあるときは上書きしない） */
   MZ.saveNow = function () {
     MZ.saveAcc = 0;
     if (MZ.noSave || !MZ.started || !MZ.state) return false;
     /* 高速道路の上にいるときの保存：地上の出入口の外の場所で保存する（つづきからは降りた姿） */
     const pl = MZ.state.player, oh = MZ.player && MZ.player.onHwy, sp = oh && MZ.town.groundSpot();
-    const bx = pl.x, bz = pl.z; if (sp) { pl.x = sp[0]; pl.z = sp[1]; }
+    const um = MZ.metro && MZ.metro.mode !== 'surface' && MZ.metro.groundSpot();   // 地下にいるときは、その駅の入口の前で保存する（β0.6.3）
+    const bx = pl.x, bz = pl.z; if (sp) { pl.x = sp[0]; pl.z = sp[1]; } else if (um) { pl.x = um.x; pl.z = um.z; }
     const ok = CG.ls.setJSON(MZ.SAVE_KEY, CG.save.wrap(MZ.state, MZ.SAVE_V));
     pl.x = bx; pl.z = bz;
     return ok;
