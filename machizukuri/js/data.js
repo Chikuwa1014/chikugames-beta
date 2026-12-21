@@ -3,7 +3,7 @@
 (function () {
   const MZ = window.MZ = window.MZ || {};
   MZ.GAME = 'machizukuri';
-  MZ.VERSION = 'β0.6.0';
+  MZ.VERSION = 'β0.6.1';
   MZ.SAVE_KEY = 'machizukuri-save';
   MZ.SAVE_V = 6;
 
@@ -205,9 +205,9 @@
     horsestop: { under: true, name: '乗合馬車の停留所', w: 1, solid: true, cost: { plank: 6, brick: 4, ingot: 1 }, stage: 3, horseStop: true, migrateCut: 0.05, transit: 50, note: '舗装道路に面して置く。町では移住が 5% 速くなる（厩舎 1 つにつき 6 こまで。最大 30%）、都市では交通が 50 人分ふえる' },
     /* β0.6.1 区切り 1：高速道路の部品 3 種（段階 5＝大都市。高架の層 layers.over に置く）。over：高架の部品、d：奥行き（マス。無ければ w）、
        hwy：形（straight・curve・ramp。部品の道すじ・口・柱は town.js の HWY 表が持つ）、under：この建物の上に高速道路があってよい（道・公園・バス停）。見た目はコードの形（GLB は区切り 4） */
-    hwy: { name: '高速道路（まっすぐ）', w: 6, solid: false, over: true, hwy: 'straight', cost: { concrete: 30, steel: 12 }, stage: 5, note: '高さ 6m の高架。幅 12m（片側 2 車線）。口どうしを向かい合わせてつなぐ。土地の端までつながると、出入口が交通 2,000 人分' },
-    hwycurve: { name: '高速道路（大きな曲がり）', w: 18, solid: false, over: true, hwy: 'curve', cost: { concrete: 200, steel: 80 }, stage: 5, note: '90 度の曲がり（中心の線の半径 30m）。18×18 マス' },
-    hwyramp: { name: '高速道路の出入口（坂）', w: 6, d: 18, solid: false, over: true, hwy: 'ramp', cost: { concrete: 80, steel: 24 }, stage: 5, note: '高さ 6m から地面まで下りる坂（長さ 36m）。正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面していると交通 2,000 人分（3 こまで）' }
+    hwy: { name: '高速道路（まっすぐ）', w: 6, solid: false, over: true, hwy: 'straight', cost: { concrete: 24, steel: 9 }, stage: 5, note: '高さ 6m の高架。幅 12m（片側 2 車線）。口どうしを向かい合わせてつなぐ。土地の端までつながると、出入口が交通 2,000 人分' },
+    hwycurve: { name: '高速道路（大きな曲がり）', w: 18, solid: false, over: true, hwy: 'curve', cost: { concrete: 150, steel: 60 }, stage: 5, note: '90 度の曲がり（中心の線の半径 30m）。18×18 マス' },
+    hwyramp: { name: '高速道路の出入口（坂）', w: 6, d: 18, solid: false, over: true, hwy: 'ramp', cost: { concrete: 60, steel: 18 }, stage: 5, note: '高さ 6m から地面まで下りる坂（長さ 36m）。正面を大通りにつなぐ。下は空き地だけ。土地の端までつながった線の上で、大通りに面していると交通 2,000 人分（3 こまで）' }
   };
   MZ.BUILD_ORDER = ['bench', 'road', 'stoneroad', 'house', 'field', 'bigfield', 'well', 'fire', 'kiln', 'furnace', 'lumber', 'bhouse', 'quarry', 'claypit', 'workshop', 'shop', 'storehouse', 'mine', 'pavedroad', 'apartment', 'powerplant', 'school', 'watertower', 'farm',
     'avenue', 'tower', 'office', 'waterworks', 'market', 'bigpower', 'highschool', 'busstop', 'depot', 'park',

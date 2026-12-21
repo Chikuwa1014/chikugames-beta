@@ -794,7 +794,7 @@ const HWY_HELPER = () => {
     /* 1 表・コードの形（三角形・高さ） */
     const R1 = await ev(a.pg, () => {
       const D = MZ.BUILDS, T = MZ.T, out = {}, c = k => JSON.stringify(D[k].cost);
-      out.table = c('hwy') === '{"concrete":30,"steel":12}' && c('hwycurve') === '{"concrete":200,"steel":80}' && c('hwyramp') === '{"concrete":80,"steel":24}'
+      out.table = c('hwy') === '{"concrete":24,"steel":9}' && c('hwycurve') === '{"concrete":150,"steel":60}' && c('hwyramp') === '{"concrete":60,"steel":18}'
         && D.hwy.w === 6 && D.hwycurve.w === 18 && D.hwyramp.w === 6 && D.hwyramp.d === 18 && ['hwy', 'hwycurve', 'hwyramp'].every(k => D[k].over === true && D[k].stage === 5 && T.metroStage === 5 && MZ.BUILD_ORDER.includes(k))
         && MZ.BUILD_ORDER.indexOf('hwy') > MZ.BUILD_ORDER.indexOf('dealer')
         && ['road', 'stoneroad', 'pavedroad', 'avenue', 'park', 'busstop', 'horsestop'].every(k => D[k].under === true) && !D.house.under && !D.hut.under
@@ -808,7 +808,7 @@ const HWY_HELPER = () => {
       return out;
     });
     const mo = R1.models;
-    ok('高速道路の表：まっすぐ 6×6（コンクリート 30・鋼材 12）・曲がり 18×18（200・80）・坂 6×18（80・24）・段階 5・over・建てる一覧は販売店のあと・下に置ける 7 種（道・石畳・舗装道路・大通り・公園・バス停・停留所）・T.metroGoal 15000', R1.table === true, JSON.stringify(R1.table));
+    ok('高速道路の表：まっすぐ 6×6（コンクリート 24・鋼材 9）・曲がり 18×18（150・60）・坂 6×18（60・18）・段階 5・over・建てる一覧は販売店のあと・下に置ける 7 種（道・石畳・舗装道路・大通り・公園・バス停・停留所）・T.metroGoal 15000', R1.table === true, JSON.stringify(R1.table));
     ok('コードの形の三角形（まっすぐ 400・曲がり 1000・坂 700・柱 60 まで）', mo.hwy.tris > 0 && mo.hwy.tris <= 400 && mo.hwycurve.tris <= 1000 && mo.hwyramp.tris <= 700 && mo.hwypier.tris <= 60 && mo.hwypier2.tris <= 60, JSON.stringify([mo.hwy.tris, mo.hwycurve.tris, mo.hwyramp.tris, mo.hwypier.tris, mo.hwypier2.tris]));
     ok('高さ：まっすぐは上の面が 6m（かべの上まで 7m ほど）・桁の下は 4.5m より上（下を通れる）・坂は 0 から 6m・柱は地面（0）から桁まで', mo.hwy.y1 >= 6 && mo.hwy.y1 < 7.6 && mo.hwy.y0 >= 4.3 && mo.hwycurve.y0 >= 4.3 && mo.hwyramp.y0 >= -1.6 && mo.hwyramp.y0 < 0.3 && mo.hwyramp.y1 >= 6 && mo.hwypier.y0 <= 0.01 && mo.hwypier.y1 >= 4 && mo.hwypier.y1 < 4.8 && mo.hwypier2.y0 <= 0.01, JSON.stringify(mo));
     ok('広がり：まっすぐ 12m 四方・曲がり 36m 四方・坂 12×36m の箱に収まる（かべ・桁のはみ出しも少し）', mo.hwy.x[1] <= 6.6 && mo.hwy.x[0] >= -6.6 && mo.hwy.z[1] <= 6.1 && mo.hwycurve.x[1] <= 18.6 && mo.hwycurve.z[1] <= 18.6 && mo.hwyramp.x[1] <= 6.6 && mo.hwyramp.z[1] <= 18.1 && mo.hwyramp.z[0] >= -18.1, JSON.stringify([mo.hwy.x, mo.hwy.z, mo.hwycurve.x, mo.hwycurve.z, mo.hwyramp.x, mo.hwyramp.z]));
