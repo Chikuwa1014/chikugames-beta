@@ -5,7 +5,7 @@
      まっすぐ 3 → インターチェンジ → まっすぐ 1 → 分かれ道（幹が西・枝 2 本が東）→ それぞれの枝にまっすぐ 2。
    名前：aerial（空から斜め）・fork-air（分かれ道の上から）・ic-air（インターチェンジの上から）・fork-deck（分かれ道の手前の一人称。左の線／右の線 → の表示つき）・
    ic-deck（インターチェンジの本線の外がわの車線。坂が分かれていく）・ic-ramp（坂の下から見上げる）・below（インターチェンジの下から）・preview-ok／preview-ng（置く見本）。
-   分かれ道・インターチェンジはコードの形（GLB は別の担当）。置き場の既定は /mnt/project-files/machizukuri/b062/。 */
+   区切り 3 から分かれ道・インターチェンジも GLB（--prefix glb- で GLB の絵。届かなければコードの形）。置き場の既定は /mnt/project-files/machizukuri/b062/。 */
 const { chromium } = require('playwright');
 const fs = require('fs');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -105,7 +105,7 @@ const GND = (x, z, yaw, pitch, view) => { const s = MZ.state.player; s.x = x; s.
     console.log(dev, q, '置けなかった：', JSON.stringify(await page.evaluate(() => window.__fails)), JSON.stringify(await page.evaluate(() => window.__at)));
     await page.evaluate(() => { MZ.gfx.assets.townCheck(); });
     await page.waitForFunction(() => { const A = MZ.gfx.assets; return A.done >= A.total; }, null, { timeout: 600000 }).catch(() => console.log('  GLB が届かなかった'));
-    await page.waitForFunction(() => { const g = MZ.gfx.looks.state.glb, low = MZ.gfx.key === 'low'; return ['hwy', 'hwycurve', 'hwyramp'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far && g[k].xfar)); }, null, { timeout: 600000 }).catch(() => console.log('  高速道路の GLB が届かなかった'));
+    await page.waitForFunction(() => { const g = MZ.gfx.looks.state.glb, low = MZ.gfx.key === 'low'; return ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].every(k => g[k] && (low ? g[k].xfar : g[k].near && g[k].far && g[k].xfar)); }, null, { timeout: 600000 }).catch(() => console.log('  高速道路の GLB が届かなかった'));
     await page.evaluate(() => { MZ.gfx.looks.nearTick(1, true); });
     await page.evaluate(() => { if (!window.__hook) { window.__hook = true; MZ.world.scene.onBeforeRenderObservable.add(() => { const c = window.__cam; if (!c) return; const cam = MZ.world.camera; cam.position.set(c.p[0], c.p[1], c.p[2]); cam.setTarget(new BABYLON.Vector3(c.t[0], c.t[1], c.t[2])); }); } });
     const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => { if (++i >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);

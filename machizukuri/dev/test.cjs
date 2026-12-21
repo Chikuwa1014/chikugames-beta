@@ -6,7 +6,7 @@
 const { chromium } = require('playwright');
 /* 機械の GL ドライバが出す「GL Driver Message（GPU stall due to ReadPixels など）」はゲームのエラーではないので数えない（2026-12-15。クラウドの機械が変わって出はじめた） */
 const path = require('path');
-const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^[1-9]$/.test(a)) || 0), DIR = ARGS.find(a => !/^[1-9]$/.test(a));
+const ARGS = process.argv.slice(2), PART = +(ARGS.find(a => /^([1-9]|10)$/.test(a)) || 0), DIR = ARGS.find(a => !/^([1-9]|10)$/.test(a));
 const OUT = (DIR || path.join(require('os').tmpdir(), 'machizukuri-shots')) + '/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'http://localhost:8000/machizukuri/';
@@ -4685,7 +4685,7 @@ const DRIVE_HELPER = () => {
         return { c: F ? [(mn + mx) / 2, edge] : [edge, (mn + mx) / 2], width: mx - mn };
       };
       const game = (p, w, d) => { const along = (p.a + 3) * C; return p.s === 'F' ? [along - w * C / 2, -d * C / 2] : p.s === 'B' ? [along - w * C / 2, d * C / 2] : p.s === 'L' ? [-w * C / 2, along - d * C / 2] : [w * C / 2, along - d * C / 2]; };
-      HWYK.forEach(k => {
+      ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].forEach(k => {
         const vs = verts(k), sz = H.size(k);
         H.shape(k).ports.forEach((p, i) => {
           const gc = game(p, sz.w, sz.d), f = face(vs, p, sz.w, sz.d, gc);
@@ -4696,7 +4696,7 @@ const DRIVE_HELPER = () => {
       });
       /* 置いて、向き r（0〜3）で世界の座標の口の真ん中を比べる（GLB の口を r 回して中心 c へ。ゲームの口は Tn.hwy.nodes の ports の線と始まりから） */
       o.world = [];
-      HWYK.forEach(k => {
+      ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'].forEach(k => {
         const vs = verts(k), sz = H.size(k);
         for (let r = 0; r < 4; r++) {
           const m2 = Math.max(sz.w, sz.d) + 2, fr = HW.free(m2, m2, 100, 260, 100, 260); if (!fr) { o.fails.push('空き地なし ' + k + r); continue; }
@@ -4715,6 +4715,55 @@ const DRIVE_HELPER = () => {
     });
     ok('高速道路の GLB：口の面の真ん中がゲームの口（ports）と 0.05m 以内で、幅 12m（まっすぐ 2・曲がり 2・坂 2・分かれ道 3・インターチェンジ 4 の 13 こ）', pr.fails.length === 0 && pr.rows.length === 13 && pr.rows.every(x => x[2] <= 0.05 && Math.abs(x[3] - 12) < 0.15), JSON.stringify(pr));
     ok('高速道路の GLB：向きを 0〜3 に置いても、世界の座標で口の真ん中がゲームの口と 0.05m 以内（5 種 × 4 向き × 口 13 こ = 52）', pr.world.length === 52 && pr.world.every(x => x[3] <= 0.05), JSON.stringify(pr.world.filter(x => x[3] > 0.05).concat([pr.world.length])));
+    /* 道すじ：ゲームの道すじ（H.shape(k).paths。回す前・箱の中心から m）の点（1m ごと）の真下に、GLB の上向きの面があり、その高さが道すじの高さ y と 0.12m 以内（車が宙・壁の中を走らない。坂が本線へ寄る所（z>6）は 0.4m 以内・中心の線だけ（中央分離帯の上でもよい）。分かれる所の壁のそばは除く）。分かれ道の S 字・インターチェンジの坂 */
+    const gpath = await ev(a.pg, () => {
+      const L = MZ.gfx.looks, H = MZ.HWY, o = {};
+      ['hwyfork', 'hwyic'].forEach(k => {
+        const T = [];
+        L.state.glb[k].near.forEach(m => {
+          const p = m.getVerticesData('position'), ix = m.getIndices();
+          for (let i = 0; i < ix.length; i += 3) {
+            const A = [p[ix[i] * 3], p[ix[i] * 3 + 1], p[ix[i] * 3 + 2]], B = [p[ix[i + 1] * 3], p[ix[i + 1] * 3 + 1], p[ix[i + 1] * 3 + 2]], Cc = [p[ix[i + 2] * 3], p[ix[i + 2] * 3 + 1], p[ix[i + 2] * 3 + 2]];
+            const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = Cc[0] - A[0], vy = Cc[1] - A[1], vz = Cc[2] - A[2];
+            const ny = uz * vx - ux * vz;   // 法線の y（符号は面の向きによる。上向き・下向きの両方を後で見る）
+            if (Math.abs(ny) < 1e-9) continue;
+            T.push([A, B, Cc, ny]);
+          }
+        });
+        const yAt = (x, z) => {   // (x, z) を上から見て覆う三角形の、その点の高さの一覧（上向きの面だけ）
+          const ys = [];
+          for (const t of T) {
+            const A = t[0], B = t[1], Cc = t[2];
+            const d = (B[2] - Cc[2]) * (A[0] - Cc[0]) + (Cc[0] - B[0]) * (A[2] - Cc[2]);
+            const l1 = ((B[2] - Cc[2]) * (x - Cc[0]) + (Cc[0] - B[0]) * (z - Cc[2])) / d, l2 = ((Cc[2] - A[2]) * (x - Cc[0]) + (A[0] - Cc[0]) * (z - Cc[2])) / d, l3 = 1 - l1 - l2;
+            if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+            ys.push(l1 * A[1] + l2 * B[1] + l3 * Cc[1]);
+          }
+          return ys;
+        };
+        const sh = H.shape(k), res = [];
+        sh.paths.forEach((pa, pi) => {
+          const cum = H.cum(pa.pts), len = cum[cum.length - 1], q = {}, ex = []; let worst = 0, miss = 0, n = 0;
+          for (let s = 0; s <= len; s += 1) {
+            const pt = H.sample(pa.pts, cum, s, q);
+            (pa.joins >= 0 && pt.z > 6 ? [0] : [-4.25, -1.9, 1.9, 4.25]).forEach(lat => {   // 車線（中心から ±1.9・±4.25m。中心は中央分離帯の下）。坂が本線へ寄る所（z>12）は中心だけ（横は本線の壁のそば）
+              const lx = pt.x + pt.tz * lat, lz = pt.z - pt.tx * lat;
+              if (Math.abs(lz) > 18 || Math.abs(lx) > 18) return;   // 箱の外
+              if (sh.paths.length === 2 && sh.paths[0].split) { const ot = sh.paths[1 - pi].pts; let dm = 1e9; for (let i = 1; i < ot.length; i++) { const A = ot[i - 1], B = ot[i], dx = B.x - A.x, dz = B.z - A.z, u = Math.max(0, Math.min(1, ((lx - A.x) * dx + (lz - A.z) * dz) / (dx * dx + dz * dz))); dm = Math.min(dm, Math.hypot(lx - A.x - dx * u, lz - A.z - dz * u)); } if (dm < 1.2) return; }   // 分かれ道：もう一方の枝の中心（中央分離帯）のそばは、分かれる所の壁
+              n++;
+              const tol = pa.joins >= 0 && pt.z > 6 ? 0.4 : 0.12;   // 坂が本線へ寄る所は、道すじが斜めで、横の点の z がずれるぶん高さがちがう
+              const ys = yAt(lx, lz); let best = 99; ys.forEach(y => { best = Math.min(best, Math.abs(y - pt.y)); });
+              if (pa.joins >= 0 && pt.z > 6 && ys.some(y => y - pt.y > 0.5 && y - pt.y < 1.3)) best = 0;   // 坂の中心線は中央分離帯の上（高さ 0.8m）
+              if (best > tol) { miss++; worst = Math.max(worst, best === 99 ? 99 : best); if (ex.length < 40) ex.push([s, lat, +(pt.x + pt.tz * lat).toFixed(1), +(pt.z - pt.tx * lat).toFixed(1), +pt.y.toFixed(2), best === 99 ? null : +best.toFixed(2)].join(',')); }
+            });
+          }
+          res.push({ pi, n, miss, worst: +worst.toFixed(2), ex: miss ? ex : undefined });
+        });
+        o[k] = res;
+      });
+      return o;
+    });
+    ok('高速道路の GLB：ゲームの道すじ（分かれ道の S 字 2 本・インターチェンジの本線と坂 2 本）の 1m ごとの点の、車線（中心から ±1.9・±4.25m）の真下に GLB の面があり、高さが 0.12m 以内（車が宙・壁の中を走らない。坂が本線へ寄る所（z>6）は 0.4m 以内・中心の線だけ（中央分離帯の上でもよい）。分かれる所の壁のそばは除く）', gpath.hwyfork.length === 2 && gpath.hwyic.length === 3 && gpath.hwyfork.concat(gpath.hwyic).every(r => r.miss === 0), JSON.stringify(gpath));
     /* 柱：まっすぐの下はげたの下 4.4m まで、坂の柱は 2.4m まで（2.4 ÷ 4.4 に縮める）。GLB の柱は 1.5 つ（hwypier・hwypier2）が別の根で出る */
     const pi = await ev(a.pg, () => {
       const Tn = MZ.town, L = MZ.gfx.looks, o = {};
@@ -5457,7 +5506,7 @@ const DRIVE_HELPER = () => {
       log.push('最後の足し ' + extra + ' 回 @' + Math.round(st.tickSec));
       return { iter, extra };
     }
-    window.PL = { st, log, tick, run200, run1000, run5000, run10000, hwyBuild, run15000, wsCnt, wsState, tBy, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
+    window.PL = { st, log, tick, procure: procure7, stand, hwyPut, hwyAdd, hwyOpen, run200, run1000, run5000, run10000, hwyBuild, run15000, wsCnt, wsState, tBy, snapshot, get expanded() { return expanded; }, get eastIron() { return eastIronDug; } };
   };
   const playInfo = () => {
     const S = MZ.state, Tn = MZ.town, types = {}; Tn.list().forEach(b => { types[b.t] = (types[b.t] || 0) + 1; });
@@ -5657,6 +5706,110 @@ const DRIVE_HELPER = () => {
     await a.c.close();
   }
   }
+  if (want(10)) {
+  cur = 10;
+  /* ================= 通しの試験 10（β0.6.2 区切り 5）：人口 1.5 万の街（版 6 の見本）に、分かれ道 1・インターチェンジ 1 を足す ================= */
+  {
+    const fs10 = require('fs'), t10 = Date.now();
+    const raw10 = fs10.readFileSync(path.join(__dirname, 'fixtures', 'save-v6-b061-metro15k.json'), 'utf8');
+    const a = await open2({});
+    await a.c.addInitScript(s => { try { if (!sessionStorage.getItem('mz-seeded')) { localStorage.setItem('machizukuri-save', s); sessionStorage.setItem('mz-seeded', '1'); ['b051', 'b060', 'b061', 'b062'].forEach(k => localStorage.setItem('machizukuri-note-' + k, '1')); } } catch (e) { /* なし */ } }, raw10);
+    await a.pg.goto(URL);
+    await a.pg.waitForSelector('#tbtn .go:not([disabled])', { timeout: 60000 });
+    await a.pg.click('#tbtn .go');
+    await a.pg.waitForFunction(() => window.MZ && MZ.started, null, { timeout: 120000 });
+    await ev(a.pg, HELPERS); await ev(a.pg, HWY_HELPER); await ev(a.pg, DRIVE_HELPER); await ev(a.pg, PLAYLIB);
+    const I0 = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; return { pop: MZ.state.pop, stage: MZ.state.stage, goal: MZ.currentGoal(), ramps: I.ramps, tHwy: I.tHwy, over: Tn.over.map(b => b.t + ':' + b.id).join(','), car: MZ.state.tools.car, inv: JSON.stringify(MZ.state.inv), ws: Tn.list().filter(b => b.t === 'workshop').length }; });
+    console.log('  通しの試験（10）の始め：' + JSON.stringify(I0));
+    /* 足す：線 2・線 1 の曲がりとその先をこわし（線 2 は 7 部品、線 1 は 2 部品）、線 1 の出入口の坂（gx 216）とインターチェンジ（gx 222。正面は北の大通り）を、分かれ道（合流の向き。gx 216, gz 42）でつないで、
+       幹の先に曲がり（gx 222, gz 60）で東の端へ。出入口の坂 2 本（線 1・線 3）とインターチェンジで、数える出入口は 3 こ */
+    const B10 = await ev(a.pg, () => {
+      const Tn = MZ.town, S = MZ.state, o = { log: [] };
+      const st0 = { hits: PL.st.hits, sec: PL.st.tickSec, crafts: PL.st.craftCalls, used: Object.assign({}, PL.st.used), hbyk: JSON.parse(JSON.stringify(PL.st.byK)) };
+      const gone = [];
+      [730, 731, 732, 733, 734, 735, 736, 737, 738].forEach(id => { if (Tn.over.some(b => b.id === id)) { MZ.remove(id); gone.push(id); } });
+      o.gone = gone.join();
+      const r0 = Tn.info.ramps;
+      o.afterRemove = [Tn.info.ramps, Tn.info.rampsAll];
+      const ic = PL.hwyPut('hwyic', 222, 24, 0); o.ic = ic;
+      const fk = PL.hwyPut('hwyfork', 216, 42, 2); o.fork = fk;
+      const cv = PL.hwyAdd(fk, 'hwycurve', 0); o.curve = cv;
+      Tn.recalc && Tn.recalc();
+      const I = Tn.info, nd = Tn.hwy.nodes;
+      o.fnode = { ports: nd[fk].ports.map(p => p.idx + ':' + p.dir + ':' + p.lv), links: nd[fk].links, edge: nd[fk].edge };
+      o.inode = { links: nd[ic].links, edge: nd[ic].edge };
+      o.cnode = { links: nd[cv].links, edge: nd[cv].edge };
+      o.info = { ramps: I.ramps, rampsAll: I.rampsAll, tHwy: I.tHwy, transit: I.transit, edges: Tn.hwy.edges.length, comps: Tn.hwy.comps.map(c => c.ids.join('+') + (c.edge ? 'E' : '')).join(' | '), why: Object.keys(Tn.rampWhy || {}).map(k => k + ':' + Tn.rampWhy[k]).join(',') };
+      o.goal = MZ.currentGoal();
+      o.cnt = {}; Tn.over.forEach(b => { o.cnt[b.t] = (o.cnt[b.t] || 0) + 1; });
+      o.piers = Object.keys(Tn.pierObjs).reduce((x, k) => x + Tn.pierObjs[k].length, 0);
+      o.d = { hits: PL.st.hits - st0.hits, sec: Math.round(PL.st.tickSec - st0.sec), crafts: PL.st.craftCalls - st0.crafts, byT: PL.st.byT, used: Object.keys(PL.st.used).reduce((x, k) => { const v = PL.st.used[k] - (st0.used[k] || 0); if (v) x[k] = v; return x; }, {}), byK: Object.keys(PL.st.byK).reduce((x, k) => { const v = PL.st.byK[k] - (st0.hbyk[k] || 0); if (v) x[k] = v; return x; }, {}) };
+      o.inv = JSON.stringify(S.inv);
+      return o;
+    });
+    console.log('  通しの試験（10）：足した ' + JSON.stringify(B10));
+    /* 主人公の車：(A) 線 1 の坂から上がって分かれ道（枝から幹へ合流）・曲がり・端まで (B) 端から分かれ道で左の枝（坂へ）(C) 右の枝（インターチェンジ）→ 外がわの車線で坂へ下りて降りる → 坂の下から上がって本線に合流 → 分かれ道の枝から幹・端まで */
+    const D10 = await ev(a.pg, ({ rampId, icId, forkId, curveId }) => {
+      const Tn = MZ.town, P = MZ.player, sp = MZ.state.player, out = { notes: [] };
+      MZ.noSave = true; MZ.paused = true;
+      const oldN = MZ.ui.notice; MZ.ui.notice = t => { out.notes.push(t); };
+      const up = (nd, pi) => {   // 坂（nd の道すじ pi）の下の口の外 7m から、坂へ向かって走り出す
+        const pa = nd.paths[pi], p0 = pa.pts[0], p1 = pa.pts[1], L = Math.hypot(p1.x - p0.x, p1.z - p0.z), tx = (p1.x - p0.x) / L, tz = (p1.z - p0.z) / L;
+        P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ride(null); MZ.ride('car'); sp.x = p0.x - tx * 7; sp.z = p0.z - tz * 7; P.carHead = Math.atan2(tx, tz); sp.yaw = P.carHead; P.carV = 8;
+      };
+      const sum = r => ({ trail: r.trail.join('>'), jump: +r.maxJump.toFixed(2), y: [+r.minY.toFixed(2), +r.maxY.toFixed(2)] });
+      const rn = Tn.hwy.nodes[rampId], ic = Tn.hwy.nodes[icId], fn = Tn.hwy.nodes[forkId], cn = Tn.hwy.nodes[curveId];
+      const sidePi = side => fn.paths.findIndex(q => q.split && q.side === side), sideTo = side => fn.paths[sidePi(side)].to;
+      out.ride = MZ.ride('car'); MZ.ride(null);
+      /* A：線 1 の坂から端まで */
+      up(rn, 0); const rA = DR.run(1400, () => 0); out.A = sum(rA); out.A.end = [!!P.onHwy, P.onHwy && P.onHwy.id, P.carV < 0.5, out.notes.includes('ここから先は街の外'), out.notes.includes('高速道路に入った')];
+      /* B・C：端の部品（曲がり）から、幹の左・右がわの位置で分かれ道へ。分かれ道の左の枝＝どちらの部品へつながるか */
+      const toward = side => fn.links[sideTo(side)];
+      out.sides = { left: toward(-1), right: toward(1), ramp: rampId, ic: icId }; const want0 = toward(-1) === rampId ? -1 : 1; out.want = { ramp: want0, ic: -want0 };
+      const e = cn.links.indexOf(forkId), dirT = e === 1 ? 1 : -1;
+      const pick = want => {   // 幹の部品（曲がり）の分かれ道の端から 9m 手前で、want（-1 左・1 右）がわの位置
+        const Lt = want * dirT * 2.6; out.notes.length = 0; P.hwyIcExit = false;
+        DR.put(cn, 0, e === 1 ? cn.paths[0].len - 9 : 9, dirT, Lt, 12);
+        return { Lt, r: DR.run(260, (on, nd) => (nd.id === curveId || nd.id === forkId) ? Lt : (nd.id === icId ? 4 : 0)), pick: P.forkPick };
+      };
+      const side = { ramp: toward(-1) === rampId ? -1 : 1 }; side.ic = -side.ramp;
+      const b = pick(side.ramp); out.B = sum(b.r); out.B.pick = b.pick; out.B.end = [!!P.onHwy, P.baseY, out.notes.includes('高速道路から出た'), P.riding];
+      const c = pick(side.ic); out.C = sum(c.r); out.C.pick = c.pick; out.C.end = [!!P.onHwy, P.baseY, P.hwyIcExit === true, out.notes.includes('高速道路から出た'), P.riding, +sp.x.toFixed(1), +sp.z.toFixed(1)];
+      out.C.goal = MZ.currentGoal();
+      /* D：インターチェンジの坂の下（入口の坂）から上がって本線に合流し、分かれ道の枝から幹・端まで */
+      out.notes.length = 0; up(ic, ic.entPath); const rD = DR.run(1500, () => 0); out.D = sum(rD); out.D.end = [!!P.onHwy, P.onHwy && P.onHwy.id, P.carV < 0.5, out.notes.includes('ここから先は街の外')];
+      /* 終わり：車を降りて、線 1 の坂の下の地面に立つ（降りられるか。高架の上では降りられない） */
+      out.offOnDeck = [MZ.ride(null), P.riding];
+      P.keys.KeyW = false; P.keys.KeyA = false; P.keys.KeyD = false; P.carV = 0;
+      const pa = rn.paths[0].pts[0]; P.onHwy = null; P.baseY = 0; P.tilt = 0; MZ.ride(null); sp.x = pa.x; sp.z = pa.z - 9; sp.yaw = 0; sp.pitch = 0;
+      out.off = !P.riding; out.goalEnd = MZ.currentGoal(); out.exit = P.hwyIcExit === true;
+      MZ.paused = false; MZ.ui.notice = oldN;
+      return out;
+    }, { rampId: 729, icId: B10.ic, forkId: B10.fork, curveId: B10.curve });
+    console.log('  高速道路を走る：' + JSON.stringify(D10));
+    const X10 = await ev(a.pg, () => { const Tn = MZ.town, I = Tn.info; return { goal: MZ.currentGoal(), pop: MZ.state.pop, stage: MZ.state.stage, ramps: I.ramps, tHwy: I.tHwy, transit: I.transit, edges: Tn.hwy.edges.length, hwyCars: MZ.gfx.bus.hwyStats ? MZ.gfx.bus.hwyStats().cars : -1, banner: !!document.querySelector('#banner') && document.querySelector('#banner').textContent }; });
+    if (process.env.DUMP10) {   // 確認用の街（shiken/）に使う保存を書き出す（試験の数には入れない）
+      const sv = await ev(a.pg, () => JSON.stringify(CG.save.wrap(MZ.state, MZ.SAVE_V)), null);
+      fs10.writeFileSync(process.env.DUMP10, sv);
+      console.log('  保存を書き出した：' + process.env.DUMP10 + '（' + sv.length + ' 文字）');
+    }
+    const sec10 = (Date.now() - t10) / 1000;
+    console.log('  通しの試験の実時間 ' + sec10.toFixed(0) + ' 秒');
+    ok('通しの試験（10）：版 6 の 1.5 万の街（人口 ' + I0.pop + '・目標「' + I0.goal + '」・出入口 ' + I0.ramps + ' こ）を読んで、分かれ道 1・インターチェンジ 1・曲がり 1 を足せた（こわした部品 ' + B10.gone + '）', I0.pop >= 15000 && I0.stage === 5 && /分かれ道）を作ろう/.test(I0.goal) && I0.ramps === 3 && !!B10.ic && !!B10.fork && !!B10.curve && B10.cnt.hwyfork === 1 && B10.cnt.hwyic === 1, JSON.stringify([I0.goal, B10.cnt]));
+    ok('通しの試験（10）：分かれ道の口 3 つが全部つながり（幹は曲がり・枝は坂とインターチェンジ）、曲がりが土地の端につながる。つながりは 1 つの木（端あり）', B10.fnode.links.filter(x => x >= 0 && x != null).length === 3 && B10.fnode.links.indexOf(729) >= 0 && B10.fnode.links.indexOf(B10.ic) >= 0 && B10.fnode.links.indexOf(B10.curve) >= 0 && B10.cnode.edge.some(Boolean), JSON.stringify([B10.fnode, B10.inode, B10.cnode, B10.info.comps]));
+    ok('通しの試験（10）：数える出入口が 3 こ（坂 2・インターチェンジ 1。交通 2,000 × 3 = 6,000）・端の部品 ' + X10.edges + '・目標が「インターチェンジで高速道路を降りよう」になった', B10.info.ramps === 3 && B10.info.tHwy === 6000 && B10.info.edges >= 2 && /インターチェンジで高速道路を降りよう/.test(B10.goal), JSON.stringify([B10.info, B10.goal]));
+    const okRun = (r, ids) => r && r.jump < 1.1 && r.y[1] < 6.05 && r.y[0] > -0.1 && ids.every(s => r.trail.split('>').some(x => x.split(':')[0] === String(s)));
+    ok('通しの試験（10）：主人公の車で、線 1 の坂から上がり、分かれ道（枝から幹へ合流）・曲がりを通って土地の端で止まった（「ここから先は街の外」・飛ばない・高さ 6m）', okRun(D10.A, [729, B10.fork, B10.curve]) && D10.A.end[0] && D10.A.end[1] === B10.curve && D10.A.end[2] && D10.A.end[3] && D10.A.end[4] && D10.A.y[1] > 5.9, JSON.stringify(D10.A));
+    ok('通しの試験（10）：端から分かれ道で、幹の位置で枝をえらべた（坂側の枝へ入ると坂を下りて地面へ出る）', okRun(D10.B, [B10.curve, B10.fork, 729]) && D10.B.pick === D10.want.ramp && D10.C.pick === D10.want.ic && D10.B.end[0] === false && D10.B.end[1] === 0 && D10.B.end[2] && D10.B.end[4] === 'car' && D10.sides.left !== D10.sides.right, JSON.stringify([D10.B, D10.sides]));
+    ok('通しの試験（10）：もう一方の枝（インターチェンジ）へ入り、本線の外がわの車線から坂へ下りて、地面で降りられた（降りた印 hwyIcExit・目標が「ここまでが今の版です」になった）', okRun(D10.C, [B10.curve, B10.fork, B10.ic]) && D10.C.end[0] === false && D10.C.end[1] === 0 && D10.C.end[2] === true && D10.C.end[3] && D10.C.end[4] === 'car' && D10.C.goal === 'ここまでが今の版です', JSON.stringify(D10.C));
+    ok('通しの試験（10）：インターチェンジの入口の坂（地面）から上がって本線に合流し、分かれ道の枝から幹・端まで行けた（飛ばない）', okRun(D10.D, [B10.ic, B10.fork, B10.curve]) && D10.D.end[0] && D10.D.end[1] === B10.curve && D10.D.end[2] && D10.D.end[3], JSON.stringify(D10.D));
+    ok('通しの試験（10）：高架の上では降りられず（C キーは車のまま）、地面ではもどって降りられた', D10.offOnDeck[1] === 'car' && D10.off === true && D10.exit === true, JSON.stringify([D10.offOnDeck, D10.off, D10.exit]));
+    ok('通しの試験（10）：手でたたく回数 ' + B10.d.hits + '（種類ごと ' + JSON.stringify(B10.d.byK) + '）・手でつくる回数 ' + B10.d.crafts + '・ゲームの中の時間 ' + B10.d.sec + ' 秒（' + (B10.d.sec / 3600).toFixed(2) + ' 時間）・建てた物 ' + JSON.stringify(B10.d.byT) + '・材料の使った量 ' + JSON.stringify(B10.d.used) + '・実時間 ' + sec10.toFixed(0) + ' 秒', true);
+    ok('通しの試験（10）：エラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
+    await a.c.close();
+  }
+  }
+
   if (want(1)) {
   cur = 1;
   /* ================= スマホ ================= */

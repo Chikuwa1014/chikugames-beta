@@ -313,7 +313,7 @@
   function spawnH(b, soon) {
     const es = MZ.town.hwy.edges; if (!es.length) { b.on = false; return; }
     const e = es[(b.idx + (b.respawn || 0)) % es.length];
-    enterAt(b, e.node, e.port.idx, -HWY_LEAD); b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.9; b.blk = 0;
+    enterAt(b, e.node, e.port.idx, -HWY_LEAD); b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.9; b.blk = 0; b.joff = 0;
     b.hold = soon ? 1 + hash3(T.seed, b.idx, (b.respawn || 0) + 31) * 5 : b.idx * 1.3 + 0.1;
     b.respawn = (b.respawn || 0) + 1;
     placeH(b); b.yaw = Math.atan2(b.hx, b.hz); b.pitch = b.slope;
@@ -321,16 +321,21 @@
   }
   /* 車 b を、インターチェンジ n の入口の坂の下から出し直す（坂を下りて消えた分がここから入ってくる） */
   function spawnRamp(b, n) {
-    b.nid = n.id; b.pi = n.entPath; b.dir = 1; b.s = 0; b.ps = -1; b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.5; b.blk = 0;
+    b.nid = n.id; b.pi = n.entPath; b.dir = 1; b.s = 0; b.ps = -1; b.lane = 1 + (b.idx & 1); b.v = T.hwyCar * 0.5; b.blk = 0; b.joff = 0;
     b.hold = 1 + hash3(T.seed, b.idx, (b.respawn || 0) + 57) * 4; b.respawn = (b.respawn || 0) + 1;
     placeH(b); b.yaw = Math.atan2(b.hx, b.hz); b.pitch = b.slope;
     if (b.root) show(b);
   }
   const _sp = {};
+  /* 道すじを乗りかえた（坂が本線へ合流・本線から坂へ）あと、乗りかえる前の位置 (px, pz) から飛ばないよう、横のずれ joff を持たせる（走った長さの 0.5 倍ずつ 0 へ。GLB の坂は本線の横を平行に走るので、道すじの横の位置が数 m ちがう） */
+  function blendFrom(b, px, pz) {
+    b.joff = 0; placeH(b);
+    b.joff = Math.max(-9, Math.min(9, (px - b.x) * -b.hz + (pz - b.z) * b.hx));
+  }
   function placeH(b) {
     const n = MZ.town.hwy.nodes[b.nid]; if (!n) return;
     const pa = n.paths[b.pi];
-    const sp = MZ.HWY.sample(pa.pts, pa.cum, b.s, _sp), tx = sp.tx * b.dir, tz = sp.tz * b.dir, off = b.lane === 1 ? T.hwyLane1 : T.hwyLane2;
+    const sp = MZ.HWY.sample(pa.pts, pa.cum, b.s, _sp), tx = sp.tx * b.dir, tz = sp.tz * b.dir, off = (b.lane === 1 ? T.hwyLane1 : T.hwyLane2) + (b.joff || 0);   // joff：道すじを乗りかえた所の横のずれ（だんだん 0 へ。下の blendFrom）
     b.x = sp.x - tz * off; b.z = sp.z + tx * off; b.y = sp.y; b.hx = tx; b.hz = tz; b.slope = -Math.atan(sp.dy * b.dir);
   }
   function stepH(dt) {
@@ -365,7 +370,7 @@
         const pa = nn.paths[b.pi], over = b.dir > 0 ? b.s - pa.len : -b.s;
         if (over <= 0) break;
         const e = b.dir > 0 ? pa.to : pa.from;
-        if (e < 0) { b.pi = pa.joins; b.s = pa.joinS + over; b.ps = -1; continue; }   // 合流
+        if (e < 0) { const px = b.x, pz = b.z; b.pi = pa.joins; b.s = pa.joinS + over; b.ps = -1; blendFrom(b, px, pz); continue; }   // 合流
         const l = nn.links[e], pt = nn.ports.find(q => q.idx === e);
         if (l && hw.nodes[l]) {
           const m = hw.nodes[l];
@@ -379,10 +384,11 @@
         const nn = hw.nodes[b.nid];
         if (nn && nn.exitPath >= 0 && b.pi === 0 && b.dir < 0 && b.ps > nn.paths[0].len && b.s <= nn.paths[0].len) {
           b.xk = (b.xk || 0) + 1;
-          if (hash3(T.seed, b.idx, b.xk * 13 + 5) < 0.3) { const rp = nn.paths[nn.exitPath]; b.pi = nn.exitPath; b.s = rp.len - (nn.paths[0].len - b.s); b.exits = (b.exits || 0) + 1; }
+          if (hash3(T.seed, b.idx, b.xk * 13 + 5) < 0.3) { const rp = nn.paths[nn.exitPath], px = b.x, pz = b.z; b.pi = nn.exitPath; b.s = rp.len - (nn.paths[0].len - b.s); b.exits = (b.exits || 0) + 1; blendFrom(b, px, pz); }
         }
         b.ps = b.s;
       }
+      if (b.joff) { const dj = Math.abs(b.v * dt) * 0.5; b.joff = Math.abs(b.joff) <= dj ? 0 : b.joff - Math.sign(b.joff) * dj; }
       placeH(b);
       let dy = Math.atan2(b.hx, b.hz) - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       b.yaw += dy * Math.min(1, dt * 8); b.pitch += (b.slope - b.pitch) * Math.min(1, dt * 6);

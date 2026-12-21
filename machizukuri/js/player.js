@@ -167,6 +167,13 @@
   };
   /* 部品 nd の道すじ pi へ点 (x, z) を落とす */
   const projPath = (nd, pi, x, z) => MZ.HWY.project(nd.paths[pi].pts, nd.paths[pi].cum, x, z, HP);
+  /* 分かれ道の幹：2 本の枝（split のある道すじ）の、いまの長さ pr.s の点の真ん中を通る線からの横の位置（道すじの向きの右が +）。枝が 1 本なら pr.lat */
+  const FK = {};
+  const forkLat = (nd, pa, pr, s) => {
+    const ot = nd.paths.find(q => q.split && q !== pa); if (!ot) return pr.lat;
+    const q = MZ.HWY.sample(ot.pts, ot.cum, Math.min(pr.s, ot.len), FK), mx = (pr.px + q.x) / 2, mz = (pr.pz + q.z) / 2;
+    return (s.x - mx) * pr.tz - (s.z - mz) * pr.tx;
+  };
   /* 1 フレームぶん進める。step は進む長さ。返すのは（壁・行き止まりで落とした）速さ */
   P.hwyMove = function (dt, v, step) {
     const s = MZ.state.player, Tn = MZ.town, on = P.onHwy, tip = T.carCircleZ + T.carCircle, lim = T.hwyWall - T.carCircle;
@@ -196,10 +203,11 @@
     /* 分かれ道：幹の分かれ始め（口から 6m）で、道の中心より左にいれば左の枝・右にいれば右の枝（枝から幹へは合流するだけ） */
     P.forkHint = 0;
     if (pa.split && dotT > 0) {
-      if (pr.s < pa.split + 4) P.forkHint = pr.lat < -0.01 ? -1 : 1;   // 画面に「← 左の線／右の線 →」を出す。-1＝いま左、1＝いま右
+      const fl = forkLat(nd, pa, pr, s);   // 2 本の枝の真ん中からの横の位置（GLB の S 字は分かれ始めで 2 本が少しはなれている）
+      if (pr.s < pa.split + 4) P.forkHint = fl < -0.01 ? -1 : 1;   // 画面に「← 左の線／右の線 →」を出す。-1＝いま左、1＝いま右
       if (pr.s >= pa.split && on.fk !== nd.id) {
         on.fk = nd.id;
-        const want = pr.lat < 0 ? -1 : 1, pi = nd.paths.findIndex(q => q.split && q.side === want);
+        const want = fl < 0 ? -1 : 1, pi = nd.paths.findIndex(q => q.split && q.side === want);
         if (pi >= 0 && pi !== on.pi) { on.pi = pi; pa = nd.paths[pi]; pr = projPath(nd, pi, s.x, s.z); P.forkPick = want; }
         else P.forkPick = want;
       }
