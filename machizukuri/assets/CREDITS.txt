@@ -111,3 +111,6 @@ concrete_floor_worn_001  高速道路のげた・壁・柱（m_concrete_*_512.jp
 
 --- 分かれ道・インターチェンジ（β0.6.2 区切り 3。b_hwyfork・b_hwyic：b_<種類>.glb・_far.glb・_xfar.glb） ---
 形はすべて自作（Blender の Python）。近く用の GLB が指す写真は、高速道路の部品と同じ m_asphalt_*_512.jpg・m_concrete_*_512.jpg だけで、新しい素材は足していない。遠く用・最遠は、近く用から Cycles で焼きこんだ 1 枚（m_hwyfork_bake.jpg・m_hwyic_bake.jpg）を共有する。
+
+--- 地下鉄（β0.6.3 区切り 4。b_subway_ent・b_subway_depot・b_subway_platform・b_train_car：_far.glb・_xfar.glb つき） ---
+形・タイル・看板・汚れの絵（m_tile_*・m_sign_*・m_stain_*・m_subway_*_bake・m_train_car_bake）はすべて自作（Blender の Python と手続きで作った絵。外から取った素材は無い）。m_sign_nrm_1024b.jpg・m_sign_nrm_512.jpg は m_sign_nrm_1024.jpg を縮めたもの。

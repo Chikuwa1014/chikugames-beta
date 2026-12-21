@@ -3,7 +3,7 @@
      NODE_PATH=$(npm root -g) node machizukuri/dev/shots-b063.cjs [置き場] [--q low,mid,high] [--dev pc,port,land] [--only 名前,…] [--prefix p-]
    街は人口 1.5 万の見本（dev/fixtures/save-v7-b062-metro15k.json）。空いた帯（84×28 マス）を探して木を片づけ、道を 1 本引き、
    その南に駅 2 つ（A・B）と車両基地を建て、車両基地→A→B の線を引く。
-   名前：map（地下の地図。線路をえらんでいる）・entrance（駅の入口）・depot（車両基地の口）・platform（ホーム。電車が着いて扉が開いている）・train（車内の一人称）。
+   名前：map（地下の地図。線路をえらんでいる）・entrance（駅の入口）・depot（車両基地の口）・platform（ホーム。電車が着いて扉が開いている）・platform2（反対向き）・arrived（電車のそばで扉が開いている）・train（車内の一人称）・train2（窓の外を見る）。
    置き場の既定は /mnt/project-files/machizukuri/b063/。 */
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -48,8 +48,15 @@ const SETUP = {
   train: { setup: () => { MZ.metro.enter(window.__st[0]); }, wait: () => MZ.metro.mode === 'platform' && !MZ.metro.fade,
     post: () => { const Mt = MZ.metro, id = window.__st[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 0, -1.5), s = MZ.state.player; s.x = w[0]; s.z = w[1]; Mt.board(window.__st[1]); },
     wait2: () => MZ.metro.mode === 'train' && !MZ.metro.fade, post2: () => { MZ.metro.ride.t = Math.min(MZ.metro.ride.dur - 1, 3); const s = MZ.state.player; s.yaw = 0.3; s.pitch = 0; } },
+  platform2: { setup: () => { MZ.metro.enter(window.__st[0]); }, wait: () => MZ.metro.mode === 'platform' && !MZ.metro.fade,
+    post: () => { const Mt = MZ.metro, id = window.__st[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 22, -2.2), s = MZ.state.player; s.x = w[0]; s.z = w[1]; s.yaw = Mt.platYaw(g) + -Math.PI / 2 + 0.12; s.pitch = 0.03; } },
+  arrived: { setup: () => { MZ.metro.enter(window.__st[0]); }, wait: () => MZ.metro.mode === 'platform' && !MZ.metro.fade,
+    post: () => { const Mt = MZ.metro, id = window.__st[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, -6, -1.0), s = MZ.state.player; s.x = w[0]; s.z = w[1]; s.yaw = Mt.platYaw(g) + Math.PI / 2 + 0.9; s.pitch = 0.03; } },
+  train2: { setup: () => { MZ.metro.enter(window.__st[0]); }, wait: () => MZ.metro.mode === 'platform' && !MZ.metro.fade,
+    post: () => { const Mt = MZ.metro, id = window.__st[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 0, -1.5), s = MZ.state.player; s.x = w[0]; s.z = w[1]; Mt.board(window.__st[1]); },
+    wait2: () => MZ.metro.mode === 'train' && !MZ.metro.fade, post2: () => { MZ.metro.ride.t = Math.min(MZ.metro.ride.dur - 1, 8); const s = MZ.state.player; s.yaw = 1.5; s.pitch = 0; } },
 };
-const ORDER = ['map', 'entrance', 'depot', 'platform', 'train'];
+const ORDER = ['map', 'entrance', 'depot', 'platform', 'platform2', 'arrived', 'train', 'train2'];
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });

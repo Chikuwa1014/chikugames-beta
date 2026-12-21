@@ -4160,7 +4160,7 @@ const DRIVE_HELPER = () => {
   if (want(4)) {
   cur = 4;
   /* 石畳の明るさ：土の道のマスに比べて 0.95〜1.15 倍（高・中・低で同じ構図を撮り、石畳のマスと土の道のマスの画素の平均の明るさ）。縁（0.12m）の暗さは見える */
-  {
+  if (!process.env.SUBONLY) {
     const ratios = {};
     for (const q of ['low', 'mid', 'high']) {
       const a = await open2({ pref: q, viewport: { width: 1200, height: 750 } });
@@ -4195,7 +4195,7 @@ const DRIVE_HELPER = () => {
     }
   }
   /* 三角形の上限：小屋のまわりに建物 20 軒と住民 60 人 → 高 170 万・中 90 万・低 30 万以下。道・畑のマスに草が無い。地面は平ら */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({});
     await begin2(a.pg);
     const res = await ev(a.pg, () => {
@@ -4247,7 +4247,7 @@ const DRIVE_HELPER = () => {
   }
 
   /* 作業台が GLB で出る・見本の緑と赤が GLB でも出る・こわすと消える（中） */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'mid' });
     await begin2(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; Object.keys(MZ.state.inv).forEach(k => { MZ.state.inv[k] = 99; }); });
@@ -4282,7 +4282,7 @@ const DRIVE_HELPER = () => {
   }
 
   /* 主人公・住民・道具・粘土・鉄の鉱脈が GLB で出る（中）と、低では遠く用だけ読む */
-  for (const q of ['mid', 'low']) {
+  if (!process.env.SUBONLY) for (const q of ['mid', 'low']) {
     const a = await open2({ pref: q });
     await begin2(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; Object.keys(MZ.state.inv).forEach(k => { MZ.state.inv[k] = 99; }); });
@@ -4351,7 +4351,7 @@ const DRIVE_HELPER = () => {
 
   /* β0.3.0：新しい建物 7 種（石畳・採石場・粘土採り場・工房・商店・倉庫・大きな畑）を高・中・低で置いてもエラーが出ない。石畳の写真が画質どおりに読まれる。
      村の場面（1 区画に新しい建物 7 種を含む 100 軒・人口 200）の三角形は、測って報告するだけ（合否にしない） */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({});
     await begin2(a.pg);
     const res = await ev(a.pg, () => {
@@ -4399,7 +4399,7 @@ const DRIVE_HELPER = () => {
 
 
   /* β0.3.0 区切り 5：新しい建物 6 種の GLB（近く用・遠く用・最遠）の外形がマスに収まる・足もとが地面・最遠の 3 つ、工房の煙（動いている物だけ・近い順に 4 つまで・60m 以内） */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'mid' });
     await begin2(a.pg); await loaded(a.pg);
     await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['bigfield', 'claypit', 'quarry', 'workshop', 'shop', 'storehouse'].every(k => g[k] && g[k].near && g[k].far); }, null, { timeout: 240000 });
@@ -4484,7 +4484,7 @@ const DRIVE_HELPER = () => {
 
   /* β0.3.0 区切り 4：重い場面（9 区画を全部広げ、建物 150 軒・石畳と土の道・人口 200）。視点は (a) いちばん建物が集まった所の一人称 (b) 同じ所の三人称（見下ろし。pitch は正が下向き）。
      高・中・低で G.tris() が上限以下（予算の手順で下げた段も報告）。近く用の建物の数が nearMax 以下。建物のインスタンスは行列を固定している */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ viewport: { width: 480, height: 300 } });
     await begin2(a.pg);
     const sc = await ev(a.pg, () => {
@@ -4564,7 +4564,7 @@ const DRIVE_HELPER = () => {
 
   /* β0.4.0 区切り 3：重い場面（9 区画・建物 260 軒＝集合住宅 30・発電所 4・学校 3・給水塔 7・農場 14・鉱山 3 ＋ 今の建物 199・人口 1000）。本物の GLB で、中の一人称・三人称が上限以下。
      近く用の合計が Q.nearTris（8 万）以下。高・低も入れた表は dev/heavy-b040.cjs（claude/測定-b040-3.md） */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'mid', viewport: { width: 480, height: 300 } });
     await begin2(a.pg);
     const sc = await ev(a.pg, () => {
@@ -4618,7 +4618,7 @@ const DRIVE_HELPER = () => {
   }
 
   /* β0.5.0 区切り 5：都市の建物 9 種の GLB（近く用・遠く用・最遠）の外形がマスに収まる・足もとが地面。バス・自転車の GLB（部品・位置の印・前が +z） */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'mid' });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
@@ -4660,7 +4660,7 @@ const DRIVE_HELPER = () => {
   }
 
   /* β0.5.0 区切り 5：バス（GLB。近い 2 台だけ近く用・ほかは遠く用・45m より先は最遠・車輪が回る）と、煙突が 2 本の大きな発電所（GLB の空ノード smoke・smoke2） */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'mid' });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
@@ -4709,7 +4709,7 @@ const DRIVE_HELPER = () => {
   }
 
   /* β0.5.0 区切り 5：自転車（GLB）に乗った主人公。三人称は seat に腰をのせ、手は gripL/R・足は pedalL/R に届く（自転車は座った姿・上半身を前に傾ける）。一人称は bar・wheelF の部品を画面の下に（スマホ縦でもボタンと重ならない）。高・中は近く用、低は遠く用 */
-  {
+  if (!process.env.SUBONLY) {
     for (const [nm, vp, q, touch] of [['PC・中', { width: 1000, height: 600 }, 'mid', false], ['スマホ縦・低', { width: 360, height: 640 }, 'low', true]]) {
       const c = await br.newContext({ viewport: vp, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1 });
       await c.addInitScript(qq => { try { localStorage.setItem('machizukuri-gfx', qq); } catch (e) { /* なし */ } }, q);
@@ -4779,7 +4779,7 @@ const DRIVE_HELPER = () => {
   }
 
   /* β0.6.0 区切り 3：自動車の GLB（中）。外形・足もと・三角形・部品・印（near・far・xfar）。都市から読む。近い台は近く用・一人称は近く用。低は近く用を読まない。relook */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'mid' });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
@@ -4805,7 +4805,7 @@ const DRIVE_HELPER = () => {
     await a.c.close();
   }
   /* 自動車：一人称は近く用・三人称は近く用（近い）・relook で根を作り直す。低は近く用を読まず、コードの形 */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'mid' });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
@@ -4822,7 +4822,7 @@ const DRIVE_HELPER = () => {
     ok('自動車（中）に乗って降りるまでエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'low' });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
@@ -4836,7 +4836,7 @@ const DRIVE_HELPER = () => {
   /* β0.6.0 区切り 4：大都市の建物 8 種の GLB。組（metro: true）は段階が「都市」になってから読む（都市の前には 1 本も取りに行かない）。読んだ後は近く用・遠く用・最遠が出る。
      外形・足もと・三角形・空ノード（smoke・show1/2）・販売店の展示の車・ガス発電所の湯気。低は最遠（と焼き込み写真）だけ。写真が読めない建物はコードの形 */
   const METRO = ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer'];
-  {
+  if (!process.env.SUBONLY) {
     const reqs = [], MET = /b_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)(_far|_xfar)?\.glb|m_[a-z]+_bake\.jpg/;
     const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
     await begin2(a.pg); await loaded(a.pg); await settle(a.pg, 2);
@@ -4894,7 +4894,7 @@ const DRIVE_HELPER = () => {
     await a.c.close();
   }
   /* 低：最遠（と焼き込み写真）だけ読む。近く用・遠く用は読まない */
-  {
+  if (!process.env.SUBONLY) {
     const reqs = [], MET = /b_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)(_far|_xfar)?\.glb|m_(skyapt|skyoffice|waterplant|logistics|gasplant|university|parking|dealer)_bake\.jpg/;
     const a = await open2({ pref: 'low', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
     await begin2(a.pg); await loaded(a.pg);
@@ -4908,7 +4908,7 @@ const DRIVE_HELPER = () => {
     await a.c.close();
   }
   /* 焼き込み写真が読めない建物は、コードの形のまま（ほかの建物は GLB） */
-  {
+  if (!process.env.SUBONLY) {
     const a = await open2({ pref: 'low', route: c => c.route('**/m_skyapt_bake.jpg', r => r.abort()) });
     await begin2(a.pg); await loaded(a.pg);
     await ev(a.pg, () => { MZ.noSave = true; MZ.state.pop = MZ.STAGES[MZ.T.cityStage].pop; MZ.town.stageCheck(true); });
@@ -4922,7 +4922,7 @@ const DRIVE_HELPER = () => {
   /* β0.6.1 区切り 4：高速道路の GLB（まっすぐ・曲がり・出入口の坂・柱）。大都市の組なので、段階が都市になってから読む。外形・足もと・三角形（近く用 > 遠く用 > 最遠 と上限）・
      口の位置（ゲームの ports と 0.05m 以内。向きを回しても）・坂の柱の縮み・柵の外の高架。低は最遠だけ（柱は遠く用）。写真が読めないときは、その部品だけコードの形（近く用が読めないだけ） */
   const HWYK = ['hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic'];   // β0.6.2 区切り 3 で分かれ道・インターチェンジを足した
-  {
+  if (!process.env.SUBONLY) {
     const reqs = [], HRE = /b_hwy(curve|ramp|pier|fork|ic)?(_far|_xfar)?\.glb|m_(hwy|hwycurve|hwyramp|hwyfork|hwyic)_bake\.jpg|m_asphalt_/;
     const a = await open2({ pref: 'mid', route: c => c.route('**/assets/**', async r => { reqs.push(r.request().url().replace(/^.*\/assets\//, '')); try { await r.continue(); } catch (e) { /* 閉じた */ } }) });
     await begin2(a.pg); await loaded(a.pg); await settle(a.pg, 2);
@@ -5123,7 +5123,7 @@ const DRIVE_HELPER = () => {
     await settle(a.pg, 3);
     const P3 = await ev(a.pg, () => { const tr = MZ.gfx.under.train; return { on: tr.root.isEnabled(), z: tr.doors.map(d => +d.m.position.z.toFixed(2)), u: +tr.root.position.z.toFixed(2) }; });
     ok('GLB のホーム：電車 4 両・扉 16 枚（door_L1〜4 × 4 両）・地下だけの光（太陽・半球光は UG を照らさない）・霧なし。描く三角形は上限（中 90 万）の 50% 以下', P1.glb && P1.cars === 4 && P1.doors === 80 && P1.lights && P1.noAir && P1.tris > 0 && P1.tris <= 450000, JSON.stringify(P1));
-    ok('扉は 1.3m すべって開く（前の扉は前へ・次の扉はうしろへ）。着いたとき（open=1）は ±1.3・着いた直後（open=0）は閉まっている・いないときは電車が消える。電車は真ん中（局所 u=0）', P3.on && P3.z.filter((v, i) => i % 5 === 0).join() === '-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3'.split(',').filter((v, i) => i < 16).join() && P3.z.every((v, i) => v === P3.z[i - (i % 5)]) && Math.abs(P3.u) < 0.01 && P2.on && P2.closed && !P2b, JSON.stringify([P2, P2b, P3.u, P3.z.slice(0, 10)]));
+    ok('扉は 1.3m すべって開く（前の扉は前へ・次の扉はうしろへ）。着いたとき（open=1）は ±1.3・着いた直後（open が小さい）はその分だけ（1.3 × open）・いないときは電車が消える。電車は真ん中（局所 u=0）', P3.on && P3.z.filter((v, i) => i % 5 === 0).join() === '-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3,-1.3,1.3'.split(',').filter((v, i) => i < 16).join() && P3.z.every((v, i) => v === P3.z[i - (i % 5)]) && Math.abs(P3.u) < 0.01 && P2.on && P2.ts[1] < 0.5 && Math.abs(Math.abs(P2.z[0]) - 1.3 * P2.ts[1]) < 0.03 && !P2b, JSON.stringify([P2, P2b, P3.u, P3.z.slice(0, 10)]));
     /* ホームのうごき：階段の上は歩けず、足もと（u −3.6〜−2.2・島の真ん中）に入ると上がる */
     const S1 = await ev(a.pg, () => {
       const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[0]]), out = {}; Mt.graceT = 999;

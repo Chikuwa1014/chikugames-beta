@@ -435,7 +435,7 @@
   A.metroOn = () => !!(MZ.state && MZ.T && MZ.state.stage >= MZ.T.cityStage);
   A.metroAsked = false;
   /* 地下の組（under: true。β0.6.3。ホーム・電車・車両基地の近く用。3MiB 以下の見込み）は、最初の駅か車両基地を建てたとき（つづきから読んだ街にもうあるときは起動のとき）に待ち行列に入れる。
-     地下に入らない人は読まない。いまは GLB が無い（コードの形）ので、組は空。GLB が届いたら MANIFEST に under: true で足す（区切り 4） */
+     地下に入らない人は読まない。高・中はホーム・電車の GLB（b_subway_platform・b_train_car・_far）と写真 btex_under。低はコードの形なので組は空（MANIFEST に under: true） */
   A.underOn = () => !!(MZ.town && MZ.town.all && MZ.town.all.some(b => b.t === 'metrodepot' || b.t === 'substation'));
   A.underAsked = false;
   A.groupsFor = tier => G.MANIFEST.filter(g => g.tiers.indexOf(tier) >= 0 && (!g.town || A.townOn()) && (!g.city || A.cityOn()) && (!g.metro || A.metroOn()) && (!g.under || A.underOn()));
