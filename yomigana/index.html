@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>歌詞に読み仮名をふる</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:14px;background:#fff8f0;color:#333}
+h1{font-size:1.3em}textarea{width:100%;box-sizing:border-box;font-size:16px;padding:8px}
+button{font-size:15px;padding:8px 14px;margin:4px 4px 4px 0;border:0;border-radius:8px;background:#e8743b;color:#fff}
+button.sub{background:#888}
+#view{background:#fff;border-radius:8px;padding:10px;line-height:2.8;font-size:18px;min-height:60px}
+.line{display:block}
+.k{display:inline-block;text-align:center;margin:0 2px;vertical-align:bottom}
+.k input{display:block;width:100%;min-width:2.5em;box-sizing:border-box;font-size:12px;text-align:center;border:1px solid #ccc;border-radius:4px;padding:1px;background:#fffbe0}
+.k input.set{background:#cdeccd}
+.k span{display:block;line-height:1.2}
+#out{background:#fff;border-radius:8px;padding:10px;white-space:pre-wrap;font-size:16px;min-height:40px}
+small{color:#666}
+</style></head><body>
+<h1>歌詞に読み仮名をふる</h1>
+<p><small>歌詞をはって「読み取る」→ 漢字の上の黄色い欄にひらがなで読みを入れる → 「読みを反映した歌詞」を、歌の生成にそのまま渡せます。同じ漢字の語は、1つ直すとぜんぶ直ります。</small></p>
+<textarea id="src" rows="9"></textarea>
+<div><button id="parse">読み取る</button><button class="sub" id="clear">読みを消す</button></div>
+<div id="view"></div>
+<h3>読みを反映した歌詞</h3>
+<div id="out"></div>
+<div><button id="copy">コピー</button><button class="sub" id="save">読みの一覧を保存（JSON）</button></div>
+<script>
+// 初期の歌詞：曲（akebono_highway.mp3）を文字起こしした案。誤認識があるので歌と聴き比べて直す。
+const DEFAULT=`誰もいないハイウェイを抜けて
+夜の終わりの風が冷たい
+バックミラーに消える街並み
+静かに朝が動き始める
+オレンジとピンクが混ざり合う空
+新しい光が満ちてゆくよ
+切なさを置いて走り出そう
+始まる今日を追いかけて`;
+const KEY='yomigana.v1';
+const st=JSON.parse(localStorage.getItem(KEY)||'{}'); // {text, map}
+const src=document.getElementById('src'),view=document.getElementById('view'),out=document.getElementById('out');
+let map=st.map||{};
+src.value=st.text||DEFAULT;
+const KANJI=/[\u4E00-\u9FFF\u3005\u30F6]+/g;
+function persist(){localStorage.setItem(KEY,JSON.stringify({text:src.value,map}))}
+function build(){
+  view.innerHTML='';
+  src.value.split('\n').forEach(line=>{
+    const d=document.createElement('div');d.className='line';
+    let last=0,m;KANJI.lastIndex=0;
+    while((m=KANJI.exec(line))){
+      if(m.index>last)d.append(line.slice(last,m.index));
+      const w=m[0],s=document.createElement('span');s.className='k';
+      const i=document.createElement('input');i.placeholder='よみ';i.value=map[w]||'';i.dataset.w=w;
+      if(i.value)i.className='set';
+      i.oninput=()=>{map[w]=i.value.trim();if(!map[w])delete map[w];
+        document.querySelectorAll('input[data-w="'+w+'"]').forEach(x=>{x.value=i.value;x.className=i.value?'set':''});
+        persist();render()};
+      const t=document.createElement('span');t.textContent=w;
+      s.append(i,t);d.append(s);last=m.index+w.length;
+    }
+    d.append(line.slice(last));view.append(d);
+  });
+  render();
+}
+function render(){
+  out.textContent=src.value.replace(KANJI,w=>map[w]||w);
+}
+parse.onclick=()=>{persist();build()};
+clear.onclick=()=>{if(confirm('読みをぜんぶ消す？')){map={};persist();build()}};
+copy.onclick=()=>navigator.clipboard.writeText(out.textContent).then(()=>copy.textContent='コピーした',()=>{});
+save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({lyrics:src.value,readings:map,result:out.textContent},null,1)],{type:'application/json'}));a.download='yomigana.json';a.click()};
+src.oninput=persist;
+build();
+</script></body></html>
