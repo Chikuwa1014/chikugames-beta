@@ -523,6 +523,9 @@
       const marks = {};
       (res.transformNodes || []).concat(res.meshes || []).forEach(n => { if (MARKS.indexOf(n.name) >= 0 && !marks[n.name]) { n.computeWorldMatrix(true); marks[n.name] = n.getAbsolutePosition().clone(); } });
       const out = [];
+      /* 頂点の並びが同じ部品（左右の車輪・馬の脚など）は、GLB の中で面の表（indices）を 1 つ共有する。下の焼きこみは面の向きを表の上で裏返すので、
+         共有したままだと 2 つめで元にもどり、裏向き（近くで見えない面）になる。先に部品ごとの写しに分ける（β0.6.4） */
+      res.meshes.forEach(m => { const ix = m.getTotalIndices && m.getTotalIndices() ? m.getIndices() : null; if (ix) m.setIndices(ix.slice()); });
       res.meshes.forEach(m => {
         if (!m.getTotalIndices || !m.getTotalIndices()) return;
         m.setParent(null);
