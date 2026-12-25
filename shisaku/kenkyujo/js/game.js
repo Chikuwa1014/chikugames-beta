@@ -960,7 +960,7 @@
   placeGLB('coffee_table.glb', p.x, 0, p.z, 0, [ctB]);
   for (const sz of [-1, 1]) { const sb = box(1.6, .42, .7, leatherM, p.x, .21, p.z + sz * .9, { solid: true, kind: 'sofa' }); placeGLB('sofa.glb', p.x, 0, p.z + sz * .9, sz < 0 ? 0 : Math.PI, [sb], { scale: .89 }); }
   blk(6, 40); blk(7, 40); blk(8, 40);
-  { const pic = poster([], p.x, 1.7, at(7, 39, 0, -.49).z - .03, 0, .9, 1.1, { kind: 'painting' }, { bg: '#2a1e14', glow: .2 });   // 所長の肖像画（絵は dev/blender/portrait.py で作った。読めるまでは暗い板）
+  { const pic = poster([], p.x, 1.7, at(7, 39, 0, -.49).z - .03, 0, .9, 1.1, { kind: 'painting' }, { bg: '#2a1e14', glow: .2 });   // 所長の肖像画（絵は dev/portrait.cjs で描いた。読めるまでは暗い板）
     const im = new Image(); im.onload = () => { const t = pic.material.diffuseTexture, c = t.getContext(); c.drawImage(im, 0, 0, 512, t.getSize().height); t.update(); }; im.src = 'assets/tex/portrait.jpg'; }
   placeGLB('frame_portrait.glb', at(7, 40).x, 0, at(7, 39, 0, -.49).z - .03, Math.PI, []);   // 肖像画の額縁（絵はゲーム側のポスター）
   lockerAt(9, 39, 1, '物入れ', 'locker_cream.glb');
