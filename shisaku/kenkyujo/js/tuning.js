@@ -2,10 +2,11 @@
    長さの単位はメートル。マップの 1 マスは T.cell メートル。 */
 const SY = window.SY = window.SY || {};
 
-SY.VERSION = '1.1.0';
+SY.VERSION = '1.1.1';
 SY.GAME = 'kenkyujo';
 
 SY.T = {
+  mobile: { tex: 512, texEnemy: 1024, texLite: 256, load: 4 },   // スマホのメモリーの手当て：絵の大きさの上限（ふつう・ちくわ君・途中で落ちたあとの軽い設定）と、同時に読む GLB の数
   cell: 2,            // マップの 1 マス（m）
   wallH: 3,           // 天井の高さ（m）
   eye: 1.6,           // 目の高さ（m）

@@ -23,7 +23,18 @@
   /* ---------- 描画の準備 ---------- */
   const canvas = $('#cv');
   const engine = new B.Engine(canvas, true, { stencil: true });
-  engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio || 1, 1.5));
+  /* スマホのメモリーの手当て（1.1.1）。iPhone などはメモリーを使いすぎるとブラウザがページを落として読み直し、「つづきから」のあとタイトルに戻ってしまう。
+     スマホでは絵を T.mobile.tex までに縮めて読み、同時に読む GLB も減らす。遊んでいる間だけ KEY_PLAY に印を置き、印が残ったまま開いたら「途中で落ちた」とみなして軽い設定にする。 */
+  const KEY_PLAY = 'kenkyujo-playing', PHONE = matchMedia('(pointer:coarse)').matches;
+  const CRASHED = SY.crashed = CG.ls.get(KEY_PLAY, '') === '1'; CG.ls.del(KEY_PLAY);
+  let LITE = false;
+  try { if (CRASHED && PHONE) sessionStorage.setItem('kenkyujo-lite', '1'); LITE = PHONE && sessionStorage.getItem('kenkyujo-lite') === '1'; } catch (_) { LITE = CRASHED && PHONE; }
+  const markPlay = () => { if (G.running && !G.ended && document.visibilityState === 'visible') CG.ls.set(KEY_PLAY, '1'); else CG.ls.del(KEY_PLAY); };
+  addEventListener('pagehide', () => CG.ls.del(KEY_PLAY)); addEventListener('pageshow', markPlay); document.addEventListener('visibilitychange', markPlay);
+  const TEX_MAX = engine.getCaps().maxTextureSize;
+  const texCap = n => { if (PHONE) engine.getCaps().maxTextureSize = Math.min(TEX_MAX, n); };   // これから読む絵の大きさの上限
+  texCap(LITE ? T.mobile.texLite : T.mobile.tex);
+  engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio || 1, LITE ? 1 : 1.5));
   const scene = new B.Scene(engine);
   scene.clearColor = new B.Color4(.01, .01, .014, 1);
   scene.ambientColor = new C3(1, 1, 1);
@@ -253,16 +264,26 @@
   const DOOR_RY = Math.PI;   // 扉の GLB の向き（Blender の +X が hinge の +X になるように。試験で確かめる）
   const TANK_RY = 2 * Math.PI / 3;   // 割れた培養槽の向き（割れた穴が入り口の方を向くように）
   const GLB_RY = { locker: Math.PI / 2, safe: -Math.PI / 2 };   // 試験で向きを確かめる
+  const glbBox = {};
+  let glbNow = 0; const glbWait = [];
+  const glbTurn = () => new Promise(ok => { if (!PHONE || glbNow < T.mobile.load) { glbNow++; ok(); } else glbWait.push(ok); });   // スマホは少しずつ読む
+  const glbDone = () => { const n = glbWait.shift(); if (n) n(); else glbNow--; };
+  function glbLoad(file) {
+    if (!glbBox[file]) glbBox[file] = glbTurn().then(() => B.SceneLoader.LoadAssetContainerAsync('assets/models/', file, scene)).finally(glbDone).then(c => {
+      c.meshes.forEach(me => { if (me.material) { me.material.maxSimultaneousLights = 10; if (me.material.subMaterials) me.material.subMaterials.forEach(sm => { sm.maxSimultaneousLights = 10; }); } });
+      return c;
+    });
+    return glbBox[file];
+  }
   function placeGLB(file, x, y, z, ry, hide = [], o = {}) {
-    if (!B.SceneLoader || !B.SceneLoader.ImportMeshAsync) return null;
+    if (!B.SceneLoader || !B.SceneLoader.LoadAssetContainerAsync) return null;
     const holder = new B.TransformNode('glb_' + file, scene);
     holder.position.set(x, y, z); holder.rotation.y = ry; if (o.scale) holder.scaling.setAll(o.scale);
-    B.SceneLoader.ImportMeshAsync('', 'assets/models/', file, scene).then(r => {
-      if (holder.isDisposed()) { r.meshes.forEach(me => me.dispose()); return; }   // 読み込み中に親ごと消えた（別のキャラのモードで消した倒れたロッカーなど）
-      const root = r.meshes[0]; root.parent = holder;
+    glbLoad(file).then(c => {   // 同じ GLB は 1 回だけ読み、形・絵・材質を共有して複製する（1.1.1。前は置くたびに絵まで読みこんで、スマホのメモリーを使いすぎていた）
+      if (holder.isDisposed()) return;   // 読み込み中に親ごと消えた（別のキャラのモードで消した倒れたロッカーなど）
+      const inst = c.instantiateModelsToScene(n => n, false, { doNotInstantiate: true }), root = inst.rootNodes[0], r = { meshes: [root, ...root.getChildMeshes()] }; root.parent = holder;
       r.meshes.forEach(me => {
         me.isPickable = false; me.receiveShadows = true;
-        if (me.material) { me.material.maxSimultaneousLights = 10; if (me.material.subMaterials) me.material.subMaterials.forEach(sm => { sm.maxSimultaneousLights = 10; }); }
         if (typeof sg !== 'undefined' && sg) sg.addShadowCaster(me);
       });
       hide.forEach(h => { h.visibility = 0; const ci = casters.indexOf(h); if (ci >= 0) casters.splice(ci, 1); if (typeof sg !== 'undefined' && sg) sg.removeShadowCaster(h); });
@@ -273,17 +294,12 @@
   }
 
   /* 同じ GLB をたくさん置く（扉・扉の枠）。1 回だけ読んで、instantiateModelsToScene で複製する。parent を付けると、その子（扉の hinge など）になる。 */
-  const glbBox = {};
   function instGLB(file, x, y, z, ry, hide = [], o = {}) {
     if (!B.SceneLoader || !B.SceneLoader.LoadAssetContainerAsync) return null;
     const holder = new B.TransformNode('glbi_' + file, scene);
     if (o.parent) holder.parent = o.parent;
     holder.position.set(x, y, z); holder.rotation.y = ry;
-    if (!glbBox[file]) glbBox[file] = B.SceneLoader.LoadAssetContainerAsync('assets/models/', file, scene).then(c => {
-      c.meshes.forEach(me => { if (me.material) { me.material.maxSimultaneousLights = 10; if (me.material.subMaterials) me.material.subMaterials.forEach(sm => { sm.maxSimultaneousLights = 10; }); } });
-      return c;
-    });
-    glbBox[file].then(c => {
+    glbLoad(file).then(c => {
       const inst = c.instantiateModelsToScene(n => n, false);
       inst.rootNodes.forEach(rn => { rn.parent = holder; rn.getChildMeshes().forEach(me => {
         me.isPickable = false; me.receiveShadows = true;
@@ -1064,7 +1080,7 @@
   const hemi = new B.HemisphericLight('hemi', new V3(0, 1, 0), scene); hemi.diffuse = hex('#f4f6ff'); hemi.groundColor = hex('#4a4a50'); hemi.intensity = 0;
   const flash = new B.SpotLight('flash', new V3(.25, -.2, 0), new V3(0, -.1, 1), T.flash.angle, 2, scene);
   flash.parent = camera; flash.diffuse = hex('#fff2d6'); flash.intensity = T.flash.intensity; flash.range = T.flash.range;
-  const sg = new B.ShadowGenerator(1024, flash);
+  const sg = new B.ShadowGenerator(LITE ? 512 : 1024, flash);
   sg.usePercentageCloserFiltering = true; sg.bias = .0008;
   casters.forEach(m => sg.addShadowCaster(m));
 
@@ -1254,6 +1270,8 @@
     } else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
   });
+  // iPhone の「画面の左右の端から指をすべらせると前のページに戻る」を、遊んでいる間は止める（左のスティックの操作で、ちくわゲームズのトップへ戻ってしまうため）
+  canvas.addEventListener('touchstart', e => { if (!G.running) return; const x = e.changedTouches[0].clientX; if (e.cancelable && (x < 32 || x > innerWidth - 32)) e.preventDefault(); }, { passive: false });
   function turn(dx, dy, k) {
     G.yaw += dx * k; G.pitch += dy * k;
     G.pitch = Math.max(-1.15, Math.min(1.15, G.pitch));
@@ -1775,6 +1793,7 @@
     { const f = footSrc.createInstance('foot'); f.parent = n; f.position.set(0, .009, 0); f.scaling.set(1.7, 1, 1.6); f.isPickable = false; }   // 足もとの影
     // 見た目は開発者が作ったモデル（β0.14.0。Meshy で作って dev/blender/chikuwa_kun.py で軽くした）に骨と動きを入れたもの（β0.19.0。dev/blender/chikuwa_rig.py）。
     // 動きは idle（待機）・walk（歩き）・chase（追いかけ）・catch（捕まえ。1 回だけ）。読めたら上の仮の形を隠す
+    if (!LITE) texCap(T.mobile.texEnemy);   // ちくわ君は間近で見るので、少し細かく
     const body = E.body = new B.TransformNode('eBody', scene); body.parent = n; body.scaling.setAll(1.25);
     if (B.SceneLoader && B.SceneLoader.ImportMeshAsync) B.SceneLoader.ImportMeshAsync('', 'assets/models/', 'chikuwa_kun_rig.glb', scene).then(r => {
       r.meshes[0].parent = body;
@@ -2456,7 +2475,7 @@
   SY.begin = function (cont) {
     const sv = cont && CG.ls.getJSON(KEY_SAVE);
     if (sv) restore(sv); else applyChar(true);
-    G.running = true;
+    G.running = true; markPlay();
     $('#hud').hidden = false; $('#clock').hidden = false;
     $('#bBag').hidden = false; $('#bAct').hidden = false; $('#bSit').hidden = false; $('#bLight').hidden = false; $('#bat').hidden = false;
     $('#who').textContent = (SY.CHARS.find(c => c.key === G.char) || SY.CHARS[0]).name;

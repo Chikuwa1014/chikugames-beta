@@ -39,6 +39,9 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 .scr{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;
   padding:calc(24px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
   background:radial-gradient(120% 90% at 50% 40%,rgba(20,30,22,.55),rgba(0,0,0,.92))}
+/* 背の低いスマホでも題名が上に切れないように、入らないときは上から並べて縦にすべらせる（1.1.1） */
+#title{justify-content:safe center;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#title>*{flex-shrink:0;touch-action:pan-y}
 .scr h1{margin:0;font-size:clamp(34px,10vw,60px);letter-spacing:.22em;font-weight:200;color:rgba(230,228,218,.62);
   font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;text-shadow:0 0 22px rgba(143,211,154,.28),0 0 2px rgba(230,228,218,.25)}
 .scr h1 small{display:block;font-size:13px;letter-spacing:.3em;color:var(--sub);margin-top:6px;font-weight:400}
@@ -221,7 +224,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
 <div id="saved">💾 保存しました</div>
 <div id="hideov" hidden></div>
 <header>
-  <a href="../../">← ちくわゲームズ</a>
+  <a href="../../" id="home">← ちくわゲームズ</a>
   <span id="who"></span>
   <button class="hb" id="bLight" aria-label="懐中電灯" hidden>🔦</button>
   <button class="hb" id="bBag" aria-label="持ち物" hidden>🎒</button>
@@ -323,6 +326,7 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   <h1><span class="mt" data-t="サイレント夜">サイレント夜<b class="nz"></b></span><small class="sub"><i></i><span>HOLY KNIGHT</span><i></i></small></h1>
   <div class="chars" id="chars"></div>
   <p id="ends"></p>
+  <p class="how" id="crashNote" hidden>⚠️ 前回は、遊んでいる途中で画面が読み直されました（端末のメモリー不足など）。「つづきから」で、最後にセーブした所から遊べます。<span id="liteNote" hidden>今回は、絵を軽くして動かします。</span></p>
   <div class="starts"><button class="go" id="bCont" hidden>つづきから</button><button class="go" id="bStart">はじめから</button></div>
   <p class="how" id="padNote">🎮 コントローラー対応：左スティック＝歩く・右スティック＝見回す・A＝調べる・B＝乗る降りる／押したまま歩くと走る・X＝懐中電灯・Y か ＋＝持ち物（つないだら、ボタンを1つ押す）</p>
   <p class="how" id="contNote" hidden>「はじめから」を選ぶと、前のセーブは消えます。</p>
@@ -450,6 +454,9 @@ header a{color:var(--sub);text-decoration:none;font-size:13px;text-shadow:0 1px 
   $('#bCont').addEventListener('click', cont);
   let retry = false; try { retry = sessionStorage.getItem('kenkyujo-retry') === '1'; sessionStorage.removeItem('kenkyujo-retry'); } catch (_) { }
   if (retry && hasSave) cont();
+  else if (SY.crashed && hasSave) { $('#crashNote').hidden = false; $('#liteNote').hidden = !matchMedia('(pointer:coarse)').matches; }
+  // 遊んでいる途中で左上のリンクに指が当たっても、すぐには移動しない
+  $('#home').addEventListener('click', e => { if (SY.G.running && !SY.G.ended && !confirm('ゲームをやめて、ちくわゲームズのトップへ戻りますか？\n（次は「つづきから」で、最後にセーブした所から遊べます）')) e.preventDefault(); });
   if (CG.move) CG.move.mount($('#move'), { keys: ['kenkyujo-save-v1', 'kenkyujo-best', 'kenkyujo-char', 'kenkyujo-ends', 'kenkyujo-tut'] });
 
   /* 本編のはじまり：プロローグ → SY.begin()。チュートリアルを終えたあとは、読み直してここへ来る（sessionStorage の kenkyujo-tutgo） */
