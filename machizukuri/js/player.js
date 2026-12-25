@@ -345,6 +345,13 @@
     }
     BKH.aspect = 0;   // 画面の大きさに合わせる計算をやりなおす
   };
+  /* 馬具の姿（β0.6.4。近く用の GLB だけ）：乗っているときは、足の下のあぶみと手へのびる手綱（tackRide）。人がいないときは、鞍のわきに下げたあぶみ（tackRest）と首にかけた手綱（reinRest。首の子にして、首といっしょにゆれる） */
+  const horseTack = function (h, ride) {
+    const p = h && h.metadata.parts; if (!p || !p.tackRide) return h;
+    p.tackRide.setEnabled(ride); p.tackRest.setEnabled(!ride); p.reinRest.setEnabled(!ride);
+    if (p.neck && p.reinRest.parent !== p.neck) { p.reinRest.parent = p.neck; p.reinRest.position.set(0, 0, 0); }
+    return h;
+  };
   /* 馬の姿の選びなおし：高・中は近く用（読めていなければ下りて、無ければコードの形）、低はコードの形。GLB が届いた・片づけたとき（looks.js の vehChanged）は作った根を捨てる。
      乗った姿 P.horseRide と降りている姿 P.horseIdle は別の根（片方だけが出る） */
   P.pickHorse = function () {
@@ -353,7 +360,7 @@
     P.horseRide.setEnabled(false); P.horseIdle.setEnabled(false);
     P.horseKey = key;
     if (key === 'code') { P.horseRide = P.horseCode.ride; P.horseIdle = P.horseCode.idle; return; }
-    if (!P.horseGlb[key]) P.horseGlb[key] = { ride: MZ.gfx.looks.vehicle('horse', key), idle: MZ.gfx.looks.vehicle('horse', key) };
+    if (!P.horseGlb[key]) P.horseGlb[key] = { ride: horseTack(MZ.gfx.looks.vehicle('horse', key), true), idle: horseTack(MZ.gfx.looks.vehicle('horse', key), false) };
     P.horseRide = P.horseGlb[key].ride; P.horseIdle = P.horseGlb[key].idle;
   };
   P.relookHorse = function () {

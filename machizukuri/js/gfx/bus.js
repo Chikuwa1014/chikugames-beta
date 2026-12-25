@@ -36,7 +36,7 @@
     ['horseL', 'horseR'].forEach(n => {
       const h = hl ? G.looks.vehicle('horse', hl) : MZ.models.horse(), at = mk[n];
       if (!h) return;
-      if (h.metadata.parts.tack) h.metadata.parts.tack.setEnabled(false);
+      ['tack', 'tackRide', 'tackRest', 'reinRest'].forEach(k => { if (h.metadata.parts[k]) h.metadata.parts[k].setEnabled(false); });
       h.parent = r; if (at) h.position.set(at.x, at.y, at.z);
       h.setEnabled(true); horses.push(h);
     });

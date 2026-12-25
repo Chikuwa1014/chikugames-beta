@@ -11,7 +11,7 @@
   const L = { glb: {}, chr: {}, tool: {}, pl: { near: null, far: null }, objs: new Set(), lodDone: new Map(), pv: null, pvKey: '', pvOk: null, pvBad: null, key: 'low' };
 
   /* ---------- 見た目（look） ---------- */
-  function codeMesh(key) { return MZ.getModel(key); }
+  function codeMesh(key) { return MZ.getModel((G.BUILD_MODELS[key] || {}).variantOf || key); }
   /* 種類 → { src, key, base, xfar, near }。
      base ＝ いつも置く物（高・中は遠く用、低は最遠。GLB が無い・読めないときはコードの形）。xfar ＝ base に LOD でつなぐ最遠（遠く用と別の物があるときだけ）。
      near ＝ 近くの建物の係が置く近く用（低・GLB 無しは null） */
@@ -164,8 +164,14 @@
   /* 高速道路の部品と柱（β0.6.1）：見えなくなる距離は 2 倍（高・中。低は 1）、コードの形は影を落とす（高架の下が暗くなる） */
   const hwyKey = k => !!(MZ.BUILDS[k] && MZ.BUILDS[k].over) || k === 'hwypier' || k === 'hwypier2';
   const isGlbMesh = (key, m) => { const g = L.glb[key]; return !!g && ['near', 'far', 'xfar'].some(k => g[k] && g[k].indexOf(m) >= 0); };
+  /* 見た目が何種類もある建物（BUILD_MODELS の variants。いまはバス停だけ）：置いたマスの位置で、どれにするかを決める（いつも同じ。保存はしない）。その種類の GLB がまだ無ければ、もとの種類 */
+  function variant(key, x, z) {
+    const vs = (G.BUILD_MODELS[key] || {}).variants; if (!vs) return key;
+    const c = T.cell, k = Math.abs(Math.floor(x / c) * 7 + Math.floor(z / c) * 5) % (vs.length + 1), v = k ? vs[k - 1] : key;
+    return v !== key && L.glb[v] && look(v).src === 'glb' ? v : key;
+  }
   function put(key, x, z, ry, bid) {
-    const obj = { key, x, z, ry, bid, inst: [], near: [], xf: [], mode: 'far', nearOn: false, fx: null, smoke: null, farMul: (G.BUILD_MODELS[key] || {}).farMul || (hwyKey(key) ? 2 : 0) };
+    const obj = { key, lk: key, x, z, ry, bid, inst: [], near: [], xf: [], mode: 'far', nearOn: false, fx: null, smoke: null, farMul: (G.BUILD_MODELS[key] || {}).farMul || (hwyKey(key) ? 2 : 0) };
     const mk = (m, i, tag) => {
       m.receiveShadows = true;   // 影を受けるかは元のメッシュで決まる（インスタンスでは効かない）
       const inst = m.createInstance(key + tag + Math.round(x) + '_' + Math.round(z) + '_' + i);
@@ -193,7 +199,8 @@
       drop(obj.inst); drop(obj.near); drop(obj.xf); obj.nearOn = false; obj.mode = 'far';
       obj.dropCars();
       if ((MZ.BUILDS[key] || {}).road) return;   // 道（土の道・石畳の道。road の欄がある建物）は、どの画質でもメッシュを置かず、地面のマスの表で描く
-      look(key).base.forEach((m, i) => { obj.inst.push(mk(m, i, '_')); if (hwyKey(key) && G.post && G.post.addCaster) G.post.addCaster(m); });
+      obj.lk = variant(key, x, z);
+      look(obj.lk).base.forEach((m, i) => { obj.inst.push(mk(m, i, '_')); if (hwyKey(key) && G.post && G.post.addCaster) G.post.addCaster(m); });
       L.nacc = 9;   // 近くの建物の係を、次のフレームで回す
       if (key === 'dealer' || key === 'metrodepot') obj.showCars();
     };
@@ -242,7 +249,7 @@
     obj.setNear = function (on) {
       if (on === obj.nearOn) return true;
       if (on) {
-        const lk = look(key); if (!lk.near) return false;
+        const lk = look(obj.lk); if (!lk.near) return false;
         obj.near = lk.near.map((m, i) => mk(lineVar(m), i, '_n'));
       } else drop(obj.near);
       obj.nearOn = on; obj.show(); return true;
@@ -250,7 +257,7 @@
     /* 遠く用・最遠・見えないを切りかえる（d は主人公からの距離） */
     obj.setMode = function (mode) {
       if (mode === obj.mode) return;
-      if (mode === 'xfar' && !obj.xf.length) { const lk = look(key); if (!lk.xfar) mode = 'far'; else obj.xf = lk.xfar.map((m, i) => mk(m, i, '_x')); }
+      if (mode === 'xfar' && !obj.xf.length) { const lk = look(obj.lk); if (!lk.xfar) mode = 'far'; else obj.xf = lk.xfar.map((m, i) => mk(m, i, '_x')); }
       obj.mode = mode; obj.show();
     };
     obj.dispose = function () {
@@ -285,7 +292,7 @@
       const dx = o.x - st.x, dz = o.z - st.z, d2 = dx * dx + dz * dz, d = Math.sqrt(d2);
       const out = q.bldFar * (L.key !== 'low' && o.farMul ? o.farMul : 1) + (o.mode === 'cull' ? -3 : 0), xo = q.xfarDist + (o.mode === 'xfar' ? -3 : 0);
       o.setMode(d > out ? 'cull' : (q.xfarDist && d > xo) ? 'xfar' : 'far');
-      const g = L.glb[o.key];
+      const g = L.glb[o.lk];
       if (!useNear || !g || !g.near || o.mode === 'cull') { if (o.nearOn) o.setNear(false); return; }
       const nd = nearDist(o.key) + (o.nearOn ? 2 : 0);
       if (d2 <= nd * nd) { o.d2 = d2; _cand.push(o); }
@@ -295,7 +302,7 @@
     /* 近い順に、近く用の三角形の合計が q.nearTris に収まる（かつ nearMax 軒まで）所まで使う。入らない建物に当たったら、そこから先（遠い建物）は使わない */
     let sum = 0, cut = _cand.length;
     for (let i = 0; i < _cand.length; i++) {
-      const t = nearTrisOf(_cand[i].key);
+      const t = nearTrisOf(_cand[i].lk);
       if (i >= q.nearMax || sum + t > q.nearTris) { cut = i; break; }
       sum += t;
     }
