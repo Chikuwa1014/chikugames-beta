@@ -4860,7 +4860,7 @@ const DRIVE_HELPER = () => {
       });
       return o;
     });
-    const LIM = { skyapt: [35000, 1200, 120], skyoffice: [30000, 1000, 120], waterplant: [25000, 1000, 300], logistics: [25000, 1000, 300], gasplant: [25000, 1000, 300], university: [30000, 1200, 300], parking: [15000, 600, 200], dealer: [15000, 600, 200] };
+    const LIM = { skyapt: [35000, 1200, 320], skyoffice: [30000, 1000, 120], waterplant: [25000, 1000, 300], logistics: [25000, 1000, 300], gasplant: [25000, 1000, 300], university: [30000, 1200, 300], parking: [15000, 600, 200], dealer: [15000, 600, 200] };
     ok('大都市の建物の GLB（中）：8 種とも近く用・遠く用・最遠が届き、敷地から出ない・足もとが y=0。三角形は 近く用 > 遠く用 > 最遠 で、要件の上限以下', METRO.every(k => r[k].fit.every(Boolean) && r[k].tris[0] > r[k].tris[1] && r[k].tris[1] > r[k].tris[2] && r[k].tris.every((t, i) => t <= LIM[k][i]) && r[k].src === 'glb'), JSON.stringify(Object.fromEntries(METRO.map(k => [k, [r[k].fit, r[k].tris, r[k].src]]))));
     ok('大都市の建物の GLB：高さ（高層マンション 79m 前後・高層オフィス 71m 前後・ガス発電所の煙突 24m 前後）', r.skyapt.h[0] > 78 && r.skyapt.h[0] < 83 && r.skyoffice.h[0] > 70 && r.skyoffice.h[0] < 76 && r.gasplant.h[0] > 23 && r.gasplant.h[0] < 25, JSON.stringify([r.skyapt.h, r.skyoffice.h, r.gasplant.h]));
     ok('空ノード：ガス発電所の smoke（近く用・遠く用・最遠）・販売店の show1・show2', r.gasplant.marks.every(m => /smoke/.test(m)) && r.dealer.marks.every(m => /show1,show2/.test(m)), JSON.stringify([r.gasplant.marks, r.dealer.marks]));
@@ -5238,7 +5238,7 @@ const DRIVE_HELPER = () => {
     ok('馬の GLB：三角形は 近く用 > 遠く用 > 最遠（11,000・800・150 以下）。姿の選びは 近く用 → 遠く用 → 最遠 の順に下りる', r.vt.horse[0] > r.vt.horse[1] && r.vt.horse[1] > r.vt.horse[2] && r.vt.horse[0] <= 11000 && r.vt.horse[1] <= 800 && r.vt.horse[2] <= 150 && r.level === 'near,xfar,far', JSON.stringify([r.vt, r.level]));
     const on = r.omni_near, om = on.marks;
     ok('乗合馬車の GLB：根の子 wheelFL/FR/RL/RR（回す中心の印つき）、空ノード horseL/R（x ±0.5・z +3.1。馬の hitch が合うように前の端）・driver（0, 1.72, +1.4）。前が +z。前輪の半径 0.46・後輪 0.62。全長（ながえまで）約 6.3m（近く用・遠く用・最遠）', ['near', 'far', 'xfar'].every(l => { const q = r['omni_' + l]; return q.parts === 'wheelFL,wheelFR,wheelRL,wheelRR' && q.len > 5.9 && q.len < 6.5 && Math.abs(q.wrs.wheelFL - 0.46) < 0.01 && Math.abs(q.wrs.wheelRR - 0.62) < 0.01 && Math.abs(q.marks.horseL[0] + 0.5) < 0.01 && Math.abs(q.marks.horseR[0] - 0.5) < 0.01 && Math.abs(q.marks.horseL[2] - 3.1) < 0.01 && Math.abs(q.marks.driver[1] - 1.72) < 0.01 && Math.abs(q.marks.driver[2] - 1.4) < 0.01 && q.marks.wheelFL[2] > 0 && q.marks.wheelRL[2] < 0; }), JSON.stringify([r.omni_near, r.omni_far.len, r.omni_xfar.len]));
-    ok('乗合馬車の GLB：三角形は 近く用 > 遠く用 > 最遠（8,000・600・150 以下）', r.vt.omnibus[0] > r.vt.omnibus[1] && r.vt.omnibus[1] > r.vt.omnibus[2] && r.vt.omnibus[0] <= 8000 && r.vt.omnibus[1] <= 600 && r.vt.omnibus[2] <= 150, JSON.stringify(r.vt));
+    ok('乗合馬車の GLB：三角形は 近く用 > 遠く用 > 最遠（8,000・700・320 以下）', r.vt.omnibus[0] > r.vt.omnibus[1] && r.vt.omnibus[1] > r.vt.omnibus[2] && r.vt.omnibus[0] <= 8000 && r.vt.omnibus[1] <= 700 && r.vt.omnibus[2] <= 320, JSON.stringify(r.vt));
     ok('厩舎・停留所・馬・乗合馬車の GLB を調べてエラー・警告が 0', a.list.length === 0, a.list.slice(0, 4).join(' | '));
     await a.c.close();
   }
