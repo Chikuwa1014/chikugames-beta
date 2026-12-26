@@ -242,32 +242,115 @@ function main() {
   /* ---------- ちくわくん ---------- */
   const kun = new THREE.Group(); scene.add(kun);
   const body = new THREE.Group(); kun.add(body);
-  const R = 0.42, RI = 0.25;
-  const C = { out: '#4A2810', cream: '#F3DDB2', yaki: '#C9772E', yakiD: '#B5651F', rim: '#E9A55B', hole: '#6B3A17' };
-  const kmat = c => std(c, { roughness: 0.55 });
-  // 体：帯ごとに色を変えた筒（下から 焼き目の濃い茶・焼き目・だし色（顔）・焼き目）
-  const bands = [[0.28, 0.36, C.yakiD], [0.36, 0.56, C.yaki], [0.56, 1.06, C.cream], [1.06, 1.36, C.yaki]];
-  for (const [y0, y1, c] of bands) add(new THREE.CylinderGeometry(R, R, y1 - y0, 40, 1, true), kmat(c), 0, (y0 + y1) / 2, 0, body);
-  const rimTop = add(new THREE.RingGeometry(RI, R, 40), kmat(C.rim), 0, 1.36, 0, body); rimTop.rotation.x = -Math.PI / 2;
-  const rimBot = add(new THREE.RingGeometry(RI, R, 40), kmat(C.yakiD), 0, 0.28, 0, body); rimBot.rotation.x = Math.PI / 2;
-  add(new THREE.CylinderGeometry(RI, RI, 1.08, 32, 1, true), std(C.hole, { side: THREE.BackSide, roughness: 0.9 }), 0, 0.82, 0, body);
-  // 焦げ目
-  for (const [a, y, s] of [[-0.9, 1.22, 0.09], [0.5, 1.16, 0.07], [1.9, 1.25, 0.08], [-0.3, 0.45, 0.07], [2.6, 0.46, 0.06]]) {
-    const b = add(new THREE.SphereGeometry(s, 12, 8), kmat('#8E4A18'), Math.sin(a) * R, y, Math.cos(a) * R, body); b.scale.set(1.4, 0.6, 0.25); b.rotation.y = a;
+  const R = 0.42, RI = 0.25, Y0 = 0.28, Y1 = 1.36, RB = 0.05;
+  const C = { yakiD: '#8E4A18' };
+  // 体：本物のちくわのように、ふちが丸い1本の筒（外がわ→上の切り口→穴の中→下の切り口）。
+  // 表面は焼き目のまだら・小さな穴・油のつや。形も少しだけゆがませる
+  const prof = [];   // [r, y, 場所]
+  const arc = (cx, cy, a0, a1, zone, n = 6) => { for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; prof.push([cx + Math.cos(a) * RB, cy + Math.sin(a) * RB, zone]); } };
+  prof.push([(R + RI) / 2, Y0, 'rim']);
+  arc(R - RB, Y0 + RB, -Math.PI / 2, 0, 'rim');
+  for (let i = 1; i < 40; i++) { const y = Y0 + RB + (Y1 - Y0 - 2 * RB) * i / 40; prof.push([R * (1 + 0.025 * Math.sin(Math.PI * (y - Y0) / (Y1 - Y0))), y, 'out']); }
+  arc(R - RB, Y1 - RB, 0, Math.PI / 2, 'rim');
+  arc(RI + RB, Y1 - RB, Math.PI / 2, Math.PI, 'rim');
+  for (let i = 1; i < 12; i++) prof.push([RI, Y1 - RB - (Y1 - Y0 - 2 * RB) * i / 12, 'in']);
+  arc(RI + RB, Y0 + RB, Math.PI, Math.PI * 1.5, 'rim');
+  prof.push([(R + RI) / 2, Y0, 'rim']);
+  // 筒の長さにそった位置（テクスチャの v）
+  const lens = [0]; for (let i = 1; i < prof.length; i++) lens.push(lens[i - 1] + Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]));
+  const total = lens[lens.length - 1];
+  const SEG = 72;
+  const bodyGeo = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p[0], p[1])), SEG, Math.PI);
+  { // v を長さにそろえ、外がわだけ少しでこぼこに（角度でつながる波なので、つなぎ目が出ない）
+    const pos = bodyGeo.attributes.position, uv = bodyGeo.attributes.uv;
+    for (let k = 0; k < pos.count; k++) {
+      const i = k % prof.length;   // three の LatheGeometry は 1周ごとに prof の数だけ並ぶ
+      uv.setY(k, lens[i] / total);
+      if (prof[i][2] !== 'out') continue;
+      const x = pos.getX(k), z = pos.getZ(k), y = pos.getY(k), a = Math.atan2(x, z);
+      const front = Math.max(0, Math.cos(a));            // 顔のあたりはゆがませない
+      const w = 1 + (0.012 * Math.sin(3 * a + 1.3) + 0.008 * Math.sin(5 * a + y * 9) + 0.006 * Math.sin(2 * a - y * 6)) * (1 - front * 0.8);
+      pos.setX(k, x * w); pos.setZ(k, z * w);
+    }
+    bodyGeo.computeVertexNormals();
   }
+  // テクスチャ：色・でこぼこ（同じノイズから）。u＝まわり（0.5 が正面）、v＝筒にそった長さ
+  const hash = (x, y) => { const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); };
+  const vnoise = (x, y, px) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf);
+    const X0 = ((xi % px) + px) % px, X1 = (X0 + 1) % px;
+    const a = hash(X0, yi), b = hash(X1, yi), c = hash(X0, yi + 1), d = hash(X1, yi + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  const fbm = (u, v, f) => { let s = 0, amp = 0.5, n = 0; for (let o = 0; o < 5; o++) { s += vnoise(u * f, v * f, f) * amp; n += amp; amp *= 0.5; f *= 2; } return s / n; };
+  const TW = 1024, TH = 512;
+  const rowInfo = []; // 行ごとに、場所と高さ（0＝下、1＝上）
+  for (let j = 0; j < TH; j++) {
+    const L = (j + 0.5) / TH * total; let i = 1; while (i < lens.length - 1 && lens[i] < L) i++;
+    const f = (L - lens[i - 1]) / (lens[i] - lens[i - 1] || 1);
+    const y = prof[i - 1][1] + (prof[i][1] - prof[i - 1][1]) * f;
+    rowInfo.push({ zone: prof[i][2] === prof[i - 1][2] ? prof[i][2] : 'rim', t: (y - Y0) / (Y1 - Y0) });
+  }
+  const mixc = (c1, c2, k) => [c1[0] + (c2[0] - c1[0]) * k, c1[1] + (c2[1] - c1[1]) * k, c1[2] + (c2[2] - c1[2]) * k];
+  const cl = x => Math.max(0, Math.min(1, x));
+  const sstep = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const CREAM = [244, 226, 186], GOLD = [226, 150, 66], BROWN = [176, 94, 34], CHAR = [104, 52, 20], INNER = [232, 214, 176], BLUSH = [236, 140, 120];
+  const colC = document.createElement('canvas'); colC.width = TW; colC.height = TH;
+  const bumpC = document.createElement('canvas'); bumpC.width = TW; bumpC.height = TH;
+  { const cx = colC.getContext('2d'), bx = bumpC.getContext('2d');
+    const ci = cx.createImageData(TW, TH), bi = bx.createImageData(TW, TH);
+    for (let j = 0; j < TH; j++) {
+      const { zone, t } = rowInfo[j];
+      for (let i = 0; i < TW; i++) {
+        const u = i / TW;
+        const n1 = fbm(u, t * 2.2, 5), n2 = fbm(u + 0.37, t * 3 + 3.1, 20), pore = hash(i * 1.7, j * 2.3);
+        let c, bump = 0.5 + (n2 - 0.5) * 0.6;
+        if (zone === 'out') {
+          // 焼き目：上と下が濃く、まんなか（顔）はだし色。さかい目はまだら
+          const tt = t + (n1 - 0.5) * 0.22;
+          let b = Math.max(sstep(0.58, 0.74, tt), 1 - sstep(0.18, 0.32, tt));
+          b *= 0.8 + n2 * 0.4;
+          c = mixc(CREAM, GOLD, cl(b * 1.6));
+          c = mixc(c, BROWN, cl((b - 0.45) * 1.6));
+          c = mixc(c, CHAR, cl((b * n1 - 0.42) * 2.4));
+          // 小さな穴（すり身の気泡）
+          if (pore > 0.985) { c = mixc(c, [110, 70, 40], 0.35 + b * 0.3); bump -= 0.35; }
+          // ほっぺ（正面の左右）
+          const du1 = (u - (0.5 - 0.076)) * 6.3, du2 = (u - (0.5 + 0.076)) * 6.3, dt = (t - 0.426) * 1.1;
+          const blush = Math.max(Math.exp(-(du1 * du1 + dt * dt) / 0.0018), Math.exp(-(du2 * du2 + dt * dt) / 0.0018));
+          c = mixc(c, BLUSH, blush * 0.55);
+          bump += (b - 0.5) * 0.25;
+        } else if (zone === 'in') {
+          c = mixc(INNER, [205, 178, 130], n1 * 0.6);
+        } else {
+          // 切り口：だし色。外がわの角だけ少し焼ける
+          c = mixc([240, 226, 192], GOLD, n1 * 0.25);
+        }
+        const k = (j * TW + i) * 4;
+        ci.data[k] = c[0]; ci.data[k + 1] = c[1]; ci.data[k + 2] = c[2]; ci.data[k + 3] = 255;
+        const g = cl(bump) * 255; bi.data[k] = bi.data[k + 1] = bi.data[k + 2] = g; bi.data[k + 3] = 255;
+      }
+    }
+    cx.putImageData(ci, 0, 0); bx.putImageData(bi, 0, 0);
+  }
+  const colTex = new THREE.CanvasTexture(colC); colTex.colorSpace = THREE.SRGBColorSpace; colTex.anisotropy = 4; colTex.flipY = false;   // 1行目＝v 0
+  const bumpTex = new THREE.CanvasTexture(bumpC); bumpTex.flipY = false;
+  const bodyMat = new THREE.MeshPhysicalMaterial({ map: colTex, bumpMap: bumpTex, bumpScale: 1.2, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.45, side: THREE.DoubleSide });
+  add(bodyGeo, bodyMat, 0, 0, 0, body);
+  const kmat = c => std(c, { roughness: 0.55 });
   // 顔（だし色の帯の正面）
-  const onSurf = (mesh, a, y, out = 0.005) => { mesh.position.set(Math.sin(a) * (R + out), y, Math.cos(a) * (R + out)); mesh.rotation.y = a; body.add(mesh); return mesh; };
+  const onSurf = (mesh, a, y, out = 0.005) => { mesh.position.set(Math.sin(a) * (R * 1.024 + out), y, Math.cos(a) * (R * 1.024 + out)); mesh.rotation.y = a; body.add(mesh); return mesh; };
   const eyes = [-0.24, 0.24].map(a => {
-    const e = onSurf(new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), std('#2A1A10', { roughness: 0.3 })), a, 0.84, -0.01);
+    const e = onSurf(new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), std('#1E120A', { roughness: 0.15 })), a, 0.84, 0.0);
     e.scale.set(1, 1.25, 0.5);
     const hl = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl.position.set(0.018, 0.022, 0.05); e.add(hl);
     return e;
   });
-  [-0.48, 0.48].forEach(a => onSurf(new THREE.Mesh(new THREE.CircleGeometry(0.06, 20), new THREE.MeshBasicMaterial({ color: '#EE9A86', transparent: true, opacity: 0.85 })), a, 0.74, 0.004));
-  const mouth = onSurf(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 8, 18, Math.PI), std('#7A3A1A')), 0, 0.74, 0.004);
+  const mouth = onSurf(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 8, 18, Math.PI), std('#6A2E14', { roughness: 0.4 })), 0, 0.74, 0.012);
   mouth.rotation.z = Math.PI;
   // 腕と足
-  const limb = std(C.cream, { roughness: 0.6 });
+  const limb = new THREE.MeshPhysicalMaterial({ color: '#EBD2A0', roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5 });
   const arms = [-1, 1].map(sx => {
     const p = new THREE.Group(); p.position.set(sx * (R + 0.02), 0.78, 0); body.add(p);
     const a = add(new THREE.CapsuleGeometry(0.055, 0.24, 6, 10), limb, 0, -0.16, 0, p);
