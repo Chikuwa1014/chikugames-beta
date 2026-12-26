@@ -3949,8 +3949,13 @@ const DRIVE_HELPER = () => {
       out.open10 = (() => { let n = 0; for (let t = 0; t < 30; t += 0.5) if (Mt.trainState(id, t - off).open >= 0.5) n++; return n; })();
       out.every = Mt.trainState(id, 3 - off).phase === 3 && Mt.trainState(id, 33 - off).phase === 3;
       out.cars = MZ.T.trainCars * MZ.T.trainCar;
+      /* 出し入れ：消える直前の最後尾・現れた直後の先頭が、トンネルの突き当たり（44m）より外（β0.6.7）。0.1 秒ごとの動きが飛ばない（25m/s 以下） */
+      const half = out.cars / 2, D = MZ.T.trainOpen + Mt.SPAN, tail = Mt.trainState(id, D - 0.02 - off), head = Mt.trainState(id, E - Mt.SPAN + 0.02 - off);
+      out.tail = +(tail.u - half).toFixed(1); out.head = +(head.u + half).toFixed(1); out.on = tail.present && head.present && !Mt.trainState(id, D + 0.05 - off).present;
+      out.v = 0; for (let t = 0; t < E; t += 0.1) { const a = Mt.trainState(id, t - off), b = Mt.trainState(id, t + 0.1 - off); if (a.present && b.present) out.v = Math.max(out.v, Math.abs(b.u - a.u) / 0.1); }
       return out;
     });
+    ok('電車の出し入れ：最後尾がトンネルの奥（44m より先）へ入ってから消え、着くときも先頭が奥から現れる（ホームの中で急に消えない）・速さは 25m/s 以下', U2.on && U2.tail > 44 && U2.head < -44 && U2.v > 5 && U2.v <= 25, JSON.stringify(U2));
     ok('電車：30 秒おきに着く（入る・止まって扉が開く 10 秒・出ていく・いない）・4 両 × 20m = 80m', U2.s === 'arrive-,stop1.0,away,leave+' && U2.open10 >= 17 && U2.open10 <= 21 && U2.every && U2.cars === 80, JSON.stringify(U2));
     /* 電車を描く：着いたときはいて、いないときはいない */
     await ev(pg, () => { const Mt = MZ.metro, id = __a[0]; Mt.clock = 3 - (id * 7) % 30; });
