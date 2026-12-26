@@ -113,7 +113,12 @@ concrete_floor_worn_001  高速道路のげた・壁・柱（m_concrete_*_512.jp
 形はすべて自作（Blender の Python）。近く用の GLB が指す写真は、高速道路の部品と同じ m_asphalt_*_512.jpg・m_concrete_*_512.jpg だけで、新しい素材は足していない。遠く用・最遠は、近く用から Cycles で焼きこんだ 1 枚（m_hwyfork_bake.jpg・m_hwyic_bake.jpg）を共有する。
 
 --- 地下鉄（β0.6.3 区切り 4。b_subway_ent・b_subway_depot・b_subway_platform・b_train_car：_far.glb・_xfar.glb つき） ---
-形・タイル・看板・汚れの絵（m_tile_*・m_sign_*・m_stain_*・m_subway_*_bake・m_train_car_bake）はすべて自作（Blender の Python と手続きで作った絵。外から取った素材は無い）。m_sign_nrm_1024b.jpg・m_sign_nrm_512.jpg は m_sign_nrm_1024.jpg を縮めたもの。
+形・タイル・看板・汚れの絵（m_tile_*・m_sign_*・m_stain_*・m_subway_*_bake・m_train_car_bake（β0.6.5 で外した））はすべて自作（Blender の Python と手続きで作った絵。外から取った素材は無い）。m_sign_nrm_1024b.jpg・m_sign_nrm_512.jpg は m_sign_nrm_1024.jpg を縮めたもの。
 
 --- モデルの直し（β0.6.4。b_horse_v3・b_busstop・b_busstop_b・b_busstop_c と、直した建物・乗り物） ---
 形・馬の毛並みの絵（m_coat_*_512.jpg）・バス停の表示はすべて自作（Blender の Python と手続きで作った絵。外から取った素材は無い。バス停の表示は架空の内容で、実在の路線・会社・紋章は使っていない）。
+
+--- 人・電車・建物の直し（β0.6.5） ---
+主人公と住民 8 人（b_player_v2・b_person_a_v2〜h_v2：近く用と _far）：体の形・服・靴・帽子・髪・目・肌の絵は MakeHuman の公式の素材（CC0。https://static.makehumancommunity.org/ 。利用者が投稿した素材は使っていない）。形の合成・色の直し・骨・焼きこみは Blender の Python（リポジトリ外）。β0.6.4 までの b_player・b_person_a〜c は使わなくなった。
+地下鉄の電車（b_train_mid・b_train_head・b_train_depot_far・m_train_depot_bake.jpg）：形・絵はすべて自作。名古屋市営地下鉄 N3000 形の公開されている資料を参考にした（写真・紋章・会社名は入れていない）。b_train_car は使わなくなった。
+分かれ道・車両基地・れんがの家・かまど・畑：形は自作。写真は前からある物だけ（畑の遠くの葉は m_leaves_col_512.jpg を焼きこんだ）。

@@ -687,7 +687,7 @@
     Tn.resDirty = false;
     const s = MZ.state, want = Math.min(s.pop, T.maxPeople), R = Tn.residents;
     while (R.length > want) R.pop();
-    while (R.length < want) R.push({ home: 0, x: 0, z: 0, tx: 0, tz: 0, wait: rand(0, 3), ry: rand(0, 6.28), v: R.length % 4, mv: false, ph: rand(0, 6), fresh: true });
+    while (R.length < want) R.push({ home: 0, x: 0, z: 0, tx: 0, tz: 0, wait: rand(0, 3), ry: rand(0, 6.28), v: R.length % 8, mv: false, ph: rand(0, 6), fresh: true });
     /* 仕事場（人を割り当てた物と商店）・家 */
     const work = [], homes = [];
     Tn.jobs().forEach(j => { if (j.running && j.need > 0) work.push({ id: j.id, w: j.need }); });   // 人手 0（大きな畑）のまわりには人を立たせない
@@ -744,10 +744,10 @@
     const G = MZ.gfx, cam = MZ.world.camera.position;
     Tn.pgroups.forEach(g => { g.n = 0; });
     Tn.residents.forEach(r => {
-      const dx = r.x - cam.x, dz = r.z - cam.z, g = G.people.pick(r.v, dx * dx + dz * dz), bob = r.mv ? Math.abs(Math.sin(time * 7 + r.ph)) * 0.05 : 0;
-      B.Quaternion.RotationAxisToRef(B.Axis.Y, r.ry, _q); _t.set(r.x, bob, r.z);
+      const dx = r.x - cam.x, dz = r.z - cam.z, g = G.people.pick(r.v, dx * dx + dz * dz);
+      B.Quaternion.RotationAxisToRef(B.Axis.Y, r.ry, _q); _t.set(r.x, 0, r.z);
       B.Matrix.ComposeToRef(_s, _q, _t, _m);
-      G.people.write(g, _m, r.mv ? Math.sin(time * 7 + r.ph) * G.people.swing(r.v) : 0);
+      G.people.write(g, _m, r.mv ? time * 5.2 + r.ph : null);
     });
     G.people.flush();
   };

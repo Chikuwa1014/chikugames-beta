@@ -1,7 +1,7 @@
 /* 荒野開拓記（仮） — 描画の層：地下鉄（β0.6.3。5p 章）
    ・地下の地図：地下の部品（車両基地・駅・線路）をえらぶと、カメラが空から見下ろす（地面・線路・ホーム・電車の点だけ。ほかはカメラの layerMask で描かない）。地面を暗くするのは GroundPlugin の
      uniform（gMapDark。写真・sampler は足さない）。
-   ・ホーム：地下 12m の、その駅の真下。ホームにいる間は地上の物（地面・建物・草・木・人・車・空）を描かない（カメラの layerMask が UG の物だけ）。ホーム・電車は GLB（b_subway_platform・b_train_car。高・中。
+   ・ホーム：地下 12m の、その駅の真下。ホームにいる間は地上の物（地面・建物・草・木・人・車・空）を描かない（カメラの layerMask が UG の物だけ）。ホーム・電車は GLB（b_subway_platform・b_train_mid・b_train_head。高・中。
      低と読めないときはコードの形）。GLB の材質は地下だけの光（ugHemi・ugDir。太陽・半球光は UG を照らさない）と、霧なし（_noAir）で描く。
    ・電車の中：車内の一人称。窓の外をトンネルの壁と明かりが流れる。
    描く物はどれも専用の layerMask（地下 UG・地図 MAP）を持つ。ふだんのカメラの layerMask は 0x0FFFFFFF（元のまま）。 */
@@ -31,21 +31,21 @@
   };
   const dispose = n => { if (!n) return; n.getChildMeshes(false).forEach(m => m.dispose(false, false)); n.dispose(false, false); };
 
-  /* ---------- GLB（β0.6.3 区切り 4）：ホーム b_subway_platform・電車 b_train_car（近く用。写真 tile・stain） ----------
+  /* ---------- GLB（β0.6.3 区切り 4）：ホーム b_subway_platform・電車 b_train_mid・b_train_head（中間車・先頭車。近く用。写真 tile・stain） ----------
      読み込んだ GLB の座標（左手系に直した後。x は GLB の README と逆向き）：ホームの床 y=0・レールの頭 y=−1.1。線路は x=+2.98（track_L）と −2.98（track_R）、島式ホームは x ±1.5、階段は真ん中（z −2.7〜+2.76）。
      ゲームのホームの局所座標（u＝のびる向き・v＝階段がわが −）へは、GLB を y まわりに 90° 回し（u＝z・v＝−x）、島の真ん中を v＝−2.15（歩ける v −3.6〜−0.7 の真ん中）に置く。電車は x=−2.98 の線路（局所 v＝+0.83）に止め、島がわ（+x）の扉 door_L1〜4 が開く。 */
-  const GL = U.glb = { plat: null, car: null, carFar: null, pend: {} }, VC = -2.15, TRX = -2.98;
+  const GL = U.glb = { plat: null, car: null, head: null, carFar: null, pend: {} }, VC = -2.15, TRX = -2.98;
   const lineHex = c => Mt().COLORS[c].hex;
   const prepGlb = ms => ms.forEach(m => { m.layerMask = UG; const mt = m.material; if (mt) { mt._noAir = true; if (mt.environmentIntensity !== undefined) mt.environmentIntensity = 0.3; mt.maxSimultaneousLights = 4; } });
   U.loadGlb = () => {
     const a = G.assets; if (!a || !a.loaderOk || !a.loaderOk() || !G.key || G.key === 'low') return;
-    [['plat', 'b_subway_platform'], ['car', 'b_train_car'], ['carFar', 'b_train_car_far']].forEach(k => {
+    [['plat', 'b_subway_platform'], ['car', 'b_train_mid'], ['head', 'b_train_head'], ['carFar', 'b_train_depot_far']].forEach(k => {
       if (GL[k[0]] || GL.pend[k[0]]) return;
       GL.pend[k[0]] = true;
       a.model(k[1]).then(ms => { if (k[0] !== 'carFar') prepGlb(ms); GL[k[0]] = ms; U.glbVer = (U.glbVer || 0) + 1; if (k[0] === 'carFar' && G.looks && G.looks.trainsChanged) G.looks.trainsChanged(); }, () => { GL.pend[k[0]] = false; });   // 読めなければコードの形のまま（carFar は車両基地の電車。地上に出る）
     });
   };
-  U.glbOk = () => G.key !== 'low' && !!GL.plat && !!GL.car;
+  U.glbOk = () => G.key !== 'low' && !!GL.plat && !!GL.car && !!GL.head;
   /* 地下だけの光。太陽・半球光（・たき火の光）は UG の物を照らさない。ホーム・電車の GLB の材質だけが使う */
   U.ensureLights = () => {
     if (U.lt) return; const sc = G.scene;
@@ -195,18 +195,22 @@
     }
     tr.root.setEnabled(false);
   };
-  /* ホーム（GLB）：GLB を回して置き、電車 4 両（20m）を x=−2.98 の線路に止める。電車は tr.root.position.z（局所の u）で前後に動かし、扉 door_L* を z へ 1.3m すべらせて開く */
+  /* ホーム（GLB）：GLB を回して置き、電車 4 両（20m）を x=−2.98 の線路に止める。電車は tr.root.position.z（局所の u）で前後に動かし、両開きの扉 door_L*a・b を左右へ 0.62m ずつ戸袋へすべらせて開く */
   function buildPlatformGlb(P, c) {
     U.ensureLights();
     const gl = new B.TransformNode('platGl', G.scene); gl.parent = P; gl.position.set(0, 0, VC); gl.rotation.y = Math.PI / 2;
     GL.plat.forEach(m => inst(U.lineSrc(m, c), gl));
     const tr = U.train = { root: new B.TransformNode('train', G.scene), doors: [], glb: true };
     tr.root.parent = gl; tr.root.position.set(TRX, 0, 0);
+    /* 両はしは先頭車（顔は GLB の前 −z。進む向き +z の先頭は半回転させる）、あいだは中間車。先頭では前照灯だけ、最後尾では尾灯だけを光らせる */
     for (let k = 0; k < T.trainCars; k++) {
-      const car = new B.TransformNode('car' + k, G.scene); car.parent = tr.root; car.position.z = (k - (T.trainCars - 1) / 2) * T.trainCar;
-      GL.car.forEach(m => {
-        const i = inst(U.lineSrc(m, c), car), dm = /^door_L(\d)/.exec(m.name);
-        if (dm) tr.doors.push({ m: i, dir: (+dm[1] % 2) ? -1 : 1 });   // 前の扉は前（−z）へ、次の扉はうしろへ（開いても隣の扉にかぶさらない）
+      const car = new B.TransformNode('car' + k, G.scene), last = k === T.trainCars - 1, end = k === 0 || last; car.parent = tr.root; car.position.z = (k - (T.trainCars - 1) / 2) * T.trainCar;
+      if (last) car.rotation.y = Math.PI;
+      const side = last ? 'R' : 'L';   // 島がわの扉。半回転した車は反対の側
+      (end ? GL.head : GL.car).forEach(m => {
+        const mn = m.material && m.material.name; if (mn === (last ? 'M_taill' : 'M_headl') && end) return;
+        const i = inst(U.lineSrc(m, c), car), dm = /^door_([LR])\d([ab])/.exec(m.name);
+        if (dm && dm[1] === side) tr.doors.push({ m: i, dir: dm[2] === 'a' ? -1 : 1 });   // 両開き：a は −z、b は +z へ、かべの中の戸袋に入る
       });
     }
     tr.root.setEnabled(false);
@@ -217,7 +221,7 @@
     const M = Mt(), tr = U.train; if (!tr) return;
     const ts = M.trainState(M.cur, M.clock);
     tr.root.setEnabled(ts.present); if (!ts.present) return;
-    if (tr.glb) { tr.root.position.z = ts.u; tr.doors.forEach(d => { d.m.position.z = d.dir * 1.3 * ts.open; }); return; }
+    if (tr.glb) { tr.root.position.z = ts.u; tr.doors.forEach(d => { d.m.position.z = d.dir * 0.62 * ts.open; }); return; }
     tr.root.position.x = ts.u;
     const o = ts.open * 0.78;
     tr.doors.forEach(d => { d.p1.position.x = d.du - 0.36 - o; d.p2.position.x = d.du + 0.36 + o; });
