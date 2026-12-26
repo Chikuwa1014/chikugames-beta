@@ -1,5 +1,5 @@
 /* ローポリ猫パラダイス — 自前の簡単なキャラクター制御（物理エンジンは使わない。DOM も Babylon も使わない）
-   猫＝足元が (x,y,z)、幅 2R・高さ H の箱。足場は NP.level.cols の箱と、島の円盤（高さ 0）。 */
+   猫＝足元が (x,y,z)、幅 2R・高さ H の箱。足場は NP.level.cols の箱と、島の地面（高さ NP.H(x, z)。丘と、海へ下る浜がある）。 */
 (function () {
   const NP = window.NP = window.NP || {}, T = NP.T, EPS = 1e-3;
 
@@ -14,7 +14,6 @@
 
   const overlapXZ = (p, c, r) => p.x + r > c.x0 + EPS && p.x - r < c.x1 - EPS && p.z + r > c.z0 + EPS && p.z - r < c.z1 - EPS;
   const overlapY = (p, c) => p.y < c.y1 - EPS && p.y + T.H > c.y0 + EPS;
-  const inIsland = (x, z) => x * x + z * z < T.ISLAND_R * T.ISLAND_R;
 
   /* 水平の押し戻し（axis 'x' か 'z'）。段が STEP 以下なら乗り、HOP 以下なら小ジャンプの合図（hopRise）、それ以上は壁 */
   function resolve(p, axis) {
@@ -73,7 +72,7 @@
       p.vy = Math.sqrt(2 * T.G * (p.hopRise + 0.12)); p.grounded = false; p.airSpeed = Math.max(Math.hypot(p.vx, p.vz), T.WALK);
     }
     /* 垂直 */
-    const wasG = p.grounded, prevY = p.y, prevVy = p.vy;
+    const wasG = p.grounded, prevY = p.y, prevVy = p.vy, prevSup = p.support;
     p.vy = Math.max(-30, p.vy - T.G * dt);
     p.y += p.vy * dt;
     p.grounded = false; p.support = null;
@@ -85,7 +84,8 @@
         if (prevY >= c.y1 - EPS && p.y <= c.y1 && (!p.support || c.y1 > p.support.y1)) { p.support = c; }
       }
       if (p.support) { p.y = p.support.y1; }
-      if (inIsland(p.x, p.z) && prevY >= -0.05 && p.y <= 0 && (!p.support || p.support.y1 < 0)) { p.y = 0; p.support = 'ground'; }
+      const gy = NP.H(p.x, p.z);   // 坂を下るときは、地面からはなれないように吸いつける
+      if ((!p.support || p.support.y1 < gy) && (p.y <= gy || (wasG && prevSup === 'ground' && p.y - gy < 0.12))) { p.y = gy; p.support = 'ground'; }
       if (p.support) {
         if (!wasG && prevVy < -3.0) { p.landT = 1; p.landV = -prevVy; }
         p.vy = 0; p.grounded = true;
@@ -104,7 +104,7 @@
     /* 安全な地面（足場の縁から少し内側に立って、しばらくたった所）を覚える */
     if (p.grounded && p.groundT > 0.3) {
       let ok;
-      if (p.support === 'ground') ok = T.ISLAND_R - Math.hypot(p.x, p.z) > 0.5;
+      if (p.support === 'ground') ok = p.y > T.SEA_Y + 0.25;
       else {
         const c = p.support, m = Math.min(p.x - c.x0, c.x1 - p.x, p.z - c.z0, c.z1 - p.z);
         ok = m >= Math.min(0.3, 0.25 * Math.min(c.x1 - c.x0, c.z1 - c.z0));
@@ -114,12 +114,12 @@
     p.speed = Math.hypot(p.vx, p.vz);
   }
 
-  /* 1 フレーム分（細かく割って進める）。落ちたら true を返して安全な地面へ戻す */
+  /* 1 フレーム分（細かく割って進める）。海に入ったら true を返して安全な地面へ戻す */
   NP.step = function (p, inp, dt) {
     const n = Math.max(1, Math.ceil(dt / (1 / 90))), h = dt / n;
     p.run = !!inp.run;
     for (let i = 0; i < n; i++) sub(p, inp, h);
-    if (p.y < T.FALL_Y) { NP.respawn(p); return true; }
+    if (p.y < T.WET_Y) { NP.respawn(p); return true; }
     return false;
   };
   NP.respawn = function (p) {

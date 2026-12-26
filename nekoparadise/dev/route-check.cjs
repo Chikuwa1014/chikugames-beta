@@ -22,7 +22,7 @@ for (const [rn, route] of Object.entries(L.routes)) {
       const cxm = (B.x0 + B.x1) / 2, czm = (B.z0 + B.z1) / 2;
       const sides = [[B.x0 - 0.9, czm], [B.x1 + 0.9, czm], [cxm, B.z0 - 0.9], [cxm, B.z1 + 0.9]];
       best = null;
-      sides.forEach(([x, z]) => { if (Math.hypot(x, z) < T.ISLAND_R - 0.5 && standable(x, z, 0, null) && (!best || Math.hypot(x, z) < Math.hypot(best.x, best.z))) best = { x, z, y: 0 }; });
+      sides.forEach(([x, z]) => { if (NP.H(x, z) > -0.3 && standable(x, z, 0, null) && (!best || Math.hypot(x, z) < Math.hypot(best.x, best.z))) best = { x, z, y: 0 }; });
       if (to === 'pier') best = { x: B.x0 - 0.9, z: czm, y: 0 };
       run = 0.6;
     } else {
