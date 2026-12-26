@@ -356,4 +356,27 @@ add({
   }
 });
 
+add({
+  order: 120,
+  kicker: '夜明けドライブ', title: 'アケボノドライブ（仮）', sub: '夜の高速道路を走って夜明けへ',
+  desc: '曲「アケボノハイウェイ」の車で、夜の高速道路を走る3Dドライブ。前の車をよけながら進むうちに、空が少しずつ明るくなっていく。',
+  tags: ['ドライブ', '3D', 'ひとりで遊ぶ'], version: 'β0.1.0', updated: '2026-12-27',
+  /* 開発に公開：トップではぼかして「開発中」と出し、リンクは貼らない */
+  dev: true,
+  draw(c, t) {
+    const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+    const g = c.createLinearGradient(0, 0, 0, 52); g.addColorStop(0, '#0b1030'); g.addColorStop(.7, '#5a3a6a'); g.addColorStop(1, '#ff9a4d');
+    c.fillStyle = g; c.fillRect(0, 0, 160, 52);
+    r(0, 52, 160, 38, '#15161d');
+    // 道（遠近）
+    c.fillStyle = '#2a2c36'; c.beginPath(); c.moveTo(72, 52); c.lineTo(88, 52); c.lineTo(150, 90); c.lineTo(10, 90); c.fill();
+    c.fillStyle = '#e9ecff'; for (let i = 0; i < 4; i++) { const y = 54 + ((i * 9 + t * 22) % 36), w = 0.6 + (y - 52) / 22; r(80 - w / 2, y, w, 3 + (y - 52) / 8, '#e9ecff'); }
+    // 街のあかり
+    for (let i = 0; i < 12; i++) r(4 + i * 13, 40 + (i * 7) % 9, 5, 12, '#1b1c2a');
+    r(72, 49, 16, 3, '#ffe2a0');
+    // 車のテール
+    r(66, 70, 28, 10, '#2a3a7a'); r(68, 73, 6, 3, '#ff3b2a'); r(86, 73, 6, 3, '#ff3b2a');
+  }
+});
+
 })();
