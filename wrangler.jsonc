@@ -29,5 +29,16 @@
   // 無料プランでは SQLite 版の Durable Objects を使う
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["MultiRoom"] }
-  ]
+  ],
+  // 作業用ブランチのお試し公開（Cloudflare が npx wrangler preview を実行する。このブロックが無いと失敗する。2026-12-26）。
+  // 上の設定は引き継がれない。プレイ回数の D1（DEBUG_DB）は、お試しの記録が混ざらないようにわざとつながない（/play は 503 を返すだけ）。
+  // ROOMS は、お試しごとに別の部屋の入れ物が自動で作られる（本物のβの部屋とはつながらない）
+  "previews": {
+    "vars": { "PLAY_ENV": "preview" },
+    "durable_objects": {
+      "bindings": [
+        { "name": "ROOMS", "class_name": "MultiRoom" }
+      ]
+    }
+  }
 }
