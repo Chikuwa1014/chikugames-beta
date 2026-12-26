@@ -258,7 +258,9 @@
   Mt.trackHint = () => (MZ.build.msg || '') + (MZ.build.ok || !MZ.build.reason ? '' : '　<em>' + MZ.build.reason + '</em>');
 
   /* ---------- 電車（時刻から位置を決める簡単な形） ---------- */
-  const SPAN = 4, SRUN = 60;   // 着く・出るのにかかる秒・ホームの手前の距離（m）
+  /* 着く・出るのにかかる秒・電車を出す／消す所（電車の真ん中とホームの中心の距離 m）。電車は長さ 80m（真ん中から 40m）で、トンネルの突き当たりは 44m なので、
+     84m より先で出し入れしないと、最後尾（着くときは先頭）がホームの中で急に消える・現れる（β0.6.7 で 4 秒・60m から直した） */
+  const SPAN = 8, SRUN = 90; Mt.SPAN = SPAN;
   /* 駅 stId のホームの電車：{ present, u（電車の真ん中のホームの中心からの位置 m。のびる向きが +）, open（扉 0〜1）, phase, state }。駅が線に入っていなければ来ない */
   Mt.trainState = (stId, t) => {
     if (Mt.lineOfStation(stId) < 0) return { present: false, u: 0, open: 0, phase: 0, state: 'none' };
