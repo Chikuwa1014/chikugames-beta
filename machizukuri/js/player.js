@@ -6,7 +6,7 @@
   MZ.aim = null;
   MZ.touch = false;
   const V = { eye: new B.Vector3(), des: new B.Vector3(), last: new B.Vector3(), q: new B.Vector3(), a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 } };
-  const HR = { out: 0.6, fwd: 0.55, sole: -0.04, toe: -0.1 };   // 馬の上の脚：太ももの開く角・前へ出る角（ラジアン）、足の裏をあぶみの高さ・前後からずらす量（m）   // 毎フレーム作らない作業用
+  const HR = { out: 0.75, sole: 0.0, toe: -0.02 };   // 馬の上の脚：ひざを外へ出す割合、足の裏をあぶみの高さ・前後からずらす量（m）
 
   /* ---------- 準備 ---------- */
   P.init = function () {
@@ -380,7 +380,7 @@
     if (P.bikeHand) { P.bikeHand.setEnabled(true); }
   };
   /* すねを太ももと 1 本にもどす（歩く・自転車。回転 0・伸び縮み 1） */
-  P.straightLegs = function (md) { const sh = md && md.shins; if (sh) [sh.legL, sh.legR].forEach(n => { if (n) { n.rotation.set(0, 0, 0); n.scaling.y = 1; } }); };
+  const limb = (md, nm, x, y, z, px, py, pz) => MZ.gfx.looks.limb(md, nm, x, y, z, px, py, pz), LEGS = ['legL', 'legR'], ARMS = ['armL', 'armR'];   // 手足の先を、根の座標の目標へ置く（gfx/looks.js）
   const BIKE_LEAN = 0.3, BIKE_HIP = 0.1;   // 乗った姿：上半身を前へ傾ける角度（ラジアン）、腰（脚の付け根）を seat より上にのせる高さ（m）
   /* 一人称の馬（β0.5.2）：カメラの子 P.horseFp の下に、馬の首と頭（GLB の neck＝たてがみ・耳・おもがい付き。無ければコードの馬の首）の複製 1 つ、主人公の腕の先（手）2 本、手綱 2 本を置く。
      首は「鞍の上の目の高さ（FPH.eyeUp）から見下ろした本当の位置」に置く（目は鞍より FPH.eyeUp 上。カメラはそのままなので、馬を −eyeUp 下げて置く）。首の根もとの軸で前を 0.45rad 下へ傾け（上から見下ろす角度）、耳の先は画面の上から 62〜68%・首と頭は下から約 35% の中。首の根もとは画面の下の外。
@@ -501,7 +501,7 @@
     if (Math.abs(asp - BKH.aspect) < 1e-3) return;
     BKH.aspect = asp;
     const th = Math.tan(cam.fov / 2) * 0.55, hw = th * asp;   // 手前 0.55m での画面の半分の高さ・幅
-    P.bikeFp.scaling.setAll(Math.max(0.0473, Math.min(0.2365, (asp > 1.5 ? 0.31 : 0.38) * hw)) / BKH.half);   // 棒の半分の長さ（m）を画面の半幅の 38%（画面の幅の 19%）に。横長（縦横比 1.5 より上）は 31%（右の丸いボタンに手がかからない）。0.0473〜0.2365m の間（コードのハンドルは half 0.215＝今までの 0.22〜1.1 倍）
+    P.bikeFp.scaling.setAll(Math.max(0.0473, Math.min(0.2365, (asp > 1.5 ? 0.31 : asp < 0.8 ? 0.34 : 0.38) * hw)) / BKH.half);   // 棒の半分の長さ（m）を画面の半幅の 38%（画面の幅の 19%）に。横長（縦横比 1.5 より上）は 31%・縦持ちは 34%（右の丸いボタンに手がかからない）。0.0473〜0.2365m の間（コードのハンドルは half 0.215＝今までの 0.22〜1.1 倍）
     P.bikeFp.position.set(0, -BKH.py * th, 0.55);
     P.bikeFp.rotation.x = BKH.tilt;
   };
@@ -577,7 +577,7 @@
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
       if (UG()) { if (MZ.metro.mode === 'platform') { s.x += dx; s.z += dz; } }   // 地下（β0.6.3）：地上の物にぶつからない。ホームの幅は metro.step がおさえる。電車の中は歩かない
       else for (let i = 0; i < n; i++) { const q = MZ.world.collide(s.x + dx / n, s.z + dz / n, T.radius); s.x = q[0]; s.z = q[1]; }
-      P.walkPh += dt * (run ? 11 : 8);
+      P.running = !!run; P.walkPh += dt * (run ? 11 : 8);
     }
     }
     P.edgeT -= dt;
@@ -645,14 +645,11 @@
         const mk = P.car.metadata.marks, md = P.model.metadata, py = pt.legL.position.y, hip = -0.08;
         const w = P.carWorld(P.carHead, s.x, s.z, mk.seat.x, mk.seat.z);
         P.model.position.set(w[0], by + mk.seat.y + hip - py, w[1]); P.model.rotation.set(P.tilt, P.carHead, 0);
-        const sh = md.shins;
-        [pt.legL, pt.legR].forEach(leg => { leg.rotation.x = -1.75; leg.rotation.z = 0; leg.scaling.y = 1; const n = sh && sh[leg === pt.legL ? 'legL' : 'legR']; if (n) { n.rotation.set(0.6, 0, 0); n.scaling.y = 1; } });
-        const armLen = (md && md.armLen) || 0.6, rootY = mk.seat.y + hip - py, rootZ = mk.seat.z;
-        [pt.armL, pt.armR].forEach(arm => {
-          const g = arm.position.x > 0 ? P.carGrips[1] : P.carGrips[0];
-          const dy = g.y - rootY - arm.position.y, dz = g.z - rootZ - arm.position.z, dx = g.x - mk.seat.x - arm.position.x, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          arm.rotation.x = Math.atan2(-dz, -dy); arm.rotation.z = d > 1e-4 ? Math.asin(Math.max(-0.9, Math.min(0.9, dx / d))) : 0; arm.scaling.y = Math.max(0.6, Math.min(1.1, d / armLen));
-        });
+        /* 目標は主人公の根の座標（車の座標から腰の位置を引く）。足は腰の少し下・前（床）、手はハンドルの握る位置 */
+        const rootY = mk.seat.y + hip - py, rootZ = mk.seat.z;
+        if (md.body) md.body.position.y = 0;
+        LEGS.forEach(nm => { const sg = pt[nm].position.x > 0 ? 1 : -1; limb(md, nm, sg * 0.13, py - 0.15, 0.62, sg * 0.1, 1, 0.3); });
+        ARMS.forEach(nm => { const sg = pt[nm].position.x > 0 ? 1 : -1, g = sg > 0 ? P.carGrips[1] : P.carGrips[0]; limb(md, nm, g.x - mk.seat.x, g.y - rootY, g.z - rootZ, sg * 0.7, -1, -0.2); });
         P.rodeLast = true;
       } else if (hs) {
         /* 馬に乗った姿：馬の鞍 saddle の位置が主人公の足もと（s.x, s.z）。腰を鞍の少し上にのせ、上半身を horseLean だけ前へ傾ける。脚はあぶみ stirrupL/R、手は手綱 reinL/R へ向ける（自転車と同じやり方） */
@@ -663,64 +660,40 @@
         P.horseRide.position.set(hx, 0, hz); P.horseRide.rotation.y = s.yaw;
         MZ.horsePose(P.horseRide, P.horsePh, P.horseVd, P.horseT);
         P.model.position.set(hx + sy * rootZ, rootY, hz + cy * rootZ); P.model.rotation.set(L, s.yaw, 0);
-        const legLen = (md && md.legLen) || 0.78, armLen = (md && md.armLen) || 0.6;
-        /* 目標（高さ ty・前 tz・横 tx）へ、付け根から部品を向けて伸び縮みさせる。前後は rotation.x、横（脚は外へ開く・腕は内へ）は rotation.z（Babylon は z を先に回してから x を回す）。
-           馬の背は幅があるので、脚がまっすぐだと胴にめり込む。あぶみ・手綱の横の位置まで開く */
-        const aim = (part, ty, tz, tx, len, lo, hi) => {
-          const dy0 = ty - rootY, dz0 = tz - rootZ, dy = dy0 * lc + dz0 * ls - part.position.y, dz = -dy0 * ls + dz0 * lc - part.position.z, dx = tx - part.position.x, d = Math.sqrt(dz * dz + dy * dy + dx * dx);
-          part.rotation.x = Math.atan2(-dz, -dy); part.rotation.z = d > 1e-4 ? Math.asin(Math.max(-0.9, Math.min(0.9, dx / d))) : 0; part.scaling.y = Math.max(lo, Math.min(hi, d / len));
-        };
-        const side = (a, b, leg) => (a.x > 0) === (leg.position.x > 0) ? a : b;   // 付け根と同じ側（x の符号）の印
-        /* 脚（β0.5.2）：太ももは股から胴の外側に沿って前下へ（横へ HR.out・前へ HR.fwd ラジアン）、すねは膝からあぶみの足の位置へ（長さは伸び縮みで合わせる）。膝は胴の横の外に出る */
-        const sh = md.shins;
-        [pt.legL, pt.legR].forEach(leg => {
-          const m = side(mk.stirrupR, mk.stirrupL, leg), sg = leg.position.x > 0 ? 1 : -1, tl = legLen * 0.5, shin = sh && sh[leg === pt.legL ? 'legL' : 'legR'];
-          let ux = sg * Math.tan(HR.out), uy = -1, uz = Math.tan(HR.fwd); const un = Math.hypot(ux, uy, uz); ux = ux / un * tl; uy = uy / un * tl; uz = uz / un * tl;
-          const kx = leg.position.x + ux, ky = mk.saddle.y + 0.03 + uy, kz = mk.saddle.z + uz;   // 膝（馬の座標）
-          const lean = (x, y, z, o) => { o.x = x; o.y = y * lc + z * ls; o.z = -y * ls + z * lc; return o; };   // 馬の座標の向きを、傾けた上半身の座標へ
-          const a = lean(ux, uy, uz, V.a);
-          const ta = Math.atan2(-a.z, -a.y), tb = Math.asin(Math.max(-0.9, Math.min(0.9, a.x / tl)));
-          leg.rotation.x = ta; leg.rotation.z = tb; leg.scaling.y = 1;
-          if (!shin) return;
-          const w = lean(m.x - kx, m.y + HR.sole - ky, m.z + HR.toe - kz, V.b), wl = Math.hypot(w.x, w.y, w.z);
-          /* 太ももの座標へ：z まわり（−tb）と x まわり（−ta）の逆 */
-          const y1 = w.y * Math.cos(ta) + w.z * Math.sin(ta), z1 = -w.y * Math.sin(ta) + w.z * Math.cos(ta);
-          const x2 = w.x * Math.cos(tb) + y1 * Math.sin(tb), y2 = -w.x * Math.sin(tb) + y1 * Math.cos(tb);
-          shin.rotation.x = Math.atan2(-z1, -y2); shin.rotation.z = Math.asin(Math.max(-0.9, Math.min(0.9, x2 / Math.max(wl, 1e-4))));
-          shin.scaling.y = Math.max(0.6, Math.min(1.25, wl / (legLen - tl)));
-        });
-        [pt.armL, pt.armR].forEach(arm => { const g = side(mk.reinR, mk.reinL, arm); aim(arm, g.y, g.z, g.x, armLen, 0.6, 1.1); });
+        /* 馬の座標の点 (x, y, z) を、傾けた上半身（主人公の根）の座標へ直して、手足の先を置く */
+        const put = (nm, x, y, z, px, py_, pz) => { const dy = y - rootY, dz = z - rootZ; limb(md, nm, x, dy * lc + dz * ls, -dy * ls + dz * lc, px, py_ * lc + pz * ls, -py_ * ls + pz * lc); };
+        const side = (a, b, part) => (a.x > 0) === (part.position.x > 0) ? a : b;   // 付け根と同じ側（x の符号）の印
+        if (md.body) md.body.position.y = 0;
+        /* 脚：足の裏をあぶみにのせ、ひざは前・外へ（馬の胴の外に出る）。腕：手を手綱へ、ひじは下・外へ */
+        LEGS.forEach(nm => { const m = side(mk.stirrupR, mk.stirrupL, pt[nm]), sg = pt[nm].position.x > 0 ? 1 : -1; put(nm, m.x, m.y + HR.sole, m.z + HR.toe, sg * HR.out, 0.2, 1); });
+        ARMS.forEach(nm => { const g = side(mk.reinR, mk.reinL, pt[nm]), sg = pt[nm].position.x > 0 ? 1 : -1; put(nm, g.x, g.y, g.z, sg * 0.45, -1, -0.5); });
         P.rodeLast = true;
       } else if (bk) {
         /* 乗った姿：腰（脚の付け根）を自転車の seat の少し上にのせ、上半身を LEAN だけ前へ傾ける。脚は左右で半周ずれたペダル（crank のまわりを回る pedalL/R）を、手は gripL/R を追う。
            脚・腕は 1 つの部品なので、向きと長さ（scaling.y）だけを、付け根から目標へ向けて決める（曲げは無い）。位置は自転車の座標（前が +z）で考えて、最後に向き yaw で回す */
         const bm = P.bike.metadata, mk = bm.marks, bp = bm.parts, md = P.model.metadata;
         P.wheelPh += P.bikeV / 0.34 * dt; P.pedPh += P.bikeV * 0.8 * dt;
-        pt.legL.rotation.z = pt.legR.rotation.z = pt.armL.rotation.z = pt.armR.rotation.z = 0;   // 馬から乗りかえたとき、開いた脚・腕をもどす
-        P.straightLegs(md);
+        if (md.body) md.body.position.y = 0;
         const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), py = pt.legL.position.y, lc = Math.cos(BIKE_LEAN), ls = Math.sin(BIKE_LEAN);
         const rootY = mk.seat.y + BIKE_HIP - py * lc, rootZ = mk.seat.z - py * ls;
         const bx = s.x - sy * mk.seat.z, bz = s.z - cy * mk.seat.z;
         P.bike.position.set(bx, 0, bz); P.bike.rotation.y = s.yaw;
         P.model.position.set(bx + sy * rootZ, rootY, bz + cy * rootZ); P.model.rotation.set(BIKE_LEAN, s.yaw, 0);
         bp.wheelF.rotation.x = bp.wheelR.rotation.x = P.wheelPh; bp.crank.rotation.x = P.pedPh;
-        const legLen = (md && md.legLen) || 0.78, armLen = (md && md.armLen) || 0.6;
-        const aim = (part, ty, tz, len, lo, hi) => {   // 自転車の座標の目標（高さ ty・前 tz）へ、部品を向けて伸び縮みさせる
-          const dy0 = ty - rootY, dz0 = tz - rootZ, dy = dy0 * lc + dz0 * ls - part.position.y, dz = -dy0 * ls + dz0 * lc - part.position.z, d = Math.hypot(dz, dy);
-          part.rotation.x = Math.atan2(-dz, -dy); part.scaling.y = Math.max(lo, Math.min(hi, d / len));
-        };
+        /* 自転車の座標の点へ、手足の先を置く（ひざは前へ、ひじは下・外へ曲がる） */
+        const put = (nm, x, y, z, px, py_, pz) => { const dy = y - rootY, dz = z - rootZ; limb(md, nm, x, dy * lc + dz * ls, -dy * ls + dz * lc, px, py_, pz); };
         const ca = Math.cos(P.pedPh), sa = Math.sin(P.pedPh);
-        [pt.legL, pt.legR].forEach(leg => {
-          const rest = leg.position.x > 0 ? mk.pedalR : mk.pedalL, ry = rest.y - mk.crank.y, rz = rest.z - mk.crank.z;
-          aim(leg, mk.crank.y + ry * ca - rz * sa, mk.crank.z + ry * sa + rz * ca, legLen, 0.4, 1.1);
+        LEGS.forEach(nm => {
+          const sg = pt[nm].position.x > 0 ? 1 : -1, rest = sg > 0 ? mk.pedalR : mk.pedalL, ry = rest.y - mk.crank.y, rz = rest.z - mk.crank.z;
+          put(nm, rest.x, mk.crank.y + ry * ca - rz * sa + 0.02, mk.crank.z + ry * sa + rz * ca, sg * 0.12, 0.3, 1);
         });
-        [pt.armL, pt.armR].forEach(arm => { const g = arm.position.x > 0 ? mk.gripR : mk.gripL; aim(arm, g.y, g.z, armLen, 0.6, 1.1); });
+        ARMS.forEach(nm => { const sg = pt[nm].position.x > 0 ? 1 : -1, g = sg > 0 ? mk.gripR : mk.gripL; put(nm, g.x, g.y, g.z, sg * 0.8, -1, -0.3); });
         P.rodeLast = true;
       } else {
-        if (P.rodeLast) { P.rodeLast = false; P.model.rotation.x = 0; [pt.legL, pt.legR, pt.armL, pt.armR].forEach(m => { m.scaling.y = 1; m.rotation.z = 0; }); P.straightLegs(P.model.metadata); }
+        if (P.rodeLast) { P.rodeLast = false; P.model.rotation.x = 0; MZ.gfx.looks.straight(P.model.metadata); }
         P.model.position.set(s.x, 0, s.z); P.model.rotation.y = s.yaw;
-        const sw = P.moving ? Math.sin(P.walkPh) * 0.7 : 0;
-        pt.legL.rotation.x = sw; pt.legR.rotation.x = -sw; pt.armL.rotation.x = -sw * 0.8; pt.armR.rotation.x = sw * 0.8 - (P.swing > 0 ? Math.sin(P.swing * Math.PI) * 1.4 : 0);
+        if (P.moving) MZ.gfx.looks.walkPose(P.model.metadata, P.walkPh, P.running ? 0.72 : 0.5, P.running ? 1 : 0); else MZ.gfx.looks.straight(P.model.metadata);
+        if (P.swing > 0) { const sw = Math.sin(P.swing * Math.PI), fo = P.model.metadata.fores; pt.armR.rotation.x -= sw * 1.5; if (fo && fo.armR) fo.armR.rotation.x -= sw * 0.7; }   // 道具を振る
       }
     } else if (bk) {
       P.wheelPh += P.bikeV / 0.34 * dt; P.pedPh += P.bikeV * 0.8 * dt;
