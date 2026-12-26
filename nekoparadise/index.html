@@ -33,7 +33,7 @@ header .sp{flex:1}
 /* タイトル */
 .scr{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;
   padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
-  background:linear-gradient(rgba(207,234,245,.55),rgba(255,247,230,.35) 60%,rgba(207,234,245,.55))}
+  background:linear-gradient(rgba(207,234,245,.12),rgba(255,247,230,.10) 60%,rgba(207,234,245,.18))}
 .scr h1{margin:0;font-size:clamp(28px,6.4vw,54px);letter-spacing:.08em;font-weight:900;color:#fff;text-shadow:0 3px 0 #E58F4C,0 0 14px rgba(58,53,80,.45),2px 2px 0 #3A3550,-2px -2px 0 #3A3550,2px -2px 0 #3A3550,-2px 2px 0 #3A3550}
 .scr h1 small{display:block;font-size:clamp(11px,2.4vw,15px);letter-spacing:.3em;color:#fff;margin-top:6px;font-weight:700;text-shadow:0 1px 6px rgba(58,53,80,.8)}
 .tbtn{display:flex;flex-direction:column;gap:10px;align-items:center}
@@ -45,6 +45,9 @@ header .sp{flex:1}
 .tmsg{margin:0;font-size:13px;color:#B03A2E;font-weight:700;max-width:520px;background:var(--panel);padding:6px 12px;border-radius:10px}
 .ver{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:12px;color:#fff;text-shadow:0 1px 4px rgba(58,53,80,.9);font-weight:700}
 .touch-only{display:none}body.touch .touch-only{display:inline}body.touch .pc-only{display:none}
+
+#load{font-size:13px;font-weight:700;background:var(--panel);border-radius:12px;padding:10px 22px}
+#load b{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:7px;overflow:hidden}#load i{display:block;height:100%;width:4%;background:var(--accent);transition:width .3s}
 
 /* 遊んでいる間 */
 #notes{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:calc(48px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:4px;max-width:60vw;pointer-events:none;z-index:4}
@@ -89,7 +92,7 @@ body.touch.playing .rb{display:block}
 
 <section class="scr" id="title">
   <h1>ローポリ猫パラダイス<small>CAT ISLAND ADVENTURE</small></h1>
-  <div class="tbtn" id="tbtn"></div>
+  <div class="tbtn" id="tbtn"><div id="load">島をじゅんびしています…<b><i></i></b></div></div>
   <p class="tmsg" id="tmsg" hidden></p>
   <p class="how">
     <span class="pc-only">WASD／矢印キーで歩く ・ Shift で走る ・ Space でジャンプ ・ E で座る ・ マウスのドラッグでカメラ</span>
@@ -111,14 +114,16 @@ body.touch.playing .rb{display:block}
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
 <!-- 自分のスクリプトは ?v=版 を付けて読む（古い JS が残らないように）。版を上げたら全部そろえて変える -->
-<script src="js/data.js?v=b010"></script>
-<script src="js/physics.js?v=b010"></script>
-<script src="js/cat.js?v=b010"></script>
-<script src="js/world.js?v=b010"></script>
-<script src="js/input.js?v=b010"></script>
-<script src="js/player.js?v=b010"></script>
-<script src="js/ui.js?v=b010"></script>
-<script src="js/main.js?v=b010"></script>
+<script src="js/data.js?v=b020"></script>
+<script src="js/physics.js?v=b020"></script>
+<script src="js/glb.js?v=b020"></script>
+<script src="js/sea.js?v=b020"></script>
+<script src="js/cat.js?v=b020"></script>
+<script src="js/world.js?v=b020"></script>
+<script src="js/input.js?v=b020"></script>
+<script src="js/player.js?v=b020"></script>
+<script src="js/ui.js?v=b020"></script>
+<script src="js/main.js?v=b020"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), NP = window.NP;
@@ -140,15 +145,19 @@ body.touch.playing .rb{display:block}
     NP.begin(nibo);
     setTimeout(() => { $('#keys').style.opacity = 0.0; }, 9000);
   };
-  try { NP.boot($('#cv')); } catch (e) {
-    console.error(e); msg.hidden = false; msg.textContent = '画面を準備できませんでした（3D に対応していない可能性があります）。'; return;
-  }
+  const fail = e => { console.error(e); box.textContent = ''; msg.hidden = false; msg.textContent = '画面を準備できませんでした（通信が切れたか、3D に対応していない可能性があります）。読み直してみてください。'; };
+  let boot;
+  try { boot = NP.boot($('#cv'), k => { $('#load i').style.width = Math.round(k * 100) + '%'; }); } catch (e) { fail(e); return; }
+  boot.then(ready, fail);
+  function ready() {
+  $('#load').hidden = true;
   const r = NP.ui.load();
   if (r.status === 'broken') { msg.hidden = false; msg.textContent = '保存データを読めなかったので、さいしょからはじめます'; }
   if (r.status === 'ok' && r.nibo.length) {
     mk('つづきから（にぼし ' + r.nibo.length + '/' + NP.T.NIBO_N + '）', 'go', () => enter(r.nibo));
     mk('さいしょから', 'go sub', () => { NP.ui.reset(); enter([]); });
   } else mk('はじめる', 'go', () => enter([]));
+  }
   $('#celeOk').addEventListener('click', () => { $('#cele').hidden = true; });
   /* 縦持ちのタッチ端末では止める（「よこ向きに」の画面が出る） */
   const orient = () => { NP.paused = document.body.classList.contains('touch') && innerHeight > innerWidth; };
