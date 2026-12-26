@@ -48,6 +48,11 @@ SK = {   # base 地・light 明るい所（口もと・胸・腹）・stripe 縞
     'white': dict(base='#fdf8ef', back='#f7f0e4', light='#ffffff', stripe='#efe3d0', tip='#f5ead9', ear='#f9f1e4', inn='#f7bcc0', nose='#f093a0', amt=.6, paw='#ffffff'),
     'gray': dict(base='#8795aa', back='#76859b', light='#b7c3d2', stripe='#64738a', tip='#5a687e', ear='#6d7b91', inn='#d5a5b2', nose='#7c6a7a', amt=.7, paw='#9fadbf'),
     'black': dict(base='#33323d', back='#2a2933', light='#42414e', stripe='#23222b', tip='#23222b', ear='#292831', inn='#83606e', nose='#57434f', amt=.7, paw='#3a3945'),
+    # ここから下は、子猫にだけ出る模様（β0.3.0）
+    'chashiro': dict(base='#f3a344', back='#ea9335', light='#fffaf2', stripe='#cf6d1c', tip='#c76619', ear='#eb9a3c', inn='#f4b4ac', nose='#ec8f9a', amt=1, paw='#fffaf2', white='saba'),
+    'kijishiro': dict(base='#b08a62', back='#9c7650', light='#fffaf2', stripe='#46342a', tip='#33261f', ear='#8d6a4a', inn='#f0b0a8', nose='#e0858c', amt=1, paw='#fffaf2', white='hachi'),
+    'cream': dict(base='#f8ddb0', back='#f2cf9a', light='#fff6e2', stripe='#e6b678', tip='#dfa968', ear='#efc68e', inn='#f5b9b0', nose='#ee9a9e', amt=.8, paw='#fff3da'),
+    'sabi': dict(base='#3a3138', back='#30282f', light='#5a4336', stripe='#d5782f', tip='#d5782f', ear='#352c33', inn='#b57c7c', nose='#6b4a50', amt=0, paw='#8a5533', white='sabi'),
 }
 def bands(ph, w, aa): d = np.abs(ph - np.floor(ph) - .5); return 1 - sm(d, w * .5 - aa, w * .5 + aa)
 
@@ -104,6 +109,8 @@ def paint(name, m, R, seed):
         o = sm(n3 + .25 * n1, .10, .125); k = sm(noise3(P * np.array([13, 11, 13]) + 7.7, seed + 9) + .25 * n1, .12, .145); zone = body * sm(z + n1 * .02, .176, .182) + hind * sm(z + n1 * .02, .120, .126)
         put(o * zone, C['stripe']); put(k * zone, c3('#34303a')); put(tail * bands(t * .30 + .1 + n1 * .1, .55, .02), C['stripe']); put(tail * bands(t * .30 + .55 + n1 * .1, .42, .02), c3('#34303a'))
         hf = head * sm(z + ax * .20 + n1 * .010, .318, .321); put(hf * (x > .008 + n2 * .002), C['stripe']); put(hf * (x < -.012 + n2 * .002), c3('#34303a')); put(head * (x < -.052 + n1 * .01) * (z > .28), c3('#34303a'))
+    if wh == 'sabi':                                                                     # さび：黒の地に、細かい茶のまだら
+        k = sm(noise3(P * np.array([34, 30, 34]), seed + 3) + .55 * n2, .10, .16); put(k * (body | leg | tail | head) * .92, C['stripe']); put(head * (y < -.125) * sm(x + n2 * .002, .004, .006) * (z > .285) * (z < .345) * .85, C['stripe'])
     # ---- 目のふち・鼻・口・耳・ひげ・足の指 ----
     ln = c3('#3a2522'); put(fr * (1 - sm(dE, 1.015, 1.06)), ln if name not in ('white',) else c3('#7a5850'))
     put(fr * (1 - sm(np.abs(z - (EZ + .004 + (ax - EX - ER) * .55)), .0008, .0020)) * (ax > EX + ER * .9) * (ax < EX + ER * 1.55) * .8, ln)                # 目じり
@@ -145,6 +152,7 @@ def eye(kind, path, N=256):
 if __name__ == '__main__':
     work, out = sys.argv[1:3]; names = sys.argv[3:] or list(SK); m = pickle.load(open(work + '/cat_mesh.pkl', 'rb')); big = raster(m, 1536)
     for n in names:
+        if n not in SK: raise SystemExit('模様の名前が違う: ' + n)
         im = paint(n, m, big, 11 + zlib.crc32(n.encode()) % 97); size = 1024 if n == 'orange' else 512
         im.resize((size, size), Image.LANCZOS).save(f'{out}/cat_{n}.jpg', quality=88 if n == 'orange' else 86, subsampling=0); print(n, os.path.getsize(f'{out}/cat_{n}.jpg'))
     if not sys.argv[3:]:

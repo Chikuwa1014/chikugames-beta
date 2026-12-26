@@ -4,7 +4,7 @@
    座標：x 東、z 北、y 上（メートル）。猫は足元（y）が基準。 */
 (function () {
   const NP = window.NP = window.NP || {};
-  NP.VERSION = 'β0.2.1';
+  NP.VERSION = 'β0.3.0';
   NP.SAVE_KEY = 'nekoparadise-save';
   NP.SAVE_VER = 1;
 
@@ -163,15 +163,22 @@
     if (Math.hypot(a, b) > 0.45) L.deco.push({ t: i % 6 ? 'grass' : ['daisy', 'bell', 'poppy'][(i / 6 | 0) % 3], x: (r5.x0 + r5.x1) / 2 + a, y: r5.y1, z: (r5.z0 + r5.z1) / 2 + b, ry: rnd() * 6.28, s: 0.6 + rnd() * 0.35, c: i % 3 });
   }
 
-  /* ---------- 島に住んでいる猫（見た目だけ。いまは、そこでくつろいでいる。ふれあいは次の版） ---------- */
+  /* ---------- 猫の模様（名前と、一覧の丸の色）。下の 4 つは子猫にだけ出る ---------- */
+  NP.COATS = {
+    orange: ['茶トラ', '#f3a344', '#cf6d1c'], kijitora: ['キジトラ', '#b08a62', '#46342a'], calico: ['三毛', '#fffaf2', '#e88f35'], hachiware: ['ハチワレ', '#34323c', '#fffaf2'],
+    white: ['白', '#fdf8ef', '#efe3d0'], gray: ['グレー', '#8795aa', '#64738a'], sabashiro: ['サバ白', '#a3abb8', '#ffffff'], black: ['黒', '#33323d', '#23222b'],
+    chashiro: ['茶白', '#f3a344', '#fffaf2'], kijishiro: ['キジ白', '#b08a62', '#fffaf2'], cream: ['クリーム', '#f8ddb0', '#e6b678'], sabi: ['さび', '#3a3138', '#d5782f']
+  };
+
+  /* ---------- 島に住んでいる猫（n 名前・at いる所。仲よくなると家族になれる。family.js） ---------- */
   L.cats = [
-    { skin: 'calico', x: 5.7, y: 0.45, z: -8.95, yaw: 3.0, anim: 'Loaf' },
-    { skin: 'kijitora', x: -5.6, y: 0.9, z: -5.5, yaw: 1.5, anim: 'Sleep' },
-    { skin: 'hachiware', x: 2.3, y: 0, z: -9.0, yaw: -2.3, anim: 'Sit' },
-    { skin: 'white', x: -3.4, y: 0, z: 4.4, yaw: -2.6, anim: 'Groom' },
-    { skin: 'gray', x: 4.9, y: 2.0, z: 16.1, yaw: 3.6, anim: 'Sleep' },
-    { skin: 'sabashiro', x: 27.0, y: 0.3, z: -5.6, yaw: 1.2, anim: 'Sit' },
-    { skin: 'black', x: -13.8, y: 3.4, z: 3.5, yaw: 2.6, anim: 'Loaf' }
+    { skin: 'calico', x: 5.7, y: 0.45, z: -8.95, yaw: 3.0, anim: 'Loaf', n: 'モモ', at: 'ベンチの上' },
+    { skin: 'kijitora', x: -5.6, y: 0.9, z: -5.5, yaw: 1.5, anim: 'Sleep', n: 'トラ', at: '石の塀の上' },
+    { skin: 'hachiware', x: 2.3, y: 0, z: -9.0, yaw: -2.3, anim: 'Sit', n: 'ハチ', at: 'ベンチの近く' },
+    { skin: 'white', x: -3.4, y: 0, z: 4.4, yaw: -2.6, anim: 'Groom', n: 'ユキ', at: '灯台の西' },
+    { skin: 'gray', x: 4.9, y: 2.0, z: 16.1, yaw: 3.6, anim: 'Sleep', n: 'ソラ', at: '北の小屋の屋根' },
+    { skin: 'sabashiro', x: 27.0, y: 0.3, z: -5.6, yaw: 1.2, anim: 'Sit', n: 'サバ', at: '東の桟橋' },
+    { skin: 'black', x: -13.8, y: 3.4, z: 3.5, yaw: 2.6, anim: 'Loaf', n: 'クロ', at: '西の家の屋根' }
   ];
 
   /* ---------- にぼし 12 個（足元の y と一緒に。多くは高い所） ---------- */

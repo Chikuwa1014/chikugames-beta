@@ -96,7 +96,7 @@
     let n = 0; const st = p => p.then(r => { onStep && onStep(++n / 3); return r; });
     const [isl, props] = await Promise.all([st(NP.glb.load(M + 'island.glb?v=' + V)), st(NP.glb.load(M + 'props.glb?v=' + V)), st(NP.cat.load(W.scene, M, V))]);
     W.buildIsland(isl); W.buildProps(props); W.buildAir(props); W.buildNibo(props); W.buildShadow();
-    W.cat = NP.cat.create('orange');
+    W.cat = NP.cat.create('orange', null, true);
     L.cats.forEach((d, i) => {
       const c = NP.cat.create(d.skin); c.root.position.set(d.x, d.y, d.z); c.root.rotation.y = d.yaw; c.play(d.anim, 0.85 + (i % 4) * 0.09, i * 0.7); W.cats.push(c);
       const b = W.makeBlob(0.33); b.position.set(d.x, d.y + 0.012, d.z); b.rotation.y = d.yaw; b.scaling.y = 1.3; b.freezeWorldMatrix();

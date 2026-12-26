@@ -5,7 +5,7 @@
 (function () {
   const NP = window.NP, B = BABYLON;
   /* 目の種類（模様ごと）と、その場の動きの速さに合わせるための、クリップ本来の速さ（m/s） */
-  const EYES = { orange: 'gold', kijitora: 'gold', calico: 'green', hachiware: 'gold', white: 'blue', gray: 'gold', sabashiro: 'green', black: 'gold' };
+  const EYES = { orange: 'gold', kijitora: 'gold', calico: 'green', hachiware: 'gold', white: 'blue', gray: 'gold', sabashiro: 'green', black: 'gold', chashiro: 'gold', kijishiro: 'green', cream: 'gold', sabi: 'gold' };
   const WALK_V = 0.5, RUN_V = 1.4;
   let box = null, scene = null, dir = '', ver = ''; const mats = {};
 
@@ -17,16 +17,17 @@
   })());
 
   NP.cat = {
+    EYES,
     async load(sc, d, v) { scene = sc; dir = d; ver = v; box = await B.SceneLoader.LoadAssetContainerAsync(d, 'cat.glb?v=' + v, sc, null, '.glb'); },
-    create(skin) {
+    create(skin, eyes, always) {
       const inst = box.instantiateModelsToScene(n => skin + '_' + n, false, { doNotInstantiate: true });
       const root = new B.TransformNode('cat_' + skin, scene), cat = { root, glb: true };
       inst.rootNodes.forEach(r => { r.parent = root; });
       root.getChildMeshes().forEach(m => {
         if (!m.getTotalVertices()) return;
         const eye = /eye/i.test(m.material ? m.material.name : '');
-        m.material = eye ? mat('eye_' + EYES[skin], 'eye_' + EYES[skin] + '.png', true) : mat('cat_' + skin, 'cat_' + skin + '.jpg');
-        m.isPickable = false; m.alwaysSelectAsActiveMesh = skin === 'orange';
+        m.material = eye ? mat('eye_' + (eyes || EYES[skin]), 'eye_' + (eyes || EYES[skin]) + '.png', true) : mat('cat_' + skin, 'cat_' + skin + '.jpg');
+        m.isPickable = false; m.alwaysSelectAsActiveMesh = !!always;
         if (m.isVerticesDataPresent(B.VertexBuffer.NormalKind)) m.removeVerticesData(B.VertexBuffer.NormalKind);   // 面ごとの陰影は画面側で出す
       });
       const G = {}; inst.animationGroups.forEach(g => { g.stop(); g.enableBlending = true; g.blendingSpeed = 0.09; G[g.name.replace(skin + '_', '')] = g; });
@@ -36,9 +37,14 @@
         if (cur !== n) { if (cur && G[cur]) G[cur].stop(); g.start(!once, sp || 1); if (from) g.goToFrame(g.from + (from * 60) % (g.to - g.from)); cur = n; cat.cur = n; }
         else g.speedRatio = sp || 1;
       };
+      const hd = root.getDescendants(false).find(n => n.name === skin + '_head');
+      cat.head = k => { if (hd) hd.scaling.setAll(k); };                                 // 頭の大きさ（子猫用。動きは頭の大きさを変えない）
+      let on = true; cat.show = v => { if (v === on) return; on = v; root.setEnabled(v); const g = G[cur]; if (g) { if (v) g.play(true); else g.pause(); } };
+      cat.dispose = () => { inst.animationGroups.forEach(g => g.dispose()); inst.skeletons.forEach(s => s.dispose()); root.dispose(false, false); };
       let still = 0;
       cat.update = function (dt, st) {
         const s = st.speed;
+        if (st.act) { still = 0; return cat.play(st.act, 1); }                            // すりすり・はなキス（family.js）
         if (st.sit) { still += dt; const k = still % 24; return cat.play(k < 9 ? 'Sit' : k < 15 ? 'Groom' : k < 19 ? 'Sit' : 'Loaf', 1); }
         if (!st.grounded) { still = 0; return st.vy > 0.5 ? cat.play('JumpUp', 1.7, 0, true) : cat.play('Fall', 1); }
         if (s > 2.2) { still = 0; return cat.play('Run', Math.min(2.4, s / RUN_V)); }

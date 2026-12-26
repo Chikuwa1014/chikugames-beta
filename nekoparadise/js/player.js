@@ -6,9 +6,9 @@
   G.init = function () {
     G.p = NP.newPlayer();
     G.cam.yaw = G.p.yaw;
-    NP.input.onJump = () => { if (NP.started && !NP.paused) { G.p.jumpBuf = 0.2; } };
-    NP.input.onAct = () => { if (NP.started && !NP.paused) G.toggleSit(); };
-    NP.input.onLook = (dx, dy) => { if (!NP.started || NP.paused) return; const c = G.cam; c.yaw += dx * 0.0065; c.pitch = Math.max(-0.1, Math.min(1.25, c.pitch + dy * 0.005)); };
+    NP.input.onJump = () => { if (NP.started && !NP.paused && !NP.menu && !NP.family.act) { G.p.jumpBuf = 0.2; } };
+    NP.input.onAct = () => { if (NP.started && !NP.paused && !NP.menu && !NP.family.doAct()) G.toggleSit(); };
+    NP.input.onLook = (dx, dy) => { if (!NP.started || NP.paused || NP.menu) return; const c = G.cam; c.yaw += dx * 0.0065; c.pitch = Math.max(-0.1, Math.min(1.25, c.pitch + dy * 0.005)); };
     G.snapCamera();
   };
   G.toggleSit = function () {
@@ -45,7 +45,7 @@
 
   G.update = function (dt) {
     const p = G.p, c = G.cam; G.t += dt;
-    const m = NP.input.move();
+    const act = NP.family.act, m = act ? { x: 0, z: 0, run: false } : NP.input.move();   // すりすりの間は動かない
     /* 画面の向き（x 右・z 前）→ 世界の向き */
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
     const inp = { x: rx * m.x + fx * m.z, z: rz * m.x + fz * m.z, run: m.run };
@@ -68,7 +68,8 @@
     /* 見た目 */
     const cat = NP.world.cat; if (!cat) return;
     cat.root.position.set(p.x, p.y, p.z); cat.root.rotation.y = p.yaw;
-    cat.update(dt, { speed: p.speed, run: p.speed > 2.2, grounded: p.grounded, vy: p.vy, sit: p.sit, landT: p.landT, t: G.t });
+    cat.update(dt, { speed: p.speed, run: p.speed > 2.2, grounded: p.grounded, vy: p.vy, sit: p.sit, landT: p.landT, t: G.t, act: NP.family.playerAnim() });
+    NP.family.update(dt);
     /* 丸い影：足元の真下の地面 */
     const bl = NP.world.blob; let gy = NP.H(p.x, p.z);
     const cols = NP.level.cols;

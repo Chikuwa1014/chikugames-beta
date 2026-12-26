@@ -68,6 +68,27 @@ body.touch.playing .rb{display:block}
 #cele p{margin:0;font-size:15px;line-height:1.8}
 #cele .go{font-size:16px;padding:10px 34px}
 
+/* なかよし・家族 */
+#famB{pointer-events:auto;background:var(--panel);border:2px solid #F4A9B8;border-radius:999px;padding:5px 14px;font-size:15px;font-weight:800;color:var(--ink);cursor:pointer}
+#tag{position:fixed;left:0;top:0;z-index:4;pointer-events:none;background:var(--panel);border-radius:12px;padding:4px 12px;text-align:center;white-space:nowrap;font-size:14px;line-height:1.35}
+#tag small{display:block;font-size:12px;font-weight:700}
+.ht{color:#C93A58;letter-spacing:.08em;margin-left:6px;font-size:14px}
+#bAct{padding:0;white-space:nowrap}.rb.love{background:rgba(226,90,120,.92)!important;font-size:12px!important}
+#fade{position:fixed;inset:0;z-index:9;background:#FFF1E6;opacity:0;pointer-events:none;transition:opacity .7s}#fade.on{opacity:1}
+.pop{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(58,53,80,.35);padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.card{background:#FFFBF3;border-radius:18px;padding:16px 18px;max-height:100%;width:min(720px,100%);display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:20px;display:flex;align-items:center}.card h2 span{flex:1}
+.card h3{margin:0 0 4px;font-size:13px;color:var(--sub)}
+#birth .card{width:auto;min-width:280px;text-align:center;align-items:center}#birth h2{color:#C2622A;font-size:24px}#birth p{margin:0;font-size:13px}
+#birthL{display:flex;gap:14px;justify-content:center}.kid{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:16px;min-width:72px}.kid .dot{width:46px;height:46px}
+.dot{display:block;flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--line)}
+.kid small,.row small{font-size:12px;color:var(--sub)}
+#famS{display:grid;grid-template-columns:1fr 1fr;gap:14px;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.row{display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.row .tx{flex:1;min-width:0}.row small{display:block}
+.none{font-size:13px;line-height:1.8;margin:4px 0}
+.bar{display:block;height:5px;border-radius:3px;background:var(--line);margin-top:3px;overflow:hidden}.bar i{display:block;height:100%;background:#EE8AA0}
+.mini{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;font-size:12px;font-weight:700;padding:9px 12px;cursor:pointer}.mini.arm{background:#C93A58;color:#fff}
+
 /* 横にしてください（縦持ちのタッチ端末） */
 #rotate{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#CFEAF5;color:var(--ink);text-align:center;font-size:20px;font-weight:800;padding:20px}
 #rotate .ph{width:54px;height:92px;border:5px solid var(--ink);border-radius:12px;animation:rot 2.4s ease-in-out infinite}
@@ -82,10 +103,13 @@ body.touch.playing .rb{display:block}
 <header>
   <a href="../">← ちくわゲームズ</a>
   <span class="sp"></span>
+  <button id="famB" hidden aria-label="かぞくの一覧">かぞく <span id="famN">0</span></button>
   <div id="nibo" hidden>にぼし <span><span id="niboN">0</span>/<span id="niboT">12</span></span></div>
 </header>
 <div id="notes"></div>
-<div id="keys" hidden>WASD 移動 ・ Shift 走る ・ Space ジャンプ ・ E 座る ・ ドラッグ でカメラ</div>
+<div id="tag" hidden></div>
+<div id="fade"></div>
+<div id="keys" hidden>WASD 移動 ・ Shift 走る ・ Space ジャンプ ・ E 座る・すりすり ・ ドラッグ でカメラ</div>
 <div id="stick"><i></i></div>
 <button class="rb" id="bJump" aria-label="ジャンプ">ジャンプ</button>
 <button class="rb" id="bAct" aria-label="座る・立つ">座る</button>
@@ -95,18 +119,31 @@ body.touch.playing .rb{display:block}
   <div class="tbtn" id="tbtn"><div id="load">島をじゅんびしています…<b><i></i></b></div></div>
   <p class="tmsg" id="tmsg" hidden></p>
   <p class="how">
-    <span class="pc-only">WASD／矢印キーで歩く ・ Shift で走る ・ Space でジャンプ ・ E で座る ・ マウスのドラッグでカメラ</span>
+    <span class="pc-only">WASD／矢印キーで歩く ・ Shift で走る ・ Space でジャンプ ・ E で座る／猫にすりすり ・ マウスのドラッグでカメラ</span>
     <span class="touch-only">左下をなぞって歩く（大きく倒すと走る）・右下の大きなボタンでジャンプ ・ 画面の右側をなぞってカメラ</span><br>
-    高い所へ跳び移って、島のあちこちで光る「にぼし」を12個さがそう。
+    高い所へ跳び移って、島のあちこちで光る「にぼし」を12個さがそう。<br>
+    島の猫にすりすりして仲よくなると、家族になって子猫が生まれるよ。
   </p>
   <div class="ver" id="ver"></div>
 </section>
 
 <section id="cele" hidden>
   <h2>にぼし ぜんぶ あつめた！</h2>
-  <p>島のてっぺんまで、よくがんばったね。<br>この島は、これからもっとにぎやかになるよ。</p>
+  <p>島のてっぺんまで、よくがんばったね。<br>島の猫たちと家族になって、もっとにぎやかにしよう。</p>
   <button class="go" id="celeOk">島をあるく</button>
 </section>
+
+<section class="pop" id="birth" hidden><div class="card">
+  <h2 id="birthH"></h2>
+  <div id="birthL"></div>
+  <p>うしろをついてくるよ。大きくなったら島でくらします。</p>
+  <button class="go" id="birthOk">よろしくね</button>
+</div></section>
+
+<section class="pop" id="fam" hidden><div class="card">
+  <h2><span id="famH">かぞく</span><button class="mini" id="famX">とじる</button></h2>
+  <div id="famS"><div><h3>子どもたち</h3><div id="famK"></div></div><div><h3>島の猫</h3><div id="famF"></div></div></div>
+</div></section>
 
 <div id="rotate"><div class="ph"></div><div>よこ向きにしてあそんでね</div></div>
 
@@ -114,16 +151,17 @@ body.touch.playing .rb{display:block}
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
 <!-- 自分のスクリプトは ?v=版 を付けて読む（古い JS が残らないように）。版を上げたら全部そろえて変える -->
-<script src="js/data.js?v=b021"></script>
-<script src="js/physics.js?v=b021"></script>
-<script src="js/glb.js?v=b021"></script>
-<script src="js/sea.js?v=b021"></script>
-<script src="js/cat.js?v=b021"></script>
-<script src="js/world.js?v=b021"></script>
-<script src="js/input.js?v=b021"></script>
-<script src="js/player.js?v=b021"></script>
-<script src="js/ui.js?v=b021"></script>
-<script src="js/main.js?v=b021"></script>
+<script src="js/data.js?v=b030"></script>
+<script src="js/physics.js?v=b030"></script>
+<script src="js/glb.js?v=b030"></script>
+<script src="js/sea.js?v=b030"></script>
+<script src="js/cat.js?v=b030"></script>
+<script src="js/world.js?v=b030"></script>
+<script src="js/input.js?v=b030"></script>
+<script src="js/family.js?v=b030"></script>
+<script src="js/player.js?v=b030"></script>
+<script src="js/ui.js?v=b030"></script>
+<script src="js/main.js?v=b030"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), NP = window.NP;
@@ -139,10 +177,10 @@ body.touch.playing .rb{display:block}
 
   const box = $('#tbtn'), msg = $('#tmsg');
   const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = txt; b.addEventListener('click', fn); box.appendChild(b); return b; };
-  const enter = nibo => {
-    $('#title').hidden = true; $('#nibo').hidden = false; $('#keys').hidden = false;
+  const enter = saved => {
+    $('#title').hidden = true; $('#nibo').hidden = false; $('#famB').hidden = false; $('#keys').hidden = false;
     document.body.classList.add('playing');
-    NP.begin(nibo);
+    NP.begin(saved);
     setTimeout(() => { $('#keys').style.opacity = 0.0; }, 9000);
   };
   const fail = e => { console.error(e); box.textContent = ''; msg.hidden = false; msg.textContent = '画面を準備できませんでした（通信が切れたか、3D に対応していない可能性があります）。読み直してみてください。'; };
@@ -153,12 +191,17 @@ body.touch.playing .rb{display:block}
   $('#load').hidden = true;
   const r = NP.ui.load();
   if (r.status === 'broken') { msg.hidden = false; msg.textContent = '保存データを読めなかったので、さいしょからはじめます'; }
-  if (r.status === 'ok' && r.nibo.length) {
-    mk('つづきから（にぼし ' + r.nibo.length + '/' + NP.T.NIBO_N + '）', 'go', () => enter(r.nibo));
-    mk('さいしょから', 'go sub', () => { NP.ui.reset(); enter([]); });
-  } else mk('はじめる', 'go', () => enter([]));
+  const kids = r.fam.kids.length;
+  if (r.status === 'ok' && (r.nibo.length || kids || Object.keys(r.fam.love).length)) {
+    mk('つづきから（にぼし ' + r.nibo.length + '/' + NP.T.NIBO_N + (kids ? '・かぞく ' + kids : '') + '）', 'go', () => enter(r));
+    let armed = !kids;   // 家族がいるときは、消す前にもう一度きく
+    const b = mk('さいしょから', 'go sub', () => { if (!armed) { armed = true; b.textContent = '家族も消えます。もう一度おすと さいしょから'; return; } NP.ui.reset(); enter(null); });
+  } else mk('はじめる', 'go', () => enter(null));
   }
   $('#celeOk').addEventListener('click', () => { $('#cele').hidden = true; });
+  $('#birthOk').addEventListener('click', () => { $('#birth').hidden = true; NP.menu = false; });
+  $('#famB').addEventListener('click', () => { $('#famB').blur(); NP.ui.famOpen(); }); $('#famX').addEventListener('click', NP.ui.famClose);
+  addEventListener('keydown', e => { if (e.code === 'Escape' && !$('#fam').hidden) NP.ui.famClose(); });
   /* 縦持ちのタッチ端末では止める（「よこ向きに」の画面が出る） */
   const orient = () => { NP.paused = document.body.classList.contains('touch') && innerHeight > innerWidth; };
   addEventListener('resize', orient); addEventListener('orientationchange', orient); orient();
