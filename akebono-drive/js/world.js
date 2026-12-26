@@ -153,7 +153,7 @@
     const snd = (sg, s0, s1) => { const l = sg * (T.EDGE + .25);
       b.sweep('main', s0, s1, 5, () => [[l, H], [l, 3.0]], (k, s) => [.11, .115, .115], .2); b.sweep('main', s0, s1, 5, () => [[l - .04 * sg, 2.0], [l - .04 * sg, 2.9]], [.05, .06, .062], .7);
       for (let s = s0; s <= s1; s += 5) { const q = AD.at('main', s, l - sg * .08, {}); b.box(q.x - .06, q.x + .06, .9, 3.05, q.z - .06, q.z + .06, STEEL, .3); } };
-    snd(1, -160, 350); snd(-1, 640, 1050); snd(1, 1000, 1300);
+    const SND = [[1, -160, 350], [-1, 640, 1050], [1, 1000, 1300]]; for (const a of SND) snd(...a);
     W.mainMesh = single(b.mesh('conc'));
 
     /* 街灯（PVと同じ曲がった柱） */
@@ -170,17 +170,19 @@
     W.lamps.sort((a, b) => a[0] - b[0]);
     W.lampBody = AD.pool(LB.mesh('lampBody'), 80); W.lampHead = AD.pool(LH.mesh('lampHead'), 80);
 
-    /* 標識：門型 2 か所と速度標識 */
+    /* 標識：門型 2 か所と速度標識。街灯（40m おき）と同じ所に立てない。柱は壁の外がわ */
     const g = new Builder(), sg = new Builder(); const sp = [], su = [], si = [];
     const panel = (road, s, x0, x1, y0, y1, uv, dz) => { const o = sp.length / 3, u = [uv[0] / 1024, 1 - uv[1] / 1024, uv[2] / 1024, 1 - uv[3] / 1024];
       for (const [x, y, a, c] of [[x0, y0, 0, 3], [x1, y0, 2, 3], [x1, y1, 2, 1], [x0, y1, 0, 1]]) { const q = AD.at(road, s - (dz || 0), x, {}); sp.push(q.x, q.y + y, q.z); su.push(u[a], u[c]); } si.push(o, o + 1, o + 2, o, o + 2, o + 3); };
     const gantry = (s, x0, x1) => { for (const x of [x0, x1]) { const q = AD.at('main', s, x, {}); g.tube([[q.x, -.1, q.z], [q.x, 9.2, q.z]], [.24, .2], STEEL, .4, 8); }
       const a = AD.at('main', s, x0, {}), c = AD.at('main', s, x1, {}); for (const y of [6.4, 7.5]) for (const d of [-.33, .33]) g.tube([[a.x, y, a.z + d], [c.x, y, c.z + d]], [.085, .085], STEEL, .4, 6);
       const n = Math.round((x1 - x0) / 1.1); for (let i = 0; i < n; i++) { const p = k => AD.at('main', s, x0 + (x1 - x0) * k / n, {}), u = p(i), v = p(i + 1); g.tube([[u.x, i % 2 ? 7.5 : 6.4, u.z - .33], [v.x, i % 2 ? 6.4 : 7.5, v.z - .33]], [.04, .04], STEEL, .4, 4); } };
-    gantry(960, -12.0, -.02); panel('main', 960, -10.1, -2.5, 5.55, 8.75, [0, 0, 1024, 431], .6);
-    gantry(1400, -16.8, -.02); panel('main', 1400, -14.6, -9.0, 5.55, 8.85, [0, 436, 512, 738], .6); panel('main', 1400, -7.8, -1.2, 5.55, 8.65, [516, 436, 1024, 676], .6);
+    gantry(950, -12.0, -.02); panel('main', 950, -10.1, -2.5, 5.55, 8.75, [0, 0, 1024, 431], .6);
+    gantry(1390, -17.1, -.02); panel('main', 1390, -14.6, -9.0, 5.55, 8.85, [0, 436, 512, 738], .6); panel('main', 1390, -7.8, -1.2, 5.55, 8.65, [516, 436, 1024, 676], .6);
     W.sign = null;
-    for (const s of [60, 520, 880, 2650]) { const l = -T.EDGE - .27; panel('main', s, l - .55, l + .55, 2.4, 3.5, [2, 744, 254, 996], .1); const q = AD.at('main', s, l, {}); g.tube([[q.x, 0, q.z], [q.x, 3.3, q.z]], [.045, .045], STEEL, .5, 5); }
+    /* 速度標識。遮音壁（高さ 3m）がある所は、壁に埋まらないよう壁の上に出す */
+    W.speedSigns = [60, 500, 900, 2650].map(s => { const l = -T.EDGE - .27, over = SND.some(([k, a, b]) => k < 0 && s >= a - 1 && s <= b + 1), y = over ? 3.25 : 2.4;
+      panel('main', s, l - .55, l + .55, y, y + 1.1, [2, 744, 254, 996], .1); const q = AD.at('main', s, l, {}); g.tube([[q.x, 0, q.z], [q.x, y + .9, q.z]], [.045, .045], STEEL, .5, 5); return { s, y, wall: over ? 3.05 : T.WALL }; });
     single(g.mesh('gantry')); W.gantry = AD.scene.getMeshByName('gantry');
     const vd = new B.VertexData(); vd.positions = sp; vd.uvs = su; vd.indices = si; const sm = new B.Mesh('signs', AD.scene); vd.applyToMesh(sm); sm.alwaysSelectAsActiveMesh = true;
     sm.material = AD.mat('signM', 'adSign', ['position', 'uv'], ['uSign']); sm.material.setTexture('uSign', AD.signTex); W.signs = sm;
