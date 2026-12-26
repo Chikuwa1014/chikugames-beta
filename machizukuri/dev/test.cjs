@@ -3961,7 +3961,7 @@ const DRIVE_HELPER = () => {
     const U4 = await ev(pg, () => { const tr = MZ.gfx.under.train; return { on: tr && tr.root.isEnabled() }; });
     ok('電車の絵：着いているとき出る（ホームの中心）・いないとき出ない', U3.on === true && Math.abs(U3.x) < 0.01 && U4.on === false, JSON.stringify([U3, U4]));
     /* 扉が開いて電車が着いている間は、縁から離れていても（壁がわ v=-3.4）ボタンは「電車に乗る」（前は縁の近くでないと「電車を待つ」のままだった。β0.6.3 区切り 4）。電車がいない間は「電車を待つ」 */
-    await ev(pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 9, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+    await ev(pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 9, -7.3), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
     await settle(pg, 3);
     const BF = await ev(pg, () => ({ btn: document.querySelector('#bMetro').textContent, can: MZ.metro.canBoard(), ready: MZ.metro.trainReady() }));
     await ev(pg, () => { const Mt = MZ.metro, id = __a[0]; Mt.clock = 20 - (id * 7) % 30; });
@@ -3994,7 +3994,7 @@ const DRIVE_HELPER = () => {
     const B5 = await ev(pg, () => { MZ.noSave = false; MZ.saveNow(); MZ.noSave = true; const box = JSON.parse(localStorage.getItem('machizukuri-save')), g = MZ.metro.geomOf(MZ.town.byId[__a[1]]), p = box.data.player; return { d: Math.hypot(p.x - g.cx, p.z - g.cz), json: /platform|baseY|ride|train/i.test(JSON.stringify(box.data)), z: p.z - g.cz }; });
     ok('保存されない：ホームの中で保存しても、位置は駅 B の入口の前（道がわ・' + B5.d.toFixed(1) + 'm）・地下・電車のしるしは保存データに入らない', B5.d > 1.5 && B5.d < 8 && B5.z < 0 && !B5.json, JSON.stringify(B5));
     /* 階段を上がる：入口の前 */
-    await ev(pg, () => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[1]]); Mt.graceT = 0; const w = Mt.toWorld(g, 0, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+    await ev(pg, () => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[1]]); Mt.graceT = 0; const w = Mt.toWorld(g, 0, -7.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
     await pg.waitForFunction(() => MZ.metro.mode === 'surface' && !MZ.metro.fade, null, { timeout: 60000 });
     await settle(pg, 3);
     const B6 = await ev(pg, () => { const Mt = MZ.metro, s = MZ.state.player, g = Mt.geomOf(MZ.town.byId[__a[1]]), cam = MZ.gfx.cam; return { y: MZ.player.baseY, mask: cam.layerMask, d: Math.hypot(s.x - g.cx, s.z - g.cz), z: s.z - g.cz, hud: document.querySelector('#bMetro').hidden, body: document.body.classList.contains('under') }; });
@@ -5146,16 +5146,16 @@ const DRIVE_HELPER = () => {
     const P3 = await ev(a.pg, () => { const tr = MZ.gfx.under.train; return { on: tr.root.isEnabled(), z: tr.doors.map(d => +d.m.position.z.toFixed(2)), u: +tr.root.position.z.toFixed(2) }; });
     ok('GLB のホーム：電車 4 両・ホームの側の扉 16 か所（両開きで 32 枚）・地下だけの光（太陽・半球光は UG を照らさない）・霧なし。描く三角形は上限（中 90 万）の 50% 以下', P1.glb && P1.cars === 4 && P1.doors > 0 && P1.doors % 32 === 0 && P1.lights && P1.noAir && P1.tris > 0 && P1.tris <= 450000, JSON.stringify(P1));
     ok('扉は両開きで、0.62m ずつ左右の戸袋へすべって開く（a は −z・b は +z、同じ数）。着いた直後（open が小さい）はその分だけ（0.62 × open）・いないときは電車が消える。電車は真ん中（局所 u=0）', P3.on && P3.z.every(v => Math.abs(Math.abs(v) - 0.62) < 0.011) && P3.z.filter(v => v < 0).length === P3.z.length / 2 && Math.abs(P3.u) < 0.01 && P2.on && P2.ts[1] < 0.5 && Math.abs(Math.abs(P2.z[0]) - 0.62 * P2.ts[1]) < 0.03 && !P2b, JSON.stringify([P2, P2b, P3.u, P3.z.slice(0, 10)]));
-    /* ホームのうごき：階段の上は歩けず、足もと（u −3.6〜−2.2・島の真ん中）に入ると上がる */
+    /* ホームのうごき：階段の上は歩けず、足もと（u −3.6〜−2.2・島の真ん中）に入ると上がる。歩ける幅は 6.9m（β0.6.6） */
     const S1 = await ev(a.pg, () => {
       const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[0]]), out = {}; Mt.graceT = 999;
       const c = (u, v) => { const w = Mt.toWorld(g, u, v), q = Mt.clampPlat(w[0], w[1]), l = Mt.toLocal(g, q[0], q[1]); return [+l[0].toFixed(2), +l[1].toFixed(2)]; };
-      out.block = [c(0, -2.15), c(1, -1.6), c(1, -2.7)];
-      const w = Mt.toWorld(g, -3.0, -2.15), s = MZ.state.player; s.x = w[0]; s.z = w[1]; out.near1 = Mt.nearStairs();
-      const w2 = Mt.toWorld(g, -3.0, -3.2), w3 = Mt.toWorld(g, 0, -1.2); s.x = w2[0]; s.z = w2[1]; out.near2 = Mt.nearStairs(); s.x = w3[0]; s.z = w3[1]; out.near3 = Mt.nearStairs();
+      out.block = [c(0, -4.15), c(1, -3.4), c(1, -4.9)]; out.edge = [c(20, 5), c(20, -20)];
+      const w = Mt.toWorld(g, -3.0, -4.15), s = MZ.state.player; s.x = w[0]; s.z = w[1]; out.near1 = Mt.nearStairs();
+      const w2 = Mt.toWorld(g, -3.0, -6.3), w3 = Mt.toWorld(g, 0, -1.2); s.x = w2[0]; s.z = w2[1]; out.near2 = Mt.nearStairs(); s.x = w3[0]; s.z = w3[1]; out.near3 = Mt.nearStairs();
       return out;
     });
-    ok('ホームの階段：階段の上は歩けず（島の左右のわきを通る）・足もと（u −3.0・v −2.15）で「階段を上がる」・わきを通るだけ（v −3.2・−1.2）では上がらない', S1.block.every(q => Math.abs(q[1] + 2.15) >= 0.85 - 0.01) && S1.near1 === true && S1.near2 === false && S1.near3 === false, JSON.stringify(S1));
+    ok('ホームの階段：階段の上は歩けず（島の左右のわきを通る）・足もと（u −3.0・v −4.15）で「階段を上がる」・わきを通るだけ（v −6.3・−1.2）では上がらない・歩ける幅 6.9m', S1.edge[0][1] === -0.7 && S1.edge[1][1] === -7.6 && S1.block.every(q => Math.abs(q[1] + 4.15) >= 1.6 - 0.01) && S1.near1 === true && S1.near2 === false && S1.near3 === false, JSON.stringify(S1));
     /* 線の色：赤線（c=0）のホームの帯は赤（材質 M_line の複製）。線の外の駅は灰色・色ごとに複製は 1 つだけ */
     const LC = await ev(a.pg, () => {
       const U = MZ.gfx.under, o = {}, red = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), 0), red2 = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), 0), none = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), -1);
@@ -6394,7 +6394,7 @@ const DRIVE_HELPER = () => {
     await ev(a.pg, () => { MZ.metro.skip(); });
     await a.pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade, null, { timeout: 60000 });
     const arrived = await ev(a.pg, ({ B }) => ({ cur: MZ.metro.cur === B, rode: MZ.metro.rode }), R5);
-    await ev(a.pg, ({ B }) => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[B]); Mt.graceT = 0; const w = MZ.gfx.under.platGlb ? Mt.toWorld(g, -3.0, -2.15) : Mt.toWorld(g, 0, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; }, R5);   // GLB のホームは島の真ん中の階段の足もと・コードの形（低）は壁がわの階段
+    await ev(a.pg, ({ B }) => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[B]); Mt.graceT = 0; const w = MZ.gfx.under.platGlb ? Mt.toWorld(g, -3.0, -4.15) : Mt.toWorld(g, 0, -7.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; }, R5);   // GLB のホームは島の真ん中の階段の足もと・コードの形（低）は壁がわの階段
     await a.pg.waitForFunction(() => MZ.metro.mode === 'surface' && !MZ.metro.fade, null, { timeout: 60000 });
     const surf = await ev(a.pg, () => ({ mode: MZ.metro.mode, y: MZ.player.baseY, rode: MZ.metro.rode, goal: MZ.currentGoal() }));
     console.log('  地下鉄：' + JSON.stringify({ ride, arrived, surf }));

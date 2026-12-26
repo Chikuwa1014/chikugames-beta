@@ -32,9 +32,9 @@
   const dispose = n => { if (!n) return; n.getChildMeshes(false).forEach(m => m.dispose(false, false)); n.dispose(false, false); };
 
   /* ---------- GLB（β0.6.3 区切り 4）：ホーム b_subway_platform・電車 b_train_mid・b_train_head（中間車・先頭車。近く用。写真 tile・stain） ----------
-     読み込んだ GLB の座標（左手系に直した後。x は GLB の README と逆向き）：ホームの床 y=0・レールの頭 y=−1.1。線路は x=+2.98（track_L）と −2.98（track_R）、島式ホームは x ±1.5、階段は真ん中（z −2.7〜+2.76）。
-     ゲームのホームの局所座標（u＝のびる向き・v＝階段がわが −）へは、GLB を y まわりに 90° 回し（u＝z・v＝−x）、島の真ん中を v＝−2.15（歩ける v −3.6〜−0.7 の真ん中）に置く。電車は x=−2.98 の線路（局所 v＝+0.83）に止め、島がわ（+x）の扉 door_L1〜4 が開く。 */
-  const GL = U.glb = { plat: null, car: null, head: null, carFar: null, pend: {} }, VC = -2.15, TRX = -2.98;
+     読み込んだ GLB の座標（左手系に直した後。x は GLB の README と逆向き）：ホームの床 y=0・レールの頭 y=−1.1。線路は x=+4.98（track_L）と −4.98（track_R）、島式ホームは x ±3.5（β0.6.6 で広げた）、階段は真ん中（z −2.7〜+2.76）。
+     ゲームのホームの局所座標（u＝のびる向き・v＝階段がわが −）へは、GLB を y まわりに 90° 回し（u＝z・v＝−x）、島の真ん中を v＝−4.15（歩ける v −7.6〜−0.7 の真ん中）に置く。電車は x=−4.98 の線路（局所 v＝+0.83）に止め、島がわ（+x）の扉 door_L1〜4 が開く。 */
+  const GL = U.glb = { plat: null, car: null, head: null, carFar: null, pend: {} }, VC = -4.15, TRX = -4.98;
   const lineHex = c => Mt().COLORS[c].hex;
   const prepGlb = ms => ms.forEach(m => { m.layerMask = UG; const mt = m.material; if (mt) { mt._noAir = true; if (mt.environmentIntensity !== undefined) mt.environmentIntensity = 0.3; mt.maxSimultaneousLights = 4; } });
   U.loadGlb = () => {
@@ -155,28 +155,28 @@
     root.position.set(g.cx, DEPTH(), g.cz); root.rotation.y = M.platYaw(g);
     const li = M.lineOfStation(b.id), lh = li >= 0 ? lineHex(M.lines()[li].c) : '#9AA0A6', P = root, L = 110;
     if (U.glbOk()) { U.platGlb = true; buildPlatformGlb(root, li >= 0 ? M.lines()[li].c : -1); return; }
-    /* 床：ホーム（v −4〜−0.5・y 0）と線路の床（y −1）。トンネルは u ±110 まで */
-    bx(P, UG, 72, 1.0, 3.5, 0, -0.5, -2.25, '#B9B6AC'); bx(P, UG, 72, 0.02, 3.5, 0, 0.01, -2.25, '#C9C6BC');
+    /* 床：ホーム（v −8〜−0.5・y 0）と線路の床（y −1）。トンネルは u ±110 まで */
+    bx(P, UG, 72, 1.0, 7.5, 0, -0.5, -4.25, '#B9B6AC'); bx(P, UG, 72, 0.02, 7.5, 0, 0.01, -4.25, '#C9C6BC');
     bx(P, UG, 2 * L, 0.2, 8, 0, -1.1, 0, '#2E2D2B');
     bx(P, UG, 72, 0.02, 0.35, 0, 0.02, -0.7, '#E8C440');   // 縁の黄色い線
     for (let k = 0; k < 2; k++) bx(P, UG, 2 * L, 0.12, 0.12, 0, -0.95, 1.1 + (k ? 0.72 : -0.72), '#8D9298');   // レール
     for (let u = -L; u < L; u += 1) bx(P, UG, 0.3, 0.1, 2.4, u, -1.0, 1.1, '#4A3F34');
     /* かべ・天井 */
     bx(P, UG, 2 * L, 6.6, 0.3, 0, 2.3, 4.15, '#3C4048');   // 線路のうしろのかべ
-    bx(P, UG, 2 * L, 0.3, 8.6, 0, 5.75, 0, '#43474F');     // 天井
-    bx(P, UG, 2 * L - 76, 6.6, 0.3, 0, 2.3, -4.15, '#3C4048'); // 走る所の前のかべ（ホームの外）
-    bx(P, UG, 34, 5.5, 0.3, -19, 2.75, -4.15, '#7B7F86'); bx(P, UG, 34, 5.5, 0.3, 19, 2.75, -4.15, '#7B7F86');   // ホームのうしろのかべ（階段の口 4m をあける）
-    bx(P, UG, 4, 2.2, 0.3, 0, 4.4, -4.15, '#7B7F86');   // 階段の口の上
-    bx(P, UG, 0.4, 5.5, 8.4, -36.2, 2.75, 0, '#2A2D33'); bx(P, UG, 0.4, 5.5, 8.4, 36.2, 2.75, 0, '#2A2D33');   // 仮の柱（ホームの両はし。トンネルの口は上と下の枠）
-    bx(P, UG, 72, 0.9, 0.3, 0, 5.0, -4.0, lh); bx(P, UG, 70, 0.4, 0.05, 0, 3.5, -3.98, lh, 1);   // 線の色の帯
+    bx(P, UG, 2 * L, 0.3, 12.6, 0, 5.75, -2, '#43474F');     // 天井
+    for (const sg of [-1, 1]) bx(P, UG, L - 36, 6.6, 0.3, sg * (L + 36) / 2, 2.3, -4.15, '#3C4048'); // 走る所の前のかべ（ホームの外）
+    bx(P, UG, 34, 5.5, 0.3, -19, 2.75, -8.15, '#7B7F86'); bx(P, UG, 34, 5.5, 0.3, 19, 2.75, -8.15, '#7B7F86');   // ホームのうしろのかべ（階段の口 4m をあける）
+    bx(P, UG, 4, 2.2, 0.3, 0, 4.4, -8.15, '#7B7F86');   // 階段の口の上
+    bx(P, UG, 0.4, 5.5, 12.4, -36.2, 2.75, -2, '#2A2D33'); bx(P, UG, 0.4, 5.5, 12.4, 36.2, 2.75, -2, '#2A2D33');   // 仮の柱（ホームの両はし。トンネルの口は上と下の枠）
+    bx(P, UG, 72, 0.9, 0.3, 0, 5.0, -8.0, lh); bx(P, UG, 70, 0.4, 0.05, 0, 3.5, -7.98, lh, 1);   // 線の色の帯
     /* 階段の口：明るい通路が上へ */
-    for (let i = 0; i < 8; i++) bx(P, UG, 3.4, 0.35 * (i + 1), 0.9, 0, 0.175 * (i + 1), -4.8 - i * 0.9, i % 2 ? '#BEB9AE' : '#A9A59A');
-    bx(P, UG, 3.6, 4.5, 0.2, 0, 4.1, -12.2, '#FFF2C8'); bx(P, UG, 4, 0.3, 8, 0, 4.6, -8.6, '#4A4E56');
-    bx(P, UG, 1.0, 0.5, 0.1, 0, 3.9, -4.05, '#F1ECDC');
+    for (let i = 0; i < 8; i++) bx(P, UG, 3.4, 0.35 * (i + 1), 0.9, 0, 0.175 * (i + 1), -8.8 - i * 0.9, i % 2 ? '#BEB9AE' : '#A9A59A');
+    bx(P, UG, 3.6, 4.5, 0.2, 0, 4.1, -16.2, '#FFF2C8'); bx(P, UG, 4, 0.3, 8, 0, 4.6, -12.6, '#4A4E56');
+    bx(P, UG, 1.0, 0.5, 0.1, 0, 3.9, -8.05, '#F1ECDC');
     /* 照明（天井の白い線）・柱・ベンチ・駅名の看板 */
-    for (let u = -33; u <= 33; u += 6) { bx(P, UG, 0.5, 0.08, 6.4, u, 5.55, 0, '#FFFFFF'); }
-    for (let u = -30; u <= 30; u += 12) { if (Math.abs(u) < 3) continue; bx(P, UG, 0.7, 5.6, 0.7, u, 2.8, -2.0, '#9EA2A8'); bx(P, UG, 0.2, 0.9, 1.4, u, 3.9, -2.0, lh); }
-    [-24, -14, 14, 24].forEach(u => { bx(P, UG, 2.4, 0.15, 0.6, u, 0.5, -3.5, '#8A6A45'); bx(P, UG, 2.4, 0.6, 0.12, u, 0.9, -3.85, '#8A6A45'); });
+    for (let u = -33; u <= 33; u += 6) { bx(P, UG, 0.5, 0.08, 10.4, u, 5.55, -2, '#FFFFFF'); }
+    for (let u = -30; u <= 30; u += 12) { if (Math.abs(u) < 3) continue; for (const v of [-2.25, -6.05]) { bx(P, UG, 0.7, 5.6, 0.7, u, 2.8, v, '#9EA2A8'); bx(P, UG, 0.2, 0.9, 1.4, u, 3.9, v, lh); } }
+    [-24, -14, 14, 24].forEach(u => { bx(P, UG, 2.4, 0.15, 0.6, u, 0.5, -7.5, '#8A6A45'); bx(P, UG, 2.4, 0.6, 0.12, u, 0.9, -7.85, '#8A6A45'); });
     for (let u = -L; u < L; u += 10) { bx(P, UG, 0.4, 0.25, 0.2, u, 3.2, 3.9, '#FFE9A8'); }
     for (let u = -L; u < -36; u += 10) bx(P, UG, 0.4, 0.25, 0.2, u, 3.2, -3.95, '#FFE9A8');
     for (let u = 36; u < L; u += 10) bx(P, UG, 0.4, 0.25, 0.2, u, 3.2, -3.95, '#FFE9A8');
@@ -195,7 +195,7 @@
     }
     tr.root.setEnabled(false);
   };
-  /* ホーム（GLB）：GLB を回して置き、電車 4 両（20m）を x=−2.98 の線路に止める。電車は tr.root.position.z（局所の u）で前後に動かし、両開きの扉 door_L*a・b を左右へ 0.62m ずつ戸袋へすべらせて開く */
+  /* ホーム（GLB）：GLB を回して置き、電車 4 両（20m）を x=−4.98 の線路に止める。電車は tr.root.position.z（局所の u）で前後に動かし、両開きの扉 door_L*a・b を左右へ 0.62m ずつ戸袋へすべらせて開く */
   function buildPlatformGlb(P, c) {
     U.ensureLights();
     const gl = new B.TransformNode('platGl', G.scene); gl.parent = P; gl.position.set(0, 0, VC); gl.rotation.y = Math.PI / 2;
