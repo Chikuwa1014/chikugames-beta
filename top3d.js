@@ -242,15 +242,14 @@ function main() {
   /* ---------- ちくわくん ---------- */
   const kun = new THREE.Group(); scene.add(kun);
   const body = new THREE.Group(); kun.add(body);
-  const R = 0.42, RI = 0.25, Y0 = 0.28, Y1 = 1.36, RB = 0.05;
-  const C = { yakiD: '#8E4A18' };
+  const R = 0.42, RI = 0.25, Y0 = 0.28, Y1 = 1.36, RB = 0.05, BULGE = 0.05;
   // 体：本物のちくわのように、ふちが丸い1本の筒（外がわ→上の切り口→穴の中→下の切り口）。
   // 表面は焼き目のまだら・小さな穴・油のつや。形も少しだけゆがませる
   const prof = [];   // [r, y, 場所]
   const arc = (cx, cy, a0, a1, zone, n = 6) => { for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; prof.push([cx + Math.cos(a) * RB, cy + Math.sin(a) * RB, zone]); } };
   prof.push([(R + RI) / 2, Y0, 'rim']);
   arc(R - RB, Y0 + RB, -Math.PI / 2, 0, 'rim');
-  for (let i = 1; i < 40; i++) { const y = Y0 + RB + (Y1 - Y0 - 2 * RB) * i / 40; prof.push([R * (1 + 0.025 * Math.sin(Math.PI * (y - Y0) / (Y1 - Y0))), y, 'out']); }
+  for (let i = 1; i < 96; i++) { const y = Y0 + RB + (Y1 - Y0 - 2 * RB) * i / 96; prof.push([R * (1 + BULGE * Math.sin(Math.PI * (y - Y0) / (Y1 - Y0))), y, 'out']); }
   arc(R - RB, Y1 - RB, 0, Math.PI / 2, 'rim');
   arc(RI + RB, Y1 - RB, Math.PI / 2, Math.PI, 'rim');
   for (let i = 1; i < 12; i++) prof.push([RI, Y1 - RB - (Y1 - Y0 - 2 * RB) * i / 12, 'in']);
@@ -259,22 +258,7 @@ function main() {
   // 筒の長さにそった位置（テクスチャの v）
   const lens = [0]; for (let i = 1; i < prof.length; i++) lens.push(lens[i - 1] + Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]));
   const total = lens[lens.length - 1];
-  const SEG = 72;
-  const bodyGeo = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p[0], p[1])), SEG, Math.PI);
-  { // v を長さにそろえ、外がわだけ少しでこぼこに（角度でつながる波なので、つなぎ目が出ない）
-    const pos = bodyGeo.attributes.position, uv = bodyGeo.attributes.uv;
-    for (let k = 0; k < pos.count; k++) {
-      const i = k % prof.length;   // three の LatheGeometry は 1周ごとに prof の数だけ並ぶ
-      uv.setY(k, lens[i] / total);
-      if (prof[i][2] !== 'out') continue;
-      const x = pos.getX(k), z = pos.getZ(k), y = pos.getY(k), a = Math.atan2(x, z);
-      const front = Math.max(0, Math.cos(a));            // 顔のあたりはゆがませない
-      const w = 1 + (0.012 * Math.sin(3 * a + 1.3) + 0.008 * Math.sin(5 * a + y * 9) + 0.006 * Math.sin(2 * a - y * 6)) * (1 - front * 0.8);
-      pos.setX(k, x * w); pos.setZ(k, z * w);
-    }
-    bodyGeo.computeVertexNormals();
-  }
-  // テクスチャ：色・でこぼこ（同じノイズから）。u＝まわり（0.5 が正面）、v＝筒にそった長さ
+  const SEG = 200;
   const hash = (x, y) => { const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); };
   const vnoise = (x, y, px) => {
     const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
@@ -284,6 +268,51 @@ function main() {
     return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
   };
   const fbm = (u, v, f) => { let s = 0, amp = 0.5, n = 0; for (let o = 0; o < 5; o++) { s += vnoise(u * f, v * f, f) * amp; n += amp; amp *= 0.5; f *= 2; } return s / n; };
+  const cl = x => Math.max(0, Math.min(1, x));
+  const sstep = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  // 焼き皮の水ぶくれ：近い点までの距離で、丸いふくらみを作る（u は1周でつながる）
+  const blister = (u, t, f, seed) => {
+    const x = u * f, y = t * f * 0.42, xi = Math.floor(x), yi = Math.floor(y); let m = 9;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = ((xi + dx) % f + f) % f, Y = yi + dy;
+      const rr = 0.35 + hash(X + seed, Y + 9.2) * 0.65;   // ふくらみの大きさはばらばら
+      const px = xi + dx + 0.15 + hash(X + seed, Y) * 0.7 - x, py = Y + 0.15 + hash(X + 5.1, Y + seed) * 0.7 - y;
+      m = Math.min(m, Math.sqrt(px * px + py * py) / rr);
+    }
+    return Math.pow(cl(1 - m), 0.6);
+  };
+  /* 皮の様子。焼けぐあい burn（まんなかが焼けて、両はしは白い）・高さ h・焦げ char */
+  const skin = (u, t) => {
+    const n1 = fbm(u, t * 1.6, 5), n2 = fbm(u + 0.37, t * 3 + 3.1, 18);
+    const tt = t + (n1 - 0.5) * 0.16;
+    const burn = sstep(0.13, 0.25, tt) * (1 - sstep(0.75, 0.87, tt));
+    const bl = Math.max(blister(u, t, 11, 1.3), blister(u, t, 24, 7.7) * 0.6);
+    // たてに細かく寄ったしわ
+    const wr = 1 - Math.abs(2 * fbm(u + n1 * 0.03, t * 1.3 + 8, 36) - 1);
+    return { n1, n2, burn, bl, wr, h: burn * (bl * 0.75 + wr * 0.35) + n2 * 0.18 };
+  };
+  const bodyGeo = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p[0], p[1])), SEG, Math.PI);
+  { // v を長さにそろえ、外がわだけ少しでこぼこに（角度でつながる波なので、つなぎ目が出ない）
+    const pos = bodyGeo.attributes.position, uv = bodyGeo.attributes.uv;
+    for (let k = 0; k < pos.count; k++) {
+      const i = k % prof.length;   // three の LatheGeometry は 1周ごとに prof の数だけ並ぶ
+      uv.setY(k, lens[i] / total);
+      if (prof[i][2] !== 'out') continue;
+      const x = pos.getX(k), z = pos.getZ(k), y = pos.getY(k), a = Math.atan2(x, z);
+      const uu = uv.getX(k) % 1, t = (y - Y0) / (Y1 - Y0);
+      const face = Math.exp(-((a * a) / 0.16 + (y - 0.8) * (y - 0.8) / 0.025));   // 目と口のところは平らに
+      const w = 1 + 0.012 * Math.sin(3 * a + 1.3) + 0.008 * Math.sin(5 * a + y * 9) * (1 - face) + (skin(uu, t).h - 0.3) * 0.055 * (1 - face * 0.85);
+      pos.setX(k, x * w); pos.setZ(k, z * w);
+    }
+    bodyGeo.computeVertexNormals();
+    // 1周のつなぎ目で、向きをそろえる
+    const nor = bodyGeo.attributes.normal, P = prof.length;
+    for (let i = 0; i < P; i++) {
+      const e = SEG * P + i, v = new THREE.Vector3(nor.getX(i) + nor.getX(e), nor.getY(i) + nor.getY(e), nor.getZ(i) + nor.getZ(e)).normalize();
+      nor.setXYZ(i, v.x, v.y, v.z); nor.setXYZ(e, v.x, v.y, v.z);
+    }
+  }
+  // テクスチャ：色・でこぼこ（同じノイズから）。u＝まわり（0.5 が正面）、v＝筒にそった長さ
   const TW = 1024, TH = 512;
   const rowInfo = []; // 行ごとに、場所と高さ（0＝下、1＝上）
   for (let j = 0; j < TH; j++) {
@@ -293,9 +322,7 @@ function main() {
     rowInfo.push({ zone: prof[i][2] === prof[i - 1][2] ? prof[i][2] : 'rim', t: (y - Y0) / (Y1 - Y0) });
   }
   const mixc = (c1, c2, k) => [c1[0] + (c2[0] - c1[0]) * k, c1[1] + (c2[1] - c1[1]) * k, c1[2] + (c2[2] - c1[2]) * k];
-  const cl = x => Math.max(0, Math.min(1, x));
-  const sstep = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-  const CREAM = [244, 226, 186], GOLD = [226, 150, 66], BROWN = [176, 94, 34], CHAR = [104, 52, 20], INNER = [232, 214, 176], BLUSH = [236, 140, 120];
+  const FLESH = [240, 220, 186], GOLD = [214, 134, 52], BROWN = [148, 70, 22], CHAR = [58, 25, 10], INNER = [226, 200, 160];
   const colC = document.createElement('canvas'); colC.width = TW; colC.height = TH;
   const bumpC = document.createElement('canvas'); bumpC.width = TW; bumpC.height = TH;
   { const cx = colC.getContext('2d'), bx = bumpC.getContext('2d');
@@ -304,28 +331,23 @@ function main() {
       const { zone, t } = rowInfo[j];
       for (let i = 0; i < TW; i++) {
         const u = i / TW;
-        const n1 = fbm(u, t * 2.2, 5), n2 = fbm(u + 0.37, t * 3 + 3.1, 20), pore = hash(i * 1.7, j * 2.3);
-        let c, bump = 0.5 + (n2 - 0.5) * 0.6;
+        const pore = hash(i * 1.7, j * 2.3);
+        let c, bump;
         if (zone === 'out') {
-          // 焼き目：上と下が濃く、まんなか（顔）はだし色。さかい目はまだら
-          const tt = t + (n1 - 0.5) * 0.22;
-          let b = Math.max(sstep(0.58, 0.74, tt), 1 - sstep(0.18, 0.32, tt));
-          b *= 0.8 + n2 * 0.4;
-          c = mixc(CREAM, GOLD, cl(b * 1.6));
-          c = mixc(c, BROWN, cl((b - 0.45) * 1.6));
-          c = mixc(c, CHAR, cl((b * n1 - 0.42) * 2.4));
-          // 小さな穴（すり身の気泡）
-          if (pore > 0.985) { c = mixc(c, [110, 70, 40], 0.35 + b * 0.3); bump -= 0.35; }
-          // ほっぺ（正面の左右）
-          const du1 = (u - (0.5 - 0.076)) * 6.3, du2 = (u - (0.5 + 0.076)) * 6.3, dt = (t - 0.426) * 1.1;
-          const blush = Math.max(Math.exp(-(du1 * du1 + dt * dt) / 0.0018), Math.exp(-(du2 * du2 + dt * dt) / 0.0018));
-          c = mixc(c, BLUSH, blush * 0.55);
-          bump += (b - 0.5) * 0.25;
-        } else if (zone === 'in') {
-          c = mixc(INNER, [205, 178, 130], n1 * 0.6);
+          const { n1, n2, burn, bl, wr, h } = skin(u, t);
+          // 白い身は、すこし赤みのむら。焼けた皮は金茶から茶へ、水ぶくれの頭は焦げる
+          c = mixc(FLESH, [226, 178, 142], cl((n1 - 0.4) * 1.1));
+          c = mixc(c, GOLD, cl(burn * (0.75 + n2 * 0.6)));
+          c = mixc(c, BROWN, cl(burn * (bl * 0.75 + (n1 - 0.35) * 1.3)));
+          c = mixc(c, CHAR, cl(burn * (bl * n1 * 2.2 - 0.62) * 1.5));
+          c = mixc(c, [92, 40, 16], burn * cl((0.62 - wr) * 1.6) * 0.6);   // しわの底
+          bump = 0.15 + h * 0.8;
+          if (pore > 0.99) { c = mixc(c, [120, 74, 46], 0.4); bump -= 0.25; }   // すり身の気泡
         } else {
-          // 切り口：だし色。外がわの角だけ少し焼ける
-          c = mixc([240, 226, 192], GOLD, n1 * 0.25);
+          const n1 = fbm(u, t * 2.2, 5), n2 = fbm(u + 0.37, t * 3 + 3.1, 40);
+          c = zone === 'in' ? mixc(INNER, [186, 140, 96], n1 * 0.8) : mixc(FLESH, [222, 172, 132], cl((n1 - 0.35) * 1.2));
+          bump = 0.3 + n2 * 0.5;
+          if (pore > 0.975) { c = mixc(c, [150, 104, 70], 0.45); bump -= 0.3; }   // 切り口の気泡
         }
         const k = (j * TW + i) * 4;
         ci.data[k] = c[0]; ci.data[k + 1] = c[1]; ci.data[k + 2] = c[2]; ci.data[k + 3] = 255;
@@ -334,30 +356,62 @@ function main() {
     }
     cx.putImageData(ci, 0, 0); bx.putImageData(bi, 0, 0);
   }
-  const colTex = new THREE.CanvasTexture(colC); colTex.colorSpace = THREE.SRGBColorSpace; colTex.anisotropy = 4; colTex.flipY = false;   // 1行目＝v 0
-  const bumpTex = new THREE.CanvasTexture(bumpC); bumpTex.flipY = false;
-  const bodyMat = new THREE.MeshPhysicalMaterial({ map: colTex, bumpMap: bumpTex, bumpScale: 1.2, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.45, side: THREE.DoubleSide });
+  const colTex = new THREE.CanvasTexture(colC); colTex.colorSpace = THREE.SRGBColorSpace; colTex.anisotropy = 4; colTex.flipY = false; colTex.wrapS = THREE.RepeatWrapping;   // 1行目＝v 0
+  const bumpTex = new THREE.CanvasTexture(bumpC); bumpTex.flipY = false; bumpTex.wrapS = THREE.RepeatWrapping;
+  // つやに映りこむ景色（屋台の明かり・ちょうちん・月）。ちくわくんだけに使う
+  const wetEnv = (() => {
+    const es = new THREE.Scene(); es.background = new THREE.Color('#0B0D1C');
+    const lamp = (color, power, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); };
+    lamp('#FFC98A', 9, 2.2, 1.2, -4, 2.5, 2.5); lamp('#FF6A3D', 5, 1, 1.6, -3, 1, 4.5); lamp('#BFD0FF', 5, 1.4, 2.6, 4.5, 3, 3); lamp('#FFE2B8', 3, 5, 1, 0, 5, 1); lamp('#5A2A18', 1, 12, 12, 0, -4, 0);
+    const pm = new THREE.PMREMGenerator(renderer), t = pm.fromScene(es, 0.02).texture; pm.dispose(); return t;
+  })();
+  const wet = o => new THREE.MeshPhysicalMaterial(Object.assign({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.14, envMap: wetEnv, envMapIntensity: 0.7 }, o));
+  const bodyMat = wet({ map: colTex, bumpMap: bumpTex, bumpScale: 3, side: THREE.DoubleSide });
   add(bodyGeo, bodyMat, 0, 0, 0, body);
-  const kmat = c => std(c, { roughness: 0.55 });
-  // 顔（だし色の帯の正面）
-  const onSurf = (mesh, a, y, out = 0.005) => { mesh.position.set(Math.sin(a) * (R * 1.024 + out), y, Math.cos(a) * (R * 1.024 + out)); mesh.rotation.y = a; body.add(mesh); return mesh; };
-  const eyes = [-0.24, 0.24].map(a => {
-    const e = onSurf(new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), std('#1E120A', { roughness: 0.15 })), a, 0.84, 0.0);
-    e.scale.set(1, 1.25, 0.5);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl.position.set(0.018, 0.022, 0.05); e.add(hl);
+  // 顔（焼き皮の正面）。目玉は濡れていて、まわりに身のふちがある
+  const onSurf = (mesh, a, y, out = 0.005) => { const d = R * (1 + BULGE) + out; mesh.position.set(Math.sin(a) * d, y, Math.cos(a) * d); mesh.rotation.y = a; body.add(mesh); return mesh; };
+  const eyeTex = canvasTex(512, 256, (x, w, h) => {
+    x.fillStyle = '#EFE3D2'; x.fillRect(0, 0, w, h);
+    const cx = w * 0.25, cy = h / 2;   // u＝0.25 が正面
+    x.strokeStyle = 'rgba(176,40,30,0.5)'; x.lineWidth = 1.2;
+    for (let k = 0; k < 22; k++) { // 血の筋
+      let a = k / 22 * Math.PI * 2 + hash(k, 1) * 0.3, d = 84; x.beginPath(); x.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      for (let q = 0; q < 5; q++) { d -= 5 + hash(k, q) * 4; a += (hash(q, k) - 0.5) * 0.16; x.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); } x.stroke();
+    }
+    const g = x.createRadialGradient(cx, cy, 14, cx, cy, 46); g.addColorStop(0, '#A8622A'); g.addColorStop(0.7, '#5E2E12'); g.addColorStop(1, '#241006');
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 46, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#060302'; x.beginPath(); x.arc(cx, cy, 25, 0, Math.PI * 2); x.fill();
+  });
+  const lidMat = wet({ color: '#B06A34' });
+  const eyes = [-0.27, 0.27].map(a => {
+    const e = onSurf(new THREE.Group(), a, 0.88, -0.022);
+    add(new THREE.SphereGeometry(0.075, 28, 20), wet({ map: eyeTex, roughness: 0.2, clearcoatRoughness: 0.03, envMapIntensity: 1 }), 0, 0, 0, e);
+    add(new THREE.TorusGeometry(0.073, 0.017, 10, 32), lidMat, 0, 0, 0.022, e);
+    const hl = add(new THREE.SphereGeometry(0.011, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 0.022, 0.028, 0.066, e); hl.scale.z = 0.4;
+    e.scale.y = 1.12;
     return e;
   });
-  const mouth = onSurf(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 8, 18, Math.PI), std('#6A2E14', { roughness: 0.4 })), 0, 0.74, 0.012);
-  mouth.rotation.z = Math.PI;
-  // 腕と足
-  const limb = new THREE.MeshPhysicalMaterial({ color: '#EBD2A0', roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5 });
+  // 口：濡れたくちびる・口の中・舌
+  const mouth = onSurf(new THREE.Group(), 0, 0.73, 0.004);
+  const lipMat = wet({ color: '#A8452E', clearcoatRoughness: 0.08 });
+  add(new THREE.CircleGeometry(0.085, 28, Math.PI, Math.PI), new THREE.MeshBasicMaterial({ color: '#2A0806' }), 0, 0, 0.002, mouth);
+  const tongue = add(new THREE.SphereGeometry(0.04, 18, 12), wet({ color: '#D8604E' }), 0, -0.052, 0, mouth); tongue.scale.set(1.15, 0.6, 0.35);
+  add(new THREE.TorusGeometry(0.085, 0.015, 10, 28, Math.PI), lipMat, 0, 0, 0.002, mouth).rotation.z = Math.PI;
+  add(new THREE.CapsuleGeometry(0.014, 0.17, 6, 12), lipMat, 0, 0, 0.002, mouth).rotation.z = Math.PI / 2;
+  // 表面をつたう、だしのしずく
+  const dewMat = wet({ color: '#6A2C0C', transparent: true, opacity: 0.38, roughness: 0.04, clearcoatRoughness: 0.02, envMapIntensity: 1.5 });
+  for (const [a, y, k] of [[-0.72, 1.16, 1], [-0.6, 0.62, 1.3], [0.62, 1.1, 1.2], [0.8, 0.7, 0.9], [0.12, 1.14, 0.8], [-0.2, 0.52, 0.9], [0.42, 0.5, 1.1], [-1.1, 0.9, 1.1], [1.15, 0.95, 1]]) {
+    onSurf(new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 10), dewMat), a, y, 0.004).scale.set(k, k * 1.35, k * 0.6);
+  }
+  // 腕と足（すり身のまま）
+  const limb = wet({ color: '#E8C89C' });
   const arms = [-1, 1].map(sx => {
     const p = new THREE.Group(); p.position.set(sx * (R + 0.02), 0.78, 0); body.add(p);
     const a = add(new THREE.CapsuleGeometry(0.055, 0.24, 6, 10), limb, 0, -0.16, 0, p);
     add(new THREE.SphereGeometry(0.07, 12, 10), limb, 0, -0.32, 0, p);
     a.userData.side = sx; return p;
   });
-  const legs = [-1, 1].map(sx => { const l = add(new THREE.CapsuleGeometry(0.07, 0.14, 6, 10), kmat(C.yakiD), sx * 0.16, 0.17, 0, kun); return l; });
+  const legs = [-1, 1].map(sx => { const l = add(new THREE.CapsuleGeometry(0.07, 0.14, 6, 10), limb, sx * 0.16, 0.17, 0, kun); return l; });
   kun.traverse(m => { if (m.isMesh) m.castShadow = true; });   // 顔に屋台の影が落ちないように、影は受けない
   // 足もとの影（跳ねても地面に残す）
   const blob = add(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false }), 0, 0.012, 0);
@@ -448,7 +502,7 @@ function main() {
     bubble.style.left = ((head.x + 1) / 2 * stage.clientWidth) + 'px';
     bubble.style.top = ((1 - head.y) / 2 * stage.clientHeight) + 'px';
   }
-  let last = performance.now(), T = 0, stillT = 1.2;
+  let last = performance.now(), T = 0.6, stillT = 1.2;   // 開いたときに、まばたきの途中にならない
   function update(dt, t) {
     // カメラ：指のほうへ少しだけ回り込む
     const tx = camBase.x + look2.x * 0.6, ty = camBase.y - look2.y * 0.25;
@@ -482,7 +536,7 @@ function main() {
       p.rotation.x = x;
     });
     // まばたき
-    const bl = (t % 3.3) < 0.12 ? 0.12 : 1.25;
+    const bl = (t % 3.3) < 0.12 ? 0.12 : 1.12;
     eyes.forEach(e => { e.scale.y += (bl - e.scale.y) * Math.min(1, dt * 30); });
     blob.scale.setScalar((1 - jy * 0.35) * kun.scale.x); blob.material.opacity = 0.35 - jy * 0.15;
     // のれん・ちょうちん・木札のゆれ
@@ -526,7 +580,7 @@ function main() {
   document.addEventListener('visibilitychange', kick);
   function frame(now) {
     if (!visible || document.hidden) { running = false; return; }
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));   // 重い準備のあとは now が last より前になることがある last = now; T += dt;
     update(dt, T);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -551,5 +605,6 @@ function main() {
       if (still) renderOnce();
     });
   }
-  if (still) { camera.position.copy(camBase); renderOnce(); } else kick();
+  camera.position.copy(camBase);   // はじめから決めた位置に（地面の下から上がってこないように）
+  if (still) renderOnce(); else kick();
 }
