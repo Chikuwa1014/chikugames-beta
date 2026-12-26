@@ -22,6 +22,7 @@
 - `nukadoko/`：ぬか床そだて。2026-11-09 に β0.3.0 から 1.0.0 で号口へ昇格した。号口の `/nukadoko/` へ移動するページ（`index.html`）だけを残す。開発は号口リポジトリで行う。
 - `common/lib/`：外部ライブラリ（号口 `CLAUDE.md` 8 章）。いまは Babylon.js 7.54.3 と three.js 0.170.0（`gomibako-shooter/` で使用。2026-11-08。2026-11-09 に同じものを号口にも置いた）。Babylon の `babylonjs.loaders.min.js`（glTF の読み込み。npm の `babylonjs-loaders@7.54.3` そのまま）を 2026-11-14 に足した（`machizukuri/` で使用）。Babylon.js 7.54.3（本体・loaders）は 2026-12-15 の kenkyujo の昇格で号口にも置いた。号口のゲームで使うときは号口にも同じものを置く。
 - `gomibako-shooter/`：スタイリッシュゴミ箱シューター。2026-11-09 に号口へ昇格した（1.0.0）。号口の `/gomibako-shooter/` へ移動するページ（`index.html`）だけを残す。開発は号口リポジトリで行う。
+- `shisaku/gomibako-shooter/`：スタイリッシュゴミ箱シューターの作り直し版（β2.0.0、2026-12-26）。モデル・街・空・光・画面を全部作り直した試作。遊びの決まりは 1.1.0 のまま。どこからもリンクしない。仕様は `shisaku/gomibako-shooter/CLAUDE.md`。
 - `chikunator/`：チクネーター。2026-11-09 に β0.3.1 から 1.0.0 で号口へ昇格した。号口の `/chikunator/` へ移動するページ（`index.html`）だけを残す。開発は号口リポジトリで行う。
 - `shisaku/yokocho/`：号口トップを「おでん横丁」にする試作（2026-11-10）。どこからもリンクしない。号口のカードは `https://games.chikuwa-hookah.com/<ゲーム>/card.js` を読み、読めないときは `utsushi/` の写し（号口の `card.js` をそのままコピーしたもの）を使う。作りものの見本データは使わない。**試作やトップを変えたら、完了の前に `node shisaku/yokocho/dev/check-cards.cjs <号口のclone>` を通して、既存のカード内容と差異がないことを確かめる（2026-11-10 Chikuwa1014 の指示）。** 号口でカードを足したり変えたりしたら、写しをコピーし直す。
 - `padcheck/`：コントローラー（Gamepad API）のボタン番号・スティック・配置を調べる開発用ページ（2026-12-10。どこからもリンクしない）。

@@ -1,0 +1,36 @@
+/* 街 10 種類の見た目。色・空・光・天気・小物の並べ方（モデルは assets/city<番号>.glb）
+   sky：top/mid/hor＝空の色（上・中・地平線）、sun＝[横, 高さ, 大きさ, 色, 強さ]、star・cloud・line（遠くの街の影）・aur（オーロラ）
+   key：いちばん強い光 [色, 強さ, x, y, z]、hemi：[空の色, 地面の色, 強さ]、env：まわりの映りこみ、wet：道の映りこみ
+   glow：灯りの付いた小物 { 名前: [高さ, 道へ出す長さ, 色, 大きさ, 地面の明かり] } */
+export const THEMES = [
+  { n: 'おでん横丁の夜', neon: '#22e6ff', ground: '#8a82a8', wx: 'none', wet: 1, emi: 1.7,
+    sky: { top: '#0b0a26', mid: '#33164e', hor: '#7a2f62', sun: [-0.5, 0.5, 0.05, '#fff0d0', 2.2], star: 0.6, cloud: ['#7a3a78', 0.4], line: ['#150c28', '#ffc060', 0.9] },
+    key: ['#ffd9c0', 1.5, 5, 9, 7], hemi: ['#a48cff', '#5a2438', 1.0], env: 0.9, exp: 1.05, tint: '#fff6ff', fog: [26, 105], gap: 0.5, prop: 7, glow: { p_lamp: [2.4, 0.5, '#ff5a2e', 2.6, 4.2], p_vending: [1.1, 0.6, '#bfe4ff', 2.2, 2.6] } },
+  { n: '夕焼け商店街', neon: '#ffb347', ground: '#ffdcc0', wx: 'dust', wet: 0.25, emi: 0.9,
+    sky: { top: '#3a3a86', mid: '#d86a5a', hor: '#ffbe6a', sun: [0.22, 0.13, 0.085, '#fff0b0', 5], star: 0, cloud: ['#ff9a70', 0.9], line: ['#6a3048', '#ffd890', 0.35] },
+    key: ['#ffc48a', 3.0, -7, 7, 5], hemi: ['#ffc0b0', '#8a4a40', 1.5], env: 0.9, exp: 1.0, tint: '#fff4e8', fog: [30, 115], gap: 0.4, prop: 8, glow: { p_lamp: [3.2, 0.0, '#ffd890', 2.2, 0] } },
+  { n: '雨のネオン街', neon: '#c86bff', ground: '#a0b0d8', wx: 'rain', wet: 1.35, emi: 1.9,
+    sky: { top: '#070a18', mid: '#15204a', hor: '#33407e', sun: null, star: 0, cloud: ['#38457a', 1.0], line: ['#0a1024', '#9ac8ff', 1] },
+    key: ['#a8c0ff', 1.3, 4, 10, 6], hemi: ['#8a9cff', '#3a2a5a', 1.0], env: 1.0, exp: 1.05, tint: '#f4f6ff', fog: [22, 95], gap: 0.3, prop: 9, glow: { p_lamp: [6.1, 1.7, '#cfe0ff', 3.4, 6], p_vending: [1.1, 0.6, '#cfe4ff', 2.4, 3] } },
+  { n: '港の倉庫', neon: '#4dff9a', ground: '#a8b8b4', wx: 'none', wet: 0.55, emi: 1.3,
+    sky: { top: '#06182c', mid: '#135068', hor: '#4a9a94', sun: [0.45, 0.42, 0.045, '#f0fff4', 2.4], star: 0.8, cloud: ['#3f8a90', 0.45], line: ['#07202c', '#ffe8a0', 0.4] },
+    key: ['#d8f4ff', 1.9, 6, 10, 6], hemi: ['#8ad4e4', '#2a4a44', 1.1], env: 0.9, exp: 1.08, tint: '#f2fffa', fog: [30, 115], gap: 1.2, prop: 11, glow: { p_lamp: [8.5, 0.2, '#fff2c8', 5, 7] } },
+  { n: '雪の温泉街', neon: '#bfe4ff', ground: '#ffffff', wx: 'snow', wet: 0, emi: 1.6,
+    sky: { top: '#141e48', mid: '#3a5490', hor: '#a0b4dc', sun: [-0.4, 0.46, 0.05, '#ffffff', 2], star: 0.7, cloud: ['#8aa0d0', 0.5], line: ['#33456e', '#ffe0a0', 0.15], aur: 0.7 },
+    key: ['#dfe8ff', 1.7, 5, 9, 6], hemi: ['#b4ccff', '#8a84a8', 1.15], env: 0.9, exp: 0.95, tint: '#f6f9ff', fog: [26, 100], gap: 0.8, prop: 7, glow: { p_toro: [1.4, 0, '#ffc070', 1.8, 2.6], p_lamp: [2.7, 0.7, '#ff8a4a', 2.4, 3.6] } },
+  { n: '夜桜の並木道', neon: '#ff8ac8', ground: '#d8c8d8', wx: 'petal', wet: 0.6, emi: 1.5,
+    sky: { top: '#1c1244', mid: '#6a2c70', hor: '#d878a8', sun: [0.34, 0.4, 0.09, '#fff2dc', 2.2], star: 0.7, cloud: ['#c070a8', 0.5], line: ['#4a2458', '#ffd8a0', 0.12] },
+    key: ['#ffdcec', 1.9, -5, 10, 6], hemi: ['#f0a8e0', '#5a3050', 1.2], env: 0.9, exp: 1.02, tint: '#fff6fb', fog: [28, 105], gap: 0.4, prop: 6, glow: { p_bonbori: [2.1, 0, '#ffb060', 2.4, 3.4] } },
+  { n: '工場地帯', neon: '#ff8a2e', ground: '#a89484', wx: 'ember', wet: 0.45, emi: 1.6,
+    sky: { top: '#1a1016', mid: '#5a2414', hor: '#e0702a', sun: null, star: 0.1, cloud: ['#8a4428', 1.1], line: ['#1c0e0c', '#ffb060', 0.5] },
+    key: ['#ffc8a0', 1.8, 5, 9, 6], hemi: ['#ffa070', '#4a2418', 1.1], env: 0.9, exp: 1.02, tint: '#fff6ee', fog: [24, 100], gap: 0.8, prop: 9, glow: { p_lamp: [5.4, 1.1, '#ffb060', 3.2, 5.5] } },
+  { n: '砂漠ハイウェイ', neon: '#ffe14a', ground: '#ffd8b0', wx: 'sand', wet: 0, emi: 1.0,
+    sky: { top: '#3a2470', mid: '#d05a5a', hor: '#ffb468', sun: [-0.12, 0.12, 0.13, '#ffe8a0', 5], star: 0.25, cloud: ['#ff9470', 0.45], line: null },
+    key: ['#ffc890', 3.0, -7, 6, 4], hemi: ['#ffb4a0', '#a06040', 1.45], env: 0.9, exp: 0.98, tint: '#fff4e6', fog: [36, 125], gap: 14, prop: 7, glow: {} },
+  { n: 'サイバー都市', neon: '#4dff9a', ground: '#9ab8c8', wx: 'data', wet: 1.35, emi: 1.6,
+    sky: { top: '#01060c', mid: '#052a3a', hor: '#0e7a80', sun: [0, 0.2, 0.16, '#40ffd8', 1.4], star: 0.4, cloud: ['#0c5060', 0.35], line: ['#020c14', '#40ffe0', 1], grid: 1 },
+    key: ['#b8f4ff', 1.3, 4, 10, 7], hemi: ['#5ad8f0', '#123a3a', 1.0], env: 1.1, exp: 1.06, tint: '#f0ffff', fog: [28, 110], gap: 0.6, prop: 8, glow: { p_lamp: [4.7, 1.4, '#60f0ff', 3, 5], p_holo: [1.7, 0, '#38ffb0', 3.2, 4] } },
+  { n: '宇宙ハイウェイ', neon: '#c86bff', ground: null, wx: 'star', wet: 1.1, emi: 1.8,
+    sky: { top: '#020108', mid: '#0c0626', hor: '#1c0e44', sun: null, star: 2, cloud: null, line: null, neb: 1, planet: 1 },
+    key: ['#fff0ff', 2.4, 6, 8, 6], hemi: ['#a08cff', '#3a2a7a', 0.9], env: 1.0, exp: 1.05, tint: '#fbf6ff', fog: [60, 200], gap: 0, prop: 8, glow: { p_lamp: [1.05, 0, '#c86bff', 2, 3] } },
+];
