@@ -114,6 +114,7 @@ K.tick = (dt, draw = true) => {
   if (G.hud) G.hud(g);
 };
 K.isOver = () => !!ended;
+const mem = {}; K.store = id => mem[id] = mem[id] || {};   // 保存場所。index.html が本物に差し替える
 
 const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
 const send = (n, x, y) => { if (K.game && !ended && K.game[n]) K.game[n](x, y); };

@@ -43,8 +43,9 @@ details{font-size:13px;color:var(--sub);line-height:1.7}
 .mbox h2{margin:0;font-size:19px}
 .score{font-size:46px;font-weight:900;color:var(--hot);line-height:1.25;font-variant-numeric:tabular-nums}
 #rBest{font-size:14px;min-height:21px;color:var(--sub)}#rBest.new{color:var(--hot);font-weight:900}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:14px 0 16px;font-size:12.5px;color:var(--sub)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:12px 0;font-size:12.5px;color:var(--sub)}
 .stats b{display:block;color:var(--ink);font-size:18px}
+#rNote{font-size:14px;font-weight:800}#rPic{width:100%;display:block;margin:2px 0 12px}#rPic[hidden]{display:none}
 .btn{border:0;border-radius:14px;padding:16px;font-size:19px;font-weight:900;background:var(--hot);color:#fff;width:100%}
 .btn:active{transform:scale(.97)}
 .btn.sub{background:#e4dccf;color:var(--ink);font-size:15px;padding:13px}
@@ -60,7 +61,7 @@ details{font-size:13px;color:var(--sub);line-height:1.7}
     <div id="list"></div>
     <details><summary>セーブの引っ越し・更新履歴</summary>
       <div id="move"></div>
-      <p>β0.3.0（2026-12-27）芯から作り直し。3つの試作から選んで遊べる。<br>β0.2.1 まで：ミニゲーム4つ（麻雀・777・空き缶・ゴミ箱）。</p>
+      <p>β0.4.0（2026-12-27）なんでもプレスを強化。物ごとのつぶれ方・広がるプレス機・大行列・レア・図鑑。<br>β0.3.0（2026-12-27）芯から作り直し。3つの試作から選んで遊べる。<br>β0.2.1 まで：ミニゲーム4つ（麻雀・777・空き缶・ゴミ箱）。</p>
     </details>
   </div>
 </div>
@@ -70,6 +71,7 @@ details{font-size:13px;color:var(--sub);line-height:1.7}
     <div class="score" id="rScore"></div>
     <div id="rBest"></div>
     <div class="stats" id="rStats"></div>
+    <div id="rNote"></div><canvas id="rPic" width="1032" height="432" hidden></canvas>
     <button class="btn" id="rAgain">もう一回</button>
     <div class="row"><button class="btn sub" id="rMenu">ゲームを選ぶ</button><button class="btn sub" id="rShare">シェア</button></div>
   </div>
@@ -79,14 +81,14 @@ details{font-size:13px;color:var(--sub);line-height:1.7}
 <script src="../common/v1/share.js"></script>
 <script src="../common/v1/save.js"></script>
 <script src="../common/v1/move.js"></script>
-<script src="kit.js?v=0.3.0"></script>
-<script src="press.js?v=0.3.0"></script>
-<script src="last.js?v=0.3.0"></script>
-<script src="day.js?v=0.3.0"></script>
+<script src="kit.js?v=0.4.0"></script>
+<script src="press.js?v=0.4.0"></script>
+<script src="last.js?v=0.4.0"></script>
+<script src="day.js?v=0.4.0"></script>
 <script>
 (() => {
 'use strict';
-const VERSION = 'β0.3.0', KEY = 'chikuwa-dopamine-v1';
+const VERSION = 'β0.4.0', KEY = 'chikuwa-dopamine-v1';
 CG.init({ game: 'chikuwa-dopamine', title: 'ちくわでるでる！ドーパミン', version: VERSION });
 try { CG.move.mount(document.getElementById('move'), { keys: [KEY] }); } catch (e) {}
 /* 画面の拡大を止める（共通ルール 19 章） */
@@ -98,6 +100,7 @@ const $ = id => document.getElementById(id);
 /* 保存：β0.2 までの best は残し、proto に { ゲーム: { best, plays } } を足す。plays は 3 つを比べる材料 */
 let save = {}; try { save = JSON.parse(CG.ls.get(KEY, '{}')) || {}; } catch (e) {}
 save.proto = save.proto || {}; const rec = id => save.proto[id] = save.proto[id] || { best: 0, plays: 0 };
+K.store = rec;
 const persist = () => CG.ls.set(KEY, JSON.stringify(save));
 
 const thumbs = K.games.map(G => {
@@ -117,6 +120,7 @@ K.onEnd = (G, r) => {
   $('rBest').textContent = nb ? (first ? 'はじめての記録' : 'ベスト更新！（前は ' + G.fmt(b.best) + '）') : 'ベスト ' + G.fmt(b.best); $('rBest').className = nb ? 'new' : '';
   b.best = Math.max(b.best, r.score); b.plays++; persist();
   $('rTitle').textContent = r.title; $('rScore').textContent = r.text; $('rStats').innerHTML = r.stats.map(a => '<span>' + CG.esc(a[0]) + '<b>' + CG.esc(a[1]) + '</b></span>').join('');
+  $('rNote').textContent = r.note || ''; $('rPic').hidden = !r.draw; if (r.draw) { const x = $('rPic').getContext('2d'); x.setTransform(3, 0, 0, 3, 0, 0); x.clearRect(0, 0, 344, 144); r.draw(x); }
   share = r.share; $('mResult').hidden = false;
 };
 $('rAgain').onclick = () => { $('rAgain').blur(); K.start(); };
