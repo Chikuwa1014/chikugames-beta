@@ -80,19 +80,21 @@ void main(){ vD=position; vec4 p=viewProjection*vec4(position*60.+uEye,1.); gl_P
   S.adObjVertexShader = `
 precision highp float;
 attribute vec3 position; attribute vec3 normal; attribute vec4 acol; attribute vec4 aaux; attribute vec4 tint;
-uniform mat4 viewProjection; uniform vec3 uLo,uSz; uniform float uPack;
+uniform mat4 viewProjection; uniform vec3 uLo,uSz,uEye; uniform float uPack; uniform vec4 uFade;
 #include<instancesDeclaration>
-varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT;
+varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT; varying vec2 vD;
 void main(){
   #include<instancesVertex>
   vec3 q=uPack>.5?uLo+position*uSz:position;
   vec4 w=finalWorld*vec4(q,1.); vP=w.xyz; vL=q; vN=mat3(finalWorld)*normal; vF=finalWorld[2].xyz;
-  vC=vec4(acol.rgb*acol.rgb,acol.a); vA=aaux; vT=tint; gl_Position=viewProjection*w; }`;
+  vC=vec4(acol.rgb*acol.rgb,acol.a); vA=aaux; vT=tint; gl_Position=viewProjection*w;
+  float D=distance(finalWorld[3].xz,uEye.xz); vD=vec2(smoothstep(uFade.x,uFade.y,D),smoothstep(uFade.z,uFade.w,D)); }`;
   S.adObjFragmentShader = COMMON + `
-varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT;
+varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT; varying vec2 vD;   // vD：出はじめ・消えおわりの度合い（uFade の距離で、点々にして混ぜる）
 uniform vec4 uK;   // x=1 車（vT.a は街灯の当たり方）, y=尾灯の強さ, z=前照灯の強さ, w=1 車内
 void main(){
   if(uC.y>.5&&vP.y<uC.x) discard;
+  if(vD.x<1.||vD.y>0.){ float n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(n<1.-vD.x||n>=1.-vD.y) discard; }
   vec3 V=normalize(uEye-vP), N=dot(vN,vN)>1e-5?normalize(vN):vec3(0.,1.,0.); if(dot(N,V)<0.&&uK.x<.5) N=-N;
   float kind=floor(vA.y*255.+.5), gloss=vA.x;
   vec3 al=vC.rgb*mix(vec3(1.),vT.rgb,step(.5,vC.a));
@@ -187,7 +189,7 @@ void main(){ vec2 c0=floor(vP.xz/24.); float k=h21(c0); vec3 a=mix(vec3(.055,.05
   vec2 g=abs(fract(vP.xz/vec2(48.,72.))-.5)*vec2(48.,72.); float rd=min(24.-g.x,36.-g.y); a=mix(vec3(.05,.05,.052),a,smoothstep(2.4,2.8,rd));
   gl_FragColor=vec4(fogIt(a*uAmb*1.7,vP),1.); }`;
 
-  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps'];
+  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps', 'uFade'];
   const mats = AD.mats = [];
   AD.mat = function (name, shader, attrs, samplers) {
     const m = new B.ShaderMaterial(name, AD.scene, { vertex: shader, fragment: shader }, { attributes: attrs, uniforms: UN, samplers: ['uCloudT'].concat(samplers || []) });

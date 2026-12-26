@@ -62,6 +62,28 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     await pg.evaluate(() => { for (let i = 0; i < 100; i++) AD.game.step(.045); for (let i = 0; i < 3; i++) AD.frame(.03); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'leave2.png' });
     await pg.evaluate(() => { for (let i = 0; i < 90; i++) AD.game.step(.05); for (let i = 0; i < 2; i++) AD.frame(.03); }); await pg.waitForTimeout(2600); await pg.screenshot({ path: OUT + 'fin.png' });
   };
+  /* 急に現れる物がないか：1コマごとに、画面に入っている物の濃さ（0〜1）の変化を見る */
+  const pop = async () => {
+    const pg = await open({ viewport: { width: 480, height: 216 } });
+    for (const [name, r, d, film] of [['本線', 'main', 0], ['ランプ', 'ramp', -11.25], ['見返し', 'ramp', -11.25, 1]]) {
+      const res = await pg.evaluate(([r, d, film]) => {
+        document.querySelector('#start').click(); AD.audio.stop(); const G = AD.game, sm = AD.smooth, W = AD.w, V = BABYLON.Matrix, _ = 0; let worst = 0, n = 0, name = '';
+        const render = AD.scene.render; AD.scene.render = () => { };   // 絵は描かず、置き方だけを見る
+        const pools = () => W.city.map(c => c.pool).concat(W.lampBody, W.dotPool, AD.cars.near, AD.cars.low);
+        const look = () => { const m = new Map(), e = AD.eye, cam = AD.cam, f = { x: Math.sin(cam.rotation.y), z: Math.cos(cam.rotation.y) }, h = Math.cos(cam.fov / 2 + .03); for (const p of pools()) { const u = p.mesh.material._vectors4.uFade, base = p.mesh.name.replace('Low', '');
+          for (let i = 0; i < p.n; i++) { const x = p.mx[i * 16 + 12], z = p.mx[i * 16 + 14], X = x - e.x, Z = z - e.z, D = Math.hypot(X, Z); const a = sm(u.x, u.y, D) * (1 - sm(u.z, u.w, D)); const key = /sedan|hatch|van|truck|trailer/.test(base) ? null : base + x.toFixed(1) + ',' + z.toFixed(1); if (key) { const o = m.get(key) || { a: 0 }; o.a += a; o.see = X * f.x + Z * f.z > D * h && D > 3; m.set(key, o); } } } return m; };
+        if (film) { for (let i = 0; i < 4000 && G.t < 117; i++) { G.npc.length = 0; if (G.u > 1450) G.d = Math.max(-13, G.d - .1); G.step(1 / 30); } document.querySelector('#bFilm').click(); AD.audio.stop(); }
+        for (const u0 of film ? [6, 20, 38, 58, 75, 84, 95, 101] : [250, 900, 1500, 2100, 2500, 2950]) {
+          let prev = null; if (film) G.t = u0; else { G.t = 60; G.u = u0; G.r = u0 > 1900 ? r : 'main'; G.d = u0 > 1900 ? d : 0; } AD.frame(.001);
+          for (let k = 0; k < 110; k++) { if (!film) { G.t = 60; G.npc.length = 0; G.v = 30; G.inv = 9; } AD.frame(1 / 30); if (film && AD.replay.cut) { prev = null; continue; } const cur = look(); if (prev) { for (const [key, o] of cur) if (o.see) { const q = prev.get(key), j = Math.abs(o.a - (q ? q.a : 0)); if (j > worst) { worst = j; name = key + (q ? '' : ' 新'); } n++; } for (const [key, q] of prev) if (q.see && !cur.has(key) && q.a > worst) { worst = q.a; name = key + ' 消'; } } prev = cur; }
+        }
+        AD.scene.render = render; if (film) AD.endFilm(); return { n, worst: +worst.toFixed(3), name };
+      }, [r, d, film]);
+      console.log(name, JSON.stringify(res)); ok('急に現れる物がない（' + name + '）', res.n > 1e5 && res.worst < .12);
+    }
+    const car = await pg.evaluate(() => { AD.begin(); AD.audio.stop(); const G = AD.game; let min = 1e9; const seen = new Set(G.npc); for (let i = 0; i < 2600; i++) { G.inv = 9; G.step(1 / 30); for (const o of G.npc) if (!seen.has(o)) { seen.add(o); min = Math.min(min, o.u - G.u); } } return min; });
+    ok('ほかの車は見えない遠さで出す', car > 940, car.toFixed(0) + 'm');
+  };
   const sp = async () => {
     const pg = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
     await pg.screenshot({ path: OUT + 'sp-title0.png' }); await pg.evaluate(() => { AD.frame(.01); AD.frame(.01); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'sp-title.png' });
@@ -77,6 +99,6 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     ok('英語・日本語の項目がそろう', await pg.evaluate(() => Object.keys(AD.dict.ja).join() === Object.keys(AD.dict.en).join()));
     await pg.click('#bLang'); ok('日本語に切りかえて、覚えておく', await pg.evaluate(() => document.querySelector('#start').textContent === '走る' && localStorage.getItem('akebono-drive:lang') === 'ja' && document.documentElement.lang === 'ja'));
   };
-  await Promise.all([pc(), sp(), en()]);
+  const all = { pc, sp, en, pop }, only = process.env.ONLY; await Promise.all(Object.keys(all).filter(k => !only || only.split(',').includes(k)).map(k => all[k]()));
   ok('エラーなし', !errs.length, errs.join(' | ')); await br.close(); process.exit(bad ? 1 : 0);
 })();

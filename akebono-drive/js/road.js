@@ -4,7 +4,7 @@
    道のり u は PV と同じ数え方で、1700 までは本線、そこから先は本線（s=u）かランプ（s=u-1700）。 */
 (function () {
   const AD = window.AD = window.AD || {};
-  AD.VERSION = 'β0.4.0';
+  AD.VERSION = 'β0.5.0';
   const T = AD.T = {
     U0: -110,                    // 走り出し。ふつうに走ると PV と同じころに分岐・ランプへ着く
     RS: 1700,                    // ランプの始まり
