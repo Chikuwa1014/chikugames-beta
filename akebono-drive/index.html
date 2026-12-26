@@ -31,17 +31,14 @@ header .sp{flex:1}
 #hud b{font-weight:300;font-size:24px;letter-spacing:.04em;font-variant-numeric:tabular-nums;margin-right:4px}
 #hud .v b{font-size:34px}
 body.dial #hud{display:none}body:not(.dial) #dial{display:none}
-#dial{position:fixed;z-index:5;pointer-events:none;--s:clamp(150px,17vw,230px);width:var(--s);right:max(26px,env(safe-area-inset-right,0px));bottom:calc(max(var(--bar),env(safe-area-inset-bottom,0px)) + 18px);filter:drop-shadow(0 4px 14px rgba(0,0,0,.55))}
-body.touch #dial{--s:clamp(96px,min(15.4vw,36vh),170px);right:calc(max(22px,env(safe-area-inset-right,0px)) + 198px);bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-#dial svg{display:block;width:100%;height:auto}
-#dial .tk{stroke:#e9efe6;stroke-width:1.1;fill:none}#dial .tk.b{stroke-width:2.4}#dial .tk.r{stroke:#ffb7a4}#dial .red{stroke:#d8432c;stroke-width:2.6;fill:none}
-#dial text{text-anchor:middle;dominant-baseline:central;font-family:"Helvetica Neue",Arial,sans-serif;fill:#dff0e2}
-#dial .nu{font-size:15.5px;font-weight:500}#dial .un{font-size:9.5px;opacity:.75}
-#dial .db{fill:url(#mD)}#dial .dw{fill:#e8e4da}#dial .dbt{font-size:12.5px}#dial text.dwt{font-size:12.5px;fill:#a3230f}
-#dial .nd{fill:#ff5a2a}#dial .hub{fill:#3b4045}
-#dial .lp circle{fill:#2a2118}#dial .lp.hit circle{fill:#2b1512}#dial .lp.on circle{fill:#ffb52e;filter:drop-shadow(0 0 4px #ffb52e)}#dial .lp.hit.on circle{fill:#ff3a22;filter:drop-shadow(0 0 4px #ff3a22)}
-#dial .mn{position:absolute;right:calc(100% + 8px);bottom:6px;font-size:12px;letter-spacing:.06em;white-space:nowrap;text-shadow:0 1px 4px #000}#dial .mn b{font-weight:300;font-size:22px}
-body.touch #dial .mn{right:auto;left:50%;bottom:calc(100% + 1px);transform:translateX(-50%);font-size:11px}body.touch #dial .mn b{font-size:16px}
+#dial{position:fixed;z-index:5;pointer-events:none;width:clamp(222px,27vw,340px);left:50%;transform:translateX(-50%);bottom:calc(max(var(--bar),env(safe-area-inset-bottom,0px)) + 4px)}
+#dial svg{display:block;width:100%;height:auto;overflow:visible}
+#dial path{fill:none}#dial .bg{fill:rgba(8,10,15,.62);stroke:rgba(241,238,233,.32);stroke-width:1}#dial .bg.big{fill:rgba(8,10,15,.78)}
+#dial .bg.on{stroke:#ffb52e;stroke-width:2.4}#dial .bg.bad{stroke:#ff4a30;stroke-width:2.4}
+#dial .tk{stroke:#e9efe6;stroke-width:1}#dial .tk.b{stroke-width:2}#dial .tk.r{stroke:#ffb7a4}#dial .red{stroke:#d8432c;stroke-width:2}#dial .sky{stroke-width:3.4}
+#dial text{text-anchor:middle;dominant-baseline:central;font-family:"Helvetica Neue",Arial,"Hiragino Sans","Noto Sans JP",sans-serif;fill:#eef2ec;font-variant-numeric:tabular-nums}
+#dial .nu{font-size:12px}#dial .un{font-size:9.5px;opacity:.85}#dial .km{font-size:17px}#dial .sp{font-size:27px;font-weight:500}
+#dial path.nd{fill:#ff5a2a}#dial .nd2{stroke:#fff;stroke-width:2.6;stroke-linecap:round}
 /* PV風の見返し */
 #film{position:fixed;inset:0;z-index:3;pointer-events:none;text-align:center;font-family:Inter,"Helvetica Neue","Hiragino Sans","Noto Sans JP",sans-serif}
 #film>*{position:absolute}#film .k{inset:0;background:#000;opacity:0}
@@ -52,9 +49,10 @@ body:not(.film) #bClose{display:none}body.film #bMute{margin-left:0}
 body.film header{transition:opacity .5s}body.film.calm header{opacity:0}body.film.calm header *{pointer-events:none}body.film.calm{cursor:none}
 .row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}.row .go{min-width:0;padding-left:32px;padding-right:32px;letter-spacing:.12em;text-indent:.12em}
 body.playing #bLang,body.film #bLang,body:not(.playing) #bDial{display:none}
-:lang(en) .go{letter-spacing:.1em;text-indent:.1em}:lang(en) .note{letter-spacing:.1em;margin-right:-.1em}:lang(en) .scr h1 small,:lang(en) #fin h2 small{letter-spacing:.16em;margin-right:-.16em}
+:lang(en) #dial .un{font-size:8.6px}:lang(en) .go{letter-spacing:.1em;text-indent:.1em}:lang(en) .note{letter-spacing:.1em;margin-right:-.1em}:lang(en) .scr h1 small,:lang(en) #fin h2 small{letter-spacing:.16em;margin-right:-.16em}
 #notes{position:fixed;left:50%;top:30%;transform:translateX(-50%);pointer-events:none;z-index:6;text-align:center}
 .note{font-size:19px;letter-spacing:.3em;margin-right:-.3em;font-weight:400;text-shadow:0 1px 8px rgba(0,0,0,.85);animation:fade 1.5s forwards}
+.note.info,:lang(en) .note.info{font-size:15px;letter-spacing:.08em;margin-right:-.08em;animation-duration:6s;margin-bottom:8px;white-space:nowrap}
 .note.bad{color:#ff9a86}
 @keyframes fade{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}
 .scr{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;
@@ -135,13 +133,13 @@ body:not(.playing) #bView{display:none}
 
 <script src="../common/v1/core.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
-<script src="js/road.js?v=b030"></script>
-<script src="js/i18n.js?v=b030"></script>
-<script src="js/meter.js?v=b030"></script>
-<script src="js/replay.js?v=b030"></script>
-<script src="js/look.js?v=b030"></script>
-<script src="js/world.js?v=b030"></script>
-<script src="js/game.js?v=b030"></script>
+<script src="js/road.js?v=b040"></script>
+<script src="js/i18n.js?v=b040"></script>
+<script src="js/meter.js?v=b040"></script>
+<script src="js/replay.js?v=b040"></script>
+<script src="js/look.js?v=b040"></script>
+<script src="js/world.js?v=b040"></script>
+<script src="js/game.js?v=b040"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), AD = window.AD;
@@ -180,7 +178,7 @@ body:not(.playing) #bView{display:none}
     const v = Math.round(G.v * 3.6), k = ((G.u - AD.T.U0) / 1000).toFixed(1);
     if (v !== ov) $('#spdN').textContent = ov = v; if (k !== ok) $('#km').textContent = ok = k; if (G.near !== on) $('#nm').textContent = on = G.near;
   };
-  AD.note = (k, bad) => { const e = document.createElement('div'); e.className = 'note' + (bad ? ' bad' : ''); e.textContent = t(k); $('#notes').replaceChildren(e); };
+  AD.note = (k, bad, info) => { const e = document.createElement('div'), old = document.querySelector('.note' + (info ? '.info' : ':not(.info)')); e.className = 'note' + (bad ? ' bad' : info ? ' info' : ''); e.textContent = t(k); if (old) old.remove(); $('#notes')[info ? 'prepend' : 'append'](e); };
   AD.onLeave = () => { body.remove('playing'); $('#hud').hidden = $('#dial').hidden = true; };
   AD.onFinish = r => { result = r; labels(); $('#fin').hidden = false; };
   /* 走りをPVで見る。ボタン類は少したつと消え、さわると出る */

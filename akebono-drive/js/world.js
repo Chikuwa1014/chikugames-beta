@@ -105,7 +105,8 @@
       }
     };
     const c = v => () => v;
-    strip('main', -900, UEND, 5, AD.mainLeft, c(-T.MEDIAN), 0, 1, 0, 3); strip('main', -900, UEND, 5, c(T.MEDIAN), c(T.EDGE), 0, 1, 0, 2);
+    const ML = s => AD.mainLeft(Math.min(s, T.RS - .01));   // 1700 ちょうどまでは広い道（ランプの始まりとすき間なくつなぐ）
+    strip('main', -900, T.RS, 5, ML, c(-T.MEDIAN), 0, 1, 0, 3); strip('main', T.RS, UEND, 5, AD.mainLeft, c(-T.MEDIAN), 0, 1, 0, 3); strip('main', -900, UEND, 5, c(T.MEDIAN), c(T.EDGE), 0, 1, 0, 2);
     strip('ramp', 0, 3900, 4, c(-T.RH), c(T.RH), 0, 2, 0, 2, 0); strip('rampB', -20, 1700, 8, c(-T.RH), c(T.RH), 0, 0, 0, 1);
     const line = (road, s0, s1, lat, w, lamp, on, pitch) => {
       if (on) { for (let s = s0; s < s1; s += pitch) strip(road, s, s + on, on / 2, x => lat(x) - w, x => lat(x) + w, 1, lamp, .012); }
@@ -127,7 +128,7 @@
     const N = T.NOSE, H = T.WALL, b = new Builder();
     const wall = (base, sg) => [[base, 0], [base + sg * .10, .28], [base + sg * .14, H], [base + sg * .36, H], [base + sg * .40, -.1]];
     const cw = (k, s) => { const v = (.82 + .18 * Math.sin(s * .37) + .08 * Math.sin(s * 1.9)) * (k === 1 ? .82 : 1); return CONC.map(x => x * v); };
-    const Lw = s => s < T.RS ? wall(AD.mainLeft(s), -1) : s > N ? wall(-T.EDGE, -1) : null;
+    const Lw = s => s <= T.RS ? wall(ML(s), -1) : s > N ? wall(-T.EDGE, -1) : null;
     b.sweep('main', -900, UEND, 5, Lw, cw, .1); b.sweep('main', -900, UEND, 5, () => wall(T.EDGE, 1), cw, .1);
     b.sweep('main', -900, UEND, 5, () => [[-T.MEDIAN, 0], [-.3, .3], [-.16, .92], [.16, .92], [.3, .3], [T.MEDIAN, 0]], cw, .1);
     b.sweep('ramp', 0, 3900, 4, () => wall(-T.RH, -1), cw, .1); b.sweep('ramp', N - T.RS, 3900, 4, () => wall(T.RH, 1), cw, .1);
@@ -137,18 +138,25 @@
       for (let s = s0; s < s1; s += 2) { const q = AD.at(road, s, lat, {}); b.box(q.x - .03, q.x + .03, q.y + 1, q.y + 1.4, q.z - .03, q.z + .03, STEEL, .5); } };
     rail('ramp', 300, 2000, -T.RH - .25); rail('ramp', 300, 2000, T.RH + .25);
     /* 法面 */
-    b.sweep('main', -900, UEND, 10, s => { const l = s < T.RS ? AD.mainLeft(s) : -T.EDGE; return s > T.RS && s < N + 200 ? null : [[l - .4, -.05], [l - 8, T.GROUND]]; }, GRASS); b.sweep('main', -900, UEND, 10, () => [[T.EDGE + .4, -.05], [T.EDGE + 8, T.GROUND]], GRASS);
+    b.sweep('main', -900, UEND, 10, s => { const l = s <= T.RS ? ML(s) : -T.EDGE; return s > T.RS && s < N + 200 ? null : [[l - .4, -.05], [l - 8, T.GROUND]]; }, GRASS); b.sweep('main', -900, UEND, 10, () => [[T.EDGE + .4, -.05], [T.EDGE + 8, T.GROUND]], GRASS);
     b.sweep('ramp', 0, 400, 5, s => { const y = AD.height('ramp', s); return [[-T.RH - .4, -.05], [-T.RH - 7.5, T.GROUND - y]]; }, GRASS);
     b.sweep('ramp', N - T.RS, 400, 5, s => { const y = AD.height('ramp', s); return [[T.RH + .4, -.05], [T.RH + 7.5, T.GROUND - y]]; }, GRASS);
     /* 桁と橋脚 */
     const deck = (road, s0, s1, step) => b.sweep(road, s0, s1, step, () => [[-T.RH - .4, -.05], [-T.RH - .4, -.45], [-2.6, -.8], [-2.2, -2.1], [2.2, -2.1], [2.6, -.8], [T.RH + .4, -.45], [T.RH + .4, -.05]], CONC2);
     deck('ramp', 396, 3900, 6); deck('rampB', -20, 1700, 10);
-    const pier = (road, s) => { const q = AD.at(road, s, 0, {}); if (Math.abs(q.z - 0) < 0) return; const y = q.y - 2.1, c = Math.cos(q.h), t = Math.sin(q.h);
-      const mq = AD.PATHS.main; let near = 1e9; for (let k = 0; k < mq.n; k += 8) near = Math.min(near, Math.hypot(mq.X[k] - q.x, mq.Z[k] - q.z)); if (near < 15) return;
+    const pier = (road, s) => { const q = AD.at(road, s, 0, {}), y = q.y - 2.1, c = Math.cos(q.h), t = Math.sin(q.h);
       const P = (l, yy, d) => [q.x + c * l + t * d, yy, q.z - t * l + c * d];
       const col = (w0, w1, d, y0, y1) => { for (const [u, v] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) b.quad([P(u[0] * w0, y0, u[1] * d), P(v[0] * w0, y0, v[1] * d), P(v[0] * w1, y1, v[1] * d), P(u[0] * w1, y1, u[1] * d)], CONC2); };
       col(1.3, 1.3, 1.0, T.GROUND, y - 1.6); col(1.3, 3.0, 1.1, y - 1.6, y - .6); col(3.0, 3.0, 1.1, y - .6, y); };
-    for (let s = 430; s < 3900; s += 38) pier('ramp', s); for (let s = 0; s < 1700; s += 40) pier('rampB', s);
+    /* 橋脚が、下を通るほかの道に立たないか。重なるときは前後へずらし、だめなら立てない */
+    const HALF = { main: 11.5, ramp: 5.7, rampB: 5.7 }, S0 = { main: -1500, ramp: 0, rampB: 0 };
+    const clearOf = (road, s) => { const q = AD.at(road, s, 0, {}); for (const n in HALF) { if (n === road) continue; const p = AD.PATHS[n];
+      for (let k = 0; k <= p.n; k += 2) if (Math.hypot(p.X[k] - q.x, p.Z[k] - q.z) < HALF[n] + 4 && AD.height(n, k + S0[n]) < q.y - 1) return false; } return true; };
+    W.piers = []; const piers = (road, a, b, st) => { for (let s = a; s < b; s += st) { const o = [0, -6, 6, -12, 12, -17, 17].find(o => clearOf(road, s + o)); if (o !== undefined) { pier(road, s + o); W.piers.push([road, s + o]); } } };
+    piers('ramp', 430, 3900, 38); piers('rampB', 0, 1700, 40);
+    /* 分かれ目：オレンジのポールの列と、先端の黄色いドラム */
+    { const cl = u => (-T.EDGE + AD.rampLat(u) + T.RH) / 2; for (let u = T.LOCK + 24; u < N - 5; u += 4) { const p = AD.at('main', u, cl(u), {}); for (const [y0, y1, c, w] of [[0, .06, [.03, .03, .03], .16], [.06, .42, [.75, .16, .03], .05], [.42, .54, [.85, .85, .8], .052], [.54, .80, [.75, .16, .03], .05]]) b.box(p.x - w, p.x + w, y0, y1, p.z - w, p.z + w, c, .3); }
+      const p = AD.at('main', N - 2, cl(N - 2), {}); for (let i = 0; i < 4; i++) b.tube([[p.x, i * .28, p.z], [p.x, i * .28 + .28, p.z]], [.42, .42], i % 2 ? [.03, .03, .03] : [.75, .50, .03], .3, 12); }
     /* 遮音壁（PVの右側） */
     const snd = (sg, s0, s1) => { const l = sg * (T.EDGE + .25);
       b.sweep('main', s0, s1, 5, () => [[l, H], [l, 3.0]], (k, s) => [.11, .115, .115], .2); b.sweep('main', s0, s1, 5, () => [[l - .04 * sg, 2.0], [l - .04 * sg, 2.9]], [.05, .06, .062], .7);
@@ -204,8 +212,8 @@
     const q = {}; W.dots = [];
     for (let u = -900; u < 5200; u += 24) {
       const ca = u < T.RS ? AD.at('main', u, 0, q) : AD.at('ramp', u - T.RS, 0, q); const cx = ca.x, cz = ca.z;
-      for (let k = -17; k <= 17; k++) {
-        const x = Math.round((cx + k * 24) / 24) * 24 + rr(-4, 4), z = Math.round(cz / 24) * 24 + rr(-4, 4), d = Math.abs(k) * 24, v = zone(x, z), r = rnd(), h = Math.floor(rnd() * 4) * Math.PI / 2 + rr(-.05, .05);
+      for (let k = u > 2200 ? -27 : -17; k <= 17; k++) {   // 直進の本線は、先でランプの左 230m ほどを通る
+        const x = Math.round((cx + k * 24) / 24) * 24 + rr(-4, 4), z = Math.round(cz / 24) * 24 + rr(-4, 4), d = Math.min(Math.abs(k), u > 2200 ? Math.abs(k + 10) : 99) * 24, v = zone(x, z), r = rnd(), h = Math.floor(rnd() * 4) * Math.PI / 2 + rr(-.05, .05);
         const late = AD.smooth(2100, 3000, u);    // 先へ行くほど、家より木と畑が増える
         if (d < 300 && r < .012 * (1 - late * .3)) put(pick(['mansion0', 'mansion1', 'danchi', 'office0', 'office1', 'mansion0']), u, x, z, h, 1, pick(HCOL));
         else if (d > 200 && r < .016 && rnd() < .25) put('tower', u, x, z, h, 1, pick(HCOL));
@@ -223,7 +231,7 @@
     W.wires = single(wires.mesh('wires'));
     for (const [u, x, z] of [[500, 170, 700], [900, 230, 1000], [1300, 290, 1300], [2400, -130, 2300], [2900, -160, 2900], [3400, 260, 3300]]) { const p = AD.at('main', u, x > 0 ? 150 : -190, {}); put('pylon', u, p.x, p.z, p.h, 1, [1, 1, 1]); }
     W.city = [];
-    const CAP = { house0: 420, house1: 420, house2: 420, house3: 420, sugi0: 260, sugi1: 260, broad: 420, pole: 170 };
+    const CAP = { house0: 520, house1: 520, house2: 520, house3: 520, sugi0: 520, sugi1: 520, broad: 720, pole: 170 };
     for (const n in items) { items[n].sort((a, b) => a[0] - b[0]); const pool = AD.pool(AD.model(n), CAP[n] || 70); W.city.push({ n, list: items[n], pool }); }
     W.dots.sort((a, b) => a[0] - b[0]);
     const db = new Builder(); db.box(-.36, .36, -.25, .25, -.36, .36, [.8, .8, .8], 0, 6); W.dotPool = AD.pool(db.mesh('dots'), 1500);

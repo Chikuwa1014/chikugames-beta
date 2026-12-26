@@ -3,7 +3,7 @@
   const AD = window.AD, T = AD.T, R = AD.replay, B = BABYLON, V3 = B.Vector3;
   const KIND = { sedan: [4.86, 1.9], hatch: [4.12, 1.88], van: [4.69, 1.97], truck: [8.59, 2.5], trailer: [15.59, 2.6] };
   const PAINT = [[.48, .49, .50], [.62, .62, .60], [.030, .032, .036], [.16, .17, .18], [.10, .018, .016], [.035, .055, .10], [.30, .29, .26]];
-  const G = AD.game = { u: T.U0, d: 1.75, v: 0, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, npc: [], opp: [], thru: [], state: 'title', inv: 0, shake: 0, view: 0 };
+  const G = AD.game = { u: T.U0, d: 1.75, v: 0, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, npc: [], opp: [], r: 'main', state: 'title', inv: 0, shake: 0, view: 0 };
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
   let scene, engine, cam, pipe, mir, hero, wheels, incar, heroM, incarM, pools = {}, audio;
   const eye = new V3(), hp = new V3(), hd = new V3(), look = new V3();
@@ -40,19 +40,22 @@
 
   /* ---------- ほかの車 ---------- */
   const kind = () => { const r = Math.random(); return r < .40 ? 'sedan' : r < .62 ? 'hatch' : r < .82 ? 'van' : r < .94 ? 'truck' : 'trailer'; };
-  const mk = (u, lat, v, k) => ({ k: k || kind(), u, d: lat, v, v0: v, c: PAINT[Math.floor(Math.random() * PAINT.length)] });
+  const mk = (u, lat, v, k, r) => ({ k: k || kind(), r: r || 'main', u, l: lat, d: lat, v, v0: v, c: PAINT[Math.floor(Math.random() * PAINT.length)] });
   function spawn(ahead) {
-    const lane = Math.random() < .52 ? 0 : 1, u = G.u + ahead, k = lane ? ['sedan', 'hatch', 'van', 'sedan'][Math.floor(Math.random() * 4)] : kind();
-    for (const o of G.npc) { const g = Math.abs(o.u - u); if (g < (Math.abs(o.d - T.LANES[lane]) < 1 ? 48 : 30)) return false; }
-    G.npc.push(mk(u, T.LANES[lane], lane ? rnd(20.5, 22.5) : rnd(17, 19), k)); return true;
+    const lane = Math.random() < .52 ? 0 : 1, u = G.u + ahead, k0 = AD.mid(u, 'ramp');
+    /* 行き先。分かれ目より手前では、左の車線の車だけがランプへ向かう。自分の道が決まったあとは、その道に多く出す */
+    const p = G.u > T.LOCK ? (G.r === 'ramp' ? .75 : .25) : .5, r = (u > T.RS || !lane) && Math.random() < p ? 'ramp' : 'main', d = T.LANES[lane] + (r === 'ramp' ? k0 : 0), k = lane ? ['sedan', 'hatch', 'van', 'sedan'][Math.floor(Math.random() * 4)] : kind();
+    for (const o of G.npc) { if (o.r !== r && u > T.M0) continue; const g = Math.abs(o.u - u); if (g < (Math.abs(o.d - d) < 1 ? 48 : 30)) return false; }
+    const o = mk(u, T.LANES[lane], lane ? rnd(20.5, 22.5) : rnd(17, 19), k, r); o.d = d; G.npc.push(o); return true;
   }
+  /* 同じ路面にいるか（分かれ目の手前は1枚の道） */
+  const same = (a, b) => a.r === b.r || (a.u < T.NOSE && b.u < T.NOSE);
   /* 曲の盛り上がりに合わせて車を増やす（PVの小節の変わり目：17.9 / 35.6 / 53.4 / 80 / 97.8 秒） */
   const gap = t => t < 10 ? 3.2 : t < 35.6 ? 2.3 : t < 53.4 ? 1.8 : t < 80 ? 1.55 : t < 97.8 ? 1.9 : 99;
 
   function reset() {
-    Object.assign(G, { u: T.U0, d: T.LANES[0], v: 24, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, inv: 0, shake: 0, sp: 1.5, npc: [], brake: 0, hold: null, done: false, recOn: true });
+    Object.assign(G, { r: 'main', told: false, u: T.U0, d: T.LANES[0], v: 24, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, inv: 0, shake: 0, sp: 1.5, npc: [], brake: 0, hold: null, done: false, recOn: true });
     G.opp = []; for (let i = 0; i < 18; i++) G.opp.push(mk(G.u + i * 70 + rnd(0, 40), i % 2 ? 3.35 : 6.85, i % 2 ? 26 : 22));
-    G.thru = []; for (let i = 0; i < 7; i++) G.thru.push(mk(1900 + i * 95 + rnd(0, 40), i % 2 ? -3.35 : -6.85, i % 2 ? 24 : 20));
     [130, 190, 265, 330].forEach(a => spawn(a));
   }
   AD.begin = function () { reset(); R.clear(); G.state = 'drive'; A.start(); AD.stream(G.u, true); };
@@ -65,7 +68,7 @@
   AD.toTitle = function () { reset(); G.state = 'title'; G.t = 0; AD.stream(-560, true); };
 
   const q = {}, q2 = {};
-  const lampAt = (u, d) => { const f = (u / 40 - Math.floor(u / 40)) * 40, a = Math.min(f, 40 - f), b = Math.abs(f - 20); return Math.exp(-a * a / 60) * (d < 1 ? 1 : .6) + (u < T.RS ? Math.exp(-b * b / 60) * .35 : 0); };
+  const lampAt = (u, d, r) => { d -= AD.mid(u, r); const f = (u / 40 - Math.floor(u / 40)) * 40, a = Math.min(f, 40 - f), b = Math.abs(f - 20); return Math.exp(-a * a / 60) * (d < 1 ? 1 : .6) + (u < T.RS ? Math.exp(-b * b / 60) * .35 : 0); };
 
   /* ---------- 1コマ ---------- */
   G.step = function (dt) {
@@ -87,32 +90,38 @@
     G.v += clamp(tgt - G.v, -(br ? 13 : 3) * dt, (G.v < T.CRUISE ? 6 : 3.2) * dt);
     G.lat += (st * Math.min(1, G.v / 14) * 5.6 - G.lat) * Math.min(1, dt * 5.5);
     G.d += G.lat * dt;
-    const [lo, hi] = AD.limits(G.u);
-    if (G.d < lo || G.d > hi) { const s = G.d < lo ? -1 : 1; G.d = clamp(G.d, lo, hi); G.lat = -s * 1.6; if (G.inv <= 0) { G.inv = 1.2; G.shake = .45; G.hits++; G.v = Math.max(T.SLOW, G.v * .78); AD.note('wall', 1); } }
+    if (!G.told && G.u > 1090) { G.told = true; AD.note('fork', 0, true); }
+    if (G.u < T.LOCK) G.r = G.u >= T.RS && G.d < T.SPLIT ? 'ramp' : 'main';
+    const [lo, hi] = AD.limits(G.u, G.r);
+    if (G.u > T.LOCK && G.u < T.LOCK + 32 && (G.r === 'ramp' ? G.d > hi : G.d < lo)) { G.d = clamp(G.d, lo, hi); G.lat = 0; }   // 分かれ目へ向かって、そっと寄せる
+    else if (G.d < lo || G.d > hi) { const s = G.d < lo ? -1 : 1; G.d = clamp(G.d, lo, hi); G.lat = -s * 1.6; if (G.inv <= 0) { G.inv = 1.2; G.shake = .45; G.hits++; G.v = Math.max(T.SLOW, G.v * .78); AD.note('wall', 1); } }
     G.u += G.v * dt; G.inv = Math.max(0, G.inv - dt); G.shake = Math.max(0, G.shake - dt);
     if ((G.sp -= dt) <= 0) { G.sp = gap(G.t) * rnd(.75, 1.25); spawn(rnd(330, 420)); }
   }
+  /* いまいる道（本線かランプ）のまん中の d。間はなめらかにつなぐ */
+  const base = () => -T.K * AD.smooth(-4.6, -7.6, G.d);
   function startLeave() {   // PVの最後：カメラが止まり、車が朝もやの中へ走り去る
-    G.state = 'leave'; G.view = 0; const c = AD.course(G.u - 7, G.d * .3 - .8, {}); G.hold = { x: c.x, y: c.y + 1.75, z: c.z, u: G.u };
+    G.state = 'leave'; G.view = 0; const b = base(), c = AD.course(G.u - 7, b + (G.d - b) * .3 - .8, {}, G.r); G.hold = { x: c.x, y: c.y + 1.75, z: c.z, u: G.u };
     G.npc = G.npc.filter(o => o.u < G.u + 900 && o.u > G.u); AD.onLeave && AD.onLeave();
   }
   function leave(dt) {
-    G.v += (24 - G.v) * Math.min(1, dt * .6); G.lat = (T.LANES[0] - G.d) * .8; G.d += G.lat * dt; G.u += G.v * dt; G.brake = 0; G.inv = 0; G.shake = 0;
+    G.v += (24 - G.v) * Math.min(1, dt * .6); G.lat = (base() + T.LANES[0] - G.d) * .8; G.d += G.lat * dt; G.u += G.v * dt; G.brake = 0; G.inv = 0; G.shake = 0;
     if (!G.done && G.t >= T.FADE) { G.done = true; AD.onFinish && AD.onFinish({ dist: G.hold.u - T.U0, near: G.near, hits: G.hits }); }
   }
   function traffic(dt) {
     const run = G.state === 'drive';
     for (let i = G.npc.length - 1; i >= 0; i--) {
-      const o = G.npc[i]; let v = o.v0;
-      for (const p of G.npc) if (p !== o && Math.abs(p.d - o.d) < 1 && p.u > o.u && p.u - o.u < 24 + (KIND[p.k][0] + KIND[o.k][0]) / 2) v = Math.min(v, p.v);
+      const o = G.npc[i]; let v = o.v0; o.d = o.l + AD.mid(o.u, o.r);
+      for (const p of G.npc) if (p !== o && same(p, o) && Math.abs(p.d - o.d) < 1.4 && p.u > o.u && p.u - o.u < 24 + (KIND[p.k][0] + KIND[o.k][0]) / 2) { if (o.v0 >= 27) p.v0 = Math.max(p.v0, 27); v = Math.min(v, p.v); }   // 押された車は、前の車もせかす
       if (G.state === 'leave') v = 33;
-      else if (run && o.d > 0) {   // 2車線とも並んでふさがれたら、追い越し車線の車が先へ抜けて道をあける
-        const a = o.u - G.u; if (a > 0 && a < 60 && G.npc.some(p => p.d < 0 && Math.abs(p.u - o.u) < 26)) v = Math.max(v, 27.5);
+      else if (run && o.l > 0) {   // 2車線とも並んでふさがれたら、追い越し車線の車が先へ抜けて道をあける
+        const a = o.u - G.u; if (a > 0 && a < 60 && G.npc.some(p => p.l < 0 && p.r === o.r && Math.abs(p.u - o.u) < 26)) v = Math.max(v, 27.5);
       }
       o.v += (v - o.v) * Math.min(1, dt * 1.5); o.u += o.v * dt;
       if (!run) continue;
       const du = o.u - G.u, dd = o.d - G.d, L = (KIND[o.k][0] + 4.7) / 2, w = (KIND[o.k][1] + 1.75) / 2 - .06;
       if (du < -90) { G.npc.splice(i, 1); continue; }
+      if (!same(o, G)) continue;
       if (G.inv <= 0 && Math.abs(du) < L && Math.abs(dd) < w) {
         G.hits++; G.inv = 1.7; G.shake = .6; AD.note('hit', 1); o.hit = 1;
         if (Math.abs(du) > L - 1.6 && du > 0) { G.v = Math.max(T.SLOW, o.v * .72); G.u = o.u - L - .1; o.v0 = Math.max(o.v0, 27); } else { G.v *= .8; G.lat = -Math.sign(dd || 1) * 4; }
@@ -121,7 +130,6 @@
     }
     const base = G.state === 'title' ? -900 : G.u - 190;
     for (const o of G.opp) { o.u -= o.v * dt; if (o.u < base) { o.u += 1260; o.k = kind(); } }
-    for (const o of G.thru) { o.u += o.v * dt; if (o.u > G.u + 1100) o.u -= 700; }
   }
 
   /* ---------- 描く位置をそろえる ---------- */
@@ -131,14 +139,13 @@
     const title = G.state === 'title', film = G.state === 'film';
     if (film) R.camera(G);
     for (const k in pools) pools[k].reset();
-    const put = (o, x, y, z, h, p, u, d) => pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], lampAt(u, d));
-    for (const o of G.npc) { AD.course(o.u, o.d, q); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h, q.p, o.u, o.d); }
+    const put = (o, x, y, z, h, p, u, d) => pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], lampAt(u, d, o.r));
+    for (const o of G.npc) { AD.course(o.u, o.d, q, o.r); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h + Math.atan(AD.mid(o.u + .5, o.r) - AD.mid(o.u - .5, o.r)), q.p, o.u, o.d); }
     for (const o of G.opp) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h + Math.PI, 0, o.u, 0); }
-    if (G.u > 1450) for (const o of G.thru) if (o.u > T.NOSE) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h, 0, o.u, 0); }
     for (const k in pools) pools[k].flush();
     /* 主役の車 */
-    const c = AD.course(G.u, G.d, q); G.yaw += (Math.atan2(G.lat, Math.max(G.v, 8)) - G.yaw) * Math.min(1, dt * 9);
-    const h = c.h + G.yaw, roll = -G.lat * .006, bob = Math.sin(G.u * .9) * .004 + Math.sin(G.u * .37) * .005, lv = lampAt(G.u, G.d);
+    const c = AD.course(G.u, G.d, q, G.r); G.yaw += (Math.atan2(G.lat, Math.max(G.v, 8)) - G.yaw) * Math.min(1, dt * 9);
+    const h = c.h + G.yaw, roll = -G.lat * .006, bob = Math.sin(G.u * .9) * .004 + Math.sin(G.u * .37) * .005, lv = lampAt(G.u, G.d - base());
     const inside = film ? !!R.view.incar : G.view === 1 && G.state === 'drive', blink = G.inv > 0 && Math.floor(G.inv * 14) % 2;
     hero.reset(); incar.reset(); wheels.reset();
     if (inside) incar.add(c.x, c.y + bob, c.z, h, c.p, 1, 1, 1, lv, 1, 1, 1, roll);
@@ -157,18 +164,18 @@
   const fov = deg => { cam.fov = deg * Math.PI / 180; };
   function camera(dt) {
     const s = G.shake > 0 ? G.shake * .10 : 0, jx = (Math.random() - .5) * s, jy = (Math.random() - .5) * s;
-    let ex, ey, ez, lx, ly, lz, f;
+    let ex, ey, ez, lx, ly, lz, f; const bs = base();
     const ch = G.hh, S = Math.sin(ch), C = Math.cos(ch), loc = (x, y, z) => [G.hx + C * x + S * Math.cos(G.hp) * z, G.hy + y + Math.sin(G.hp) * z, G.hz - S * x + C * Math.cos(G.hp) * z];
-    if (G.state === 'leave') { ex = G.hold.x; ey = G.hold.y; ez = G.hold.z; const k = AD.smooth(0, 7, G.t - (G.lt || (G.lt = G.t))); const p = AD.course(G.u + 30, 0, q2), a = [G.hx, G.hy + 1.1, G.hz]; const m = [lerp(p.x, a[0], .5), lerp(p.y + 1.2, a[1], .5) + k * 1.6, lerp(p.z, a[2], .5)]; look.set(...m); lx = look.x; ly = look.y; lz = look.z; f = lerp(55, 24, k); }
+    if (G.state === 'leave') { ex = G.hold.x; ey = G.hold.y; ez = G.hold.z; const k = AD.smooth(0, 7, G.t - (G.lt || (G.lt = G.t))); const p = AD.course(G.u + 30, base(), q2, G.r), a = [G.hx, G.hy + 1.1, G.hz]; const m = [lerp(p.x, a[0], .5), lerp(p.y + 1.2, a[1], .5) + k * 1.6, lerp(p.z, a[2], .5)]; look.set(...m); lx = look.x; ly = look.y; lz = look.z; f = lerp(55, 24, k); }
     else if (G.state === 'film') {
       const w = R.view; f = w.fov;
       if (w.incar) { const k = w.shake; [ex, ey, ez] = w.side ? loc(.20, 1.12, .04) : loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = w.side ? loc(6 * w.side, 1.40, 1) : loc(.16, 1.0, 20); ex += k[0]; ey += k[1]; lx += k[0] * 2; ly += k[1] * 2; }
       else { [ex, ey, ez] = w.eye; [lx, ly, lz] = w.look; }
     }
-    else if (G.view === 1 && G.state === 'drive') { [ex, ey, ez] = loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = loc(.16, 1.0, 20); const p = AD.course(G.u + 26, G.d * .6, q2); lx = lerp(lx, p.x, .35); lz = lerp(lz, p.z, .35); f = 62; }
+    else if (G.view === 1 && G.state === 'drive') { [ex, ey, ez] = loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = loc(.16, 1.0, 20); const p = AD.course(G.u + 26, bs + (G.d - bs) * .6, q2, G.r); lx = lerp(lx, p.x, .35); lz = lerp(lz, p.z, .35); f = 62; }
     else {
-      G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, G.d * .82 + .25, q2); ex = p.x; ey = p.y + 1.66; ez = p.z;
-      const p2 = AD.course(G.u + 24, G.d * .72, q2); lx = p2.x; ly = p2.y + .62; lz = p2.z; f = 54 + (G.v - T.CRUISE) * .55;
+      G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, bs + (G.d - bs) * .82 + .25, q2, G.r); ex = p.x; ey = p.y + 1.66; ez = p.z;
+      const p2 = AD.course(G.u + 24, bs + (G.d - bs) * .72, q2, G.r); lx = p2.x; ly = p2.y + .62; lz = p2.z; f = 54 + (G.v - T.CRUISE) * .55;
       if (G.state === 'title' || G.t < 4.5) {   // PVの冒頭の俯瞰から、車の後ろへ下りる
         const k = G.state === 'title' ? 0 : AD.smooth(0, 4.5, G.t), i = Math.min(1, (G.idle || 0) / 60), a = AD.at('main', -540 + i * 16, 62, {}), l = AD.at('main', -130 + i * 30, -8, {});
         ex = lerp(a.x, ex, k); ey = lerp(76, ey, k * (2 - k)); ez = lerp(a.z, ez, k); lx = lerp(l.x, lx, k); ly = lerp(0, ly, k); lz = lerp(l.z, lz, k); f = lerp(58, f, k);
@@ -181,7 +188,7 @@
     AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? 420 : 90);
     const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); if (G.state === 'film') { AD.look.fd *= R.view.haze; AD.look.mist *= R.view.haze; } AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, performance.now() / 1000);
     /* 映り込みの面は、車のいる所の路面に合わせる（坂では傾ける） */
-    const r = G.state === 'title' ? { x: 0, y: 0, z: 0, p: 0, h: 0 } : AD.course(G.state === 'leave' ? G.hold.u + 8 : G.u + 9, 0, q2), n = new V3(-Math.sin(r.h) * Math.sin(r.p), Math.cos(r.p), -Math.cos(r.h) * Math.sin(r.p));
+    const r = G.state === 'title' ? { x: 0, y: 0, z: 0, p: 0, h: 0 } : AD.course(G.state === 'leave' ? G.hold.u + 8 : G.u + 9, base(), q2, G.r), n = new V3(-Math.sin(r.h) * Math.sin(r.p), Math.cos(r.p), -Math.cos(r.h) * Math.sin(r.p));
     mir.mirrorPlane = new B.Plane(-n.x, -n.y, -n.z, n.x * r.x + n.y * r.y + n.z * r.z); G.my = r.y;
     pipe.bloomWeight = lerp(.42, .30, AD.smooth(50, 90, lt));
     pipe.imageProcessing.exposure = G.state === 'title' ? 1.55 : lerp(1.55, 1.04, AD.smooth(0, 4, G.t));

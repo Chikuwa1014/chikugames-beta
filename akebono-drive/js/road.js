@@ -1,11 +1,10 @@
 /* 道の形。PV（アケボノハイウェイの3D版）の lib/common.py と同じ形で、本線→分岐→ランプで本線をまたぐ→日の出へ。
    DOM も Babylon も使わない。座標は x 右・y 上・z 前（日の出の方角）、m。向き h は +z から右回り。
    本線 main：中心線は中央分離帯。自分の側は lat<0（左側通行）。
-   コース：遊ぶ車が通る道のり。u は PV と同じ数え方で、1700 までは本線、そこから先はランプの s=u-1700。
-   コースの横位置 d は、自分の側の2車線のまん中から右へのずれ。 */
+   道のり u は PV と同じ数え方で、1700 までは本線、そこから先は本線（s=u）かランプ（s=u-1700）。 */
 (function () {
   const AD = window.AD = window.AD || {};
-  AD.VERSION = 'β0.3.0';
+  AD.VERSION = 'β0.4.0';
   const T = AD.T = {
     U0: -110,                    // 走り出し。ふつうに走ると PV と同じころに分岐・ランプへ着く
     RS: 1700,                    // ランプの始まり
@@ -14,7 +13,7 @@
     EDGE: 11.1, MEDIAN: 0.6,     // 壁の内がわ、中央分離帯の端
     RC: -16.35, RH: 5.25,        // ランプの中心（lat）と幅の半分。PV は1車線、ゲームでは追い越せるよう2車線
     T0: 1330, T1: 1450,          // 左へ道が広がる所
-    M0: 1440, M1: 1670,          // コースが左へ移る所
+    M0: 1440, M1: 1670,          // ランプへ行くほかの車が左へ移る所
     GROUND: -5, WALL: 1.0,
     CRUISE: 28, BOOST: 35, SLOW: 14,
     SONG: 120.03, END: 106.4, FADE: 115.2   // 曲の長さ、カメラが見送りに変わる時刻、結果を出す時刻（秒）
@@ -48,21 +47,27 @@
   let nose = 1700; while (AD.rampLat(nose) + T.RH > -T.EDGE - .9) nose++;
   T.NOSE = nose;
   AD.mainLeft = u => u < T.RS ? -T.EDGE + (T.RC - T.RH + T.EDGE) * smooth(T.T0, T.T1, u) : u < nose ? Math.min(-T.EDGE, AD.rampLat(u) + T.RH) : -T.EDGE;
-  /* コースのまん中（本線では lat） */
-  AD.mid = u => T.MID + (T.RC - T.MID) * smooth(T.M0, T.M1, u);
-  const pq = {};
-  AD.course = function (u, d, out) {
+  /* 横位置 d は、本線の自分の側のまん中（MID）から右へのずれ。ランプでも同じ数え方で続け、ランプのまん中は d=-K になる。
+     1700〜分かれ目（NOSE）は本線とランプがとなりどうしの1枚の道なので、d を変えずにどちらへも移れる。道 r は 'main' か 'ramp' */
+  const K = T.K = T.MID - T.RC, pq = {};
+  T.LOCK = nose - 85;                    // ここから分かれ目までに、右か左かが決まる
+  T.SPLIT = -T.EDGE - T.MID;             // 本線とランプの境目の d
+  AD.course = function (u, d, out, r) {
     out = out || {};
-    if (u >= T.RS) {
-      AD.at('ramp', u - T.RS, d, out);
+    if (r === 'ramp' && u >= T.RS) {
+      AD.at('ramp', u - T.RS, d + K, out);
       out.p = Math.atan((AD.height('ramp', u - T.RS + 2) - AD.height('ramp', u - T.RS - 2)) / 4);
-    } else {
-      AD.at('main', u, AD.mid(u) + d, out); out.h += Math.atan(AD.mid(u + .5) - AD.mid(u - .5)); out.p = 0;
-    }
+    } else { AD.at('main', u, T.MID + d, out); out.p = 0; }
     return out;
   };
-  /* 走れる横の幅（車の中心） */
-  AD.limits = u => { const k = smooth(T.M0, T.M1, u); return [-4.95 + .85 * k, 3.45 + .65 * k]; };
+  /* ランプへ行く車の、車線のまん中のずれ（ほかの車とカメラが使う。遊ぶ人の車は自分で寄る） */
+  AD.mid = (u, r) => r === 'ramp' ? -K * smooth(T.M0, T.M1, u) : 0;
+  /* 走れる横の幅（車の中心）。見えている壁・中央分離帯・分かれ目のポールと同じ所 */
+  AD.limits = (u, r) => {
+    const w = smooth(T.LOCK, T.LOCK + 30, u), ramp = r === 'ramp';
+    const lo = u < T.T0 || (!ramp && u >= T.LOCK + 30) ? -4.95 : u < T.RS ? AD.mainLeft(u) + 1.05 - T.MID : ramp || u < T.LOCK ? -4.1 - K : T.SPLIT + (-4.95 - T.SPLIT) * w;
+    return [lo, ramp && u >= T.LOCK ? T.SPLIT + (4.1 - K - T.SPLIT) * w : 3.45];
+  };
   AD.main = (s, lat, out) => AD.at('main', s, lat, out || pq);
   AD.PATHS = P;
 })();
