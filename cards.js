@@ -221,19 +221,23 @@ add({
 
 add({
   order: 108,
-  kicker: 'ミニゲーム集', title: 'ちくわでるでる！ドーパミン', sub: '気持ちいいミニゲーム集',
-  desc: '手軽でテンポよく、気持ちいいミニゲーム集。麻雀「あと1手」・777揃え・空き缶プレス・ゴミ箱スローの4つ。4つを連続で遊ぶアーケードも。',
-  tags: ['ミニゲーム', 'ひとりで遊ぶ'], version: 'β0.2.1', updated: '2026-11-03',
+  kicker: '連打チキンレース', title: 'ちくわでるでる！ドーパミン', sub: 'はれつ寸前で、指を止めろ',
+  desc: '連打でちくわをふくらませて、はれつ寸前で指を止める。溜めた分だけ、穴からおでんがドバッと出る。1回およそ1分のチキンレース。',
+  tags: ['アクション', 'ひとりで遊ぶ'], version: 'β0.3.0', updated: '2026-12-27',
   /* 開発に公開：ぼかして「開発中」。リンクは貼らない（URL は会話の中でだけ共有する） */
   dev: true,
-  /* 160×90 のサムネイル。t は秒 */
+  /* 160×90 のサムネイル。t は秒。2 秒でふくらんで、でる */
   draw(c, t) {
-    const g = c.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, '#3A1F63'); g.addColorStop(1, '#1B1030');
+    const g = c.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, '#1C0D26'); g.addColorStop(1, '#7A2C27');
     c.fillStyle = g; c.fillRect(0, 0, 160, 90);
-    c.fillStyle = '#FFCF5A'; c.fillRect(34, 22, 92, 46); c.fillStyle = '#1A0D00'; c.fillRect(39, 30, 82, 30);
-    c.font = '900 22px Impact,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (let i = 0; i < 3; i++) { c.fillStyle = '#FFFFFF'; c.fillRect(42 + i * 27, 33, 23, 24); c.fillStyle = '#E10000'; c.fillText('7', 53 + i * 27, 46 + Math.sin(t * 6 + i) * 2); }
-    for (let i = 0; i < 14; i++) { const p = (t * 0.6 + i / 14) % 1, x = (i * 37) % 160, y = 90 - p * 100; c.fillStyle = i % 3 ? '#FFD84A' : '#FF5FA2'; c.fillRect(x, y, 4, 4); }
+    const p = (t % 2) / 2, r = p < 0.7 ? p / 0.7 : 0, w = 13 + r * 8;
+    for (let i = 0; i < 8; i++) { c.fillStyle = i < p * 9 ? '#FF6A3A' : '#54252C'; c.beginPath(); c.ellipse(10 + i * 20, 11, 4, 6, 0, 0, 7); c.fill(); }
+    c.fillStyle = 'rgb(' + (214 + r * 24) + ',' + (150 - r * 80) + ',' + (84 - r * 40) + ')';
+    c.beginPath(); c.moveTo(67, 44); c.quadraticCurveTo(80 - w * 1.5, 65, 67, 86); c.lineTo(93, 86); c.quadraticCurveTo(80 + w * 1.5, 65, 93, 44); c.fill();
+    c.fillStyle = '#FFF4DC'; c.beginPath(); c.ellipse(80, 44, 13, 4, 0, 0, 7); c.fill();
+    c.fillStyle = '#4A2010'; c.beginPath(); c.ellipse(80, 44, 7, 2, 0, 0, 7); c.fill();
+    c.fillRect(74, 62, 3, 4); c.fillRect(83, 62, 3, 4); c.fillRect(77, 70, 6, 2);
+    if (p >= 0.7) for (let i = 0; i < 16; i++) { const q = (p - 0.7) / 0.3, a = (i * 37 % 16) / 16 - 0.5; c.fillStyle = ['#D99A5B', '#FFF6E4', '#FFC628', '#8D8792'][i % 4]; c.beginPath(); c.arc(80 + a * 150 * q, 42 - q * (50 + i * 3 % 20) + q * q * 45, 3.5, 0, 7); c.fill(); }
   }
 });
 
