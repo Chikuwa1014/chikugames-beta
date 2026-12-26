@@ -44,8 +44,8 @@ const TP = (ride, dyaw, back, up) => { LOOK(30, 45, 60, 45, 0.08); const s = MZ.
 const TREE = (type, dist, up) => { const s0 = MZ.state.player, N = MZ.gfx.nodes; let b = null, bd = 1e9; MZ.world.nodes.forEach(nd => { if (nd.k !== 'tree' || !MZ.world.nodeActive(nd.idx) || N.state.treeType(nd.idx) !== type) return; const d = Math.hypot(nd.x - s0.x, nd.z - s0.z); if (d < bd) { bd = d; b = nd; } }); window.__tree = b && [b.x, b.z]; if (b) GND(b.x - dist, b.z - 1, Math.atan2(dist, 1), up, 1); };
 const SETUP = {
   water: { setup: () => { LOOK(1, 3.5, 7, 9, 0.38); MZ.player.baseY = 1.2; } },
-  waterplant: { setup: () => { LOOK(18, 0, 27, 8, 0.32); } },
-  market: { setup: () => { LOOK(43, 1.5, 48, 10, 0.02); } },
+  waterplant: { setup: () => { LOOK(22, 0.5, 27, 8, 0.3); MZ.player.baseY = 1.8; } },
+  market: { setup: () => { LOOK(44, 3.5, 48, 9, 0); } },
   mine: { setup: () => { LOOK(61, 1.5, 65.6, 12, -0.12); } },
   farm: { setup: () => { LOOK(75, 1, 81, 9, 0.08); } },
   school: { setup: () => { LOOK(88, 1, 94, 10, -0.2); } },
