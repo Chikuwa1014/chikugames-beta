@@ -214,16 +214,16 @@
        コードの形の販売店は、車を自分で持っている。自動車の GLB が届いたとき（vehChanged）・建物を置き直したとき（build）に作り直す */
     obj.cars = [];
     obj.dropCars = function () { obj.cars.forEach(c => c.dispose(false, false)); obj.cars.length = 0; };
-    /* 車両基地（GLB のとき）：外の 2 本の線路（空ノード rail_L・rail_R）に電車（b_train_car_far。短く縮めた 1 両）を止めて並べる。真ん中の線路はトンネルの口へ下りるので空ける
+    /* 車両基地（GLB のとき）：外の 2 本の線路（空ノード rail_L・rail_R）に電車（b_train_depot_far。先頭車の前 6.9m。うしろは車庫のおくで見えない）を止めて並べる。真ん中の線路はトンネルの口へ下りるので空ける
        （電車の高さ 3.6m は口の 2.5m に入らないので、電車を口へ出入りさせず、地上に止めたまま）。GLB は yaw=π で焼いてあるので、空ノードの位置も（x・z の符号を）回す */
     function depotTrains() {
       const U = G.under, ms = U && U.glb && U.glb.carFar, g = L.glb[key] || {}, mks = (g.near && g.near.marks) || (g.far && g.far.marks) || (g.xfar && g.xfar.marks) || {};
       if (!ms || !ms.length || look(key).src !== 'glb' || L.key === 'low') return;
-      const TR = (G.BUILD_MODELS[key] || {}).trains || { z0: 4.8, k: 0.4 };
+      const Z0 = -2.05;   // 顔が車庫の口のすぐ内がわ（敷地の正面から 0.1m）に来る位置（電車の原点。顔は原点から 9.94m 前）
       ['rail_L', 'rail_R'].forEach(nm => {
         const m = mks[nm]; if (!m) return;
-        B.Matrix.RotationYToRef(ry, _sm); B.Vector3.TransformCoordinatesToRef(new B.Vector3(-m.x, m.y, TR.z0), _sm, _cv);
-        const root = new B.TransformNode('depotTrain', G.scene); root.position.set(x + _cv.x, m.y + 1.1, z + _cv.z); root.rotation.y = ry; root.scaling.z = TR.k;
+        B.Matrix.RotationYToRef(ry, _sm); B.Vector3.TransformCoordinatesToRef(new B.Vector3(-m.x, m.y, Z0), _sm, _cv);
+        const root = new B.TransformNode('depotTrain', G.scene); root.position.set(x + _cv.x, m.y + 1.1, z + _cv.z); root.rotation.y = ry;
         ms.forEach((mm, i) => { const c = mm.createInstance('dt' + i); c.parent = root; c.isPickable = false; c.alwaysSelectAsActiveMesh = true; });
         obj.cars.push(root);
       });
@@ -374,96 +374,142 @@
     root.metadata.parts.forEach(c => { c.material = m; });
   }
 
-  /* ---------- 人（主人公・住民）：b_player・b_person_a〜c の GLB ---------- */
-  /* 根の子が body・legL・legR・armL・armR。A.model は頂点を世界の位置に焼いてあるので、脚・腕を回す中心（股・肩）を表で持つ。
-     L は Babylon で −x 側（コードの形と同じ）。x の符号は、読めたメッシュの位置から決める */
+  /* ---------- 人（主人公・住民）：b_player_v2・b_person_a_v2〜h_v2 の GLB（β0.6.5 で作り直し） ---------- */
+  /* 1 人＝1 つのメッシュ。頂点ごとに 9 本の節（BONES の順）への重みがあり、ひじ・ひざで曲がる。立った姿の節の位置（足もとが原点・m）を PIV に持つ。
+     L は Babylon で −x 側（コードの形と同じ）。PIV の x は中心からの距離（L は −、R は +） */
+  const BONES = ['body', 'legL', 'shinL', 'legR', 'shinR', 'armL', 'foreL', 'armR', 'foreR'], BPAR = [-1, 0, 1, 0, 3, 0, 5, 0, 7];
   const PIV = {
-    player: { lx: 0.095, ly: 0.900, ax: 0.200, ay: 1.415, az: 0 },
-    person_a: { lx: 0.094, ly: 0.926, ax: 0.197, ay: 1.455, az: 0 },
-    person_b: { lx: 0.078, ly: 0.838, ax: 0.158, ay: 1.299, az: 0 },
-    person_c: { lx: 0.096, ly: 0.869, ax: 0.203, ay: 1.360, az: 0.029 }
+    player: { leg: [0.117, 0.911, 0.009], shin: [0.138, 0.502, 0.015], arm: [0.167, 1.387, 0.017], fore: [0.221, 1.155, 0.009], hand: [0.223, 0.819, 0.079] },
+    person_a: { leg: [0.119, 0.928, 0.010], shin: [0.135, 0.505, 0.017], arm: [0.170, 1.417, 0.016], fore: [0.208, 1.177, 0.009], hand: [0.210, 0.838, 0.079] },
+    person_b: { leg: [0.109, 0.838, 0.012], shin: [0.123, 0.452, 0.018], arm: [0.157, 1.288, 0.014], fore: [0.214, 1.075, 0.008], hand: [0.213, 0.772, 0.070] },
+    person_c: { leg: [0.119, 0.854, 0.013], shin: [0.134, 0.486, 0.018], arm: [0.169, 1.324, 0.037], fore: [0.205, 1.102, -0.001], hand: [0.203, 0.783, 0.020] },
+    person_d: { leg: [0.109, 0.819, 0.012], shin: [0.122, 0.477, 0.017], arm: [0.158, 1.258, 0.014], fore: [0.213, 1.053, 0.008], hand: [0.212, 0.761, 0.068] },
+    person_e: { leg: [0.116, 0.903, 0.012], shin: [0.132, 0.485, 0.018], arm: [0.167, 1.382, 0.016], fore: [0.203, 1.150, 0.009], hand: [0.204, 0.822, 0.076] },
+    person_f: { leg: [0.112, 0.856, 0.012], shin: [0.127, 0.466, 0.018], arm: [0.162, 1.318, 0.015], fore: [0.221, 1.100, 0.008], hand: [0.220, 0.790, 0.071] },
+    person_g: { leg: [0.117, 0.914, 0.013], shin: [0.133, 0.506, 0.019], arm: [0.168, 1.394, 0.015], fore: [0.204, 1.163, 0.008], hand: [0.204, 0.841, 0.075] },
+    person_h: { leg: [0.119, 0.747, 0.013], shin: [0.129, 0.495, 0.016], arm: [0.177, 1.188, 0.034], fore: [0.232, 0.985, -0.001], hand: [0.229, 0.696, 0.019] }
   };
-  const PARTS = ['body', 'legL', 'legR', 'armL', 'armR'];
-  const partOf = (ms, nm) => ms.find(m => m.name === nm || m.name.indexOf(nm + '_') === 0 || m.name.endsWith('_' + nm));
-  /* 部品ごとの回す中心（Babylon の座標）。LR の符号は legL / armL のメッシュの中心 x から決める */
-  function pivots(key, ms) {
-    const d = PIV[key], l = partOf(ms, 'legL'), a = partOf(ms, 'armL');
-    const sg = m => { if (!m) return -1; const b = m.getBoundingInfo().boundingBox; return (b.minimum.x + b.maximum.x) * 0.5 >= 0 ? 1 : -1; };
-    const sl = sg(l), sa = sg(a);
-    return {
-      body: null,
-      legL: new B.Vector3(sl * d.lx, d.ly, 0), legR: new B.Vector3(-sl * d.lx, d.ly, 0),
-      armL: new B.Vector3(sa * d.ax, d.ay, d.az), armR: new B.Vector3(-sa * d.ax, d.ay, d.az)
-    };
+  const VARS = 8, LETTERS = 'abcdefgh';
+  const glbName = (key, far) => 'b_' + key + '_v2' + (far ? '_far' : '');
+  /* 節の位置（足もとから）。nm：legL・shinL・armL・foreL・handL（R も）・footL（足の裏のまん中あたり） */
+  function pivotOf(key, nm) {
+    const d = PIV[key], sg = nm.slice(-1) === 'L' ? -1 : 1, k = nm.slice(0, -1), p = k === 'foot' ? [d.shin[0] + 0.012, 0.02, d.shin[2] + 0.07] : d[k];
+    return p ? new B.Vector3(sg * p[0], p[1], p[2]) : new B.Vector3(0, 0, 0);
   }
   function loadChar(key, tier) {
     const g = L.chr[key] = L.chr[key] || { near: null, far: null };
     L.pend = L.pend || {};
     if (tier === 'near' && !g.near && L.key !== 'low' && !L.pend[key + ':n']) {
       L.pend[key + ':n'] = true;
-      A.model('b_' + key).then(ms => { ms.forEach(m => { if (G.post) G.post.addCaster(m); }); g.near = ms; g.piv = pivots(key, ms); onChars(); if (L.key === 'low') releaseNear(); }, () => { L.pend[key + ':n'] = false; });
+      A.model(glbName(key)).then(ms => { ms.forEach(m => { if (G.post) G.post.addCaster(m); }); g.near = ms; onChars(); if (L.key === 'low') releaseNear(); }, () => { L.pend[key + ':n'] = false; });
     }
     if (tier === 'far' && !g.far && !L.pend[key + ':f']) {
       L.pend[key + ':f'] = true;
-      A.model('b_' + key + '_far').then(ms => { g.far = ms; g.farPiv = pivots(key, ms); onChars(); }, () => { L.pend[key + ':f'] = false; });
+      A.model(glbName(key, true)).then(ms => { g.far = ms; onChars(); }, () => { L.pend[key + ':f'] = false; });
     }
   }
   function onChars() { peopleRefresh(); if (G.looks && G.looks.onPlayer) G.looks.onPlayer(); if (L.drvMissing) { L.drvMissing = false; vehChanged(); } }   // 御者が間に合わなかった馬車は、人が届いたら作り直す
 
-  /* 主人公の根：GLB の部品を複製して、足もとの根（TransformNode）の下に並べる。metadata.parts に legL・legR・armL・armR（コードの形と同じ） */
+  /* 主人公の根：GLB のメッシュを複製して、足もとの根（TransformNode）の下に置く。metadata.parts に legL・legR・armL・armR（コードの形と同じ節。回すと骨がついてくる） */
   function buildPlayer(kind) { return buildChar('player', kind); }
-  /* key：'player'・'person_a' など（L.chr の名前）。乗合馬車の御者（sitter）も同じ作り方 */
+  /* key：'player'・'person_a' など（L.chr の名前）。乗合馬車の御者（sitter）も同じ作り方。
+     metadata：shins（ひざの節 legL・legR）・fores（ひじの節 armL・armR）・ends（足の裏・手のまん中の節。位置を調べる・道具を持たせる）・legLen・armLen */
   function buildChar(key, kind, armsOnly) {
-    const g = L.chr[key], ms = g && g[kind];
-    if (!ms || !ms.length) return null;
-    const pv = kind === 'near' ? g.piv : g.farPiv, tag = kind === 'near' ? 'n' : 'f';
-    const root = new B.TransformNode(key + '_' + tag, G.scene), parts = {}, clones = {};
-    root.metadata = { parts, glb: kind, tools: {}, shins: {} };
-    PARTS.forEach(nm => {
-      if (armsOnly && nm !== 'armL' && nm !== 'armR') return;   // 一人称の腕だけ（馬・自転車に乗った手）
-      const src = partOf(ms, nm); if (!src) return;
-      let holder = root;
-      if (pv[nm]) { holder = new B.TransformNode(nm + '_' + tag, G.scene); holder.parent = root; holder.position.copyFrom(pv[nm]); parts[nm] = holder; }
-      const c = src.clone(key + '_' + nm + '_' + tag, holder);
-      c.setEnabled(true); c.isVisible = true; c.isPickable = false; c.receiveShadows = true;
-      if (pv[nm]) c.position.set(-pv[nm].x, -pv[nm].y, -pv[nm].z);
-      if (kind === 'near' && G.post && !armsOnly) G.post.addCaster(c);
-      clones[nm] = c;
+    const g = L.chr[key], src = g && g[kind] && g[kind][0];
+    if (!src) return null;
+    const tag = kind === 'near' ? 'n' : 'f', root = new B.TransformNode(key + '_' + tag, G.scene), node = {}, md = root.metadata = { parts: {}, glb: kind, tools: {}, shins: {}, fores: {}, ends: {}, skin: true };
+    const sk = new B.Skeleton(key + '_sk', key + '_sk', G.scene), bones = [];
+    BONES.forEach((nm, i) => {
+      const at = i ? pivotOf(key, nm) : new B.Vector3(0, 0, 0), up = BPAR[i], n = new B.TransformNode(nm + '_' + tag, G.scene);
+      n.at = at; n.parent = up < 0 ? root : node[BONES[up]]; n.position.copyFrom(up > 0 ? at.subtract(node[BONES[up]].at) : at);
+      node[nm] = n;
+      const b = new B.Bone(nm, sk, up < 0 ? null : bones[up], B.Matrix.Translation(n.position.x, n.position.y, n.position.z)); b.linkTransformNode(n); bones.push(b);
     });
-    if ((!armsOnly && (!parts.legL || !parts.legR)) || !parts.armL || !parts.armR) { root.dispose(false, false); return null; }
-    /* 脚・腕の長さ（付け根から先まで。自転車に乗せるとき伸び縮みの基準にする） */
-    const ln = nm => { const src = partOf(ms, nm); return src && pv[nm] ? pv[nm].y - src.getBoundingInfo().boundingBox.minimum.y : 0; };
-    root.metadata.legLen = armsOnly ? 0.8 : (ln('legL') || 0.8); root.metadata.armLen = ln('armL') || 0.6;
-    /* 主人公の脚は、膝（股から脚の長さの半分）で太もも・すねの 2 つに分ける（β0.5.2。馬に乗ったとき膝を曲げる）。すねは太ももの子（metadata.shins）。歩く・自転車では回転 0・伸び縮み 1 で 1 本に見える */
-    if (key === 'player' && !armsOnly) ['legL', 'legR'].forEach(nm => { root.metadata.shins[nm] = splitLeg(parts[nm], clones[nm], root.metadata.legLen * 0.5, tag); });
+    [['legL', 'shinL', 'footL'], ['legR', 'shinR', 'footR'], ['armL', 'foreL', 'handL'], ['armR', 'foreR', 'handR']].forEach(t => {
+      const leg = t[0].indexOf('leg') === 0, end = new B.TransformNode(t[2] + '_' + tag, G.scene), at = pivotOf(key, t[2]);
+      end.at = at; end.parent = node[t[1]]; end.position.copyFrom(at.subtract(node[t[1]].at));
+      md.parts[t[0]] = node[t[0]]; (leg ? md.shins : md.fores)[t[0]] = node[t[1]]; md.ends[t[0]] = end;
+      node[t[0]].handC = at.subtract(node[t[0]].at);   // 付け根から手（足）まで。一人称の腕を向けるとき（player.js の aimArm）に使う
+    });
+    md.body = node.body;
+    md.legLen = node.legL.at.y; md.armLen = B.Vector3.Distance(node.armL.at, pivotOf(key, 'handL'));
+    const c = src.clone(key + '_' + (armsOnly ? 'arms' : 'body') + '_' + tag, root);
+    if (armsOnly) {   // 一人称の腕だけ（馬・自転車に乗った手）：腕の節の重みが多い三角形だけ残す
+      const w = Float32Array.from(src.getVerticesData('matricesWeights')), ix = src.getVerticesData('matricesIndices'), ind = src.getIndices(), out = [], n = src.getTotalVertices(), arm = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        let t = 0; for (let k = 0; k < 4; k++) if (ix[i * 4 + k] >= 5) t += w[i * 4 + k];
+        arm[i] = t > 0.6 ? 1 : 0;
+        for (let k = 0; k < 4; k++) { const q = i * 4 + k; w[q] = arm[i] && ix[q] >= 5 ? w[q] / t : 0; }   // 体の節は動かさないので、腕の節の重みだけにする
+      }
+      for (let i = 0; i < ind.length; i += 3) if (arm[ind[i]] && arm[ind[i + 1]] && arm[ind[i + 2]]) out.push(ind[i], ind[i + 1], ind[i + 2]);
+      c.makeGeometryUnique(); c.setIndices(out); c.setVerticesData('matricesWeights', w);
+    }
+    c.numBoneInfluencers = 4; c.skeleton = sk; c.setEnabled(true); c.isVisible = true; c.isPickable = false; c.receiveShadows = true;
+    c.alwaysSelectAsActiveMesh = true;   // 手足を曲げると、立った姿の箱からはみ出す
+    if (kind === 'near' && G.post && !armsOnly) G.post.addCaster(c);
+    c.onDisposeObservable.addOnce(() => sk.dispose());
     root.setEnabled(false);
     return root;
   }
-  /* 脚のメッシュ c（holder の子。頂点は holder から見た位置 + c.position）を、holder の原点から kd 下で上下に分ける。三角形の重心の高さで分ける。下は新しい節 shin（holder の子。位置 (0, −kd, 0)）の下へ */
-  function splitLeg(holder, c, kd, tag) {
-    const pos = c.getVerticesData('position'), ind = c.getIndices(), oy = c.position.y, up = [], lo = [];
-    c.makeGeometryUnique();
-    for (let i = 0; i < ind.length; i += 3) {
-      const a = ind[i], b = ind[i + 1], d = ind[i + 2], y = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[d * 3 + 1]) / 3 + oy;
-      (y < -kd ? lo : up).push(a, b, d);
+  /* 手足を曲げて先を目標へ置く（2 本の骨の逆算）。md は buildChar の metadata、nm は legL など、(x, y, z) は根の座標の目標、(px, py, pz) は曲がる向き（ひざは前、ひじは後ろ・下）。
+     コードの形（関節が無い）は、向きと伸び縮みだけ。届かないときは、目標のほうへまっすぐのばす */
+  const LV = Array.from({ length: 12 }, () => new B.Vector3()), LQ = [new B.Quaternion(), new B.Quaternion(), new B.Quaternion()];
+  /* 向き d（骨の向き）と、曲がる向き p から、骨の座標の 3 本の軸を作る：y＝−d、x＝d × p */
+  const frame = (d, p, x, y, z) => { y.copyFrom(d).scaleInPlace(-1).normalize(); B.Vector3.CrossToRef(d, p, x); if (x.lengthSquared() < 1e-9) x.set(1, 0, 0); x.normalize(); B.Vector3.CrossToRef(x, y, z); };
+  function limb(md, nm, x, y, z, px, py, pz) {
+    const up = md.parts[nm], lo = (md.shins && md.shins[nm]) || (md.fores && md.fores[nm]), T = LV[0].set(x - up.position.x, y - up.position.y, z - up.position.z);
+    if (!md.skin || !lo) {
+      const d = T.length(), len = (nm.indexOf('leg') === 0 ? md.legLen : md.armLen) || (nm.indexOf('leg') === 0 ? 0.78 : 0.6);
+      up.rotation.set(Math.atan2(-T.z, -T.y), 0, d > 1e-4 ? Math.asin(Math.max(-0.9, Math.min(0.9, T.x / d))) : 0); up.scaling.y = Math.max(0.4, Math.min(1.1, d / len)); return;
     }
-    const shin = new B.TransformNode('shin_' + holder.name, G.scene); shin.parent = holder; shin.position.set(0, -kd, 0);
-    const c2 = c.clone(c.name + '_shin', shin); c2.makeGeometryUnique();
-    c.setIndices(up); c2.setIndices(lo);
-    c2.position.set(c.position.x, c.position.y + kd, c.position.z);
-    c.refreshBoundingInfo(); c2.refreshBoundingInfo();
-    if (tag === 'n' && G.post) G.post.addCaster(c2);
-    return shin;
+    const k = LV[1].copyFrom(lo.position), e = LV[2].copyFrom(md.ends[nm].position), a = k.length(), b = e.length(), D = T.length(), d = Math.max(Math.abs(a - b) + 0.02, Math.min(a + b - 0.002, D));
+    T.scaleInPlace(1 / Math.max(D, 1e-5));
+    const P = LV[3].set(px, py, pz), h0 = (a * a - b * b + d * d) / (2 * d), h1 = Math.sqrt(Math.max(0, a * a - h0 * h0));
+    P.addInPlace(LV[4].copyFrom(T).scaleInPlace(-B.Vector3.Dot(P, T))); if (P.lengthSquared() < 1e-6) P.set(0, 0, 1); P.normalize();
+    const K = LV[4].copyFrom(T).scaleInPlace(h0).addInPlace(LV[5].copyFrom(P).scaleInPlace(h1)), E = LV[5].copyFrom(T).scaleInPlace(d).subtractInPlace(K);
+    const rest = LV[6].set(0, 0, nm.indexOf('leg') === 0 ? 1 : -1), X = LV[7], Y = LV[8], Z = LV[9];
+    const turn = (from, to, q) => { frame(from, rest, X, Y, Z); B.Quaternion.RotationQuaternionFromAxisToRef(X, Y, Z, LQ[2]); LQ[2].invertInPlace(); frame(to, P, X, Y, Z); B.Quaternion.RotationQuaternionFromAxisToRef(X, Y, Z, q); q.multiplyInPlace(LQ[2]); };
+    turn(k, K, LQ[0]); turn(e, E, LQ[1]);
+    LQ[0].toEulerAnglesToRef(up.rotation); up.scaling.y = 1;
+    LQ[0].invertInPlace(); LQ[0].multiplyInPlace(LQ[1]); LQ[0].toEulerAnglesToRef(lo.rotation); lo.scaling.y = 1;
   }
-  /* 乗合馬車の御者（座った姿）：住民 a の部品から作る。level は馬車の姿（'near'・'far'・'xfar'）。near は近く用、それ以外は遠く用（無ければ読めているほう）。
-     根の足もと（足の裏）が原点、metadata.hip が腰の高さ。脚は前へ、腕は少し前へ向けて座らせる。読めていなければ null（そのとき L.drvMissing を立て、人が届いたら馬車を作り直す） */
+  /* 手足を立った姿にもどす */
+  function straight(md) {
+    ['legL', 'legR', 'armL', 'armR'].forEach(nm => { [md.parts[nm], md.shins && md.shins[nm], md.fores && md.fores[nm]].forEach(n => { if (n) { n.rotation.set(0, 0, 0); n.scaling.y = 1; } }); });
+    if (md.body) md.body.position.y = 0;
+  }
+  /* 歩く姿：ph は位相（左右の足で 1 まわり 2π）、amp はももの振り（ラジアン）、run は 0〜1（走るほどひじ・ひざを深く曲げる）。o に節ごとの rotation.x と体の上下 y を書く。
+     もも：＋が後ろ。ひざは、足が前へ出る間に曲がる。ひじは軽く曲げたまま、腕が前へ出るときに深くなる */
+  const GAIT = {};
+  function gait(ph, amp, run, o) {
+    const leg = (p, a, b) => { const s = Math.sin(p), c = Math.cos(p); o[a] = amp * s - amp * 0.12; o[b] = 0.1 + (0.95 + run * 0.6) * amp * 1.9 * Math.pow(Math.max(0, -Math.cos(p + 0.35)), 1.6) + (c > 0 ? 0.12 * amp * c : 0); };
+    leg(ph, 'legL', 'shinL'); leg(ph + Math.PI, 'legR', 'shinR');
+    const arm = (p, a, b) => { const s = Math.sin(p); o[a] = amp * 0.75 * s; o[b] = -(0.14 + run * 0.9) - amp * 0.5 * Math.max(0, -s); };
+    arm(ph + Math.PI, 'armL', 'foreL'); arm(ph, 'armR', 'foreR');
+    return o;
+  }
+  /* 歩く姿のとき、低いほうの足が地面に付くように体を下げる量（m） */
+  function gaitDrop(key, o) {
+    const d = PIV[key], a = d.leg[1] - d.shin[1], b = d.shin[1], low = (t, s) => { let y = 1e9; [-0.09, 0.15].forEach(z => { y = Math.min(y, d.leg[1] - a * Math.cos(t) - b * Math.cos(t + s) - z * Math.sin(t + s)); }); return y; };
+    return -Math.min(low(o.legL, o.shinL), low(o.legR, o.shinR));
+  }
+  function walkPose(md, ph, amp, run) {
+    const o = gait(ph, amp, run, GAIT);
+    if (!md.skin) { const s = Math.sin(ph) * amp; md.parts.legL.rotation.x = s; md.parts.legR.rotation.x = -s; md.parts.armL.rotation.x = -s * 0.8; md.parts.armR.rotation.x = s * 0.8; return; }
+    ['legL', 'legR'].forEach(n => { md.parts[n].rotation.x = o[n]; md.shins[n].rotation.x = o['shin' + n.slice(-1)]; });
+    ['armL', 'armR'].forEach(n => { md.parts[n].rotation.x = o[n]; md.fores[n].rotation.x = o['fore' + n.slice(-1)]; });
+    md.body.position.y = gaitDrop('player', o);
+  }
+  /* 乗合馬車の御者（座った姿）：住民 a から作る。level は馬車の姿（'near'・'far'・'xfar'）。near は近く用、それ以外は遠く用（無ければ読めているほう）。
+     根の足もと（足の裏）が原点、metadata.hip が腰の高さ。脚は前へ出してひざを曲げ、手は手綱を持つ高さ。読めていなければ null（そのとき L.drvMissing を立て、人が届いたら馬車を作り直す） */
   function sitter(level) {
     const g = L.chr.person_a, kind = g && ((level === 'near' && g.near) ? 'near' : g.far ? 'far' : g.near ? 'near' : null);
     if (!kind) { L.drvMissing = true; return null; }
     const r = buildChar('person_a', kind); if (!r) { L.drvMissing = true; return null; }
-    const pt = r.metadata.parts;
-    pt.legL.rotation.x = pt.legR.rotation.x = -1.25; pt.armL.rotation.x = pt.armR.rotation.x = -0.75;
-    r.metadata.hip = pt.legL.position.y;
+    const md = r.metadata, hip = md.parts.legL.position.y;
+    [['legL', -1], ['legR', 1]].forEach(t => limb(md, t[0], t[1] * 0.14, hip - 0.4, 0.5, t[1] * 0.15, 0.3, 1));
+    [['armL', -1], ['armR', 1]].forEach(t => limb(md, t[0], t[1] * 0.11, hip + 0.2, 0.36, t[1] * 0.5, -0.6, -0.6));
+    md.hip = hip;
     return r;
   }
   /* 一人称（馬・自転車に乗った手）用の腕だけの根。kind：'near'・'far'（主人公の GLB の段）。GLB が無いとき（kind が別）はコードの形から腕以外を消して返す。metadata.parts に armL・armR、metadata.armLen */
@@ -501,7 +547,7 @@
   /* 主人公（三人称）の右手の道具。name='axe'|'pick'、lv=0 なら何も持たない */
   function holdTool(root, name, lv) {
     const md = root.metadata; if (!md || !md.parts || !md.glb) return;
-    const arm = md.parts.armR, pose = md.glb === 'near' ? { y: -0.62, z: 0.06, rx: 1.0 } : null;
+    const pose = md.glb === 'near' && md.skin ? { rx: 1.3 } : null, arm = md.ends && md.ends.armR;
     if (!pose) return;
     const hk = name + lv + ':' + Object.keys(L.tool).length + ':' + Object.keys(md.tools).length;
     if (md.hk === hk) return;   // 持つ物・読み込みが変わったときだけ
@@ -509,7 +555,7 @@
       const k = n + l;
       if (!md.tools[k]) {
         const holder = new B.TransformNode('hold_' + k, G.scene); holder.parent = arm;
-        holder.position.set(0, pose.y, pose.z); holder.rotation.x = pose.rx;
+        holder.rotation.x = pose.rx;
         const cl = toolClones(n, l, holder); if (!cl) return;
         md.tools[k] = { holder, cl };
       }
@@ -520,68 +566,81 @@
   }
 
   /* ---------- 住民 ---------- */
-  /* 住民は種類ごとの thin instance。近い人（peopleNear m 以内）は近く用（部品ごと。脚と腕が振れる）、遠い人は遠く用（部品をまとめた 1 つ）、
-     GLB が無いあいだはコードの形。groups は { meshes, bufs, n, parts, piv } の一覧。pick(v, d2) でその人の入れ物を返し、write(g, 行列, 振り) で書く */
-  const PE = { groups: [], code: [], near: [], far: [] };
-  function mkGroup(meshes, max, parts, piv) {
-    const bufs = meshes.map(() => new Float32Array(max * 16));
-    const g = { meshes, mesh: meshes[0], bufs, n: 0, parts, piv };
+  /* 住民は種類（8 人ぶん）ごとの thin instance。近い人（peopleNear m 以内）は近く用、遠い人は遠く用、GLB が無いあいだはコードの形。
+     歩く姿は、VF こまに分けた骨の行列を 1 枚の絵（テクスチャ）に入れておき、人ごとに「何こまめか」だけを渡す（Babylon の baked vertex animation）。0 こまめは立った姿。
+     pick(v, d2) でその人の入れ物を返し、write(g, 行列, 位相) で書く（位相 null は立った姿） */
+  const PE = { groups: [], code: [], near: [], far: [], vat: [] }, VF = 32;
+  function mkGroup(meshes, max, skin) {
+    const bufs = meshes.map(() => new Float32Array(max * 16)), g = { meshes, mesh: meshes[0], bufs, n: 0, skin: !!skin, fr: skin ? new Float32Array(max * 4) : null };
     meshes.forEach((m, i) => {
-      m.thinInstanceSetBuffer('matrix', bufs[i], 16, false); m.thinInstanceCount = 0;
+      m.thinInstanceSetBuffer('matrix', bufs[i], 16, false);
+      if (skin) m.thinInstanceSetBuffer('bakedVertexAnimationSettingsInstanced', g.fr, 4, false);
+      m.thinInstanceCount = 0;
       m.setEnabled(true); m.isVisible = true; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.receiveShadows = true;
     });
     return g;
   }
+  /* 種類 k の歩く姿の絵（近く用・遠く用で共通）：横が骨（1 本 4 点）、縦がこま */
+  function vatOf(k) {
+    if (PE.vat[k]) return PE.vat[k];
+    const key = 'person_' + LETTERS[k], nb = BONES.length, W = (nb + 1) * 4, H = VF + 1, data = new Float32Array(W * H * 4), at = BONES.map((nm, i) => (i ? pivotOf(key, nm) : new B.Vector3())), abs = BONES.map(() => new B.Matrix()), o = {};
+    for (let f = 0; f < H; f++) {
+      BONES.forEach(nm => { o[nm] = 0; });
+      if (f) gait((f - 1) / VF * 2 * Math.PI, SWING[k], 0, o);
+      const drop = f ? gaitDrop(key, o) : 0;
+      BONES.forEach((nm, i) => {   // 立った姿の節のまわりに回す行列を、親の順に掛ける
+        const p = at[i], m = B.Matrix.Translation(-p.x, -p.y, -p.z).multiply(B.Matrix.RotationX(i ? o[nm] : 0)).multiply(B.Matrix.Translation(p.x, p.y + (i ? 0 : drop), p.z));
+        abs[i] = i ? m.multiply(abs[BPAR[i]]) : m;
+        abs[i].copyToArray(data, (f * W + i * 4) * 4);
+      });
+      B.Matrix.Identity().copyToArray(data, (f * W + nb * 4) * 4);
+    }
+    const mg = new B.BakedVertexAnimationManager(G.scene);
+    mg.texture = B.RawTexture.CreateRGBATexture(data, W, H, G.scene, false, false, B.Texture.NEAREST_NEAREST, B.Engine.TEXTURETYPE_FLOAT);
+    return (PE.vat[k] = mg);
+  }
+  function skinGroup(k, ms) {
+    const key = 'person_' + LETTERS[k], m = ms[0];
+    if (!m.skeleton) {   // 骨の数と重みを使う印。姿はすべて絵から取る
+      const sk = new B.Skeleton(key + '_vat', key + '_vat', G.scene); BONES.forEach((nm, i) => new B.Bone(nm, sk, i ? sk.bones[BPAR[i]] : null, B.Matrix.Identity()));
+      m.numBoneInfluencers = 4; m.skeleton = sk; m.bakedVertexAnimationManager = vatOf(k); m.onDisposeObservable.addOnce(() => sk.dispose());
+    }
+    return mkGroup([m], PE.max, true);
+  }
   function peopleInit(max) {
-    PE.max = max; PE.code = []; PE.near = [null, null, null]; PE.far = [null, null, null]; PE.groups = [];
+    PE.max = max; PE.code = []; PE.near = Array(VARS).fill(null); PE.far = Array(VARS).fill(null); PE.groups = [];
     for (let v = 0; v < 4; v++) { const g = mkGroup([codeMesh('person' + v)], max); PE.code.push(g); PE.groups.push(g); }
     return PE.groups;
   }
-  /* GLB の住民が届いたら入れ物を作る（3 種：a・b・c。4 色目はもう一度 a） */
+  /* GLB の住民が届いたら入れ物を作る */
   function peopleRefresh() {
     if (!PE.max) return;
-    for (let k = 0; k < 3; k++) {
-      const key = 'person_' + 'abc'[k], gl = L.chr[key];
+    for (let k = 0; k < VARS; k++) {
+      const gl = L.chr['person_' + LETTERS[k]];
       if (!gl) continue;
-      if (gl.near && !PE.near[k] && L.key !== 'low') {
-        const ms = PARTS.map(nm => partOf(gl.near, nm));
-        if (ms.every(Boolean)) { const g = mkGroup(ms, PE.max, PARTS, gl.piv); PE.near[k] = g; PE.groups.push(g); }
-      }
-      if (gl.far && !PE.far[k]) {
-        let ms = PARTS.map(nm => partOf(gl.far, nm)).filter(Boolean), merged = null;
-        if (ms.length > 1) { try { merged = B.Mesh.MergeMeshes(ms, false, true, undefined, false, false); } catch (_) { merged = null; } }
-        if (merged) { merged.name = key + '_farAll'; ms = [merged]; }
-        if (ms.length) { const g = mkGroup(ms, PE.max, null, null); PE.far[k] = g; PE.groups.push(g); }
-      }
+      if (gl.near && !PE.near[k] && L.key !== 'low') { PE.near[k] = skinGroup(k, gl.near); PE.groups.push(PE.near[k]); }
+      if (gl.far && !PE.far[k]) { PE.far[k] = skinGroup(k, gl.far); PE.groups.push(PE.far[k]); }
     }
   }
   function peoplePick(v, d2) {
-    const k = v % 3, n = PE.near[k], q = G.Q[L.key];
+    const k = v % VARS, n = PE.near[k], q = G.Q[L.key];
     if (n && q.peopleNear > 0 && d2 < q.peopleNear * q.peopleNear) return n;
-    return PE.far[k] || PE.code[v];
+    return PE.far[k] || PE.code[v % 4];
   }
-  const _tm = [new B.Matrix(), new B.Matrix(), new B.Matrix(), new B.Matrix()];
-  /* 1 人書く。M は根の行列（足もと）。sw は脚の振り（ラジアン。0 で立ち）。腕は逆向きに脚の 0.8 倍 */
-  function peopleWrite(g, M, sw, amp) {
+  /* 1 人書く。M は根の行列（足もと）。ph は歩く位相（ラジアン）、立っているときは null */
+  function peopleWrite(g, M, ph) {
     const i = g.n++;
-    if (!g.parts) { for (let b = 0; b < g.bufs.length; b++) M.copyToArray(g.bufs[b], i * 16); return; }
-    for (let b = 0; b < g.parts.length; b++) {
-      const nm = g.parts[b], out = g.bufs[b];
-      if (nm === 'body' || !sw) { M.copyToArray(out, i * 16); continue; }
-      const p = g.piv[nm], a = (nm === 'legL' ? sw : nm === 'legR' ? -sw : nm === 'armL' ? -sw * 0.8 : sw * 0.8);
-      B.Matrix.TranslationToRef(-p.x, -p.y, -p.z, _tm[0]);
-      B.Matrix.RotationXToRef(a, _tm[1]);
-      B.Matrix.TranslationToRef(p.x, p.y, p.z, _tm[2]);
-      _tm[0].multiplyToRef(_tm[1], _tm[3]); _tm[3].multiplyToRef(_tm[2], _tm[1]); _tm[1].multiplyToRef(M, _tm[3]);
-      _tm[3].copyToArray(out, i * 16);
-    }
+    for (let b = 0; b < g.bufs.length; b++) M.copyToArray(g.bufs[b], i * 16);
+    if (!g.skin) return;
+    const f = ph === null ? 0 : 1 + (((Math.floor(ph / (2 * Math.PI) * VF) % VF) + VF) % VF), j = i * 4;
+    g.fr[j] = g.fr[j + 1] = f; g.fr[j + 2] = g.fr[j + 3] = 0;
   }
   function peopleFlush() {
-    PE.groups.forEach(g => g.meshes.forEach((m, b) => { m.thinInstanceCount = g.n; if (g.n) { m.thinInstanceBufferUpdated('matrix'); } }));
+    PE.groups.forEach(g => g.meshes.forEach((m, b) => { m.thinInstanceCount = g.n; if (g.n) { m.thinInstanceBufferUpdated('matrix'); if (g.skin) m.thinInstanceBufferUpdated('bakedVertexAnimationSettingsInstanced'); } }));
   }
-  /* 脚の振りの大きさ（ラジアン）。スカートの女の人（b）は裾を突きぬけないよう小さめ */
-  const SWING = [0.55, 0.3, 0.5];
-  const swingOf = v => SWING[v % 3];
+  /* ももの振りの大きさ（ラジアン。a〜h）。スカートの人（d）と年配の人（c・h）は小さめ */
+  const SWING = [0.4, 0.38, 0.3, 0.24, 0.4, 0.38, 0.36, 0.27];
+  const swingOf = v => SWING[v % VARS];
 
   /* 画質を「低」に下げたとき、使わない近く用の GLB（建物・人・道具・採れる物）を片づけてメモリを空ける。
      置いてある物は、先に repose で遠く用に置き直してある */
@@ -591,7 +650,7 @@
     Object.keys(L.glb).forEach(k => { const g = L.glb[k]; if (g.near) { g.near.forEach(m => { unlod(m); L.lodDone.delete(m); m.dispose(false, true); }); g.near = null; if (G.BUILD_MODELS[k]) names.push(G.BUILD_MODELS[k].near); if (L.pend) L.pend[k + ':near'] = false; } });
     L.objs.forEach(o => { if (o.nearOn) { o.near = []; o.nearOn = false; o.show(); } });
     releaseVehicles(); vehChanged();
-    Object.keys(L.chr).forEach(k => { const g = L.chr[k]; if (g.near) { g.near.forEach(m => m.dispose(false, true)); g.near = null; names.push('b_' + k); if (L.pend) L.pend[k + ':n'] = false; } });
+    Object.keys(L.chr).forEach(k => { const g = L.chr[k]; if (g.near) { g.near.forEach(m => m.dispose(false, true)); g.near = null; names.push(glbName(k)); if (L.pend) L.pend[k + ':n'] = false; } });
     Object.keys(L.tool).forEach(k => { L.tool[k].forEach(m => m.dispose(false, true)); names.push('b_tool_' + k); if (L.pend) L.pend['t' + k] = false; delete L.tool[k]; });
     if (L.pl.near) { L.pl.near.dispose(false, false); L.pl.near = null; }
     if (PE.near) PE.near.forEach((g, i) => { if (g) { const j = PE.groups.indexOf(g); if (j >= 0) PE.groups.splice(j, 1); PE.near[i] = null; } });
@@ -620,7 +679,7 @@
 
   /* ---------- 読み込みの入口：画質が決まったとき・変わったとき ---------- */
   function applyChars() {
-    ['player', 'person_a', 'person_b', 'person_c'].forEach(k => { loadChar(k, 'near'); loadChar(k, 'far'); });
+    ['player'].concat(LETTERS.split('').map(c => 'person_' + c)).forEach(k => { loadChar(k, 'near'); loadChar(k, 'far'); });
     loadTools();
     peopleRefresh();
   }
@@ -630,6 +689,6 @@
   /* 線が変わったとき、入口・車両基地の近く用の帯の色を直す。電車の GLB が届いたとき、車両基地の電車を置く */
   function relineAll() { L.objs.forEach(o => { if (o.key === 'substation' || o.key === 'metrodepot') o.reline(); }); }
   function trainsChanged() { L.objs.forEach(o => { if (o.key === 'metrodepot') o.showCars(); }); }
-  G.looks = { relineAll, trainsChanged, apply, loadTown, loadCity, loadMetro, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, fpArms, holdTool, toolClones, onPlayer: null };
+  G.looks = { relineAll, trainsChanged, apply, loadTown, loadCity, loadMetro, vehicle, vehicleLevel, sitter, vehicles: VH, loadVehicles, nearTrisOf, releaseNear, reloadBtex, state: L, loadBuild, nearTick, nearCount, nearDist, smokePos, smokeCount, playerModel, limb, straight, walkPose, fpArms, holdTool, toolClones, onPlayer: null };
   G.people = { init: peopleInit, refresh: peopleRefresh, pick: peoplePick, write: peopleWrite, flush: peopleFlush, swing: swingOf, state: PE, get groups() { return PE.groups; } };
 })();

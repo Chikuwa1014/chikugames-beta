@@ -3,7 +3,7 @@
 (function () {
   const MZ = window.MZ = window.MZ || {};
   MZ.GAME = 'machizukuri';
-  MZ.VERSION = 'β0.6.4';
+  MZ.VERSION = 'β0.6.5';
   MZ.SAVE_KEY = 'machizukuri-save';
   MZ.SAVE_V = 8;
 

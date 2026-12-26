@@ -241,7 +241,7 @@ add({
   order: 112,
   kicker: '3Dまちづくり', title: '荒野開拓記（仮）', sub: '荒野の小屋から、街をつくろう',
   desc: '荒野にぽつんと建つ小屋から、木を切り、鉱脈を掘り、道具と材料をつくって道と家を建てよう。移住者がやってきて、集落から村へ。工房と商店、石畳の道、土地を広げて、町から都市へ。大通りにビルを建て、バスを走らせ、自転車で街を走りまわる。大都市には高層ビルが建ち、自動車で走れる。土地の端まで高速道路をのばして、高架を走ろう。分かれ道やインターチェンジも作れる。3Dまちづくり。',
-  tags: ['まちづくり', '3D', 'ひとりで遊ぶ'], version: 'β0.6.4', updated: '2026-12-25',
+  tags: ['まちづくり', '3D', 'ひとりで遊ぶ'], version: 'β0.6.5', updated: '2026-12-26',
   /* 開発に公開：ぼかして「開発中」。リンクは貼らない（URL は会話の中でだけ共有する） */
   dev: true,
   /* 160×90 のサムネイル。t は秒 */
@@ -268,32 +268,6 @@ add({
     // 道の上を行き来する人
     const u = Math.abs(((t * 0.12) % 2) - 1), py = 66 + Math.round(u * 20), px = 30 + (py - 60) * 3.4 + 4;
     r(Math.round(px), py - 6, 3, 3, '#4E6A8E'); r(Math.round(px), py - 3, 3, 4, '#3E3A30'); r(Math.round(px), py - 8, 3, 2, '#E2B896');
-  }
-});
-
-add({
-  order: 113,
-  kicker: '3D猫さんぽ', title: 'ローポリ猫パラダイス', sub: 'デュエット版',
-  desc: '小さな島を猫になって歩こう。走って、跳んで、木やツタをよじ登って、屋根の上や見晴らし台へ。海に落ちても大丈夫。',
-  tags: ['3D', 'ひとりで遊ぶ'], version: 'β0.1.2', updated: '2026-12-12',
-  /* 開発に公開：ぼかして「開発中」。URL は会話の中でだけ共有する（2026-12-12） */
-  dev: true,
-  /* 160×90 のサムネイル。t は秒 */
-  draw(c, t) {
-    /* 海に浮かぶ島と、木の上へ跳ぶ茶トラ */
-    const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
-    const g = c.createLinearGradient(0, 0, 0, 50); g.addColorStop(0, '#8FD3F0'); g.addColorStop(1, '#D9F1FA');
-    c.fillStyle = g; c.fillRect(0, 0, 160, 50);
-    r(0, 50, 160, 40, '#2A7CA8');
-    for (let k = 0; k < 6; k++) r(((k * 31 + t * 12) % 180) - 10, 56 + (k % 3) * 9, 10, 1, '#5FA9C4');
-    c.fillStyle = '#E8D7A6'; c.beginPath(); c.moveTo(14, 62); c.lineTo(40, 44); c.lineTo(122, 44); c.lineTo(148, 62); c.closePath(); c.fill();
-    c.fillStyle = '#7CC36A'; c.beginPath(); c.moveTo(24, 58); c.lineTo(44, 46); c.lineTo(118, 46); c.lineTo(138, 58); c.closePath(); c.fill();
-    r(100, 28, 4, 22, '#8A5A36');
-    c.fillStyle = '#4FA35B'; c.beginPath(); c.moveTo(102, 8); c.lineTo(116, 30); c.lineTo(88, 30); c.closePath(); c.fill();
-    r(56, 34, 18, 14, '#F3E7D3'); c.fillStyle = '#C9574A'; c.beginPath(); c.moveTo(53, 35); c.lineTo(65, 25); c.lineTo(77, 35); c.closePath(); c.fill();
-    const ph = (t * 0.7) % 1, jx = 70 + ph * 26, jy = 46 - Math.sin(ph * Math.PI) * 16 - ph * 6;
-    r(jx, jy - 5, 9, 5, '#E58A3A'); r(jx + 7, jy - 8, 5, 5, '#E58A3A'); r(jx + 7, jy - 10, 2, 2, '#E58A3A'); r(jx + 10, jy - 10, 2, 2, '#E58A3A');
-    r(jx + 2, jy - 4, 2, 1, '#B85E22'); r(jx + 5, jy - 4, 2, 1, '#B85E22'); r(jx - 3, jy - 7, 3, 2, '#E58A3A');
   }
 });
 
@@ -328,31 +302,6 @@ add({
     // 猫（木箱の上）
     const jy = Math.max(0, Math.sin(t * 2.2)) * 6;
     r(55, 41 - jy, 8, 4, '#E8964E'); r(61, 38 - jy, 4, 4, '#E8964E'); r(61, 36 - jy, 1, 2, '#E8964E'); r(64, 36 - jy, 1, 2, '#E8964E'); r(54, 38 - jy, 2, 4, '#C9712F'); r(56, 45 - jy, 1, 3, '#E8964E'); r(61, 45 - jy, 1, 3, '#E8964E');
-  }
-});
-
-add({
-  order: 115,
-  kicker: '借金ローグライク', title: '残債（仮）', sub: '雑居ビルとドヤの三十日',
-  desc: '目が覚めると知らない部屋。首の札には「残債 100万円」。昼は雑居ビルで内職、夜は扉の向こうのドヤで眠る。30日のうちに返し終えれば、扉が開く。',
-  tags: ['ローグライク', 'ひとりで遊ぶ'], version: 'β0.1.0', updated: '2026-12-17',
-  /* 開発に公開：トップではぼかして「開発中」と出し、リンクは貼らない */
-  dev: true,
-  /* 160×90 のサムネイル。t は秒 */
-  draw(c, t) {
-    const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
-    r(0, 0, 160, 90, '#22231f'); r(0, 72, 160, 18, '#171512'); r(0, 72, 160, 1, '#3a372f');
-    // 鉄の扉と、下から漏れる明かり
-    r(96, 18, 38, 54, '#2a2d2f'); r(99, 20, 32, 52, '#4f585e'); r(108, 26, 14, 3, '#24282b'); r(126, 46, 3, 6, '#9aa1a3');
-    c.globalAlpha = 0.35 + Math.sin(t * 1.5) * 0.08; r(99, 71, 32, 2, '#f2c86b'); c.globalAlpha = 1;
-    // 裸電球（ゆれる）
-    const sw = Math.sin(t * 0.9) * 4;
-    c.fillStyle = '#111'; c.fillRect(48, 0, 1, 16);
-    c.globalAlpha = 0.18; r(30 + sw, 6, 36, 30, '#f2c86b'); c.globalAlpha = 1;
-    r(45 + sw, 16, 6, 6, '#ffe3a0');
-    // 首の札（残債）
-    r(26, 40, 44, 22, '#e9e0c9'); r(30, 44, 36, 2, '#7a6f5c'); r(30, 50, 36, 7, '#b03a2e');
-    c.fillStyle = '#e9e0c9'; c.font = '6px sans-serif'; c.fillText('1,000,000', 32, 56);
   }
 });
 

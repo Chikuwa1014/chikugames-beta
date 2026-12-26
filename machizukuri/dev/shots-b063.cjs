@@ -43,6 +43,8 @@ const SETUP = {
   map: { setup: () => { const at = window.__at; GND((at[0] + 40) * 2 - 120, (at[1] + 8) * 2 - 120, 0, 0, 1); MZ.startBuild('subtrack'); } },
   entrance: { setup: () => { const A = MZ.town.byId[window.__st[0]], g = MZ.metro.geomOf(A); GND(g.cx, g.cz - 3.2, 0, 0.4, 1); } },
   depot: { setup: () => { const D = MZ.town.byId[window.__dp[0]], g = MZ.metro.geomOf(D); GND(g.cx, g.cz - 22, 0, 0.5, 3); MZ.T.view3 = { back: 10, up: 7 }; } },
+  face: { setup: () => { const D = MZ.town.byId[window.__dp[0]], g = MZ.metro.geomOf(D); GND(g.cx - 1.2, g.cz - 14.5, -0.32, -0.02, 1); } },
+  wall: { setup: () => { const D = MZ.town.byId[window.__dp[0]], g = MZ.metro.geomOf(D); GND(g.cx + 17, g.cz - 6, -1.2, -0.06, 1); } },
   platform: { setup: () => { MZ.metro.enter(window.__st[0]); }, wait: () => MZ.metro.mode === 'platform' && !MZ.metro.fade,
     post: () => { const Mt = MZ.metro, id = window.__st[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, -22, -2.2), s = MZ.state.player; s.x = w[0]; s.z = w[1]; s.yaw = Mt.platYaw(g) + Math.PI / 2 - 0.12; s.pitch = 0.03; } },
   train: { setup: () => { MZ.metro.enter(window.__st[0]); }, wait: () => MZ.metro.mode === 'platform' && !MZ.metro.fade,
@@ -56,7 +58,7 @@ const SETUP = {
     post: () => { const Mt = MZ.metro, id = window.__st[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 0, -1.5), s = MZ.state.player; s.x = w[0]; s.z = w[1]; Mt.board(window.__st[1]); },
     wait2: () => MZ.metro.mode === 'train' && !MZ.metro.fade, post2: () => { MZ.metro.ride.t = Math.min(MZ.metro.ride.dur - 1, 8); const s = MZ.state.player; s.yaw = 1.5; s.pitch = 0; } },
 };
-const ORDER = ['map', 'entrance', 'depot', 'platform', 'platform2', 'arrived', 'train', 'train2'];
+const ORDER = ['map', 'entrance', 'depot', 'face', 'wall', 'platform', 'platform2', 'arrived', 'train', 'train2'];
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
