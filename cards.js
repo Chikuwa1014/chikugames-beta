@@ -221,19 +221,19 @@ add({
 
 add({
   order: 108,
-  kicker: 'ミニゲーム集', title: 'ちくわでるでる！ドーパミン', sub: '気持ちいいミニゲーム集',
-  desc: '手軽でテンポよく、気持ちいいミニゲーム集。麻雀「あと1手」・777揃え・空き缶プレス・ゴミ箱スローの4つ。4つを連続で遊ぶアーケードも。',
-  tags: ['ミニゲーム', 'ひとりで遊ぶ'], version: 'β0.2.1', updated: '2026-11-03',
+  kicker: '1分で気持ちいい', title: 'ちくわでるでる！ドーパミン', sub: '3つの試作から選んで遊ぶ',
+  desc: '空き缶から月までつぶす「なんでもプレス」、おいしい所だけを決める「最後の一手だけ」、曲に合わせて全部うまくいく「神がかった一日」。1回およそ1分の3つのゲーム。',
+  tags: ['アクション', 'ひとりで遊ぶ'], version: 'β0.4.0', updated: '2026-12-27',
   /* 開発に公開：ぼかして「開発中」。リンクは貼らない（URL は会話の中でだけ共有する） */
   dev: true,
-  /* 160×90 のサムネイル。t は秒 */
+  /* 160×90 のサムネイル。t は秒。プレス機が空き缶をつぶす */
   draw(c, t) {
-    const g = c.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, '#3A1F63'); g.addColorStop(1, '#1B1030');
-    c.fillStyle = g; c.fillRect(0, 0, 160, 90);
-    c.fillStyle = '#FFCF5A'; c.fillRect(34, 22, 92, 46); c.fillStyle = '#1A0D00'; c.fillRect(39, 30, 82, 30);
-    c.font = '900 22px Impact,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (let i = 0; i < 3; i++) { c.fillStyle = '#FFFFFF'; c.fillRect(42 + i * 27, 33, 23, 24); c.fillStyle = '#E10000'; c.fillText('7', 53 + i * 27, 46 + Math.sin(t * 6 + i) * 2); }
-    for (let i = 0; i < 14; i++) { const p = (t * 0.6 + i / 14) % 1, x = (i * 37) % 160, y = 90 - p * 100; c.fillStyle = i % 3 ? '#FFD84A' : '#FF5FA2'; c.fillRect(x, y, 4, 4); }
+    c.fillStyle = '#FFE2A8'; c.fillRect(0, 0, 160, 90); c.fillStyle = '#FFD083'; for (let x = 6; x < 160; x += 24) c.fillRect(x, 0, 2, 74);
+    c.fillStyle = '#3B3F4A'; c.fillRect(0, 74, 160, 16);
+    const p = t % 2, hit = p > 1, y = hit ? 71 - Math.min(1, Math.max(0, p - 1.4) * 3) * 35 : 36 - p * 5;
+    c.fillStyle = '#E23B3B'; if (hit) c.fillRect(63, 71, 34, 3); else { c.fillRect(71, 44, 18, 30); c.fillStyle = '#FFFFFF'; c.fillRect(71, 53, 18, 9); }
+    c.fillStyle = '#8D96A5'; c.fillRect(74, 0, 12, y - 20); c.fillStyle = '#F0A01E'; c.fillRect(46, y - 24, 68, 18); c.fillStyle = '#4C5361'; c.fillRect(43, y - 7, 74, 7); c.fillStyle = '#FFD23C'; for (let i = 0; i < 6; i++) c.fillRect(46 + i * 12, y - 6, 6, 5);
+    if (hit && p < 1.4) for (let i = 0; i < 10; i++) { const q = (p - 1) / 0.4, a = (i % 5 - 2) * 26; c.fillStyle = i % 2 ? '#E23B3B' : '#FFFFFF'; c.fillRect(80 + a * q + (i < 5 ? 12 : -12), 70 - q * (26 + i * 3) + q * q * 30, 4, 3); }
   }
 });
 
