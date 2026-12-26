@@ -9,7 +9,8 @@ def blade(g, x, y, h, w, lean, a, c0, c1, bend=.45, sway=.7):
     """草の葉 1 枚：根もとから先へ、曲がって細くなる（下 1 枚 + 先 1 枚）"""
     d = Vector((math.cos(a), math.sin(a), 0)); s = Vector((-d.y, d.x, 0)) * w / 2; b = Vector((x, y, 0))
     m = b + d * lean * h * bend * .5 + Vector((0, 0, h * .58)); t = b + d * lean * h + Vector((0, 0, h))
-    g.face([b - s, b + s, m + s * .7, m - s * .7], c0, .06, lambda q: sway * max(0, q.z / .4) * .6); g.face([m - s * .7, m + s * .7, t], c1, .06, lambda q: sway * max(0, q.z / .4) * .6)
+    z0 = (g.M @ b).z; k = lambda q: sway * max(0, (q.z - z0) / .4) * .6   # ゆれの強さは、根もとからの高さで決める（根もとは動かない）
+    g.face([b - s, b + s, m + s * .7, m - s * .7], c0, .06, k); g.face([m - s * .7, m + s * .7, t], c1, .06, k)
 
 def grass(seed, n, h, spread, cols):
     g = G(seed); r = g.r

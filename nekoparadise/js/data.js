@@ -4,7 +4,7 @@
    座標：x 東、z 北、y 上（メートル）。猫は足元（y）が基準。 */
 (function () {
   const NP = window.NP = window.NP || {};
-  NP.VERSION = 'β0.2.0';
+  NP.VERSION = 'β0.2.1';
   NP.SAVE_KEY = 'nekoparadise-save';
   NP.SAVE_VER = 1;
 
@@ -157,6 +157,11 @@
   for (let i = 0; i < 260; i++) { const [x, z] = any(1, 23.5), d = pathD(x, z); if ((d > 0.45 && d < 0.95 || (inland(x, z) > 0.2 && rnd() < 0.5)) && free(x, z, 0.05)) put('pebble', x, z, 0.6 + rnd() * 1.0, (rnd() * 3) | 0); }
   for (let i = 0; i < 120; i++) { const [x, z] = any(20, 24.5), d = inland(x, z); if (d > 0.7 && d < 3.7 && free(x, z, 0.1)) put(rnd() < 0.6 ? 'shell' : 'star', x, z, 0.7 + rnd() * 0.6, (rnd() * 3) | 0); }
   for (let i = 0; i < 90; i++) { const [x, z] = any(19.5, 22.5), d = inland(x, z); if (d > -0.4 && d < 1.3 && pathD(x, z) > 0.7 && free(x, z, 0.1)) put('beachgrass', x, z, 0.8 + rnd() * 0.6); }
+
+  for (let i = 0; i < 64; i++) {                                  // 西の岩山の上（R5）の草と花
+    const a = (rnd() - 0.5) * 3.1, b = (rnd() - 0.5) * 2.9, r5 = L.names.R5;
+    if (Math.hypot(a, b) > 0.45) L.deco.push({ t: i % 6 ? 'grass' : ['daisy', 'bell', 'poppy'][(i / 6 | 0) % 3], x: (r5.x0 + r5.x1) / 2 + a, y: r5.y1, z: (r5.z0 + r5.z1) / 2 + b, ry: rnd() * 6.28, s: 0.6 + rnd() * 0.35, c: i % 3 });
+  }
 
   /* ---------- 島に住んでいる猫（見た目だけ。いまは、そこでくつろいでいる。ふれあいは次の版） ---------- */
   L.cats = [

@@ -364,12 +364,7 @@ def rocks():
         if i < 4:
             for k in range(5): a, b = R.uniform(-.4, .4) * w, R.uniform(-.4, .4) * d; q = R.uniform(.10, .24); n6 = 6; g.face([(x + a + math.cos(TAU * j / n6) * q * R.uniform(.7, 1.1), y + b + math.sin(TAU * j / n6) * q * R.uniform(.7, 1.1), t + .005) for j in range(n6)], lite('#d6d0da', R.uniform(-.09, -.02)))
         for k in range(5 + i * 2): a = R.uniform(0, TAU); q = R.uniform(.55, .68); g.rock(x + math.cos(a) * w * q, y + math.sin(a) * d * q * .98, -.06, R.uniform(.2, .55), R.uniform(.2, .5), R.uniform(.15, .4), R.choice([STONE, STONED, '#b4adc4']), n=14)
-    # 岩山の上：草と花、石の割れ目の花
-    for k in range(60): 
-        a, b = R.uniform(-1.6, 1.6), R.uniform(-1.5, 1.5)
-        if math.hypot(a, b) < .45: continue
-        for q in range(4): props.blade(g_at(g, -9.2 + a, 5.0 + b, 3.5), 0, 0, R.uniform(.08, .18), .03, .6, q * 1.6 + k, '#79c878', '#9ade8d'); g.pop()
-        if k % 5 == 0: g.push(-9.2 + a, 5.0 + b, 3.62); g.lathe([(0, 0), (.04, .02), (.02, .045), (0, .045)], 5, (PINK, WHITE, YEL)[k % 3]); g.pop()
+    # 岩山の上の草と花は、地面の草と同じ部品をゲーム側で植える（data.js の deco）
     return g
 def g_at(g, x, y, z): return g.push(x, y, z)
 

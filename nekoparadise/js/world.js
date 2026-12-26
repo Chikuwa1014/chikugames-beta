@@ -8,12 +8,21 @@
   const V = NP.VERSION.replace(/\D/g, '');
   const M = 'assets/models/';
 
-  /* 風：頂点の色の alpha が小さいほど大きくゆれる。猫が通ると、足元の草がよける */
+  /* 風：頂点の色の alpha が小さいほど大きくゆれる（木・つた・布）。
+     press を付けると、足元の草花用：根もとからの高さで曲がり（根もとは動かない）、猫が通った所は寝て、ゆっくり起きる。press は寝る強さ */
   class Wind extends B.MaterialPluginBase {
-    constructor(mat) { super(mat, 'NpWind', 200, { NPWIND: true }); this._enable(true); }
+    constructor(mat, press) { super(mat, 'NpWind', 200, { NPWIND: true, NPGRASS: !!press }); this.press = press || 0; this._enable(true); }
     getClassName() { return 'NpWind'; }
-    getUniforms() { return { ubo: [{ name: 'npW', size: 4, type: 'vec4' }], vertex: '#ifdef NPWIND\nuniform vec4 npW;\n#endif' }; }
-    bindForSubMesh(ubo) { const p = NP.game.p; ubo.updateFloat4('npW', W.time, p ? p.x : 0, p ? p.y : 0, p ? p.z : 0); }
+    getUniforms() {
+      return {
+        ubo: [{ name: 'npW', size: 4, type: 'vec4' }, { name: 'npA', size: 4, type: 'vec4' }, { name: 'npB', size: 4, type: 'vec4' }],
+        vertex: '#ifdef NPWIND\nuniform vec4 npW;uniform vec4 npA;uniform vec4 npB;\n#endif'
+      };
+    }
+    bindForSubMesh(ubo) {
+      const s = W.step; ubo.updateFloat4('npW', W.time, this.press, 0, 0);
+      ubo.updateFloat4('npA', s.x, s.y, s.z, 0); ubo.updateFloat4('npB', s.tx, s.ty, s.tz, 0);
+    }
     getCustomCode(t) {
       if (t === 'fragment') return {   // 葉や草の面は、明るさを上向きに寄せて、やわらかく見せる
         CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'float npq=clamp((1.-vColor.a)*2.4,0.,.72);normalW=normalize(mix(normalW,vec3(0.,1.,0.),npq));'
@@ -21,12 +30,31 @@
       return t !== 'vertex' ? null : {
         CUSTOM_VERTEX_UPDATE_WORLDPOS: `
         float npk=1.-color.a;
-        if(npk>.004){float q=worldPos.x*.55+worldPos.z*.4;
-          worldPos.x+=npk*(.10*sin(npW.x*1.5+q)+.035*sin(npW.x*4.1+q*3.));worldPos.z+=npk*(.06*sin(npW.x*1.2+q*1.3)+.03*sin(npW.x*3.7+q*2.));
-          vec2 away=worldPos.xz-npW.yw;float dd=length(away);if(abs(worldPos.y-npW.z)<.6&&dd<.45)worldPos.xz+=away/max(dd,.05)*(.45-dd)*npk*.9;}`
+        #ifdef NPGRASS
+        npk=clamp(position.y*1.05,0.,.5);
+        #endif
+        if(npk>.004){float q=worldPos.x*.55+worldPos.z*.4,g=.65+.35*sin(npW.x*.45+q*.35);vec3 np0=worldPos.xyz;
+          worldPos.x+=npk*g*(.10*sin(npW.x*1.3+q)+.014*sin(npW.x*3.1+q*2.));worldPos.z+=npk*g*(.06*sin(npW.x*1.05+q*1.3)+.012*sin(npW.x*2.7+q*1.7));
+          #ifdef NPGRASS
+          vec3 ab=npB.xyz-npA.xyz;float u=clamp(dot(np0.xz-npA.xz,ab.xz)/max(dot(ab.xz,ab.xz),1e-4),0.,1.);
+          vec3 c=npA.xyz+ab*u;vec2 away=np0.xz-c.xz;float dd=length(away);
+          float f=(1.-smoothstep(.06,.40,dd))*(1.-u*smoothstep(.02,.3,length(ab.xz)))*(1.-smoothstep(.12,.5,abs(np0.y-position.y-c.y)))*npW.y;
+          worldPos.xz+=away/max(dd,.001)*smoothstep(0.,.16,dd)*f*npk*.75;worldPos.y-=f*npk*.6;
+          #endif
+        }`
       };
     }
   }
+
+  /* 草を寝かせる場所：猫の足元（先）と、少し遅れてついてくる点（後ろ）。この 2 点の間の草が、後ろほど起きている */
+  W.step = { x: 0, y: -99, z: 0, tx: 0, ty: -99, tz: 0 };
+  W.updateStep = function (dt) {
+    const p = NP.game.p, s = W.step; if (!p) return;
+    if (Math.hypot(p.x - s.x, p.z - s.z) > 1.5 || Math.abs(p.y - s.y) > 4) { s.x = s.tx = p.x; s.y = s.ty = p.y; s.z = s.tz = p.z; return; }
+    const k = 1 - Math.exp(-dt * 3.2), h = 1 - Math.exp(-dt * 12);
+    s.x = p.x; s.z = p.z; s.y += (p.y - s.y) * h;
+    s.tx += (s.x - s.tx) * k; s.ty += (s.y - s.ty) * k; s.tz += (s.z - s.tz) * k;
+  };
 
   W.init = function (canvas) {
     const engine = W.engine = new B.Engine(canvas, true, { antialias: true, preserveDrawingBuffer: true, stencil: false }, false);
@@ -47,11 +75,11 @@
     const cam = W.camera = new B.FreeCamera('cam', new B.Vector3(0, 3, -10), scene);
     cam.minZ = 0.08; cam.maxZ = 700; cam.fov = 0.95; cam.inputs.clear();
 
-    const mat = (n, wind) => {
+    const mat = (n, wind, press) => {
       const m = new B.StandardMaterial(n, scene); m.diffuseColor = B.Color3.White(); m.specularColor = B.Color3.Black(); m.backFaceCulling = false; m.twoSidedLighting = false;
-      if (wind) new Wind(m); return m;
+      if (wind) new Wind(m, press); return m;
     };
-    W.matStill = mat('still'); W.matWind = mat('wind', true);
+    W.matStill = mat('still'); W.matWind = mat('wind', true); W.matGrass = mat('grass', true, 1); W.matBush = mat('bush', true, 0.3);
     NP.sky(scene, SUN); NP.sea(scene, SUN);
     /* 丸い影：やわらかくぼけた円 */
     const dt = new B.DynamicTexture('blobt', 64, scene, false), c = dt.getContext(), g = c.createRadialGradient(32, 32, 4, 32, 32, 31);
@@ -95,7 +123,8 @@
     L.deco.forEach(d => { const k = d.t + (/grass|tall/.test(d.t) && d.t !== 'beachgrass' ? '|' + cell(d.x) + '|' + cell(d.z) : ''); (G[k] = G[k] || []).push(d); });
     L.trees.forEach(d => (G[d.t] = G[d.t] || []).push(d));
     const place = (name, list, tint) => {
-      const m = NP.glb.mesh(name, P[name], W.scene, W.matWind), a = new Float32Array(list.length * 16);
+      const base = name.replace('_p', ''), mt = /^(bush|berry)$/.test(base) ? W.matBush : /^(oak|sakura|pine|palm)$/.test(base) ? W.matWind : /^(shroom|pebble|shell|star)$/.test(base) ? W.matStill : W.matGrass;
+      const m = NP.glb.mesh(name, P[name], W.scene, mt), a = new Float32Array(list.length * 16);
       list.forEach((d, i) => mtx(d).copyToArray(a, i * 16));
       m.thinInstanceSetBuffer('matrix', a, 16, true);
       if (tint) { const c = new Float32Array(list.length * 4); list.forEach((d, i) => { const q = B.Color3.FromHexString(tint[d.c % tint.length]); c.set([q.r, q.g, q.b, 1], i * 4); }); m.thinInstanceSetBuffer('color', c, 4, true); }
@@ -181,7 +210,7 @@
   };
 
   W.update = function (dt) {
-    W.time += dt; const t = W.time;
+    W.time += dt; W.updateStep(dt); const t = W.time;
     NP.seaMat.setFloat('t', t); NP.seaMat.setVector3('eye', W.camera.position);
     if (!W.ready) return;
     W.nibo.forEach(n => {
