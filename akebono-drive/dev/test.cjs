@@ -1,42 +1,57 @@
-/* アケボノドライブ 確かめ用（dev は .assetsignore で公開されない）
+/* アケボノドライブの確かめ（dev は公開されない）
    使い方：リポジトリ直下で `python3 -m http.server 8000` を動かして `node akebono-drive/dev/test.cjs [画像の置き場所]`
-   描画ループは止めて、AD.frame(dt) で 1 コマずつ進めて撮る（swiftshader は遅いので速さは見ない）。 */
-const { chromium } = require('playwright');
-const path = require('path');
-const OUT = (process.argv[2] || path.join(require('os').tmpdir(), 'akebono-drive-shots')) + '/';
-require('fs').mkdirSync(OUT, { recursive: true });
+   描画の輪を止めて AD.game / AD.frame で時間を進める。3Dの描画は GPU なしだと遅いので、速さは見ない。 */
+const { chromium } = require('playwright'), path = require('path');
+const OUT = (process.argv[2] || path.join(require('os').tmpdir(), 'akebono-drive-shots')) + '/'; require('fs').mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'http://localhost:8000/akebono-drive/';
-const errs = [];
-const ok = (n, c, d) => console.log((c ? '通った  ' : '通らない') + ' ' + n + (d !== undefined ? '  [' + d + ']' : ''));
+let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c ? '通った  ' : '通らない') + ' ' + n + (d !== undefined ? '  [' + d + ']' : '')); };
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await br.newContext({ viewport: { width: 1280, height: 720 } });
-  const pg = await ctx.newPage();
-  pg.on('pageerror', e => errs.push('pageerror ' + e.message));
-  pg.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|GL Driver Message|swiftshader|\/play/i.test(m.text())) errs.push(m.type() + ' ' + m.text()); });
-  pg.on('response', r => { if (r.status() >= 400) errs.push('http ' + r.status() + ' ' + r.url()); });
-  await pg.goto(URL);
-  await pg.waitForFunction(() => !document.querySelector('#start').disabled, null, { timeout: 60000 });
-  await pg.evaluate(() => { AD.stopLoop = true; });
-  await pg.waitForTimeout(500);
-  await pg.screenshot({ path: OUT + '1-title.png' });
-  ok('はしるボタンが使える', await pg.evaluate(() => document.querySelector('#start').textContent === 'はしる'));
-  await pg.click('#start');
-  const snap = async (name, secs, keys) => {
-    for (let i = 0; i < Math.round(secs * 20); i++) await pg.evaluate(dt => AD.frame(dt), 0.05);
-    await pg.evaluate(() => AD.frame(0.001));
-    await pg.screenshot({ path: OUT + name + '.png' });
-    return pg.evaluate(() => { const g = AD.game; return { s: Math.round(g.s), d: +g.d.toFixed(2), kmh: g.kmh, hits: g.hits, near: g.near, npcs: g.npcs.length }; });
+  const open = async opt => {
+    const pg = await (await br.newContext(opt)).newPage();
+    pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (/error|warning/.test(m.type()) && !/GPU stall|501/.test(m.text())) errs.push(m.text().slice(0, 300)); });
+    await pg.addInitScript(() => { let v; Object.defineProperty(window, 'AD', { get() { return v; }, set(x) { v = x; x.stopLoop = true; } }); });
+    await pg.goto(URL); await pg.waitForFunction(() => document.querySelector('#start').textContent === '走る', null, { timeout: 60000 }); return pg;
   };
-  console.log(await snap('2-start', 3)); await pg.evaluate(() => { AD.game.npcs.forEach(o => { o.s = AD.game.s + 22 + Math.random() * 60; }); }); console.log(await snap('2b-near', 0.3));
-  await pg.keyboard.down('ArrowUp');
-  console.log(await snap('3-boost', 6));
-  await pg.keyboard.up('ArrowUp');
-  // 時間帯を見る
-  for (const p of [0.5, 0.75, 0.92]) {
-    await pg.evaluate(p => { AD.game.s = AD.T.LEN * p; AD.game.npcs.forEach(o => o.s += 0); }, p);
-    console.log(p, await snap('4-p' + Math.round(p * 100), 2));
-  }
-  ok('エラーなし', errs.length === 0, errs.join(' | '));
-  await br.close();
+  const pc = async () => {
+    const pg = await open({ viewport: { width: 1280, height: 720 } });
+    await pg.click('#start'); await pg.waitForTimeout(1200);
+    const a = await pg.evaluate(() => ({ p: AD.audio.el.paused, t: AD.audio.el.currentTime, d: AD.audio.el.duration }));
+    ok('「走る」で曲が鳴る', !a.p && a.t > .3, a.t.toFixed(2) + ' / ' + a.d.toFixed(1) + '秒');
+    const s = await pg.evaluate(() => { AD.game.step(.02); return Math.abs(AD.game.t - AD.audio.el.currentTime); }); ok('時間が曲の秒に合う', s < .25, s.toFixed(3));
+    await pg.click('#bMute'); ok('曲を消せる', await pg.evaluate(() => AD.audio.el.muted)); await pg.click('#bMute');
+    await pg.keyboard.press('KeyC'); ok('C で車内視点', await pg.evaluate(() => AD.game.view === 1)); await pg.keyboard.press('KeyC');
+    const d = async k => { const a = await pg.evaluate(() => AD.game.d); await pg.keyboard.down(k); await pg.evaluate(() => { for (let i = 0; i < 12; i++) AD.game.step(.03); }); await pg.keyboard.up(k); return (await pg.evaluate(() => AD.game.d)) - a; };
+    ok('→ で右、← で左', (await d('ArrowRight')) > .3 && (await d('ArrowLeft')) < 0);
+    /* 曲の最後まで、前の車をよける簡単な運転で通す（描画なし） */
+    const run = mode => pg.evaluate(mode => {
+      AD.audio.stop(); AD.begin(); AD.audio.stop(); const G = AD.game, log = [], K = { gas: 'KeyW', brake: 'KeyS' }[mode], ev = (t, c) => dispatchEvent(new KeyboardEvent(t, { code: c }));
+      if (K) ev('keydown', K); const br = mode === 'cruise' || mode === 'gas'; let fin = null, wall = 0, min = 99; const of = AD.onFinish; AD.onFinish = r => { fin = r; of(r); };
+      for (let i = 0; i < 4200 && !fin; i++) {
+        const ah = l => { const a = G.npc.filter(o => Math.abs(o.d - l) < 1 && o.u > G.u - 8).map(o => o.u - G.u); return a.length ? Math.min(...a) : 999; }, L = AD.T.LANES;
+        const me = G.d < 0 ? 0 : 1, to = mode === 'none' ? me : (ah(L[me]) < 55 && ah(L[1 - me]) > ah(L[me]) + 12) ? 1 - me : me, e = L[to] - G.d;
+        ev('keyup', 'KeyA'); ev('keyup', 'KeyD'); if (mode !== 'none' && Math.abs(e) > .25) ev('keydown', e > 0 ? 'KeyD' : 'KeyA');
+        if (br) { const h = ah(L[me]) < 17 + (G.v - 20) && ah(L[to]) < 40; ev(h ? 'keydown' : 'keyup', 'KeyS'); } G.step(1 / 30); if (i % 300 === 0) log.push([Math.round(G.t), Math.round(G.u), G.npc.length].join(':')); min = Math.min(min, G.v); if (![G.u, G.d, G.v].every(Number.isFinite)) return { nan: i };
+      }
+      for (const c of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) ev('keyup', c); AD.onFinish = of; return { fin, t: G.t, u: G.u, log: log.join(' '), min };
+    }, mode);
+    for (const m of ['cruise', 'gas', 'brake', 'none']) { const r = await run(m); ok('曲の終わりで結果が出る（' + m + '）', r.fin && r.t > 115 && r.t < 116, JSON.stringify(r)); }
+    ok('結果の画面', await pg.evaluate(() => !document.querySelector('#fin').hidden && /km/.test(document.querySelector('#finP').textContent)));
+    await pg.click('#again'); ok('もう一度走れる', await pg.evaluate(() => AD.game.state === 'drive' && AD.game.t < 1 && document.querySelector('#fin').hidden));
+    /* PVの最後と同じ、走り去る場面 */
+    await pg.evaluate(() => { AD.audio.stop(); const G = AD.game; G.t = 106; G.u = 2860; G.npc = []; G.sp = 99; AD.stream(G.u, true); for (let i = 0; i < 30; i++) G.step(.04); for (let i = 0; i < 3; i++) AD.frame(.03); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'leave1.png' });
+    await pg.evaluate(() => { for (let i = 0; i < 100; i++) AD.game.step(.045); for (let i = 0; i < 3; i++) AD.frame(.03); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'leave2.png' });
+    await pg.evaluate(() => { for (let i = 0; i < 90; i++) AD.game.step(.05); for (let i = 0; i < 2; i++) AD.frame(.03); }); await pg.waitForTimeout(2600); await pg.screenshot({ path: OUT + 'fin.png' });
+  };
+  const sp = async () => {
+    const pg = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    await pg.screenshot({ path: OUT + 'sp-title0.png' }); await pg.evaluate(() => { AD.frame(.01); AD.frame(.01); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'sp-title.png' });
+    await pg.tap('#start'); await pg.evaluate(() => AD.audio.stop());
+    const hold = async (id, n) => { await pg.dispatchEvent(id, 'pointerdown', { pointerId: 1 }); const v = await pg.evaluate(n => { const a = { d: AD.game.d, v: AD.game.v }; for (let i = 0; i < n; i++) AD.game.step(.03); return { d: AD.game.d - a.d, v: AD.game.v - a.v }; }, n); await pg.dispatchEvent(id, 'pointerup', { pointerId: 1 }); return v; };
+    ok('スマホ：▶ で右', (await hold('#bR', 14)).d > .3); ok('スマホ：◀ で左', (await hold('#bL', 20)).d < 0); ok('スマホ：加速', (await hold('#bA', 30)).v > 0); ok('スマホ：ブレーキ', (await hold('#bB', 20)).v < -1);
+    await pg.evaluate(() => { const G = AD.game, u = 420; G.npc.forEach((o, i) => { o.u = u + 24 + i * 26; o.d = AD.T.LANES[(i + 1) % 2]; }); G.u = u; G.t = 24; G.d = -1.75; G.inv = 0; G.v = 28; G.shake = 0; G.lat = 0; AD.stream(u, true); for (let i = 0; i < 3; i++) AD.frame(.01); }); await pg.waitForTimeout(1800); await pg.screenshot({ path: OUT + 'sp-play.png' });
+    await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(400); ok('縦持ちで案内が出て止まる', await pg.evaluate(() => AD.paused && getComputedStyle(document.querySelector('#rotate')).display !== 'none'));
+  };
+  await Promise.all([pc(), sp()]);
+  ok('エラーなし', !errs.length, errs.join(' | ')); await br.close(); process.exit(bad ? 1 : 0);
 })();

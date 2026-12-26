@@ -1,0 +1,245 @@
+/* 世界を作る：モデルの読み込み、道（本線・ランプ・渡り線）、壁、街灯、標識、街。 */
+(function () {
+  const AD = window.AD, T = AD.T, B = BABYLON;
+  const W = AD.w = { models: {}, sets: [] };
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const rr = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)];
+
+  /* ---------- モデル（assets/models.dat。作り方は dev/blender/export_models.py） ---------- */
+  AD.loadModels = async function (url) {
+    const r = await fetch(url); if (!r.ok) throw new Error('models ' + r.status);
+    const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const n = new DataView(buf).getUint32(0, true), js = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+    W.js = js; W.buf = buf; W.base = 4 + n;
+  };
+  const ATT = ['position', 'normal', 'acol', 'aaux', 'tint', 'world0', 'world1', 'world2', 'world3'];
+  AD.objMat = function (name, lo, sz, k) {
+    const m = AD.mat(name, 'adObj', ATT);
+    m.setVector3('uLo', lo || B.Vector3.Zero()); m.setVector3('uSz', sz || B.Vector3.One()); m.setFloat('uPack', lo ? 1 : 0);
+    m.setVector4('uK', k || new B.Vector4(0, 0, 0, 0)); return m;
+  };
+  AD.model = function (name, k) {
+    const it = W.js[name], e = AD.engine, m = new B.Mesh(name, AD.scene), VB = B.VertexBuffer;
+    const raw = new Uint8Array(W.buf, W.base + it.v, it.nv * 20), db = new B.Buffer(e, raw.slice(), false, 20, false, false, true);
+    m.setVerticesBuffer(new VB(e, db, 'position', false, false, 20, false, 0, 3, VB.UNSIGNED_SHORT, true, true), false);
+    m.setVerticesBuffer(new VB(e, db, 'normal', false, false, 20, false, 8, 3, VB.BYTE, true, true), false);
+    m.setVerticesBuffer(new VB(e, db, 'acol', false, false, 20, false, 12, 4, VB.UNSIGNED_BYTE, true, true), false);
+    m.setVerticesBuffer(new VB(e, db, 'aaux', false, false, 20, false, 16, 4, VB.UNSIGNED_BYTE, true, true), false);
+    const ib = W.base + it.i, src = it.i32 ? new Uint32Array(W.buf.slice(ib, ib + it.ni * 4)) : new Uint16Array(W.buf.slice(ib, ib + it.ni * 2));
+    m.setIndices(src, it.nv);
+    m.material = AD.objMat(name + 'M', new B.Vector3(...it.lo), new B.Vector3(...it.sz), k);
+    m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.doNotSyncBoundingInfo = true; return m;
+  };
+  /* 同じ形をたくさん置く入れ物。毎コマ書きかえるもの（車）と、道のりで窓を切って使うもの（街）で共通 */
+  AD.pool = function (mesh, cap) {
+    const p = { mesh, cap, n: 0, mx: new Float32Array(cap * 16), tn: new Float32Array(cap * 4) };
+    mesh.thinInstanceSetBuffer('matrix', p.mx, 16, false); mesh.thinInstanceSetBuffer('tint', p.tn, 4, false);
+    p.reset = () => { p.n = 0; };
+    p.add = (x, y, z, h, pitch, r, g, b, a, sx, sy, sz, roll) => {
+      if (p.n >= cap) return; const o = p.n * 16, M = p.mx, ch = Math.cos(h), sh = Math.sin(h), cp = Math.cos(pitch || 0), sp = Math.sin(pitch || 0);
+      sx = sx || 1; sy = sy || sx; sz = sz || sx; const cr = Math.cos(roll || 0), sr = Math.sin(roll || 0);
+      const X = [ch, 0, -sh], F = [sh * cp, sp, ch * cp], U = [-sh * sp, cp, -ch * sp];
+      for (let i = 0; i < 3; i++) { M[o + i] = (X[i] * cr + U[i] * sr) * sx; M[o + 4 + i] = (U[i] * cr - X[i] * sr) * sy; M[o + 8 + i] = F[i] * sz; }
+      M[o + 3] = M[o + 7] = M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+      const t = p.n * 4; p.tn[t] = r; p.tn[t + 1] = g; p.tn[t + 2] = b; p.tn[t + 3] = a; p.n++;
+    };
+    p.flush = () => { mesh.thinInstanceCount = p.n; mesh.setEnabled(p.n > 0); if (p.n) { mesh.thinInstanceBufferUpdated('matrix'); mesh.thinInstanceBufferUpdated('tint'); } };
+    return p;
+  };
+
+  /* ---------- 手で組む形（壁・橋・標識の柱など） ---------- */
+  function Builder() { this.p = []; this.n = []; this.c = []; this.a = []; this.i = []; }
+  Builder.prototype.quad = function (q, col, gloss, kind) {
+    const o = this.p.length / 3, [a, b, c] = q, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; n = n.map(x => x / l);
+    for (const w of q) { this.p.push(...w); this.n.push(...n); this.c.push(Math.sqrt(col[0]), Math.sqrt(col[1]), Math.sqrt(col[2]), 0); this.a.push(gloss || 0, (kind || 0) / 255, 0, 0); }
+    this.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  };
+  Builder.prototype.box = function (x0, x1, y0, y1, z0, z1, col, gl, kind) {
+    const f = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+    for (const q of [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]) this.quad(q.map(i => f[i]), col, gl, kind);
+  };
+  /* 断面（[lat, 高さ] の折れ線）を道に沿ってのばす。pts(s) が断面を返す */
+  Builder.prototype.sweep = function (road, s0, s1, step, pts, col, gloss) {
+    let prev = null, ps = null, q = {};
+    for (let s = s0; s <= s1 + .01; s += step) {
+      const sec = pts(s); const cur = sec && sec.map(([l, y]) => { AD.at(road, s, l, q); return [q.x, q.y + y, q.z]; });
+      if (prev && cur) for (let k = 0; k < cur.length - 1; k++) this.quad([prev[k], prev[k + 1], cur[k + 1], cur[k]], typeof col === 'function' ? col(k, s) : col, gloss);
+      prev = cur; ps = s;
+    }
+  };
+  Builder.prototype.tube = function (pts, rad, col, gl, seg) {
+    seg = seg || 6;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d); const f = d.map(v => v / l);
+      const r = Math.abs(f[1]) > .9 ? [1, 0, 0] : [0, 1, 0]; let u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]]; const ul = Math.hypot(...u); u = u.map(v => v / ul);
+      const v = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+      const pt = (c, R, j) => { const t = 2 * Math.PI * j / seg; return [0, 1, 2].map(i => c[i] + (u[i] * Math.cos(t) + v[i] * Math.sin(t)) * R); };
+      for (let j = 0; j < seg; j++) this.quad([pt(a, rad[k], j), pt(a, rad[k], j + 1), pt(b, rad[k + 1], j + 1), pt(b, rad[k + 1], j)], col, gl);
+    }
+  };
+  Builder.prototype.mesh = function (name) {
+    const m = new B.Mesh(name, AD.scene), e = AD.engine, F = a => new Float32Array(a), VB = B.VertexBuffer;
+    m.setVerticesBuffer(new VB(e, F(this.p), 'position', false, false, 3)); m.setVerticesBuffer(new VB(e, F(this.n), 'normal', false, false, 3));
+    m.setVerticesBuffer(new VB(e, F(this.c), 'acol', false, false, 4)); m.setVerticesBuffer(new VB(e, F(this.a), 'aaux', false, false, 4));
+    m.setIndices(this.p.length / 3 > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), this.p.length / 3);
+    m.material = AD.objMat(name + 'M'); m.isPickable = false; m.alwaysSelectAsActiveMesh = true; return m;
+  };
+  /* 1つだけ置く形も tint を使うシェーダーなので、1個のならびにする */
+  const single = m => { const p = AD.pool(m, 1); p.add(0, 0, 0, 0, 0, 1, 1, 1, 0); p.flush(); return m; };
+
+  const CONC = [.20, .19, .175], CONC2 = [.15, .145, .135], STEEL = [.30, .32, .33], GRASS = [.055, .062, .030];
+  const UEND = 5600;
+
+  function roads() {
+    /* 舗装。頂点に道のりと横の位置を持たせ、白線も同じ材質で描く */
+    const pos = [], aux = [], idx = [], q = {};
+    const strip = (road, s0, s1, step, l0, l1, paint, lamp, up, cuts, ds) => {
+      let prev = -1;
+      for (let s = s0; s <= s1 + .01; s += step) {
+        const a = l0(s), b = l1(s); if (b - a < .02) { prev = -1; continue; }
+        const o = pos.length / 3, n = cuts || 1;
+        for (let k = 0; k <= n; k++) { const l = a + (b - a) * k / n; AD.at(road, s, l, q); pos.push(q.x, q.y + (up || 0), q.z); aux.push(s + (ds || 0), l, paint, lamp); }
+        if (prev >= 0) for (let k = 0; k < n; k++) idx.push(prev + k, prev + k + 1, o + k + 1, prev + k, o + k + 1, o + k);
+        prev = o;
+      }
+    };
+    const c = v => () => v;
+    strip('main', -900, UEND, 5, AD.mainLeft, c(-T.MEDIAN), 0, 1, 0, 3); strip('main', -900, UEND, 5, c(T.MEDIAN), c(T.EDGE), 0, 1, 0, 2);
+    strip('ramp', 0, 3900, 4, c(-T.RH), c(T.RH), 0, 2, 0, 2, 0); strip('rampB', -20, 1700, 8, c(-T.RH), c(T.RH), 0, 0, 0, 1);
+    const line = (road, s0, s1, lat, w, lamp, on, pitch) => {
+      if (on) { for (let s = s0; s < s1; s += pitch) strip(road, s, s + on, on / 2, x => lat(x) - w, x => lat(x) + w, 1, lamp, .012); }
+      else strip(road, s0, s1, 5, x => lat(x) - w, x => lat(x) + w, 1, lamp, .012);
+    };
+    const EL = -8.6;
+    line('main', -900, T.T0, c(EL), .10, 1); line('main', T.NOSE + 6, UEND, c(EL), .10, 1); line('main', T.T0, 1720, c(EL), .15, 1, 4, 8);  // 分岐の太い破線
+    line('main', T.T0, T.RS, u => AD.mainLeft(u) + 1.5, .10, 1);
+    line('main', 1720, T.NOSE - 14, c(EL), .15, 1);
+    line('main', -900, UEND, c(-5.1), .075, 1, 8, 20); line('main', -900, UEND, c(-1.6), .10, 1); line('main', -900, UEND, c(1.6), .10, 1); line('main', -900, UEND, c(5.1), .075, 1, 8, 20); line('main', -900, UEND, c(8.6), .10, 1);
+    line('main', 1452, T.RS, c(T.RC), .075, 1, 8, 20); line('ramp', 0, 3900, c(0), .075, 2, 8, 20);
+    line('ramp', 0, 3900, c(-3.75), .10, 2); line('ramp', T.NOSE - T.RS - 10, 3900, c(3.75), .10, 2);
+    const m = new B.Mesh('road', AD.scene), e = AD.engine;
+    m.setVerticesBuffer(new B.VertexBuffer(e, new Float32Array(pos), 'position', false, false, 3)); m.setVerticesBuffer(new B.VertexBuffer(e, new Float32Array(aux), 'aaux', false, false, 4));
+    m.setIndices(new Uint32Array(idx), pos.length / 3); m.alwaysSelectAsActiveMesh = true; m.isPickable = false;
+    m.material = AD.mat('roadM', 'adRoad', ['position', 'aaux'], ['uMir']); W.road = m;
+
+    /* 壁・盛り土・橋 */
+    const N = T.NOSE, H = T.WALL, b = new Builder();
+    const wall = (base, sg) => [[base, 0], [base + sg * .10, .28], [base + sg * .14, H], [base + sg * .36, H], [base + sg * .40, -.1]];
+    const cw = (k, s) => { const v = (.82 + .18 * Math.sin(s * .37) + .08 * Math.sin(s * 1.9)) * (k === 1 ? .82 : 1); return CONC.map(x => x * v); };
+    const Lw = s => s < T.RS ? wall(AD.mainLeft(s), -1) : s > N ? wall(-T.EDGE, -1) : null;
+    b.sweep('main', -900, UEND, 5, Lw, cw, .1); b.sweep('main', -900, UEND, 5, () => wall(T.EDGE, 1), cw, .1);
+    b.sweep('main', -900, UEND, 5, () => [[-T.MEDIAN, 0], [-.3, .3], [-.16, .92], [.16, .92], [.3, .3], [T.MEDIAN, 0]], cw, .1);
+    b.sweep('ramp', 0, 3900, 4, () => wall(-T.RH, -1), cw, .1); b.sweep('ramp', N - T.RS, 3900, 4, () => wall(T.RH, 1), cw, .1);
+    b.sweep('rampB', -20, 1700, 8, () => wall(-T.RH, -1), cw, .1); b.sweep('rampB', -20, 1700, 8, () => wall(T.RH, 1), cw, .1);
+    /* 壁の上の手すり（ランプ。PVの日の出の場面） */
+    const rail = (road, s0, s1, lat) => { for (const y of [1.18, 1.38]) b.sweep(road, s0, s1, 4, () => [[lat - .035, y], [lat, y + .035], [lat + .035, y], [lat, y - .035]], STEEL, .6);
+      for (let s = s0; s < s1; s += 2) { const q = AD.at(road, s, lat, {}); b.box(q.x - .03, q.x + .03, q.y + 1, q.y + 1.4, q.z - .03, q.z + .03, STEEL, .5); } };
+    rail('ramp', 300, 2000, -T.RH - .25); rail('ramp', 300, 2000, T.RH + .25);
+    /* 法面 */
+    b.sweep('main', -900, UEND, 10, s => { const l = s < T.RS ? AD.mainLeft(s) : -T.EDGE; return s > T.RS && s < N + 200 ? null : [[l - .4, -.05], [l - 8, T.GROUND]]; }, GRASS); b.sweep('main', -900, UEND, 10, () => [[T.EDGE + .4, -.05], [T.EDGE + 8, T.GROUND]], GRASS);
+    b.sweep('ramp', 0, 400, 5, s => { const y = AD.height('ramp', s); return [[-T.RH - .4, -.05], [-T.RH - 7.5, T.GROUND - y]]; }, GRASS);
+    b.sweep('ramp', N - T.RS, 400, 5, s => { const y = AD.height('ramp', s); return [[T.RH + .4, -.05], [T.RH + 7.5, T.GROUND - y]]; }, GRASS);
+    /* 桁と橋脚 */
+    const deck = (road, s0, s1, step) => b.sweep(road, s0, s1, step, () => [[-T.RH - .4, -.05], [-T.RH - .4, -.45], [-2.6, -.8], [-2.2, -2.1], [2.2, -2.1], [2.6, -.8], [T.RH + .4, -.45], [T.RH + .4, -.05]], CONC2);
+    deck('ramp', 396, 3900, 6); deck('rampB', -20, 1700, 10);
+    const pier = (road, s) => { const q = AD.at(road, s, 0, {}); if (Math.abs(q.z - 0) < 0) return; const y = q.y - 2.1, c = Math.cos(q.h), t = Math.sin(q.h);
+      const mq = AD.PATHS.main; let near = 1e9; for (let k = 0; k < mq.n; k += 8) near = Math.min(near, Math.hypot(mq.X[k] - q.x, mq.Z[k] - q.z)); if (near < 15) return;
+      const P = (l, yy, d) => [q.x + c * l + t * d, yy, q.z - t * l + c * d];
+      const col = (w0, w1, d, y0, y1) => { for (const [u, v] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) b.quad([P(u[0] * w0, y0, u[1] * d), P(v[0] * w0, y0, v[1] * d), P(v[0] * w1, y1, v[1] * d), P(u[0] * w1, y1, u[1] * d)], CONC2); };
+      col(1.3, 1.3, 1.0, T.GROUND, y - 1.6); col(1.3, 3.0, 1.1, y - 1.6, y - .6); col(3.0, 3.0, 1.1, y - .6, y); };
+    for (let s = 430; s < 3900; s += 38) pier('ramp', s); for (let s = 0; s < 1700; s += 40) pier('rampB', s);
+    /* 遮音壁（PVの右側） */
+    const snd = (sg, s0, s1) => { const l = sg * (T.EDGE + .25);
+      b.sweep('main', s0, s1, 5, () => [[l, H], [l, 3.0]], (k, s) => [.11, .115, .115], .2); b.sweep('main', s0, s1, 5, () => [[l - .04 * sg, 2.0], [l - .04 * sg, 2.9]], [.05, .06, .062], .7);
+      for (let s = s0; s <= s1; s += 5) { const q = AD.at('main', s, l - sg * .08, {}); b.box(q.x - .06, q.x + .06, .9, 3.05, q.z - .06, q.z + .06, STEEL, .3); } };
+    snd(1, -160, 350); snd(-1, 640, 1050); snd(1, 1000, 1300);
+    W.mainMesh = single(b.mesh('conc'));
+
+    /* 街灯（PVと同じ曲がった柱） */
+    const LB = new Builder(), pts = [[0, -.6, 0], [0, 4.5, 0], [0, 8.6, 0]]; for (let k = 1; k <= 6; k++) { const a = k * 13 * Math.PI / 180; pts.push([1.45 * (1 - Math.cos(a)), 8.6 + 1.45 * Math.sin(a), 0]); } pts.push([2.05, 10.12, 0]);
+    LB.tube(pts, [.13, .10, .08, .07, .07, .07, .07, .07, .065, .055], STEEL, .5, 6); LB.box(1.96, 2.80, 10.06, 10.20, -.16, .16, [.11, .12, .125], .4);
+    const LH = new Builder(); LH.box(2.12, 2.74, 9.98, 10.06, -.13, .13, [.8, .8, .8], 0, 6);
+    W.lamps = []; const add = (road, s, lat, turn, u) => { const q = AD.at(road, s, lat, {}); W.lamps.push([u, q.x, q.y, q.z, q.h + turn]); };
+    for (let s = -880; s < UEND; s += 40) {
+      if (s < T.RS || s > N + 60) add('main', s, (s < T.RS ? AD.mainLeft(s) : -T.EDGE) - .5, 0, s);
+      const u = s + 20, q = AD.at('main', u, T.EDGE, {}); let ok = true; const rp = AD.PATHS.ramp; for (let k = 300; k < 1100; k += 6) if (Math.hypot(rp.X[k] - q.x, rp.Z[k] - q.z) < 10) ok = false;
+      if (ok) add('main', u, T.EDGE + .5, Math.PI, u);
+    }
+    for (let s = 20; s < 3900; s += 40) { const q = AD.at('ramp', s, -T.RH, {}), rb = AD.PATHS.rampB; let ok = true; for (let k = 300; k < rb.n; k += 6) if (Math.hypot(rb.X[k] - q.x, rb.Z[k] - q.z) < 10) ok = false; if (ok) add('ramp', s, -T.RH - .5, 0, T.RS + s); }
+    W.lamps.sort((a, b) => a[0] - b[0]);
+    W.lampBody = AD.pool(LB.mesh('lampBody'), 80); W.lampHead = AD.pool(LH.mesh('lampHead'), 80);
+
+    /* 標識：門型 2 か所と速度標識 */
+    const g = new Builder(), sg = new Builder(); const sp = [], su = [], si = [];
+    const panel = (road, s, x0, x1, y0, y1, uv, dz) => { const o = sp.length / 3, u = [uv[0] / 1024, 1 - uv[1] / 1024, uv[2] / 1024, 1 - uv[3] / 1024];
+      for (const [x, y, a, c] of [[x0, y0, 0, 3], [x1, y0, 2, 3], [x1, y1, 2, 1], [x0, y1, 0, 1]]) { const q = AD.at(road, s - (dz || 0), x, {}); sp.push(q.x, q.y + y, q.z); su.push(u[a], u[c]); } si.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+    const gantry = (s, x0, x1) => { for (const x of [x0, x1]) { const q = AD.at('main', s, x, {}); g.tube([[q.x, -.1, q.z], [q.x, 9.2, q.z]], [.24, .2], STEEL, .4, 8); }
+      const a = AD.at('main', s, x0, {}), c = AD.at('main', s, x1, {}); for (const y of [6.4, 7.5]) for (const d of [-.33, .33]) g.tube([[a.x, y, a.z + d], [c.x, y, c.z + d]], [.085, .085], STEEL, .4, 6);
+      const n = Math.round((x1 - x0) / 1.1); for (let i = 0; i < n; i++) { const p = k => AD.at('main', s, x0 + (x1 - x0) * k / n, {}), u = p(i), v = p(i + 1); g.tube([[u.x, i % 2 ? 7.5 : 6.4, u.z - .33], [v.x, i % 2 ? 6.4 : 7.5, v.z - .33]], [.04, .04], STEEL, .4, 4); } };
+    gantry(960, -12.0, -.02); panel('main', 960, -10.1, -2.5, 5.55, 8.75, [0, 0, 1024, 431], .6);
+    gantry(1400, -16.8, -.02); panel('main', 1400, -14.6, -9.0, 5.55, 8.85, [0, 436, 512, 738], .6); panel('main', 1400, -7.8, -1.2, 5.55, 8.65, [516, 436, 1024, 676], .6);
+    W.sign = null;
+    for (const s of [60, 520, 880, 2650]) { const l = -T.EDGE - .27; panel('main', s, l - .55, l + .55, 2.4, 3.5, [2, 744, 254, 996], .1); const q = AD.at('main', s, l, {}); g.tube([[q.x, 0, q.z], [q.x, 3.3, q.z]], [.045, .045], STEEL, .5, 5); }
+    single(g.mesh('gantry')); W.gantry = AD.scene.getMeshByName('gantry');
+    const vd = new B.VertexData(); vd.positions = sp; vd.uvs = su; vd.indices = si; const sm = new B.Mesh('signs', AD.scene); vd.applyToMesh(sm); sm.alwaysSelectAsActiveMesh = true;
+    sm.material = AD.mat('signM', 'adSign', ['position', 'uv'], ['uSign']); sm.material.setTexture('uSign', AD.signTex); W.signs = sm;
+    /* 視線誘導標（壁の上の反射板） */
+    const dl = new Builder(); for (let u = -880; u < 3400; u += 40) for (const s of [-1, 1]) { const c = u < T.RS ? null : 1; const q = c ? AD.at('ramp', u - T.RS, s * (T.RH + .25), {}) : AD.at('main', u, s < 0 ? AD.mainLeft(u) - .25 : -.0, {}); dl.box(q.x - .05, q.x + .05, q.y + 1.0, q.y + 1.12, q.z - .02, q.z + .02, s < 0 ? [.9, .9, .85] : [.9, .5, .1], .3, 0); }
+    single(dl.mesh('delin'));
+  }
+
+  /* ---------- 街 ---------- */
+  const HCOL = [[1, .98, .94], [.86, .80, .70], [.72, .72, .74], [.95, .90, .80], [.62, .58, .54], [.80, .84, .86], [.55, .60, .66]];
+  function city() {
+    const near = [], P = AD.PATHS;
+    for (const [n, st, r] of [['main', 6, 25], ['ramp', 6, 17], ['rampB', 6, 15]]) for (let i = 0; i <= P[n].n; i += st) near.push([P[n].X[i], P[n].Z[i], r]);
+    const grid = new Map(), key = (x, z) => Math.floor(x / 40) + ',' + Math.floor(z / 40);
+    for (const a of near) { const k = key(a[0], a[1]); (grid.get(k) || grid.set(k, []).get(k)).push(a); }
+    const clear = (x, z, r) => { const i = Math.floor(x / 40), j = Math.floor(z / 40); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const q of grid.get((i + a) + ',' + (j + b)) || []) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + r) return false; return true; };
+    const items = {}, put = (n, u, x, z, h, s, c, y) => { const R = W.js[n] ? Math.max(W.js[n].sz[0], W.js[n].sz[2]) * .5 * (s || 1) : 1; if (!clear(x, z, R * .8)) return false; (items[n] = items[n] || []).push([u, x, y === undefined ? T.GROUND : y, z, h, s || 1, c || [1, 1, 1], rnd()]); return true; };
+    const zone = (x, z) => .5 + .5 * Math.sin(x * .0061 + 1.3) * Math.cos(z * .0047 + .4) + .25 * Math.sin(z * .013 + x * .004);
+    const q = {}; W.dots = [];
+    for (let u = -900; u < 5200; u += 24) {
+      const ca = u < T.RS ? AD.at('main', u, 0, q) : AD.at('ramp', u - T.RS, 0, q); const cx = ca.x, cz = ca.z;
+      for (let k = -17; k <= 17; k++) {
+        const x = Math.round((cx + k * 24) / 24) * 24 + rr(-4, 4), z = Math.round(cz / 24) * 24 + rr(-4, 4), d = Math.abs(k) * 24, v = zone(x, z), r = rnd(), h = Math.floor(rnd() * 4) * Math.PI / 2 + rr(-.05, .05);
+        const late = AD.smooth(2100, 3000, u);    // 先へ行くほど、家より木と畑が増える
+        if (d < 300 && r < .012 * (1 - late * .3)) put(pick(['mansion0', 'mansion1', 'danchi', 'office0', 'office1', 'mansion0']), u, x, z, h, 1, pick(HCOL));
+        else if (d > 200 && r < .016 && rnd() < .25) put('tower', u, x, z, h, 1, pick(HCOL));
+        else if (r < .05) put(pick(['apart0', 'apart1', 'shop', 'factory']), u, x, z, h, 1, pick(HCOL));
+        else if (r < (.40 + .35 * v) * (1 - late * .6)) put('house' + Math.floor(rnd() * 4), u, x, z, h, 1, pick(HCOL));
+        else if (v < .42 + late * .3 || r > .9) { const m = v < .3 + late * .3 ? 4 : 1; for (let j = 0; j < m; j++) put(rnd() < .55 ? pick(['sugi0', 'sugi1']) : 'broad', u, x + rr(-10, 10), z + rr(-10, 10), rr(0, 6), rr(.75, 1.35), [rr(.7, 1.3), rr(.8, 1.2), rr(.7, 1.1)]); }
+        if (rnd() < .16 && clear(x, z, 4)) W.dots.push([u, x + 9, T.GROUND + rr(4.5, 6), z + 9, rnd()]);
+      }
+    }
+    /* 電柱（本線に沿って） */
+    const wires = new Builder();
+    for (const [lat, a, b] of [[-31, -880, 1500], [33, -880, 1700], [-52, 0, 3000], [44, 1900, 3400]]) { let pv = null; for (let s = a; s < b; s += 36) { const p = AD.at('main', s, lat, {}); if (!put('pole', s, p.x, p.z, p.h, 1)) { pv = null; continue; }
+      if (pv) for (const [dx, y] of [[-.75, 10.4], [.0, 10.4], [.75, 10.4], [.2, 8.2], [.2, 7.4]]) { let l = null; for (let k = 0; k <= 6; k++) { const f = k / 6, w = [pv.x + (p.x - pv.x) * f + dx, T.GROUND + y - .9 * 4 * f * (1 - f), pv.z + (p.z - pv.z) * f]; if (l) wires.quad([l, w, [w[0], w[1] + .045, w[2]], [l[0], l[1] + .045, l[2]]], [.012, .012, .014], 0); l = w; } }
+      pv = p; } }
+    W.wires = single(wires.mesh('wires'));
+    for (const [u, x, z] of [[500, 170, 700], [900, 230, 1000], [1300, 290, 1300], [2400, -130, 2300], [2900, -160, 2900], [3400, 260, 3300]]) { const p = AD.at('main', u, x > 0 ? 150 : -190, {}); put('pylon', u, p.x, p.z, p.h, 1, [1, 1, 1]); }
+    W.city = [];
+    const CAP = { house0: 420, house1: 420, house2: 420, house3: 420, sugi0: 260, sugi1: 260, broad: 420, pole: 170 };
+    for (const n in items) { items[n].sort((a, b) => a[0] - b[0]); const pool = AD.pool(AD.model(n), CAP[n] || 70); W.city.push({ n, list: items[n], pool }); }
+    W.dots.sort((a, b) => a[0] - b[0]);
+    const db = new Builder(); db.box(-.36, .36, -.25, .25, -.36, .36, [.8, .8, .8], 0, 6); W.dotPool = AD.pool(db.mesh('dots'), 1500);
+  }
+  /* 道のり u のまわりだけを描く。遠い小物は間引く */
+  let last = -1e9;
+  AD.stream = function (u, force, back) {
+    if (!force && Math.abs(u - last) < 40) return; last = u;
+    const a = u - (back || 90), q = AD.quality;
+    for (const c of W.city) { const far = /house|broad|sugi/.test(c.n) ? (q ? 900 : 560) : c.n === 'pole' ? 620 : 1700; c.pool.reset(); for (const i of c.list) { if (i[0] < a) continue; if (i[0] > u + far) break; c.pool.add(i[1], i[2], i[3], i[4], 0, i[6][0], i[6][1], i[6][2], i[7], i[5]); } c.pool.flush(); }
+    W.dotPool.reset(); for (const d of W.dots) { if (d[0] < a) continue; if (d[0] > u + 1900) break; W.dotPool.add(d[1], d[2], d[3], 0, 0, d[4], 0, 0, d[4], 1); } W.dotPool.flush();
+    W.lampBody.reset(); W.lampHead.reset(); for (const l of W.lamps) { if (l[0] < u - 60) continue; if (l[0] > u + 1100) break; W.lampBody.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); W.lampHead.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); } W.lampBody.flush(); W.lampHead.flush();
+  };
+  AD.buildWorld = function () {
+    const sc = AD.scene;
+    const sky = B.MeshBuilder.CreateSphere('sky', { diameter: 2, segments: 24 }, sc); sky.material = AD.mat('skyM', 'adSky', ['position']); sky.material.disableDepthWrite = true; sky.alwaysSelectAsActiveMesh = true; sky.isPickable = false; W.sky = sky;
+    const g = B.MeshBuilder.CreateGround('gnd', { width: 7000, height: 7000, subdivisions: 24 }, sc); g.material = AD.mat('gndM', 'adGnd', ['position']); g.alwaysSelectAsActiveMesh = true; g.isPickable = false; W.gnd = g;
+    roads(); city();
+  };
+  AD.Builder = Builder;
+})();

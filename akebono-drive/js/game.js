@@ -1,367 +1,217 @@
-/* アケボノドライブ：夜の高速道路を走って夜明けを目指す。
-   描画は Babylon.js。道・空・街は毎回その場で作り、車だけ assets/*.glb（アケボノハイウェイの車を軽くしたもの）を読む。 */
+/* アケボノドライブ：走る・よける・カメラ・曲。時間はすべて曲の秒（G.t）で進む。 */
 (function () {
-  const AD = window.AD, T = AD.T, B = BABYLON;
-  const { Color3, Color4, Vector3 } = B;
-  const G = AD.game = { s: 0, d: 0, v: 0, lat: 0, yaw: 0, hits: 0, near: 0, npcs: [], playing: false, done: false, inv: 0, t: 0, shake: 0 };
-  const KINDS = {   // 長さ・幅（m）
-    sedan: { len: 4.86, wid: 1.9 }, hatch: { len: 4.12, wid: 1.88 }, van: { len: 4.69, wid: 1.97 },
-    truck: { len: 8.59, wid: 2.85 }, trailer: { len: 15.59, wid: 3.0 }
+  const AD = window.AD, T = AD.T, B = BABYLON, V3 = B.Vector3;
+  const KIND = { sedan: [4.86, 1.9], hatch: [4.12, 1.88], van: [4.69, 1.97], truck: [8.59, 2.5], trailer: [15.59, 2.6] };
+  const PAINT = [[.48, .49, .50], [.62, .62, .60], [.030, .032, .036], [.16, .17, .18], [.10, .018, .016], [.035, .055, .10], [.30, .29, .26]];
+  const G = AD.game = { u: T.U0, d: 1.75, v: 0, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, npc: [], opp: [], thru: [], state: 'title', inv: 0, shake: 0, view: 0 };
+  const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
+  let scene, engine, cam, pipe, mir, hero, wheels, incar, heroM, incarM, pools = {}, audio;
+  const eye = new V3(), hp = new V3(), hd = new V3(), look = new V3();
+  AD.quality = 1;
+
+  /* ---------- 曲 ---------- */
+  const A = AD.audio = {
+    muted: false,
+    async load(url) {
+      audio = A.el = new Audio(); audio.preload = 'auto'; audio.playsInline = true;
+      try { const r = await fetch(url); if (!r.ok) throw 0; audio.src = URL.createObjectURL(await r.blob()); } catch (_) { audio.src = url; }
+    },
+    start() { try { audio.currentTime = 0; audio.muted = A.muted; audio.volume = 1; const p = audio.play(); if (p) p.catch(e => console.log('曲を鳴らせませんでした', e && e.name)); } catch (_) { } },
+    pause() { if (audio && !audio.paused) { audio.pause(); A.held = true; } },
+    resume() { if (audio && A.held) { A.held = false; const p = audio.play(); if (p) p.catch(() => { }); } },
+    stop() { if (audio) { audio.pause(); A.held = false; } },
+    mute(m) { A.muted = m; if (audio) audio.muted = m; }
   };
-  const FRONT_FLIP = true;      // GLB の前が +z でなければ true
-  let engine, scene, cam, glow, hero, heroWheels = [], envMats = [], lampMats = [], sky, skyTex, sun, sunMat, hemi, spot, noteBox;
-  let containers = {}, skyP = -1;
+
+  /* ---------- 操作 ---------- */
   const keys = {}, touch = { L: 0, R: 0, B: 0, A: 0 };
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  const lerp = (a, b, u) => a + (b - a) * u;
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-
-  /* ---------- 時間帯（進み具合 p=0〜1。夜 → 明け方 → 朝） ---------- */
-  const C = (r, g, b) => new Color3(r, g, b);
-  const KF = [
-    { p: 0.00, top: C(.008, .012, .04), hor: C(.03, .045, .11), env: C(.07, .09, .17), lamp: 1, sun: 0 },
-    { p: 0.45, top: C(.02, .03, .1), hor: C(.07, .08, .2), env: C(.09, .11, .22), lamp: 1, sun: 0 },
-    { p: 0.70, top: C(.12, .18, .4), hor: C(.75, .38, .35), env: C(.35, .3, .4), lamp: .6, sun: .3 },
-    { p: 0.88, top: C(.3, .45, .75), hor: C(1, .62, .38), env: C(.75, .62, .55), lamp: .15, sun: .8 },
-    { p: 1.00, top: C(.5, .68, .9), hor: C(1, .84, .62), env: C(1, .92, .8), lamp: 0, sun: 1 }
-  ];
-  function look(p) {
-    p = clamp(p, 0, 1);
-    let i = 0; while (i < KF.length - 2 && p > KF[i + 1].p) i++;
-    const a = KF[i], b = KF[i + 1], u = clamp((p - a.p) / (b.p - a.p), 0, 1);
-    const m = (k) => Color3.Lerp(a[k], b[k], u);
-    return { top: m('top'), hor: m('hor'), env: m('env'), lamp: lerp(a.lamp, b.lamp, u), sun: lerp(a.sun, b.sun, u) };
-  }
-
-  function envMat(name, base, o) {
-    const m = new B.StandardMaterial(name, scene);
-    m.disableLighting = true; m.specularColor = Color3.Black(); m.backFaceCulling = false;
-    if (o && o.vc) { m.useVertexColors = true; base = Color3.White(); }
-    m._base = base; m.emissiveColor = base.clone();
-    if (o && o.add) { m.alphaMode = B.Engine.ALPHA_ADD; m.disableDepthWrite = true; m.needDepthPrePass = false; m._lamp = true; lampMats.push(m); }
-    else envMats.push(m);
-    return m;
-  }
-  function noGlow(m) { glow.addExcludedMesh(m); return m; }
-  function paintMat(m, k) { m.emissiveColor.set(m._base.r * k.r, m._base.g * k.g, m._base.b * k.b); }
-
-  /* ---------- 帯（道・地面・壁）を作る ---------- */
-  function ribbon(name, d0, d1, y, colorFn, step, y1) {
-    const pos = [], col = [], idx = [], n = Math.floor((T.LEN + 160) / T.STEP / step);
-    const tmp = {};
-    for (let i = 0; i <= n; i++) {
-      const s = i * step * T.STEP - 20;
-      for (let k = 0; k < 2; k++) {
-        const d = k ? d1 : d0, w = AD.world(s, d, tmp);
-        pos.push(w.x, (y1 !== undefined && k) ? y1 : y, w.z);
-        const c = colorFn(s, d, k); col.push(c[0], c[1], c[2], c[3] === undefined ? 1 : c[3]);
-      }
-      if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    }
-    const mesh = new B.Mesh(name, scene), vd = new B.VertexData();
-    vd.positions = pos; vd.indices = idx; vd.colors = col; vd.applyToMesh(mesh);
-    noGlow(mesh); return mesh;
-  }
-  const LAMP_S = [];
-  for (let s = 30; s < T.LEN + 100; s += 40) LAMP_S.push(s);
-  const lampD = i => (i % 2 ? 5.2 : -5.2);   // 頭の位置（d）。左右ちがいに立つ
-  function pool(s, d) {
-    let v = 0;
-    const j = Math.round((s - 30) / 40);
-    for (let q = j - 1; q <= j + 1; q++) {
-      if (q < 0 || q >= LAMP_S.length) continue;
-      const ds = (s - LAMP_S[q]) / 9, dd = (d - lampD(q)) / 5.5;
-      v += Math.exp(-(ds * ds) - dd * dd);
-    }
-    return Math.min(v, 1.4);
-  }
-
-  function buildWorld() {
-    /* 道 */
-    const road = ribbon('road', -T.SHOULDER, T.SHOULDER, 0, (s, d) => { const n = 0.85 + 0.15 * Math.sin(s * 1.7 + d * 3.1); return [.27 * n, .28 * n, .32 * n]; }, 1);
-    road.material = envMat('roadM', Color3.White(), { vc: true });
-    const wet = ribbon('wet', -T.SHOULDER, T.SHOULDER, 0.02, (s, d) => { const p = pool(s, d); return [.8 * p, .5 * p, .24 * p]; }, 1);
-    wet.material = envMat('poolM', Color3.White(), { vc: true, add: true }); wet.material.disableDepthWrite = true;
-    /* 地面（道の外）。遠くほど暗い色ではなく、霧にまかせる */
-    for (const sd of [-1, 1]) {
-      const g = ribbon('gnd' + sd, sd < 0 ? -420 : T.SHOULDER, sd < 0 ? -T.SHOULDER : 420, -0.15, () => [.13, .14, .16], 3);
-      g.material = envMat('gndM' + sd, Color3.White(), { vc: true });
-      const w = ribbon('wall' + sd, sd * T.BARRIER, sd * T.BARRIER, 0, () => [.32, .33, .36], 1, 0.9);
-      w.material = envMat('wallM' + sd, Color3.White(), { vc: true });
-    }
-    /* 車線の線（白） */
-    const pos = [], idx = [], tmp = {}; let vi = 0;
-    const quad = (s0, s1, d0, d1) => {
-      for (const [s, d] of [[s0, d0], [s0, d1], [s1, d0], [s1, d1]]) { const w = AD.world(s, d, tmp); pos.push(w.x, 0.012, w.z); }
-      idx.push(vi, vi + 1, vi + 2, vi + 1, vi + 3, vi + 2); vi += 4;
-    };
-    for (let s = -20; s < T.LEN + 120; s += 12) for (const d of [-1.8, 1.8]) quad(s, s + 4.5, d - 0.08, d + 0.08);
-    for (let s = -20; s < T.LEN + 120; s += 6) for (const d of [-T.ROAD_HALF, T.ROAD_HALF]) quad(s, s + 6.02, d - 0.09, d + 0.09);
-    const lines = new B.Mesh('lines', scene), vd = new B.VertexData(); vd.positions = pos; vd.indices = idx; vd.applyToMesh(lines);
-    lines.material = envMat('lineM', C(.85, .85, .8)); noGlow(lines);
-
-    /* 街灯（柱とうで）と灯り */
-    const pole = B.MeshBuilder.CreateBox('pole', { width: .22, height: 9.4, depth: .22 }, scene); pole.position.y = 4.7;
-    const arm = B.MeshBuilder.CreateBox('arm', { width: 3.0, height: .16, depth: .16 }, scene); arm.position.set(1.5, 9.3, 0);
-    const lampBody = B.Mesh.MergeMeshes([pole, arm], true);
-    lampBody.material = envMat('poleM', C(.2, .21, .24)); noGlow(lampBody);
-    const head = B.MeshBuilder.CreateBox('head', { width: .9, height: .12, depth: .35 }, scene); head.position.set(2.9, 9.2, 0);
-    head.bakeCurrentTransformIntoVertices();
-    const headM = new B.StandardMaterial('headM', scene); headM.disableLighting = true; headM.emissiveColor = C(1, .75, .42); headM._base = C(1, .75, .42);
-    head.material = headM; lampMats.push(headM);
-    const lm = new Float32Array(LAMP_S.length * 16), tm = {};
-    LAMP_S.forEach((s, i) => {
-      const side = i % 2 ? 1 : -1, w = AD.world(s, side * 8.0, tm);
-      B.Matrix.RotationY(w.th + (side > 0 ? Math.PI : 0)).setTranslation(new Vector3(w.x, 0, w.z)).copyToArray(lm, i * 16);
-    });
-    for (const m of [lampBody, head]) { m.thinInstanceSetBuffer('matrix', lm, 16, true); m.alwaysSelectAsActiveMesh = true; }
-
-    /* 遠くの街：暗い箱と、ならぶ窓の灯り */
-    const bx = B.MeshBuilder.CreateBox('bld', { size: 1 }, scene); bx.position.y = .5; bx.bakeCurrentTransformIntoVertices();
-    bx.material = envMat('bldM', C(.28, .3, .38)); noGlow(bx);
-    const wn = B.MeshBuilder.CreateBox('win', { width: 1.6, height: 1.0, depth: .3 }, scene);
-    const wm = new B.StandardMaterial('winM', scene); wm.disableLighting = true; wm._base = C(1, .8, .5); wm.emissiveColor = wm._base.clone(); wn.material = wm; lampMats.push(wm); wm._win = true;
-    const NB = 170, bm = new Float32Array(NB * 16), NW = NB * 4, wmx = new Float32Array(NW * 16), q = B.Quaternion.Identity();
-    let wi = 0;
-    for (let i = 0; i < NB; i++) {
-      const s = rnd(0, T.LEN + 200), side = Math.random() < .5 ? -1 : 1, d = side * rnd(30, 340);
-      const w = AD.world(s, d, tm), h = rnd(8, 70) * (Math.abs(d) < 90 ? .6 : 1), wd = rnd(14, 40), dp = rnd(14, 36);
-      B.Matrix.Compose(new Vector3(wd, h, dp), B.Quaternion.RotationAxis(Vector3.Up(), w.th), new Vector3(w.x, -0.15, w.z)).copyToArray(bm, i * 16);
-      for (let k = 0; k < 4; k++, wi++) {   // 道に向いた面に窓
-        const off = -side * (wd / 2 + .2), yy = rnd(3, h - 1), along = rnd(-dp / 2, dp / 2);
-        const p = AD.world(s + along, d + off, tm);
-        B.Matrix.Compose(new Vector3(1, 1, 1), B.Quaternion.RotationAxis(Vector3.Up(), p.th + Math.PI / 2), new Vector3(p.x, yy, p.z)).copyToArray(wmx, wi * 16);
-      }
-    }
-    bx.thinInstanceSetBuffer('matrix', bm, 16, true); bx.alwaysSelectAsActiveMesh = true;
-    wn.thinInstanceSetBuffer('matrix', wmx, 16, true); wn.alwaysSelectAsActiveMesh = true;
-
-    /* 空と朝日 */
-    skyTex = new B.DynamicTexture('skyT', { width: 4, height: 256 }, scene, false);
-    sky = B.MeshBuilder.CreateSphere('sky', { diameter: 1800, segments: 12, sideOrientation: B.Mesh.BACKSIDE }, scene);
-    const sm = new B.StandardMaterial('skyM', scene); sm.disableLighting = true; sm.emissiveTexture = skyTex; sm.fogEnabled = false; sm.backFaceCulling = false; sm.disableDepthWrite = true;
-    sky.material = sm; sky.infiniteDistance = true; sky.renderingGroupId = 0; sky.isPickable = false; noGlow(sky);
-    const sc = new B.DynamicTexture('sunT', { width: 128, height: 128 }, scene, false), cx = sc.getContext();
-    const gr = cx.createRadialGradient(64, 64, 2, 64, 64, 62); gr.addColorStop(0, 'rgba(255,248,220,1)'); gr.addColorStop(.18, 'rgba(255,214,150,.9)'); gr.addColorStop(.5, 'rgba(255,150,80,.28)'); gr.addColorStop(1, 'rgba(255,120,60,0)');
-    cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128); sc.update(); sc.hasAlpha = true;
-    sun = B.MeshBuilder.CreatePlane('sun', { size: 1 }, scene);
-    sunMat = new B.StandardMaterial('sunM', scene); sunMat.disableLighting = true; sunMat.emissiveTexture = sc; sunMat.opacityTexture = sc; sunMat.fogEnabled = false; sunMat.disableDepthWrite = true; sunMat.alphaMode = B.Engine.ALPHA_ADD;
-    sun.material = sunMat; sun.billboardMode = B.Mesh.BILLBOARDMODE_ALL; sun.isPickable = false; noGlow(sun);
-    sky.alphaIndex = 0; sun.alphaIndex = 1;
-  }
-
-  function paintSky(L, p) {
-    const key = Math.round(p * 300); if (key === skyP) return; skyP = key;
-    const c = skyTex.getContext(), g = c.createLinearGradient(0, 0, 0, 256);
-    const t = L.top, h = L.hor, f = x => 'rgb(' + Math.round(clamp(x.r, 0, 1) * 255) + ',' + Math.round(clamp(x.g, 0, 1) * 255) + ',' + Math.round(clamp(x.b, 0, 1) * 255) + ')';
-    g.addColorStop(0, f(t)); g.addColorStop(.46, f(Color3.Lerp(t, h, .55))); g.addColorStop(.5, f(h)); g.addColorStop(.56, f(Color3.Lerp(h, Color3.Black(), .5)));g.addColorStop(1, f(Color3.Lerp(h, Color3.Black(), .7)));
-    c.fillStyle = g; c.fillRect(0, 0, 4, 256); skyTex.update();
-  }
-
-  /* 時間帯を反映（p＝進み具合） */
-  function applyLook(p) {
-    const L = look(p);
-    paintSky(L, p);
-    scene.fogColor = L.hor.clone(); scene.clearColor = new Color4(L.hor.r, L.hor.g, L.hor.b, 1);
-    for (const m of envMats) paintMat(m, L.env);
-    for (const m of lampMats) { const k = m._win ? clamp(L.lamp + .25, 0, 1) : L.lamp; m.emissiveColor.set(m._base.r * k, m._base.g * k, m._base.b * k); }
-    hemi.intensity = lerp(.42, 1.0, clamp(p * 1.15, 0, 1)); hemi.diffuse = Color3.Lerp(C(.5, .6, 1), C(1, .95, .85), p); hemi.groundColor = Color3.Lerp(C(.04, .05, .1), C(.4, .35, .3), p);
-    spot.intensity = lerp(2.6, .5, clamp((p - .6) / .35, 0, 1));
-    glow.intensity = lerp(.9, .35, clamp((p - .5) / .5, 0, 1));
-    sunMat.alpha = clamp(L.sun * 1.4, 0, 1); sun.setEnabled(L.sun > .01); G.sunK = L.sun;
-  }
-
-  /* ---------- 車 ---------- */
-  const glowTex = (() => null);
-  async function loadCars() {
-    const names = ['hero', 't_sedan', 't_hatch', 't_van', 't_truck', 't_trailer'];
-    await Promise.all(names.map(async n => { containers[n] = await B.SceneLoader.LoadAssetContainerAsync('assets/', n + '.glb', scene); }));
-  }
-  function tune(nodes) {
-    for (const n of nodes) {
-      for (const m of n.getChildMeshes ? n.getChildMeshes() : []) {
-        const mt = m.material; if (!mt) continue;
-        if (mt.name === 'paint') { mt.metallic = .25; mt.roughness = .4; mt.albedoColor = mt.albedoColor.scale(1.5); }
-        if (mt.name && mt.name.indexOf('lamp_') === 0) { mt.emissiveColor = mt.emissiveColor.scale(1.6); }
-        mt.environmentIntensity = .25;
-      }
-    }
-  }
-  function spawnCar(kind) {
-    const c = containers[kind], inst = c.instantiateModelsToScene(nm => nm + '_' + Math.random().toString(36).slice(2, 6), false, { doNotInstantiate: false });
-    const node = new B.TransformNode('car'), fl = new B.TransformNode('flip'); fl.parent = node; fl.rotation.y = FRONT_FLIP ? Math.PI : 0; inst.rootNodes[0].parent = fl;
-    return { node, inst };
-  }
-  const streakTex = () => {
-    const t = new B.DynamicTexture('stk', { width: 32, height: 128 }, scene, false), c = t.getContext();
-    const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,40,30,.6)'); g.addColorStop(.35, 'rgba(255,40,30,.22)'); g.addColorStop(1, 'rgba(255,40,30,0)');
-    c.fillStyle = g; c.fillRect(8, 0, 16, 128); t.update(); t.hasAlpha = true; return t;
-  };
-  let strkT, strkM;
-  function addStreaks(node, kind) {
-    const K = KINDS[kind];
-    for (const sx of [-1, 1]) {
-      const p = B.MeshBuilder.CreatePlane('stk', { width: .7, height: 13 }, scene);
-      p.material = strkM; p.parent = node; p.rotation.x = Math.PI / 2; p.position.set(sx * K.wid * .36, .04, -K.len / 2 - 6.4); p.isPickable = false; noGlow(p);
-    }
-  }
-
-  async function setupCars() {
-    await loadCars();
-    strkM = new B.StandardMaterial('strkM', scene); strkM.disableLighting = true; strkM.emissiveTexture = streakTex(); strkM.opacityTexture = strkM.emissiveTexture; strkM.alphaMode = B.Engine.ALPHA_ADD; strkM.disableDepthWrite = true; strkM.fogEnabled = false; strkM.backFaceCulling = false;
-    /* 主役の車 */
-    const h = spawnCar('hero'); hero = h.node; tune(h.inst.rootNodes);
-    heroWheels = []; for (const n of hero.getChildren(null, false)) { n.getChildTransformNodes ? 0 : 0; }
-    hero.getDescendants(false).forEach(n => { if (/^wheel\d/.test(n.name)) { heroWheels.push(n); if (n.rotationQuaternion) { n.rotation = n.rotationQuaternion.toEulerAngles(); n.rotationQuaternion = null; } } });
-    /* ヘッドライトの光（路面にも当たる） */
-    spot = new B.SpotLight('hl', new Vector3(0, .8, 2.3), new Vector3(0, -.12, 1), 1.0, 6, scene);
-    spot.parent = hero; spot.diffuse = C(1, .95, .8); spot.range = 90; spot.intensity = 2.6;
-    const hp = B.MeshBuilder.CreatePlane('hpool', { width: 9, height: 26 }, scene);
-    const ht = new B.DynamicTexture('hpT', { width: 64, height: 128 }, scene, false), c = ht.getContext(), g = c.createRadialGradient(32, 40, 2, 32, 40, 62);
-    g.addColorStop(0, 'rgba(255,240,200,.55)'); g.addColorStop(1, 'rgba(255,240,200,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 128); ht.update(); ht.hasAlpha = true;
-    const hm = new B.StandardMaterial('hpM', scene); hm.disableLighting = true; hm.emissiveTexture = ht; hm.opacityTexture = ht; hm.alphaMode = B.Engine.ALPHA_ADD; hm.disableDepthWrite = true; hm.fogEnabled = false; hm.backFaceCulling = false;
-    hp.material = hm; hp.parent = hero; hp.rotation.x = Math.PI / 2; hp.position.set(0, .05, 15.5); hp.isPickable = false; noGlow(hp);
-  }
-
-  /* ---------- 前の車 ---------- */
-  function spawnNpc(sAhead) {
-    const roll = Math.random(), kind = roll < .38 ? 'sedan' : roll < .62 ? 'hatch' : roll < .8 ? 'van' : roll < .94 ? 'truck' : 'trailer';
-    const lane = T.LANES[Math.floor(Math.random() * 3)], K = KINDS[kind];
-    const s = G.s + sAhead;
-    for (const o of G.npcs) if (Math.abs(o.d - lane) < 1 && Math.abs(o.s - s) < 45) return;
-    const v = (kind === 'truck' || kind === 'trailer') ? rnd(15, 20) : rnd(17, 27);
-    const { node, inst } = spawnCar('t_' + kind); tune(inst.rootNodes); addStreaks(node, kind);
-    G.npcs.push({ node, inst, kind, K, s, d: lane, v, passed: false });
-  }
-  function killNpc(o) { o.inst.rootNodes.forEach(r => r.dispose(false, false)); o.node.dispose(); }
-
-  /* ---------- 入力 ---------- */
-  function bindInput() {
-    addEventListener('keydown', e => { keys[e.code] = true; if (/Arrow|Space/.test(e.code)) e.preventDefault(); });
-    addEventListener('keyup', e => { keys[e.code] = false; });
-    addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  function bind() {
+    addEventListener('keydown', e => { keys[e.code] = 1; if (/Arrow|Space/.test(e.code) && G.state === 'drive') e.preventDefault(); if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat) AD.toggleView(); });
+    addEventListener('keyup', e => { keys[e.code] = 0; });
+    const clear = () => { for (const k in keys) keys[k] = 0; for (const k in touch) touch[k] = 0; document.querySelectorAll('.rb.on').forEach(e => e.classList.remove('on')); };
+    addEventListener('blur', clear);
     [['bL', 'L'], ['bR', 'R'], ['bB', 'B'], ['bA', 'A']].forEach(([id, k]) => {
       const el = document.getElementById(id);
-      const on = e => { touch[k] = 1; el.classList.add('on'); e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { } };
-      const off = e => { touch[k] = 0; el.classList.remove('on'); e.preventDefault(); };
-      el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+      el.addEventListener('pointerdown', e => { touch[k] = 1; el.classList.add('on'); e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { } });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => { touch[k] = 0; el.classList.remove('on'); });
     });
   }
-  const input = () => ({
-    steer: ((keys.ArrowRight || keys.KeyD || touch.R) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA || touch.L) ? 1 : 0),
-    gas: !!(keys.ArrowUp || keys.KeyW || touch.A), brake: !!(keys.ArrowDown || keys.KeyS || touch.B)
-  });
+  AD.toggleView = () => { if (G.state === 'drive') G.view = 1 - G.view; };
 
-  function note(txt, bad) {
-    const el = document.createElement('div'); el.className = 'note' + (bad ? ' bad' : ''); el.textContent = txt; noteBox.appendChild(el);
-    setTimeout(() => el.remove(), 1700); while (noteBox.children.length > 3) noteBox.firstChild.remove();
+  /* ---------- ほかの車 ---------- */
+  const kind = () => { const r = Math.random(); return r < .40 ? 'sedan' : r < .62 ? 'hatch' : r < .82 ? 'van' : r < .94 ? 'truck' : 'trailer'; };
+  const mk = (u, lat, v, k) => ({ k: k || kind(), u, d: lat, v, v0: v, c: PAINT[Math.floor(Math.random() * PAINT.length)] });
+  function spawn(ahead) {
+    const lane = Math.random() < .52 ? 0 : 1, u = G.u + ahead, k = lane ? ['sedan', 'hatch', 'van', 'sedan'][Math.floor(Math.random() * 4)] : kind();
+    for (const o of G.npc) { const g = Math.abs(o.u - u); if (g < (Math.abs(o.d - T.LANES[lane]) < 1 ? 48 : 30)) return false; }
+    G.npc.push(mk(u, T.LANES[lane], lane ? rnd(20.5, 22.5) : rnd(17, 19), k)); return true;
+  }
+  /* 曲の盛り上がりに合わせて車を増やす（PVの小節の変わり目：17.9 / 35.6 / 53.4 / 80 / 97.8 秒） */
+  const gap = t => t < 10 ? 3.2 : t < 35.6 ? 2.3 : t < 53.4 ? 1.8 : t < 80 ? 1.55 : t < 97.8 ? 1.9 : 99;
+
+  function reset() {
+    Object.assign(G, { u: T.U0, d: T.LANES[0], v: 24, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, inv: 0, shake: 0, sp: 1.5, npc: [], brake: 0, hold: null, done: false });
+    G.opp = []; for (let i = 0; i < 16; i++) G.opp.push(mk(G.u + i * 70 + rnd(0, 40), i % 2 ? 3.35 : 6.85, i % 2 ? 26 : 22));
+    G.thru = []; for (let i = 0; i < 7; i++) G.thru.push(mk(1900 + i * 95 + rnd(0, 40), i % 2 ? -3.35 : -6.85, i % 2 ? 24 : 20));
+    [130, 190, 265, 330].forEach(a => spawn(a));
+  }
+  AD.begin = function () { reset(); G.state = 'drive'; A.start(); AD.stream(G.u, true); };
+  AD.toTitle = function () { reset(); G.state = 'title'; G.t = 0; AD.stream(-560, true); };
+
+  const q = {}, q2 = {};
+  const lampAt = (u, d) => { const f = (u / 40 - Math.floor(u / 40)) * 40, a = Math.min(f, 40 - f), b = Math.abs(f - 20); return Math.exp(-a * a / 60) * (d < 1 ? 1 : .6) + (u < T.RS ? Math.exp(-b * b / 60) * .35 : 0); };
+
+  /* ---------- 1コマ ---------- */
+  G.step = function (dt) {
+    if (G.state === 'drive') {
+      G.t += dt;
+      if (audio && !audio.paused && audio.readyState > 2) { const e = audio.currentTime - G.t; G.t += Math.abs(e) > .2 ? e : e * .06; }
+      drive(dt);
+    } else if (G.state === 'title') { G.idle = (G.idle || 0) + dt; }
+    else if (G.state === 'leave') { G.t += dt; leave(dt); }
+    traffic(dt);
+  };
+  function drive(dt) {
+    const auto = G.t > T.END;
+    let st = (keys.ArrowRight || keys.KeyD || touch.R ? 1 : 0) - (keys.ArrowLeft || keys.KeyA || touch.L ? 1 : 0), gas = keys.ArrowUp || keys.KeyW || touch.A, br = keys.ArrowDown || keys.KeyS || touch.B;
+    if (auto && !G.hold) return startLeave();
+    const tgt = br ? T.SLOW : gas ? T.BOOST : T.CRUISE;
+    G.brake += ((br ? 1 : 0) - G.brake) * Math.min(1, dt * 12);
+    G.v += clamp(tgt - G.v, -(br ? 13 : 3) * dt, (G.v < T.CRUISE ? 6 : 3.2) * dt);
+    G.lat += (st * Math.min(1, G.v / 14) * 5.6 - G.lat) * Math.min(1, dt * 5.5);
+    G.d += G.lat * dt;
+    const [lo, hi] = AD.limits(G.u);
+    if (G.d < lo || G.d > hi) { const s = G.d < lo ? -1 : 1; G.d = clamp(G.d, lo, hi); G.lat = -s * 1.6; if (G.inv <= 0) { G.inv = 1.2; G.shake = .45; G.hits++; G.v = Math.max(T.SLOW, G.v * .78); AD.note('壁にこすった', 1); } }
+    G.u += G.v * dt; G.inv = Math.max(0, G.inv - dt); G.shake = Math.max(0, G.shake - dt);
+    if ((G.sp -= dt) <= 0) { G.sp = gap(G.t) * rnd(.75, 1.25); spawn(rnd(330, 420)); }
+  }
+  function startLeave() {   // PVの最後：カメラが止まり、車が朝もやの中へ走り去る
+    G.state = 'leave'; G.view = 0; const c = AD.course(G.u - 7, G.d * .3 - .8, {}); G.hold = { x: c.x, y: c.y + 1.75, z: c.z, u: G.u };
+    G.npc = G.npc.filter(o => o.u < G.u + 900 && o.u > G.u); AD.onLeave && AD.onLeave();
+  }
+  function leave(dt) {
+    G.v += (24 - G.v) * Math.min(1, dt * .6); G.lat = (T.LANES[0] - G.d) * .8; G.d += G.lat * dt; G.u += G.v * dt; G.brake = 0; G.inv = 0; G.shake = 0;
+    if (!G.done && G.t >= T.FADE) { G.done = true; AD.onFinish && AD.onFinish({ dist: G.hold.u - T.U0, near: G.near, hits: G.hits }); }
+  }
+  function traffic(dt) {
+    const run = G.state === 'drive';
+    for (let i = G.npc.length - 1; i >= 0; i--) {
+      const o = G.npc[i]; let v = o.v0;
+      for (const p of G.npc) if (p !== o && Math.abs(p.d - o.d) < 1 && p.u > o.u && p.u - o.u < 24 + (KIND[p.k][0] + KIND[o.k][0]) / 2) v = Math.min(v, p.v);
+      if (G.state === 'leave') v = 33;
+      else if (run && o.d > 0) {   // 2車線とも並んでふさがれたら、追い越し車線の車が先へ抜けて道をあける
+        const a = o.u - G.u; if (a > 0 && a < 60 && G.npc.some(p => p.d < 0 && Math.abs(p.u - o.u) < 26)) v = Math.max(v, 27.5);
+      }
+      o.v += (v - o.v) * Math.min(1, dt * 1.5); o.u += o.v * dt;
+      if (!run) continue;
+      const du = o.u - G.u, dd = o.d - G.d, L = (KIND[o.k][0] + 4.7) / 2, w = (KIND[o.k][1] + 1.75) / 2 - .06;
+      if (du < -90) { G.npc.splice(i, 1); continue; }
+      if (G.inv <= 0 && Math.abs(du) < L && Math.abs(dd) < w) {
+        G.hits++; G.inv = 1.7; G.shake = .6; AD.note('接触', 1); o.hit = 1;
+        if (Math.abs(du) > L - 1.6 && du > 0) { G.v = Math.max(T.SLOW, o.v * .72); G.u = o.u - L - .1; o.v0 = Math.max(o.v0, 27); } else { G.v *= .8; G.lat = -Math.sign(dd || 1) * 4; }
+      }
+      if (!o.past && du < -L) { o.past = 1; if (!o.hit && Math.abs(dd) < w + 1.1) { G.near++; AD.note('ギリギリ', 0); } }
+    }
+    const base = G.state === 'title' ? -900 : G.u - 80;
+    for (const o of G.opp) { o.u -= o.v * dt; if (o.u < base) { o.u += 1130; o.k = kind(); } }
+    for (const o of G.thru) { o.u += o.v * dt; if (o.u > G.u + 1100) o.u -= 700; }
   }
 
-  /* ---------- 1 コマ進める ---------- */
-  const tmp1 = {}, tmp2 = {};
-  G.update = function (dt) {
-    G.t += dt;
-    const inp = G.playing ? input() : { steer: 0, gas: false, brake: false };
-    if (G.playing) {
-      /* 速さ：何もしなければ巡航へ。加速で上げ、ブレーキで下げる */
-      const tgt = inp.brake ? T.BRAKE_MIN : inp.gas ? T.BOOST : T.CRUISE;
-      const acc = inp.brake ? 20 : (tgt > G.v ? 7 : 4);
-      G.v += clamp(tgt - G.v, -acc * dt, acc * dt);
-      /* 横：ふつうに進むと少し遅れて曲がる */
-      const gain = Math.min(1, G.v / 9) * 8.5;
-      G.lat += (inp.steer * gain - G.lat) * Math.min(1, dt * 7);
-      G.d += G.lat * dt;
-      if (Math.abs(G.d) > T.ROAD_HALF + .9) {   // 壁に当たる：はねかえって減速
-        const sg = Math.sign(G.d); G.d = sg * (T.ROAD_HALF + .9); G.lat = -sg * 3;
-        if (G.inv <= 0) { G.inv = 1; G.shake = .5; G.hits++; G.v = Math.max(T.BRAKE_MIN, G.v * .7); note('壁にこすった！', true); }
-      }
-      G.s += G.v * dt;
-      G.inv = Math.max(0, G.inv - dt);
-    }
-    G.shake = Math.max(0, G.shake - dt);
-    G.yaw += (Math.atan2(G.lat, Math.max(G.v, 6)) - G.yaw) * Math.min(1, dt * 8);
-    /* 前の車 */
-    if (G.playing) {
-      G.spawnT = (G.spawnT || 0) - dt;
-      if (G.spawnT <= 0) { G.spawnT = rnd(.7, 1.5); if (G.s < T.LEN - 120) spawnNpc(rnd(260, 380)); }
-      for (let i = G.npcs.length - 1; i >= 0; i--) {
-        const o = G.npcs[i]; o.s += o.v * dt;
-        const ds = o.s - G.s, dd = o.d - G.d;
-        if (ds < -30 || (G.s > T.LEN + 60)) { killNpc(o); G.npcs.splice(i, 1); continue; }
-        const hl = (o.K.len + 4.9) / 2, hw = (o.K.wid + 1.9) / 2 - .08;
-        if (G.inv <= 0 && Math.abs(ds) < hl && Math.abs(dd) < hw) {    // 接触
-          G.hits++; G.inv = 1.6; G.shake = .6; G.v = Math.max(T.BRAKE_MIN, G.v * .45);
-          G.lat = -Math.sign(dd || 1) * 5; o.v = Math.max(o.v * .8, 10);
-          note(G.hits === 1 ? 'ぶつかった！' : 'ごつん！', true); G.passedFlash = 1;
-        }
-        if (!o.passed && ds < -hl) {   // 追い越し終わり
-          o.passed = true;
-          if (Math.abs(dd) < 3.0 && G.inv <= 0) { G.near++; note(Math.abs(dd) < 2.4 ? 'ヒヤリ！' : 'ナイス！'); }
-        }
-        const w = AD.world(o.s, o.d, tmp2); o.node.position.set(w.x, 0, w.z); o.node.rotation.y = w.th;
-      }
-    }
+  /* ---------- 描く位置をそろえる ---------- */
+  function place(dt) {
+    const title = G.state === 'title';
+    for (const k in pools) pools[k].reset();
+    const put = (o, x, y, z, h, p, u, d) => pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], lampAt(u, d));
+    for (const o of G.npc) { AD.course(o.u, o.d, q); put(o, q.x, q.y, q.z, q.h, q.p, o.u, o.d); }
+    for (const o of G.opp) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h + Math.PI, 0, o.u, 0); }
+    if (G.u > 1450) for (const o of G.thru) if (o.u > T.NOSE) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h, 0, o.u, 0); }
+    for (const k in pools) pools[k].flush();
     /* 主役の車 */
-    const w = AD.world(G.s, G.d, tmp1);
-    hero.position.set(w.x, 0, w.z); hero.rotation.y = w.th + G.yaw; hero.rotation.z = -G.lat * .006;
-    hero.setEnabled(!(G.inv > 0 && Math.floor(G.t * 16) % 2));
-    for (const wh of heroWheels) wh.rotation.x -= G.v * dt / .375;
-    /* カメラ：道に沿って後ろ上から */
-    const cd = G.d * .7, back = 6.4 + G.v * .02, cw = AD.world(G.s - back, cd, tmp1), tw = AD.world(G.s + 20, G.d * .9, tmp2);
-    const sh = G.shake > 0 ? G.shake * .12 : 0;
-    cam.position.set(cw.x + (Math.random() - .5) * sh, 2.35 + (Math.random() - .5) * sh, cw.z);
-    cam.setTarget(new Vector3(tw.x, 1.1, tw.z));
-    cam.fov = lerp(.82, 1.0, clamp((G.v - T.CRUISE) / 14 + .2, 0, 1));
-    /* 時間帯と朝日 */
-    const p = clamp(G.s / T.LEN, 0, 1);
-    applyLook(p);
-    if (G.sunK > .01) {
-      const ahead = AD.world(G.s + 600, 0, tmp2), up = lerp(-10, 55, clamp((p - .6) / .4, 0, 1));
-      sun.position.set(ahead.x, up, ahead.z); const sc = 260 + 900 * clamp((p - .6) / .4, 0, 1); sun.scaling.set(sc, sc, sc);
+    const c = AD.course(G.u, G.d, q); G.yaw += (Math.atan2(G.lat, Math.max(G.v, 8)) - G.yaw) * Math.min(1, dt * 9);
+    const h = c.h + G.yaw, roll = -G.lat * .006, bob = Math.sin(G.u * .9) * .004 + Math.sin(G.u * .37) * .005, lv = lampAt(G.u, G.d);
+    const inside = G.view === 1 && G.state === 'drive', blink = G.inv > 0 && Math.floor(G.inv * 14) % 2;
+    hero.reset(); incar.reset(); wheels.reset();
+    if (inside) incar.add(c.x, c.y + bob, c.z, h, c.p, 1, 1, 1, lv, 1, 1, 1, roll);
+    else if (!blink && !title) {
+      hero.add(c.x, c.y + bob, c.z, h, c.p, 1, 1, 1, lv, 1, 1, 1, roll); G.spin = ((G.spin || 0) + G.v * dt / .3175) % 6.2832;
+      const ch = Math.cos(h), sh = Math.sin(h); AD.w.js.wheel.at.forEach((w, i) => { const st = i > 1 ? 0 : 0, f = w[0] < 0 ? Math.PI : 0; wheels.add(c.x + ch * w[0] + sh * w[2], c.y + w[1] + Math.sin(c.p) * w[2], c.z - sh * w[0] + ch * w[2], h + f + (w[2] > 0 ? G.yaw * 1.5 : 0), f ? G.spin : -G.spin, 1, 1, 1, lv); });
     }
-    /* HUD */
-    G.kmh = Math.round(G.v * 3.6);
-    if (G.hud) { G.hud.spd.textContent = G.kmh; G.hud.bar.style.width = (p * 100).toFixed(1) + '%'; G.hud.nm.textContent = G.near; G.hud.hit.textContent = G.hits; }
-    if (G.playing && G.s >= T.LEN) {
-      G.playing = false; G.done = true;
-      G.v0 = G.v;
-      setTimeout(() => AD.onFinish && AD.onFinish({ dist: G.s, near: G.near, hits: G.hits }), 1800);
+    hero.flush(); incar.flush(); wheels.flush();
+    heroM.y = lerp(2.6, 7, G.brake);
+    hp.set(c.x + Math.sin(h) * 2.2, c.y + .66, c.z + Math.cos(h) * 2.2); hd.set(Math.sin(h) * Math.cos(c.p - .03), Math.sin(c.p - .03), Math.cos(h) * Math.cos(c.p - .03)); hd.normalize();
+    const tw = inside || title || blink ? 0 : lerp(1.15, 2.6, G.brake) * (1 - AD.smooth(18, 60, Math.hypot(c.x - eye.x, c.z - eye.z))), sx = Math.cos(h), sz = Math.sin(h), bx = c.x - sz * 2.3, bz = c.z - sx * 2.3;
+    AD.t0.set(bx - sx * .66, c.y + .74, bz + sz * .66, tw); AD.t1.set(bx + sx * .66, c.y + .74, bz - sz * .66, tw);
+    G.hx = c.x; G.hy = c.y; G.hz = c.z; G.hh = h; G.hp = c.p; G.bob = bob;
+  }
+  /* PVのレンズは横の画角で合わせる（38〜40mm ≒ 50度前後） */
+  const fov = deg => { cam.fov = deg * Math.PI / 180; };
+  function camera(dt) {
+    const s = G.shake > 0 ? G.shake * .10 : 0, jx = (Math.random() - .5) * s, jy = (Math.random() - .5) * s;
+    let ex, ey, ez, lx, ly, lz, f;
+    const ch = G.hh, S = Math.sin(ch), C = Math.cos(ch), loc = (x, y, z) => [G.hx + C * x + S * Math.cos(G.hp) * z, G.hy + y + Math.sin(G.hp) * z, G.hz - S * x + C * Math.cos(G.hp) * z];
+    if (G.state === 'leave') { ex = G.hold.x; ey = G.hold.y; ez = G.hold.z; const k = AD.smooth(0, 7, G.t - (G.lt || (G.lt = G.t))); const p = AD.course(G.u + 30, 0, q2), a = [G.hx, G.hy + 1.1, G.hz]; const m = [lerp(p.x, a[0], .5), lerp(p.y + 1.2, a[1], .5) + k * 1.6, lerp(p.z, a[2], .5)]; look.set(...m); lx = look.x; ly = look.y; lz = look.z; f = lerp(55, 24, k); }
+    else if (G.view === 1 && G.state === 'drive') { [ex, ey, ez] = loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = loc(.16, 1.0, 20); const p = AD.course(G.u + 26, G.d * .6, q2); lx = lerp(lx, p.x, .35); lz = lerp(lz, p.z, .35); f = 62; }
+    else {
+      G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, G.d * .82 + .25, q2); ex = p.x; ey = p.y + 1.66; ez = p.z;
+      const p2 = AD.course(G.u + 24, G.d * .72, q2); lx = p2.x; ly = p2.y + .62; lz = p2.z; f = 54 + (G.v - T.CRUISE) * .55;
+      if (G.state === 'title' || G.t < 4.5) {   // PVの冒頭の俯瞰から、車の後ろへ下りる
+        const k = G.state === 'title' ? 0 : AD.smooth(0, 4.5, G.t), i = Math.min(1, (G.idle || 0) / 60), a = AD.at('main', -540 + i * 16, 62, {}), l = AD.at('main', -130 + i * 30, -8, {});
+        ex = lerp(a.x, ex, k); ey = lerp(76, ey, k * (2 - k)); ez = lerp(a.z, ez, k); lx = lerp(l.x, lx, k); ly = lerp(0, ly, k); lz = lerp(l.z, lz, k); f = lerp(58, f, k);
+      }
     }
-    if (G.done) { G.v += clamp(14 - G.v, -6 * dt, 6 * dt); G.s += G.v * dt; }   // ゴール後はゆっくり流す
+    cam.position.set(ex + jx, ey + jy, ez); look.set(lx + jx, ly + jy, lz); cam.setTarget(look); fov(f); eye.copyFrom(cam.position);
+  }
+  AD.frame = function (dt) {
+    G.step(dt); place(dt); camera(dt);
+    AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, false, G.state === 'title' ? 380 : 90);
+    const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, performance.now() / 1000);
+    /* 映り込みの面は、車のいる所の路面に合わせる（坂では傾ける） */
+    const r = G.state === 'title' ? { x: 0, y: 0, z: 0, p: 0, h: 0 } : AD.course(G.state === 'leave' ? G.hold.u + 8 : G.u + 9, 0, q2), n = new V3(-Math.sin(r.h) * Math.sin(r.p), Math.cos(r.p), -Math.cos(r.h) * Math.sin(r.p));
+    mir.mirrorPlane = new B.Plane(-n.x, -n.y, -n.z, n.x * r.x + n.y * r.y + n.z * r.z); G.my = r.y;
+    pipe.bloomWeight = lerp(.42, .30, AD.smooth(50, 90, lt));
+    pipe.imageProcessing.exposure = G.state === 'title' ? 1.55 : lerp(1.55, 1.04, AD.smooth(0, 4, G.t));
+    scene.render(); AD.hud && AD.hud(G);
   };
 
-  /* ---------- 起動・開始 ---------- */
+  /* ---------- 起動 ---------- */
   AD.boot = async function (canvas) {
-    engine = new B.Engine(canvas, true, { antialias: true, preserveDrawingBuffer: false, stencil: false });
-    engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5));
-    scene = new B.Scene(engine); AD.scene = scene;
-    scene.fogMode = B.Scene.FOGMODE_LINEAR; scene.fogStart = 60; scene.fogEnd = 650;
-    hemi = new B.HemisphericLight('hemi', new Vector3(0, 1, .2), scene);
-    cam = new B.FreeCamera('cam', new Vector3(0, 3, -8), scene); cam.minZ = .3; cam.maxZ = 1400; cam.fov = .85; cam.inputs.clear();
-    glow = new B.GlowLayer('glow', scene, { mainTextureFixedSize: 256, blurKernelSize: 24 }); glow.intensity = .9;
-    noteBox = document.getElementById('notes');
-    G.hud = { spd: document.getElementById('spdN'), bar: document.getElementById('barI'), nm: document.getElementById('nm'), hit: document.getElementById('hit') };
-    buildWorld();
-    await setupCars();
-    bindInput();
-    G.d = 0; G.s = 0; G.v = 0; AD.reset(true);
-    addEventListener('resize', () => engine.resize());
-    G.last = performance.now();
+    engine = AD.engine = new B.Engine(canvas, false, { antialias: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+    if (engine.webGLVersion < 2) throw new Error('WebGL2 がありません');
+    scene = AD.scene = new B.Scene(engine); scene.clearColor = new B.Color4(0, 0, 0, 1); scene.autoClear = true; scene.skipPointerMovePicking = true;
+    cam = AD.cam = new B.FreeCamera('cam', new V3(0, 3, 0), scene); cam.inputs.clear(); cam.minZ = .12; cam.maxZ = 5000; cam.fovMode = B.Camera.FOVMODE_HORIZONTAL_FIXED;
+    const tex = (u, w) => { const t = new B.Texture(u, scene, false, true); t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t; };
+    AD.cloudTex = tex('assets/cloud.jpg'); AD.signTex = tex('assets/signs.jpg');
+    await Promise.all([AD.loadModels('assets/models.dat'), A.load('assets/akebono_highway.mp3')]);
+    AD.buildWorld();
+    const K = (y, z, w) => new B.Vector4(1, y, z, w || 0);
+    for (const k in KIND) { pools[k] = AD.pool(AD.model(k, K(2.6, 6)), 40); }
+    heroM = K(1.7, 5); const hm = AD.model('hero', heroM); hero = AD.pool(hm, 1); wheels = AD.pool(AD.model('wheel', K(0, 0)), 4); incarM = K(0, 0, 1); incar = AD.pool(AD.model('incar', incarM), 1);
+    /* 路面への映り込み */
+    const caps = engine.getCaps(), hf = caps.textureHalfFloatRender && caps.textureHalfFloatLinearFiltering;
+    mir = AD.mir = new B.MirrorTexture('mir', { width: 768, height: 384 }, scene, false, hf ? B.Engine.TEXTURETYPE_HALF_FLOAT : B.Engine.TEXTURETYPE_UNSIGNED_BYTE, B.Texture.BILINEAR_SAMPLINGMODE, true);
+    mir.blurKernelX = 10; mir.blurKernelY = 44; mir.clearColor = new B.Color4(0, 0, 0, 0); mir.wrapU = mir.wrapV = B.Texture.CLAMP_ADDRESSMODE;
+    const W = AD.w; mir.renderList = [W.mainMesh, W.gantry, W.signs, W.lampBody.mesh, W.lampHead.mesh, hm, wheels.mesh].concat(Object.values(pools).map(p => p.mesh), W.city.filter(c => /mansion|office|danchi|tower|apart|shop/.test(c.n)).map(c => c.pool.mesh));
+    AD.t0 = new B.Vector4(); AD.t1 = new B.Vector4(); W.road.material.setVector4('uT0', AD.t0); W.road.material.setVector4('uT1', AD.t1);
+    mir.onBeforeRenderObservable.add(() => AD.mirrorPass(true, G.my + .03)); mir.onAfterRenderObservable.add(() => AD.mirrorPass(false, 0));
+    W.road.material.setTexture('uMir', mir); W.road.material.setFloat('uTaps', 7); scene.customRenderTargets.push(mir);
+    /* 仕上げ：にじみ・周辺の暗さ・粒子（PVの後処理に合わせる） */
+    pipe = AD.pipe = new B.DefaultRenderingPipeline('p', true, scene, [cam]);
+    pipe.samples = 4; pipe.bloomEnabled = true; pipe.bloomThreshold = .55; pipe.bloomScale = .5; pipe.bloomKernel = 72; pipe.bloomWeight = .4;
+    pipe.imageProcessing.contrast = 1.16; const cc = new B.ColorCurves(); cc.globalSaturation = 16; pipe.imageProcessing.colorCurves = cc; pipe.imageProcessing.colorCurvesEnabled = true; pipe.imageProcessing.exposure = 1; pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = .9; pipe.imageProcessing.vignetteStretch = .3; pipe.imageProcessing.vignetteColor = new B.Color4(0, 0, 0, 0);
+    pipe.grainEnabled = true; pipe.grain.intensity = 5; pipe.grain.animated = true;
+    const base = () => Math.min(window.devicePixelRatio || 1, 1.75); let scale = 1; const setScale = () => engine.setHardwareScalingLevel(1 / (base() * scale)); setScale();
+    bind(); AD.toTitle();
+    addEventListener('resize', () => { setScale(); engine.resize(); });
+    document.addEventListener('visibilitychange', () => { AD.hidden = document.hidden; });
+    /* 重い端末では、解像度→映り込みの細かさ→遠くの家の順に下げる */
+    let last = performance.now(), acc = 0, cnt = 0, lv = 0;
     engine.runRenderLoop(() => {
       if (AD.stopLoop) return;
-      const n = performance.now(), dt = Math.min(.05, (n - G.last) / 1000); G.last = n;
-      if (!AD.paused) G.update(dt);
-      scene.render();
+      const n = performance.now(), raw = (n - last) / 1000; last = n;
+      const off = AD.paused || AD.hidden; if (off) { A.pause(); return; } A.resume();
+      AD.frame(Math.min(raw, .1));
+      if (raw < .3) { acc += raw; cnt++; }
+      if (acc > 2.5) { const fps = cnt / acc; acc = cnt = 0; AD.fps = fps; if (fps < 42 && lv < 5) { lv++; if (lv === 1) scale = .8; if (lv === 2) { W.road.material.setFloat('uTaps', 4); pipe.samples = 1; } if (lv === 3) scale = .62; if (lv === 4) { AD.quality = 0; AD.stream(G.u, true); mir.refreshRate = 2; } if (lv === 5) { pipe.grainEnabled = false; scale = .5; } setScale(); } }
     });
   };
-  AD.reset = function (idle) {
-    for (const o of G.npcs) killNpc(o); G.npcs.length = 0;
-    Object.assign(G, { s: 0, d: 0, v: idle ? 0 : T.CRUISE * .6, lat: 0, yaw: 0, hits: 0, near: 0, inv: 0, shake: 0, done: false, spawnT: 0, playing: false });
-    if (!idle) G.playing = true;
-  };
-  AD.begin = function () {
-    AD.reset(false);
-    for (let i = 0; i < 5; i++) spawnNpc(rnd(90, 330));
-  };
-  AD.frame = function (dt) { G.update(dt); scene.render(); };   // 確かめ用：ループを止めて 1 コマずつ進める
 })();

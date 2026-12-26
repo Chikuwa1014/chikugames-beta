@@ -11,89 +11,94 @@
 <meta property="og:title" content="アケボノドライブ（仮）">
 <meta property="og:description" content="夜の高速道路を走って、車をよけながら夜明けを目指す3Dドライブ。">
 <style>
-:root{--ink:#e9ecff;--sub:#9aa3d6;--accent:#ff9a4d;--panel:rgba(8,12,30,.62);--line:rgba(233,236,255,.22)}
+:root{--ink:#f1eee9;--sub:rgba(241,238,233,.62);--line:rgba(241,238,233,.34)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;touch-action:none}
 html,body{height:100%;margin:0;overflow:hidden}
-body{background:#050816;color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-button{font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+body{background:#000;color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+button{font-family:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
-header{position:fixed;left:0;right:0;top:0;z-index:11;display:flex;align-items:center;gap:8px;pointer-events:none;
-  padding:calc(6px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px))}
-header a{pointer-events:auto;color:var(--ink);text-decoration:none;font-size:13px;background:var(--panel);border-radius:8px;padding:6px 10px}
+/* PVと同じ横長（2.39:1）の黒帯。余る分だけ出る */
+body{--bar:max(0px,calc((100vh - 100vw / 2.39) / 2))}
+.lb{position:fixed;left:0;right:0;height:var(--bar);background:#000;z-index:2;pointer-events:none}
+.lb.t{top:0}.lb.b{bottom:0}
+header{position:fixed;left:0;right:0;top:0;z-index:12;display:flex;align-items:center;gap:8px;pointer-events:none;
+  padding:calc(6px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 6px max(14px,env(safe-area-inset-left,0px))}
+header a,header button{pointer-events:auto;color:var(--ink);text-decoration:none;font-size:12px;letter-spacing:.06em;background:rgba(10,12,18,.42);border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:36px;cursor:pointer}
 header .sp{flex:1}
-.chip{pointer-events:none;background:var(--panel);border-radius:999px;padding:5px 14px;font-size:13px;font-weight:700;border:1px solid var(--line)}
-.chip b{font-size:15px}
-#bar{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));width:min(34vw,300px);height:8px;transform:translateX(-50%);border-radius:99px;background:rgba(255,255,255,.18);z-index:11;overflow:hidden;pointer-events:none}
-#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5a6cff,#ff9a4d,#ffe2a0)}
-#spd{position:fixed;right:max(18px,env(safe-area-inset-right,0px));top:calc(48px + env(safe-area-inset-top,0px));z-index:5;pointer-events:none;text-align:right;text-shadow:0 2px 8px #000}
-#spd b{font-size:clamp(34px,7vw,56px);font-weight:900;letter-spacing:.02em}
-#spd small{font-size:14px;margin-left:4px;color:var(--sub)}
-#notes{position:fixed;left:50%;top:32%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;z-index:6}
-.note{font-size:clamp(18px,3.4vw,28px);font-weight:900;text-shadow:0 2px 10px #000;animation:fade 1.6s forwards}
-.note.bad{color:#ff6b5a}
-@keyframes fade{0%{opacity:0;transform:scale(.8)}10%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
-.scr{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;
-  padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
-  background:linear-gradient(rgba(5,8,22,.55),rgba(5,8,22,.2) 55%,rgba(5,8,22,.6))}
-.scr h1{margin:0;font-size:clamp(28px,6.4vw,54px);letter-spacing:.12em;font-weight:900;color:#fff;text-shadow:0 0 18px rgba(255,154,77,.55),0 2px 0 #000}
-.scr h1 small{display:block;font-size:clamp(11px,2.4vw,15px);letter-spacing:.34em;color:#ffcf9f;margin-top:6px;font-weight:700}
-.go{border:0;border-radius:999px;padding:13px 44px;font-size:18px;font-weight:800;background:var(--accent);color:#1a0d00;cursor:pointer;min-width:200px;box-shadow:0 4px 0 #b3581a}
-.go:active{transform:translateY(3px);box-shadow:0 1px 0 #b3581a}
-.go[disabled]{opacity:.5}
-.how{font-size:12px;line-height:1.9;margin:0;background:var(--panel);padding:8px 16px;border-radius:12px;max-width:640px}
-.tmsg{margin:0;font-size:13px;color:#ff8a7a;font-weight:700;max-width:520px;background:var(--panel);padding:6px 12px;border-radius:10px}
-.ver{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--sub);font-weight:700}
+#hud{position:fixed;z-index:5;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6);background:rgba(10,12,18,.34);border-radius:99px;padding:2px 22px 5px;left:50%;transform:translateX(-50%);top:calc(max(var(--bar),env(safe-area-inset-top,0px)) + 14px);display:flex;gap:26px;align-items:baseline;font-size:12px;letter-spacing:.08em;white-space:nowrap}
+#hud b{font-weight:300;font-size:24px;letter-spacing:.04em;font-variant-numeric:tabular-nums;margin-right:4px}
+#hud .v b{font-size:34px}
+#notes{position:fixed;left:50%;top:30%;transform:translateX(-50%);pointer-events:none;z-index:6;text-align:center}
+.note{font-size:19px;letter-spacing:.3em;margin-right:-.3em;font-weight:400;text-shadow:0 1px 8px rgba(0,0,0,.85);animation:fade 1.5s forwards}
+.note.bad{color:#ff9a86}
+@keyframes fade{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}
+.scr{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;
+  padding:calc(var(--bar) + 40px) max(16px,env(safe-area-inset-right,0px)) calc(var(--bar) + 12px) max(16px,env(safe-area-inset-left,0px))}
+#title{background:radial-gradient(ellipse at center,rgba(4,7,14,.30),rgba(4,7,14,0) 70%)}
+#fin{background:rgba(0,0,0,.0);animation:dim 2.4s forwards}
+@keyframes dim{to{background:rgba(6,5,5,.62)}}
+.scr h1{margin:0;font-weight:200;font-size:clamp(26px,5.4vw,58px);letter-spacing:.24em;margin-right:-.24em;text-shadow:0 1px 14px rgba(0,0,0,.8);font-family:Inter,"Helvetica Neue","Hiragino Sans","Noto Sans JP",sans-serif}
+.scr h1 small{display:block;font-size:clamp(12px,1.9vw,19px);letter-spacing:.42em;margin:.6em -.42em 0 0;font-weight:300}
+.go{border:1px solid rgba(241,238,233,.75);border-radius:99px;padding:13px 46px;font-size:16px;letter-spacing:.24em;text-indent:.24em;background:rgba(10,12,18,.45);cursor:pointer;min-width:190px;min-height:48px}
+.go:hover,.go:focus-visible{background:rgba(241,238,233,.18)}
+.go[disabled]{opacity:.55}
+.how{font-size:12px;line-height:1.9;margin:0;color:var(--ink);text-shadow:0 1px 5px #000;letter-spacing:.03em}
+.tmsg{margin:0;font-size:13px;color:#ffb3a3;max-width:520px;background:rgba(0,0,0,.6);padding:6px 12px;border-radius:8px}
+.ver{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:11px;color:var(--sub)}
 .touch-only{display:none}body.touch .touch-only{display:inline}body.touch .pc-only{display:none}
-.rb{position:fixed;display:none;border-radius:50%;border:3px solid rgba(255,255,255,.55);color:#fff;font-weight:800;touch-action:none;-webkit-user-select:none;user-select:none;z-index:6;cursor:pointer;background:rgba(40,52,120,.55);font-size:26px}
-.rb.on{filter:brightness(1.5)}
-#bL{width:96px;height:96px;left:max(22px,env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px))}
-#bR{width:96px;height:96px;left:calc(max(22px,env(safe-area-inset-left,0px)) + 112px);bottom:calc(22px + env(safe-area-inset-bottom,0px))}
-#bB{width:84px;height:84px;right:calc(max(22px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(26px + env(safe-area-inset-bottom,0px));font-size:14px;background:rgba(150,40,40,.6)}
-#bA{width:96px;height:96px;right:max(22px,env(safe-area-inset-right,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));font-size:15px;background:rgba(255,154,77,.7)}
+.rb{position:fixed;display:none;border-radius:50%;border:1.5px solid rgba(241,238,233,.55);touch-action:none;z-index:6;background:rgba(10,12,18,.28);font-size:22px;text-shadow:0 1px 4px #000;padding:0}
+.rb.on{background:rgba(241,238,233,.30)}
+#bL,#bR{width:92px;height:92px;bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+#bL{left:max(22px,env(safe-area-inset-left,0px))}
+#bR{left:calc(max(22px,env(safe-area-inset-left,0px)) + 106px)}
+#bB{width:76px;height:76px;right:calc(max(22px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(20px + env(safe-area-inset-bottom,0px));font-size:12px}
+#bA{width:92px;height:92px;right:max(22px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));font-size:14px}
 body.touch.playing .rb{display:block}
-#keys{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-size:12px;background:var(--panel);border-radius:999px;padding:5px 14px;pointer-events:none;z-index:4;white-space:nowrap;transition:opacity 1s}
-body.touch #keys{display:none}
-#fin h2{margin:0;font-size:clamp(26px,6vw,44px);color:#ffd9a0;text-shadow:0 0 16px rgba(255,154,77,.6)}
-#fin p{margin:0;font-size:15px;line-height:1.9}
-#rotate{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#050816;color:var(--ink);text-align:center;font-size:20px;font-weight:800;padding:20px}
-#rotate .ph{width:54px;height:92px;border:5px solid var(--ink);border-radius:12px;animation:rot 2.4s ease-in-out infinite}
+body:not(.playing) #bView{display:none}
+#fin h2{margin:0;font-weight:200;font-size:clamp(24px,4.6vw,46px);letter-spacing:.26em;margin-right:-.26em}
+#fin h2 small{display:block;font-size:.36em;letter-spacing:.4em;margin:.7em -.4em 0 0;font-weight:300}
+#fin p{margin:0;font-size:15px;line-height:2;letter-spacing:.06em}
+#fin p b{font-weight:300;font-size:22px;margin:0 3px;font-variant-numeric:tabular-nums}
+#rotate{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0a0c12;text-align:center;font-size:18px;padding:20px}
+#rotate .ph{width:54px;height:92px;border:3px solid var(--ink);border-radius:12px;animation:rot 2.4s ease-in-out infinite}
 @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){body.touch #rotate{display:flex}}
-@media (prefers-reduced-motion:reduce){.note,.ph{animation-duration:.01s}}
+@media (max-height:480px){.scr{gap:11px}.how{line-height:1.7}.go{padding:9px 40px;min-height:44px}#hud{top:calc(var(--bar) + 10px)}}
+@media (prefers-reduced-motion:reduce){.ph{animation:none}}
 </style>
 </head>
 <body>
-<canvas id="cv" aria-label="夜の高速道路"></canvas>
+<canvas id="cv" aria-label="夜明け前の高速道路"></canvas>
+<div class="lb t"></div><div class="lb b"></div>
 <header>
   <a href="../">← ちくわゲームズ</a>
   <span class="sp"></span>
-  <div class="chip" id="hud" hidden>ヒヤリ <b id="nm">0</b> ・ 接触 <b id="hit">0</b></div>
+  <button id="bView" type="button">車内から見る</button>
+  <button id="bMute" type="button" aria-pressed="false">曲 オン</button>
 </header>
-<div id="bar" hidden><i id="barI"></i></div>
-<div id="spd" hidden><b id="spdN">0</b><small>km/h</small></div>
-<div id="notes"></div>
-<div id="keys" hidden>← → / A D でハンドル ・ ↑ / W で加速 ・ ↓ / S でブレーキ</div>
+<div id="hud" hidden><span class="v"><b id="spdN">0</b>km/h</span><span><b id="km">0.0</b>km</span><span>ギリギリ <b id="nm">0</b></span></div>
+<div id="notes" aria-live="polite"></div>
 <button class="rb" id="bL" aria-label="左">◀</button>
 <button class="rb" id="bR" aria-label="右">▶</button>
-<button class="rb" id="bB" aria-label="ブレーキ">ブレーキ</button>
-<button class="rb" id="bA" aria-label="加速">加速</button>
+<button class="rb" id="bB">ブレーキ</button>
+<button class="rb" id="bA">加速</button>
 
 <section class="scr" id="title">
-  <h1>アケボノドライブ（仮）<small>AKEBONO DRIVE</small></h1>
-  <button class="go" id="start" disabled>よみこみ中…</button>
+  <h1>AKEBONO DRIVE<small>アケボノドライブ（仮）</small></h1>
+  <button class="go" id="start" disabled>よみこみ中</button>
   <p class="tmsg" id="tmsg" hidden></p>
   <p class="how">
-    <span class="pc-only">← → でハンドル ・ ↑ で加速 ・ ↓ でブレーキ</span>
+    <span class="pc-only">← → ハンドル ・ ↑ 加速 ・ ↓ ブレーキ ・ C 車内と外の切りかえ</span>
     <span class="touch-only">左下の ◀ ▶ でハンドル ・ 右下で加速とブレーキ</span><br>
-    夜の高速道路を走り、前の車をよけながら夜明けを目指そう。ギリギリでかわすと「ヒヤリ」。
+    曲が終わるまでに、夜明けへ向かってどこまで走れるか。音が出ます。
   </p>
   <div class="ver" id="ver"></div>
 </section>
 
 <section class="scr" id="fin" hidden>
-  <h2>夜が明けた</h2>
+  <h2>AKEBONO HIGHWAY<small>アケボノハイウェイ</small></h2>
   <p id="finP"></p>
   <button class="go" id="again">もう一度走る</button>
 </section>
@@ -102,9 +107,10 @@ body.touch #keys{display:none}
 
 <script src="../common/v1/core.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
-<script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
-<script src="js/road.js?v=b010"></script>
-<script src="js/game.js?v=b010"></script>
+<script src="js/road.js?v=b020"></script>
+<script src="js/look.js?v=b020"></script>
+<script src="js/world.js?v=b020"></script>
+<script src="js/game.js?v=b020"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), AD = window.AD;
@@ -115,21 +121,21 @@ body.touch #keys{display:none}
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   const msg = $('#tmsg'), btn = $('#start');
-  const begin = () => {
-    $('#title').hidden = true; $('#fin').hidden = true;
-    ['#hud', '#bar', '#spd', '#keys'].forEach(s => $(s).hidden = false);
-    document.body.classList.add('playing');
-    $('#keys').style.opacity = 1; setTimeout(() => { $('#keys').style.opacity = 0; }, 8000);
-    AD.begin();
-  };
+  const begin = () => { $('#title').hidden = $('#fin').hidden = true; $('#hud').hidden = false; document.body.classList.add('playing'); if (document.activeElement) document.activeElement.blur(); AD.begin(); };
   btn.addEventListener('click', begin); $('#again').addEventListener('click', begin);
-  AD.onFinish = r => {
-    document.body.classList.remove('playing');
-    $('#finP').innerHTML = '走った距離 ' + (r.dist / 1000).toFixed(1) + ' km ・ ヒヤリ ' + r.near + ' 回 ・ 接触 ' + r.hits + ' 回<br>' + (r.hits === 0 ? 'ノーミスで夜明けを迎えた！' : 'おつかれさま。');
-    $('#fin').hidden = false;
+  $('#bView').addEventListener('click', e => { AD.toggleView(); e.currentTarget.blur(); });
+  $('#bMute').addEventListener('click', e => { const m = !AD.audio.muted; AD.audio.mute(m); e.currentTarget.textContent = m ? '曲 オフ' : '曲 オン'; e.currentTarget.setAttribute('aria-pressed', m); e.currentTarget.blur(); });
+  let ov = -1, ok = '', on = -1, vw = -1;
+  AD.hud = G => {
+    const v = Math.round(G.v * 3.6), k = ((G.u - AD.T.U0) / 1000).toFixed(1);
+    if (v !== ov) $('#spdN').textContent = ov = v; if (k !== ok) $('#km').textContent = ok = k; if (G.near !== on) $('#nm').textContent = on = G.near;
+    if (G.view !== vw) { vw = G.view; $('#bView').textContent = vw ? '外から見る' : '車内から見る'; }
   };
-  AD.boot($('#cv')).then(() => { btn.disabled = false; btn.textContent = 'はしる'; })
-    .catch(e => { console.error(e); msg.hidden = false; msg.textContent = '画面を準備できませんでした（3D に対応していない可能性があります）。'; btn.textContent = 'ひらけません'; });
+  AD.note = (t, bad) => { const e = document.createElement('div'); e.className = 'note' + (bad ? ' bad' : ''); e.textContent = t; $('#notes').replaceChildren(e); };
+  AD.onLeave = () => { document.body.classList.remove('playing'); $('#hud').hidden = true; };
+  AD.onFinish = r => { $('#finP').innerHTML = '走った距離 <b>' + (r.dist / 1000).toFixed(2) + '</b> km<br>ギリギリ <b>' + r.near + '</b> 回 ・ 接触 <b>' + r.hits + '</b> 回'; $('#fin').hidden = false; };
+  AD.boot($('#cv')).then(() => { btn.disabled = false; btn.textContent = '走る'; })
+    .catch(e => { console.error(e); msg.hidden = false; msg.textContent = '画面を準備できませんでした。ブラウザを新しくするか、別の端末でためしてください。'; btn.hidden = true; });
   const orient = () => { AD.paused = document.body.classList.contains('touch') && innerHeight > innerWidth; };
   addEventListener('resize', orient); addEventListener('orientationchange', orient); orient();
 })();
