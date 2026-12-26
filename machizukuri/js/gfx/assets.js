@@ -24,7 +24,7 @@
   G.BTEX_TOWN_USERS = ['b_horse_v3', 'b_apartment', 'b_powerplant', 'b_school', 'b_watertower', 'b_farm', 'b_mine', 'b_tower', 'b_office', 'b_waterworks', 'b_market', 'b_bigpower', 'b_highschool', 'b_busstop', 'b_busstop_b', 'b_busstop_c', 'b_depot', 'b_park', 'b_skyapt', 'b_waterplant', 'b_logistics', 'b_gasplant', 'b_parking', 'b_dealer', 'b_hwy', 'b_hwycurve', 'b_hwyramp', 'b_hwypier', 'b_hwyfork', 'b_hwyic', 'b_subway_ent', 'b_subway_depot', 'b_subway_platform'];   // 都市・大都市の建物（コンクリート）もここ
   /* 都市の建物（β0.5.0）の写真：公園の葉（m_leaves_col_512）。都市の組（city: true）なので、段階が町になってから読む。BTEX_CITY_USERS の GLB は、これも決着してから読む */
   G.BTEX_CITY = ['m_leaves_col_512.jpg'];
-  G.BTEX_CITY_USERS = ['b_park'];
+  G.BTEX_CITY_USERS = ['b_park', 'b_university', 'b_dealer'];   // 大学・販売店の植木も同じ葉（β0.6.8）
   /* 大都市の建物（β0.6.0 区切り 4）の遠く用・最遠が共有する、焼き込み写真 1 枚（m_<種類>_bake.jpg。GLB の外の画像）。大都市の組（metro: true。段階が都市になってから）。
      低も最遠を読むので、低も読む。BTEX_METRO_USERS の GLB（遠く用・最遠）は、この写真が決着してから読む。写真が読めなければ、その GLB は読めず、コードの形のまま */
   G.BTEX_METRO = ['skyapt', 'skyoffice', 'waterplant', 'logistics', 'gasplant', 'university', 'parking', 'dealer', 'hwy', 'hwycurve', 'hwyramp', 'hwyfork', 'hwyic', 'subway_ent', 'subway_depot'].map(k => 'm_' + k + '_bake.jpg');   // 高速道路の 3 種（β0.6.1 区切り 4）も同じ焼き込み写真
@@ -516,6 +516,24 @@
   const loaderOk = () => !!(B.SceneLoader && B.SceneLoader.ImportMeshAsync && B.SceneLoader.IsPluginForExtensionAvailable && B.SceneLoader.IsPluginForExtensionAvailable('.glb'));
   A.loaderOk = loaderOk;
   /* 名前 → 作り直して元にしたメッシュの配列（非表示）。読めなければ reject。opt.raw が true なら、焼きこまずに結果をそのまま返す */
+  /* 水面の材質（浄水場・浄水センター・井戸・水おけなど。β0.6.8）：空の絵の映りこみ（環境の絵）と太陽の光のきらめきに、ゆっくり流れる小さな波（法線の絵 1 枚を計算で作って全部の水で共有。読み込みは無い）を足す */
+  let ripple = null;
+  G.waterMat = mt => {
+    if (!ripple) {
+      const N = 128, d = new Uint8Array(N * N * 4), W = [[1, 2, 0.9, 0.3], [-2, 3, 0.7, 1.9], [4, 1, 0.5, 4.1], [3, -5, 0.4, 2.6], [-6, -4, 0.28, 0.8], [7, 6, 0.2, 5.2], [-3, 9, 0.16, 3.3]], P2 = Math.PI * 2;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let gx = 0, gy = 0;
+        W.forEach(w => { const c = Math.cos(P2 * (w[0] * x + w[1] * y) / N + w[3]) * w[2]; gx += c * w[0]; gy += c * w[1]; });   // 波の高さの和のかたむき（たて・よこにつながる）
+        const nx = -gx * 0.07, ny = -gy * 0.07, l = Math.hypot(nx, ny, 1), i = (y * N + x) * 4;
+        d[i] = 127.5 + 127.5 * nx / l; d[i + 1] = 127.5 + 127.5 * ny / l; d[i + 2] = 127.5 + 127.5 / l; d[i + 3] = 255;
+      }
+      ripple = B.RawTexture.CreateRGBATexture(d, N, N, G.scene, true, false, B.Texture.TRILINEAR_SAMPLINGMODE);
+      ripple.wrapU = ripple.wrapV = B.Texture.WRAP_ADDRESSMODE; ripple.gammaSpace = false; ripple.anisotropicFilteringLevel = 4; ripple.uScale = ripple.vScale = 0.55;
+      G.scene.onBeforeRenderObservable.add(() => { const t = performance.now() / 1000; ripple.uOffset = (t * 0.021) % 1; ripple.vOffset = (t * 0.013) % 1; });
+    }
+    mt.bumpTexture = ripple; ripple.level = 0.42;
+    mt.metallic = 0.5; mt.roughness = 0.06; mt.albedoColor = new B.Color3(0.045, 0.13, 0.135); mt.environmentIntensity = 1.5; mt.directIntensity = 2.2; mt.backFaceCulling = false;
+  };
   A.model = function (name, opt) {
     const raw = !!(opt && opt.raw), k = name + (raw ? ':raw' : '');
     if (MP[k]) return MP[k];
@@ -544,6 +562,7 @@
         m.setEnabled(false);
         const mt = m.material;
         if (mt && mt.getClassName && mt.getClassName() === 'PBRMaterial') mt.maxSimultaneousLights = 4;
+        if (mt && /^M_water2?$/.test(mt.name) && mt.getClassName() === 'PBRMaterial') G.waterMat(mt);
         out.push(m);
       });
       res.meshes.forEach(m => { if (out.indexOf(m) < 0) m.dispose(); });

@@ -180,10 +180,10 @@
   function setupTrees(Tx) {
     const leaf = new B.PBRMaterial('treeLeaf', G.scene);
     leaf.albedoTexture = Tx.leaf; leaf.useAlphaFromAlbedoTexture = true;
-    leaf.transparencyMode = B.PBRMaterial.PBRMATERIAL_ALPHATEST; leaf.alphaCutOff = 0.42;
+    leaf.transparencyMode = B.PBRMaterial.PBRMATERIAL_ALPHATEST; leaf.alphaCutOff = 0.62;   // 葉と葉の間が、離れてもつまらない値（0.42 だと枝が 1 枚の板に見えた。β0.6.8）
     leaf.backFaceCulling = false; leaf.allowShaderHotSwapping = false; leaf.metallic = 0; leaf.roughness = 0.72; leaf.maxSimultaneousLights = 4;
-    leaf.albedoColor = new B.Color3(0.72, 0.76, 0.6); leaf.metallicF0Factor = 0.25; leaf.environmentIntensity = 0.75;
-    if (leaf.subSurface) { leaf.subSurface.isTranslucencyEnabled = true; leaf.subSurface.translucencyIntensity = 0.5; leaf.subSurface.tintColor = new B.Color3(0.55, 0.75, 0.25); }
+    leaf.albedoColor = new B.Color3(0.95, 1, 0.8); leaf.metallicF0Factor = 0.25; leaf.environmentIntensity = 0.75;
+    if (leaf.subSurface) { leaf.subSurface.isTranslucencyEnabled = true; leaf.subSurface.translucencyIntensity = 0.25; leaf.subSurface.tintColor = new B.Color3(0.55, 0.75, 0.25); }
     registerTreeWind(leaf);
     const barkMat = (nm, t) => { const m = new B.PBRMaterial(nm, G.scene); m.albedoTexture = t.col; m.bumpTexture = t.nrm; m.metallic = 0; m.roughness = 0.92; m.maxSimultaneousLights = 4; return m; };
     const bm = { tree_pine: barkMat('treeBarkC', Tx.barkC), tree_cottonwood: barkMat('treeBarkB', Tx.barkB), tree_dead: barkMat('treeBarkD', Tx.barkD) };
