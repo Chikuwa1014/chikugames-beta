@@ -1,6 +1,6 @@
 /* アケボノドライブ：走る・よける・カメラ・曲。時間はすべて曲の秒（G.t）で進む。 */
 (function () {
-  const AD = window.AD, T = AD.T, B = BABYLON, V3 = B.Vector3;
+  const AD = window.AD, T = AD.T, R = AD.replay, B = BABYLON, V3 = B.Vector3;
   const KIND = { sedan: [4.86, 1.9], hatch: [4.12, 1.88], van: [4.69, 1.97], truck: [8.59, 2.5], trailer: [15.59, 2.6] };
   const PAINT = [[.48, .49, .50], [.62, .62, .60], [.030, .032, .036], [.16, .17, .18], [.10, .018, .016], [.035, .055, .10], [.30, .29, .26]];
   const G = AD.game = { u: T.U0, d: 1.75, v: 0, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, npc: [], opp: [], thru: [], state: 'title', inv: 0, shake: 0, view: 0 };
@@ -50,12 +50,18 @@
   const gap = t => t < 10 ? 3.2 : t < 35.6 ? 2.3 : t < 53.4 ? 1.8 : t < 80 ? 1.55 : t < 97.8 ? 1.9 : 99;
 
   function reset() {
-    Object.assign(G, { u: T.U0, d: T.LANES[0], v: 24, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, inv: 0, shake: 0, sp: 1.5, npc: [], brake: 0, hold: null, done: false });
-    G.opp = []; for (let i = 0; i < 16; i++) G.opp.push(mk(G.u + i * 70 + rnd(0, 40), i % 2 ? 3.35 : 6.85, i % 2 ? 26 : 22));
+    Object.assign(G, { u: T.U0, d: T.LANES[0], v: 24, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, inv: 0, shake: 0, sp: 1.5, npc: [], brake: 0, hold: null, done: false, recOn: true });
+    G.opp = []; for (let i = 0; i < 18; i++) G.opp.push(mk(G.u + i * 70 + rnd(0, 40), i % 2 ? 3.35 : 6.85, i % 2 ? 26 : 22));
     G.thru = []; for (let i = 0; i < 7; i++) G.thru.push(mk(1900 + i * 95 + rnd(0, 40), i % 2 ? -3.35 : -6.85, i % 2 ? 24 : 20));
     [130, 190, 265, 330].forEach(a => spawn(a));
   }
-  AD.begin = function () { reset(); G.state = 'drive'; A.start(); AD.stream(G.u, true); };
+  AD.begin = function () { reset(); R.clear(); G.state = 'drive'; A.start(); AD.stream(G.u, true); };
+  /* 走りの見返し。終わるか、とじると結果の画面へもどる */
+  AD.playFilm = function () { if (!R.ready()) return false; G.recOn = false; R.shot = null; Object.assign(G, { state: 'film', t: 0, inv: 0, shake: 0, yaw: 0 }); A.start(); return true; };
+  AD.endFilm = function () {
+    if (G.state !== 'film') return; const e = R.snaps[R.snaps.length - 1]; G.t = e.t; R.apply(G); Object.assign(G, { state: 'leave', npc: [], inv: 0, brake: 0, done: true, lt: G.t - 7 });
+    A.stop(); AD.stream(G.hold.u, true); AD.onFilmEnd && AD.onFilmEnd();
+  };
   AD.toTitle = function () { reset(); G.state = 'title'; G.t = 0; AD.stream(-560, true); };
 
   const q = {}, q2 = {};
@@ -63,13 +69,14 @@
 
   /* ---------- 1コマ ---------- */
   G.step = function (dt) {
-    if (G.state === 'drive') {
+    if (G.state === 'drive' || G.state === 'film') {
       G.t += dt;
       if (audio && !audio.paused && audio.readyState > 2) { const e = audio.currentTime - G.t; G.t += Math.abs(e) > .2 ? e : e * .06; }
+      if (G.state === 'film') { if (G.t >= R.END) AD.endFilm(); else R.apply(G); return; }
       drive(dt);
     } else if (G.state === 'title') { G.idle = (G.idle || 0) + dt; }
     else if (G.state === 'leave') { G.t += dt; leave(dt); }
-    traffic(dt);
+    traffic(dt); if (G.state !== 'title' && !(G.state === 'leave' && !G.recOn)) R.rec(G);
   };
   function drive(dt) {
     const auto = G.t > T.END;
@@ -81,7 +88,7 @@
     G.lat += (st * Math.min(1, G.v / 14) * 5.6 - G.lat) * Math.min(1, dt * 5.5);
     G.d += G.lat * dt;
     const [lo, hi] = AD.limits(G.u);
-    if (G.d < lo || G.d > hi) { const s = G.d < lo ? -1 : 1; G.d = clamp(G.d, lo, hi); G.lat = -s * 1.6; if (G.inv <= 0) { G.inv = 1.2; G.shake = .45; G.hits++; G.v = Math.max(T.SLOW, G.v * .78); AD.note('壁にこすった', 1); } }
+    if (G.d < lo || G.d > hi) { const s = G.d < lo ? -1 : 1; G.d = clamp(G.d, lo, hi); G.lat = -s * 1.6; if (G.inv <= 0) { G.inv = 1.2; G.shake = .45; G.hits++; G.v = Math.max(T.SLOW, G.v * .78); AD.note('wall', 1); } }
     G.u += G.v * dt; G.inv = Math.max(0, G.inv - dt); G.shake = Math.max(0, G.shake - dt);
     if ((G.sp -= dt) <= 0) { G.sp = gap(G.t) * rnd(.75, 1.25); spawn(rnd(330, 420)); }
   }
@@ -107,29 +114,32 @@
       const du = o.u - G.u, dd = o.d - G.d, L = (KIND[o.k][0] + 4.7) / 2, w = (KIND[o.k][1] + 1.75) / 2 - .06;
       if (du < -90) { G.npc.splice(i, 1); continue; }
       if (G.inv <= 0 && Math.abs(du) < L && Math.abs(dd) < w) {
-        G.hits++; G.inv = 1.7; G.shake = .6; AD.note('接触', 1); o.hit = 1;
+        G.hits++; G.inv = 1.7; G.shake = .6; AD.note('hit', 1); o.hit = 1;
         if (Math.abs(du) > L - 1.6 && du > 0) { G.v = Math.max(T.SLOW, o.v * .72); G.u = o.u - L - .1; o.v0 = Math.max(o.v0, 27); } else { G.v *= .8; G.lat = -Math.sign(dd || 1) * 4; }
       }
-      if (!o.past && du < -L) { o.past = 1; if (!o.hit && Math.abs(dd) < w + 1.1) { G.near++; AD.note('ギリギリ', 0); } }
+      if (!o.past && du < -L) { o.past = 1; if (!o.hit && Math.abs(dd) < w + 1.1) { G.near++; AD.note('nearNote', 0); } }
     }
-    const base = G.state === 'title' ? -900 : G.u - 80;
-    for (const o of G.opp) { o.u -= o.v * dt; if (o.u < base) { o.u += 1130; o.k = kind(); } }
+    const base = G.state === 'title' ? -900 : G.u - 190;
+    for (const o of G.opp) { o.u -= o.v * dt; if (o.u < base) { o.u += 1260; o.k = kind(); } }
     for (const o of G.thru) { o.u += o.v * dt; if (o.u > G.u + 1100) o.u -= 700; }
   }
 
   /* ---------- 描く位置をそろえる ---------- */
+  /* 見返しのカメラが、ほかの車の中に入るか */
+  const inCar = (o, e) => { const x = e[0] - q.x, z = e[2] - q.z, s = Math.sin(q.h), c = Math.cos(q.h); return e[1] - q.y < 4 && Math.abs(c * x - s * z) < KIND[o.k][1] / 2 + .4 && Math.abs(s * x + c * z) < KIND[o.k][0] / 2 + 1.6; };
   function place(dt) {
-    const title = G.state === 'title';
+    const title = G.state === 'title', film = G.state === 'film';
+    if (film) R.camera(G);
     for (const k in pools) pools[k].reset();
     const put = (o, x, y, z, h, p, u, d) => pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], lampAt(u, d));
-    for (const o of G.npc) { AD.course(o.u, o.d, q); put(o, q.x, q.y, q.z, q.h, q.p, o.u, o.d); }
+    for (const o of G.npc) { AD.course(o.u, o.d, q); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h, q.p, o.u, o.d); }
     for (const o of G.opp) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h + Math.PI, 0, o.u, 0); }
     if (G.u > 1450) for (const o of G.thru) if (o.u > T.NOSE) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h, 0, o.u, 0); }
     for (const k in pools) pools[k].flush();
     /* 主役の車 */
     const c = AD.course(G.u, G.d, q); G.yaw += (Math.atan2(G.lat, Math.max(G.v, 8)) - G.yaw) * Math.min(1, dt * 9);
     const h = c.h + G.yaw, roll = -G.lat * .006, bob = Math.sin(G.u * .9) * .004 + Math.sin(G.u * .37) * .005, lv = lampAt(G.u, G.d);
-    const inside = G.view === 1 && G.state === 'drive', blink = G.inv > 0 && Math.floor(G.inv * 14) % 2;
+    const inside = film ? !!R.view.incar : G.view === 1 && G.state === 'drive', blink = G.inv > 0 && Math.floor(G.inv * 14) % 2;
     hero.reset(); incar.reset(); wheels.reset();
     if (inside) incar.add(c.x, c.y + bob, c.z, h, c.p, 1, 1, 1, lv, 1, 1, 1, roll);
     else if (!blink && !title) {
@@ -150,6 +160,11 @@
     let ex, ey, ez, lx, ly, lz, f;
     const ch = G.hh, S = Math.sin(ch), C = Math.cos(ch), loc = (x, y, z) => [G.hx + C * x + S * Math.cos(G.hp) * z, G.hy + y + Math.sin(G.hp) * z, G.hz - S * x + C * Math.cos(G.hp) * z];
     if (G.state === 'leave') { ex = G.hold.x; ey = G.hold.y; ez = G.hold.z; const k = AD.smooth(0, 7, G.t - (G.lt || (G.lt = G.t))); const p = AD.course(G.u + 30, 0, q2), a = [G.hx, G.hy + 1.1, G.hz]; const m = [lerp(p.x, a[0], .5), lerp(p.y + 1.2, a[1], .5) + k * 1.6, lerp(p.z, a[2], .5)]; look.set(...m); lx = look.x; ly = look.y; lz = look.z; f = lerp(55, 24, k); }
+    else if (G.state === 'film') {
+      const w = R.view; f = w.fov;
+      if (w.incar) { const k = w.shake; [ex, ey, ez] = w.side ? loc(.20, 1.12, .04) : loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = w.side ? loc(6 * w.side, 1.40, 1) : loc(.16, 1.0, 20); ex += k[0]; ey += k[1]; lx += k[0] * 2; ly += k[1] * 2; }
+      else { [ex, ey, ez] = w.eye; [lx, ly, lz] = w.look; }
+    }
     else if (G.view === 1 && G.state === 'drive') { [ex, ey, ez] = loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = loc(.16, 1.0, 20); const p = AD.course(G.u + 26, G.d * .6, q2); lx = lerp(lx, p.x, .35); lz = lerp(lz, p.z, .35); f = 62; }
     else {
       G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, G.d * .82 + .25, q2); ex = p.x; ey = p.y + 1.66; ez = p.z;
@@ -163,8 +178,8 @@
   }
   AD.frame = function (dt) {
     G.step(dt); place(dt); camera(dt);
-    AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, false, G.state === 'title' ? 380 : 90);
-    const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, performance.now() / 1000);
+    AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? 420 : 90);
+    const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); if (G.state === 'film') { AD.look.fd *= R.view.haze; AD.look.mist *= R.view.haze; } AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, performance.now() / 1000);
     /* 映り込みの面は、車のいる所の路面に合わせる（坂では傾ける） */
     const r = G.state === 'title' ? { x: 0, y: 0, z: 0, p: 0, h: 0 } : AD.course(G.state === 'leave' ? G.hold.u + 8 : G.u + 9, 0, q2), n = new V3(-Math.sin(r.h) * Math.sin(r.p), Math.cos(r.p), -Math.cos(r.h) * Math.sin(r.p));
     mir.mirrorPlane = new B.Plane(-n.x, -n.y, -n.z, n.x * r.x + n.y * r.y + n.z * r.z); G.my = r.y;

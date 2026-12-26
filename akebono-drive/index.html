@@ -27,9 +27,32 @@ header{position:fixed;left:0;right:0;top:0;z-index:12;display:flex;align-items:c
   padding:calc(6px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 6px max(14px,env(safe-area-inset-left,0px))}
 header a,header button{pointer-events:auto;color:var(--ink);text-decoration:none;font-size:12px;letter-spacing:.06em;background:rgba(10,12,18,.42);border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:36px;cursor:pointer}
 header .sp{flex:1}
-#hud{position:fixed;z-index:5;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6);background:rgba(10,12,18,.34);border-radius:99px;padding:2px 22px 5px;left:50%;transform:translateX(-50%);top:calc(max(var(--bar),env(safe-area-inset-top,0px)) + 14px);display:flex;gap:26px;align-items:baseline;font-size:12px;letter-spacing:.08em;white-space:nowrap}
+#hud{position:fixed;z-index:5;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6);background:rgba(10,12,18,.34);border-radius:99px;padding:2px 22px 5px;left:50%;transform:translateX(-50%);top:calc(max(var(--bar),env(safe-area-inset-top,0px) + 42px) + 10px);display:flex;gap:26px;align-items:baseline;font-size:12px;letter-spacing:.08em;white-space:nowrap}
 #hud b{font-weight:300;font-size:24px;letter-spacing:.04em;font-variant-numeric:tabular-nums;margin-right:4px}
 #hud .v b{font-size:34px}
+body.dial #hud{display:none}body:not(.dial) #dial{display:none}
+#dial{position:fixed;z-index:5;pointer-events:none;--s:clamp(150px,17vw,230px);width:var(--s);right:max(26px,env(safe-area-inset-right,0px));bottom:calc(max(var(--bar),env(safe-area-inset-bottom,0px)) + 18px);filter:drop-shadow(0 4px 14px rgba(0,0,0,.55))}
+body.touch #dial{--s:clamp(96px,min(15.4vw,36vh),170px);right:calc(max(22px,env(safe-area-inset-right,0px)) + 198px);bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+#dial svg{display:block;width:100%;height:auto}
+#dial .tk{stroke:#e9efe6;stroke-width:1.1;fill:none}#dial .tk.b{stroke-width:2.4}#dial .tk.r{stroke:#ffb7a4}#dial .red{stroke:#d8432c;stroke-width:2.6;fill:none}
+#dial text{text-anchor:middle;dominant-baseline:central;font-family:"Helvetica Neue",Arial,sans-serif;fill:#dff0e2}
+#dial .nu{font-size:15.5px;font-weight:500}#dial .un{font-size:9.5px;opacity:.75}
+#dial .db{fill:url(#mD)}#dial .dw{fill:#e8e4da}#dial .dbt{font-size:12.5px}#dial text.dwt{font-size:12.5px;fill:#a3230f}
+#dial .nd{fill:#ff5a2a}#dial .hub{fill:#3b4045}
+#dial .lp circle{fill:#2a2118}#dial .lp.hit circle{fill:#2b1512}#dial .lp.on circle{fill:#ffb52e;filter:drop-shadow(0 0 4px #ffb52e)}#dial .lp.hit.on circle{fill:#ff3a22;filter:drop-shadow(0 0 4px #ff3a22)}
+#dial .mn{position:absolute;right:calc(100% + 8px);bottom:6px;font-size:12px;letter-spacing:.06em;white-space:nowrap;text-shadow:0 1px 4px #000}#dial .mn b{font-weight:300;font-size:22px}
+body.touch #dial .mn{right:auto;left:50%;bottom:calc(100% + 1px);transform:translateX(-50%);font-size:11px}body.touch #dial .mn b{font-size:16px}
+/* PV風の見返し */
+#film{position:fixed;inset:0;z-index:3;pointer-events:none;text-align:center;font-family:Inter,"Helvetica Neue","Hiragino Sans","Noto Sans JP",sans-serif}
+#film>*{position:absolute}#film .k{inset:0;background:#000;opacity:0}
+#film .o,#film .c{left:0;right:0;opacity:0;color:#edebe6;font-weight:300;font-size:3vw;letter-spacing:.32em;text-indent:.32em;text-shadow:0 0 1.2vw rgba(0,0,0,.75),0 0 .5vw rgba(0,0,0,.5)}
+#film .o{top:50%;transform:translateY(-58%)}#film .o small{display:block;font-size:.6em;letter-spacing:.55em;text-indent:.55em;margin-top:.7em}
+#film .c{top:calc(50% + 12vw);transform:translateY(-50%)}
+body:not(.film) #bClose{display:none}body.film #bMute{margin-left:0}
+body.film header{transition:opacity .5s}body.film.calm header{opacity:0}body.film.calm header *{pointer-events:none}body.film.calm{cursor:none}
+.row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}.row .go{min-width:0;padding-left:32px;padding-right:32px;letter-spacing:.12em;text-indent:.12em}
+body.playing #bLang,body.film #bLang,body:not(.playing) #bDial{display:none}
+:lang(en) .go{letter-spacing:.1em;text-indent:.1em}:lang(en) .note{letter-spacing:.1em;margin-right:-.1em}:lang(en) .scr h1 small,:lang(en) #fin h2 small{letter-spacing:.16em;margin-right:-.16em}
 #notes{position:fixed;left:50%;top:30%;transform:translateX(-50%);pointer-events:none;z-index:6;text-align:center}
 .note{font-size:19px;letter-spacing:.3em;margin-right:-.3em;font-weight:400;text-shadow:0 1px 8px rgba(0,0,0,.85);animation:fade 1.5s forwards}
 .note.bad{color:#ff9a86}
@@ -65,52 +88,60 @@ body:not(.playing) #bView{display:none}
 #rotate .ph{width:54px;height:92px;border:3px solid var(--ink);border-radius:12px;animation:rot 2.4s ease-in-out infinite}
 @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){body.touch #rotate{display:flex}}
-@media (max-height:480px){.scr{gap:11px}.how{line-height:1.7}.go{padding:9px 40px;min-height:44px}#hud{top:calc(var(--bar) + 10px)}}
+@media (max-height:480px){.scr{gap:11px}.how{line-height:1.7}.go{padding:9px 40px;min-height:44px}#hud{top:calc(max(var(--bar),env(safe-area-inset-top,0px) + 42px) + 6px)}}
 @media (prefers-reduced-motion:reduce){.ph{animation:none}}
 </style>
 </head>
 <body>
-<canvas id="cv" aria-label="夜明け前の高速道路"></canvas>
+<canvas id="cv" data-ta="canvas"></canvas>
 <div class="lb t"></div><div class="lb b"></div>
+<div id="film" hidden><div class="k"></div><div class="o">AKEBONO HIGHWAY<small>アケボノハイウェイ</small></div><div class="c">AKEBONO HIGHWAY</div></div>
 <header>
-  <a href="../">← ちくわゲームズ</a>
+  <a href="../" data-t="home">← ちくわゲームズ</a>
   <span class="sp"></span>
-  <button id="bView" type="button">車内から見る</button>
-  <button id="bMute" type="button" aria-pressed="false">曲 オン</button>
+  <button id="bLang" type="button" data-t="lang">English</button>
+  <button id="bDial" type="button"></button>
+  <button id="bView" type="button"></button>
+  <button id="bClose" type="button" data-t="close"></button>
+  <button id="bMute" type="button" aria-pressed="false"></button>
 </header>
-<div id="hud" hidden><span class="v"><b id="spdN">0</b>km/h</span><span><b id="km">0.0</b>km</span><span>ギリギリ <b id="nm">0</b></span></div>
+<div id="hud" hidden><span class="v"><b id="spdN">0</b>km/h</span><span><b id="km">0.0</b>km</span><span><span data-t="near"></span> <b id="nm">0</b></span></div>
+<div id="dial" role="img" data-ta="meter" hidden></div>
 <div id="notes" aria-live="polite"></div>
-<button class="rb" id="bL" aria-label="左">◀</button>
-<button class="rb" id="bR" aria-label="右">▶</button>
-<button class="rb" id="bB">ブレーキ</button>
-<button class="rb" id="bA">加速</button>
+<button class="rb" id="bL" data-ta="left">◀</button>
+<button class="rb" id="bR" data-ta="right">▶</button>
+<button class="rb" id="bB" data-t="brake"></button>
+<button class="rb" id="bA" data-t="gas"></button>
 
 <section class="scr" id="title">
-  <h1>AKEBONO DRIVE<small>アケボノドライブ（仮）</small></h1>
-  <button class="go" id="start" disabled>よみこみ中</button>
+  <h1>AKEBONO DRIVE<small data-t="sub">アケボノドライブ（仮）</small></h1>
+  <button class="go" id="start" disabled></button>
   <p class="tmsg" id="tmsg" hidden></p>
   <p class="how">
-    <span class="pc-only">← → ハンドル ・ ↑ 加速 ・ ↓ ブレーキ ・ C 車内と外の切りかえ</span>
-    <span class="touch-only">左下の ◀ ▶ でハンドル ・ 右下で加速とブレーキ</span><br>
-    曲が終わるまでに、夜明けへ向かってどこまで走れるか。音が出ます。
+    <span class="pc-only" data-t="how1"></span>
+    <span class="touch-only" data-t="how1t"></span><br>
+    <span data-t="how2"></span>
   </p>
   <div class="ver" id="ver"></div>
 </section>
 
 <section class="scr" id="fin" hidden>
-  <h2>AKEBONO HIGHWAY<small>アケボノハイウェイ</small></h2>
+  <h2>AKEBONO HIGHWAY<small data-t="end">アケボノハイウェイ</small></h2>
   <p id="finP"></p>
-  <button class="go" id="again">もう一度走る</button>
+  <div class="row"><button class="go" id="bFilm" data-t="film"></button><button class="go" id="again" data-t="again"></button></div>
 </section>
 
-<div id="rotate"><div class="ph"></div><div>よこ向きにしてあそんでね</div></div>
+<div id="rotate"><div class="ph"></div><div data-t="rotate">よこ向きにしてあそんでね</div></div>
 
 <script src="../common/v1/core.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
-<script src="js/road.js?v=b021"></script>
-<script src="js/look.js?v=b021"></script>
-<script src="js/world.js?v=b021"></script>
-<script src="js/game.js?v=b021"></script>
+<script src="js/road.js?v=b030"></script>
+<script src="js/i18n.js?v=b030"></script>
+<script src="js/meter.js?v=b030"></script>
+<script src="js/replay.js?v=b030"></script>
+<script src="js/look.js?v=b030"></script>
+<script src="js/world.js?v=b030"></script>
+<script src="js/game.js?v=b030"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), AD = window.AD;
@@ -121,21 +152,46 @@ body:not(.playing) #bView{display:none}
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   const msg = $('#tmsg'), btn = $('#start');
-  const begin = () => { $('#title').hidden = $('#fin').hidden = true; $('#hud').hidden = false; document.body.classList.add('playing'); if (document.activeElement) document.activeElement.blur(); AD.begin(); };
+  const body = document.body.classList, t = AD.tr; let result = null, ready = false;
+  const begin = () => { $('#title').hidden = $('#fin').hidden = true; $('#hud').hidden = $('#dial').hidden = false; body.add('playing'); if (document.activeElement) document.activeElement.blur(); AD.begin(); };
   btn.addEventListener('click', begin); $('#again').addEventListener('click', begin);
   $('#bView').addEventListener('click', e => { AD.toggleView(); e.currentTarget.blur(); });
-  $('#bMute').addEventListener('click', e => { const m = !AD.audio.muted; AD.audio.mute(m); e.currentTarget.textContent = m ? '曲 オフ' : '曲 オン'; e.currentTarget.setAttribute('aria-pressed', m); e.currentTarget.blur(); });
+  $('#bMute').addEventListener('click', e => { AD.audio.mute(!AD.audio.muted); labels(); e.currentTarget.blur(); });
+  /* 速さの見せ方：数字／針のメーター。えらんだ方を覚えておく */
+  AD.meter.build($('#dial'));
+  const dial = (on, save) => { body.toggle('dial', on); if (save) CG.ls.set('akebono-drive:dial', on ? 1 : 0); labels(); };
+  $('#bDial').addEventListener('click', e => { dial(!body.contains('dial'), true); e.currentTarget.blur(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && body.contains('playing')) dial(!body.contains('dial'), true); if (e.code === 'Escape') AD.endFilm(); });
+  $('#bLang').addEventListener('click', e => { AD.setLang(AD.lang === 'ja' ? 'en' : 'ja', true); labels(); e.currentTarget.blur(); });
+  /* そのときの状態で変わる文字 */
+  function labels() {
+    $('#bMute').textContent = t(AD.audio.muted ? 'off' : 'on'); $('#bMute').setAttribute('aria-pressed', AD.audio.muted);
+    $('#bDial').textContent = t(body.contains('dial') ? 'digits' : 'gauge'); $('#bView').textContent = t(AD.game.view ? 'outside' : 'inside');
+    btn.textContent = t(ready ? 'start' : 'loading'); if (!msg.hidden) msg.textContent = t('fail');
+    if (result) $('#finP').innerHTML = t('result')((result.dist / 1000).toFixed(2), result.near, result.hits);
+  }
   let ov = -1, ok = '', on = -1, vw = -1;
+  const film = $('#film'), fk = film.querySelector('.k'), fo = film.querySelector('.o'), fc = film.querySelector('.c');
   AD.hud = G => {
+    if (G.state === 'film') { const f = AD.replay.fade(G.t); fk.style.opacity = f.black; fo.style.opacity = f.open; fc.style.opacity = f.close; return; }
+    if (G.state !== 'drive') return;
+    if (G.view !== vw) { vw = G.view; labels(); }
+    if (body.contains('dial')) return AD.meter.set(G);
     const v = Math.round(G.v * 3.6), k = ((G.u - AD.T.U0) / 1000).toFixed(1);
     if (v !== ov) $('#spdN').textContent = ov = v; if (k !== ok) $('#km').textContent = ok = k; if (G.near !== on) $('#nm').textContent = on = G.near;
-    if (G.view !== vw) { vw = G.view; $('#bView').textContent = vw ? '外から見る' : '車内から見る'; }
   };
-  AD.note = (t, bad) => { const e = document.createElement('div'); e.className = 'note' + (bad ? ' bad' : ''); e.textContent = t; $('#notes').replaceChildren(e); };
-  AD.onLeave = () => { document.body.classList.remove('playing'); $('#hud').hidden = true; };
-  AD.onFinish = r => { $('#finP').innerHTML = '走った距離 <b>' + (r.dist / 1000).toFixed(2) + '</b> km<br>ギリギリ <b>' + r.near + '</b> 回 ・ 接触 <b>' + r.hits + '</b> 回'; $('#fin').hidden = false; };
-  AD.boot($('#cv')).then(() => { btn.disabled = false; btn.textContent = '走る'; })
-    .catch(e => { console.error(e); msg.hidden = false; msg.textContent = '画面を準備できませんでした。ブラウザを新しくするか、別の端末でためしてください。'; btn.hidden = true; });
+  AD.note = (k, bad) => { const e = document.createElement('div'); e.className = 'note' + (bad ? ' bad' : ''); e.textContent = t(k); $('#notes').replaceChildren(e); };
+  AD.onLeave = () => { body.remove('playing'); $('#hud').hidden = $('#dial').hidden = true; };
+  AD.onFinish = r => { result = r; labels(); $('#fin').hidden = false; };
+  /* 走りをPVで見る。ボタン類は少したつと消え、さわると出る */
+  let calm = 0; const wake = () => { body.remove('calm'); clearTimeout(calm); if (body.contains('film')) calm = setTimeout(() => body.add('calm'), 2600); };
+  $('#bFilm').addEventListener('click', () => { if (!AD.playFilm()) return; $('#fin').hidden = true; film.hidden = false; $('#notes').replaceChildren(); body.add('film'); wake(); });
+  $('#bClose').addEventListener('click', () => AD.endFilm());
+  for (const n of ['pointermove', 'pointerdown', 'keydown']) addEventListener(n, wake);
+  AD.onFilmEnd = () => { body.remove('film', 'calm'); clearTimeout(calm); film.hidden = true; $('#fin').hidden = false; };
+  AD.setLang(AD.lang); dial(!!+CG.ls.get('akebono-drive:dial', 0));
+  AD.boot($('#cv')).then(() => { btn.disabled = false; ready = true; labels(); })
+    .catch(e => { console.error(e); msg.hidden = false; labels(); btn.hidden = true; });
   const orient = () => { AD.paused = document.body.classList.contains('touch') && innerHeight > innerWidth; };
   addEventListener('resize', orient); addEventListener('orientationchange', orient); orient();
 })();

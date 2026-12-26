@@ -153,7 +153,7 @@
     const snd = (sg, s0, s1) => { const l = sg * (T.EDGE + .25);
       b.sweep('main', s0, s1, 5, () => [[l, H], [l, 3.0]], (k, s) => [.11, .115, .115], .2); b.sweep('main', s0, s1, 5, () => [[l - .04 * sg, 2.0], [l - .04 * sg, 2.9]], [.05, .06, .062], .7);
       for (let s = s0; s <= s1; s += 5) { const q = AD.at('main', s, l - sg * .08, {}); b.box(q.x - .06, q.x + .06, .9, 3.05, q.z - .06, q.z + .06, STEEL, .3); } };
-    const SND = [[1, -160, 350], [-1, 640, 1050], [1, 1000, 1300]]; for (const a of SND) snd(...a);
+    const SND = [[1, -160, 350], [-1, 640, 1050], [1, 1000, 1300]]; for (const a of SND) snd(...a); W.snd = SND;
     W.mainMesh = single(b.mesh('conc'));
 
     /* 街灯（PVと同じ曲がった柱） */
@@ -168,7 +168,7 @@
     }
     for (let s = 20; s < 3900; s += 40) { const q = AD.at('ramp', s, -T.RH, {}), rb = AD.PATHS.rampB; let ok = true; for (let k = 300; k < rb.n; k += 6) if (Math.hypot(rb.X[k] - q.x, rb.Z[k] - q.z) < 10) ok = false; if (ok) add('ramp', s, -T.RH - .5, 0, T.RS + s); }
     W.lamps.sort((a, b) => a[0] - b[0]);
-    W.lampBody = AD.pool(LB.mesh('lampBody'), 80); W.lampHead = AD.pool(LH.mesh('lampHead'), 80);
+    W.lampBody = AD.pool(LB.mesh('lampBody'), 130); W.lampHead = AD.pool(LH.mesh('lampHead'), 130);
 
     /* 標識：門型 2 か所と速度標識。街灯（40m おき）と同じ所に立てない。柱は壁の外がわ */
     const g = new Builder(), sg = new Builder(); const sp = [], su = [], si = [];
@@ -235,7 +235,7 @@
     const a = u - (back || 90), q = AD.quality;
     for (const c of W.city) { const far = /house|broad|sugi/.test(c.n) ? (q ? 900 : 560) : c.n === 'pole' ? 620 : 1700; c.pool.reset(); for (const i of c.list) { if (i[0] < a) continue; if (i[0] > u + far) break; c.pool.add(i[1], i[2], i[3], i[4], 0, i[6][0], i[6][1], i[6][2], i[7], i[5]); } c.pool.flush(); }
     W.dotPool.reset(); for (const d of W.dots) { if (d[0] < a) continue; if (d[0] > u + 1900) break; W.dotPool.add(d[1], d[2], d[3], 0, 0, d[4], 0, 0, d[4], 1); } W.dotPool.flush();
-    W.lampBody.reset(); W.lampHead.reset(); for (const l of W.lamps) { if (l[0] < u - 60) continue; if (l[0] > u + 1100) break; W.lampBody.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); W.lampHead.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); } W.lampBody.flush(); W.lampHead.flush();
+    W.lampBody.reset(); W.lampHead.reset(); for (const l of W.lamps) { if (l[0] < u - Math.max(60, Math.min(back || 0, 300))) continue; if (l[0] > u + 1100) break; W.lampBody.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); W.lampHead.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); } W.lampBody.flush(); W.lampHead.flush();
   };
   AD.buildWorld = function () {
     const sc = AD.scene;

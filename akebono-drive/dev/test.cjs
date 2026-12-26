@@ -8,10 +8,10 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const open = async opt => {
-    const pg = await (await br.newContext(opt)).newPage();
+    const pg = await (await br.newContext({ locale: 'ja-JP', ...opt })).newPage();
     pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (/error|warning/.test(m.type()) && !/GPU stall|501/.test(m.text())) errs.push(m.text().slice(0, 300)); });
     await pg.addInitScript(() => { let v; Object.defineProperty(window, 'AD', { get() { return v; }, set(x) { v = x; x.stopLoop = true; } }); });
-    await pg.goto(URL); await pg.waitForFunction(() => document.querySelector('#start').textContent === '走る', null, { timeout: 60000 }); return pg;
+    await pg.goto(URL); await pg.waitForFunction(w => document.querySelector('#start').textContent === w, opt.locale === 'en-US' ? 'Drive' : '走る', { timeout: 90000 }); return pg;
   };
   const pc = async () => {
     const pg = await open({ viewport: { width: 1280, height: 720 } });
@@ -37,7 +37,19 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     }, mode);
     for (const m of ['cruise', 'gas', 'brake', 'none']) { const r = await run(m); ok('曲の終わりで結果が出る（' + m + '）', r.fin && r.t > 115 && r.t < 116, JSON.stringify(r)); }
     ok('結果の画面', await pg.evaluate(() => !document.querySelector('#fin').hidden && /km/.test(document.querySelector('#finP').textContent)));
+    /* 走りをPVで見る */
+    const film = await pg.evaluate(() => {
+      const G = AD.game, S = AD.replay.snaps, end = G.u; document.querySelector('#bFilm').click(); AD.audio.stop(); const st = G.state, cuts = new Set(); let gap = 0, bad = 0, n = 0;
+      for (let t = 0; t < 118; t += .25) { G.t = t; G.step(0); const v = AD.replay.camera(G); cuts.add(AD.replay.shot.i); const s = S.find(x => x.t >= t); if (s) gap = Math.max(gap, Math.abs(s.u - G.u)); if (!v.incar && ![...v.eye, ...v.look, v.fov].every(Number.isFinite)) bad++; n++; }
+      return { st, cuts: cuts.size, gap, bad, n, ui: document.body.classList.contains('film') && document.querySelector('#fin').hidden };
+    });
+    ok('走りをPVで見る：16カット、記録と同じ所を走る', film.st === 'film' && film.cuts === 16 && film.gap < 4 && !film.bad && film.ui, JSON.stringify(film));
+    ok('PVが終わると結果にもどる', await pg.evaluate(() => { AD.game.t = AD.replay.END; AD.game.step(.01); AD.frame(.01); return AD.game.state === 'leave' && !document.querySelector('#fin').hidden && !document.body.classList.contains('film') && document.querySelector('#film').hidden; }));
+    await pg.click('#bFilm'); await pg.evaluate(() => AD.frame(.01)); await pg.mouse.move(300, 300); await pg.click('#bClose'); ok('PVを途中でとじられる', await pg.evaluate(() => AD.game.state === 'leave' && !document.querySelector('#fin').hidden && AD.audio.el.paused));
+    ok('標識が壁に埋まらない', await pg.evaluate(() => AD.w.speedSigns.every(s => s.y > s.wall)));
     await pg.click('#again'); ok('もう一度走れる', await pg.evaluate(() => AD.game.state === 'drive' && AD.game.t < 1 && document.querySelector('#fin').hidden));
+    await pg.click('#bDial'); ok('メーターに切りかわり、針が速さを指す', await pg.evaluate(() => { AD.game.v = 25; AD.hud(AD.game); const a = +document.querySelector('[data-n]').getAttribute('transform').match(/-?[\d.]+/)[0]; return getComputedStyle(document.querySelector('#hud')).display === 'none' && Math.abs(a - (-130 + 260 * 90 / 180)) < .3; }));
+    await pg.keyboard.press('KeyM'); ok('M で数字にもどる', await pg.evaluate(() => getComputedStyle(document.querySelector('#dial')).display === 'none'));
     /* PVの最後と同じ、走り去る場面 */
     await pg.evaluate(() => { AD.audio.stop(); const G = AD.game; G.t = 106; G.u = 2860; G.npc = []; G.sp = 99; AD.stream(G.u, true); for (let i = 0; i < 30; i++) G.step(.04); for (let i = 0; i < 3; i++) AD.frame(.03); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'leave1.png' });
     await pg.evaluate(() => { for (let i = 0; i < 100; i++) AD.game.step(.045); for (let i = 0; i < 3; i++) AD.frame(.03); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'leave2.png' });
@@ -52,6 +64,12 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     await pg.evaluate(() => { const G = AD.game, u = 420; G.npc.forEach((o, i) => { o.u = u + 24 + i * 26; o.d = AD.T.LANES[(i + 1) % 2]; }); G.u = u; G.t = 24; G.d = -1.75; G.inv = 0; G.v = 28; G.shake = 0; G.lat = 0; AD.stream(u, true); for (let i = 0; i < 3; i++) AD.frame(.01); }); await pg.waitForTimeout(1800); await pg.screenshot({ path: OUT + 'sp-play.png' });
     await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(400); ok('縦持ちで案内が出て止まる', await pg.evaluate(() => AD.paused && getComputedStyle(document.querySelector('#rotate')).display !== 'none'));
   };
-  await Promise.all([pc(), sp()]);
+  const en = async () => {
+    const pg = await open({ viewport: { width: 1280, height: 720 }, locale: 'en-US' }), jp = () => pg.evaluate(() => [...document.querySelectorAll('header *,#title *,#fin *,#hud *,.rb,#rotate *,#dial .mn')].filter(e => !e.children.length && e.id !== 'bLang' && /[ぁ-んァ-ヶ一-龠]/.test(e.textContent)).map(e => e.textContent));
+    const left = await jp(); ok('英語版：日本語が残らない', !left.length, left.join());
+    ok('英語・日本語の項目がそろう', await pg.evaluate(() => Object.keys(AD.dict.ja).join() === Object.keys(AD.dict.en).join()));
+    await pg.click('#bLang'); ok('日本語に切りかえて、覚えておく', await pg.evaluate(() => document.querySelector('#start').textContent === '走る' && localStorage.getItem('akebono-drive:lang') === 'ja' && document.documentElement.lang === 'ja'));
+  };
+  await Promise.all([pc(), sp(), en()]);
   ok('エラーなし', !errs.length, errs.join(' | ')); await br.close(); process.exit(bad ? 1 : 0);
 })();

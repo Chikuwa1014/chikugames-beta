@@ -5,7 +5,7 @@
    コースの横位置 d は、自分の側の2車線のまん中から右へのずれ。 */
 (function () {
   const AD = window.AD = window.AD || {};
-  AD.VERSION = 'β0.2.1';
+  AD.VERSION = 'β0.3.0';
   const T = AD.T = {
     U0: -110,                    // 走り出し。ふつうに走ると PV と同じころに分岐・ランプへ着く
     RS: 1700,                    // ランプの始まり
