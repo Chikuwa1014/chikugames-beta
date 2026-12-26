@@ -1,55 +1,41 @@
-// ちくわでるでる！ドーパミンのテスト：リポジトリ直下で python3 -m http.server 8765 を起動してから
+// ドーパミンのテスト：リポジトリ直下で python3 -m http.server 8765 を起動してから
 //   node chikuwa-dopamine/dev/test.cjs <スクリーンショットの保存先>
 const { chromium } = require('playwright');
 const OUT = process.argv[2] || '.';
 (async () => {
-  const b = await chromium.launch();
-  const pg = await b.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
-  const errs = [];
-  pg.on('pageerror', e => errs.push(String(e)));
-  await pg.goto('http://localhost:8765/chikuwa-dopamine/');
-  await pg.evaluate(() => { DOPA.stop(); for (let i = 0; i < 95; i++) DOPA.step(1 / 60, false); DOPA.step(0.001); });
-  await pg.screenshot({ path: OUT + '/1-title.png' });
-
-  // 自動プレイ：上手さごとの点数。stop は「はれつまでの割合の見立て」とそのぶれ
+  const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 390, height: 760 } }), errs = [];
+  pg.on('pageerror', e => errs.push(String(e.stack || e)));
+  await pg.goto('http://localhost:8765/chikuwa-dopamine/'); await pg.waitForTimeout(400);
+  await pg.evaluate(() => { DOPA.stop(); K.mute = true; DOPA.drawThumbs(1.62); });
+  await pg.screenshot({ path: OUT + '/menu.png' });
+  // 自動プレイ：うまさ 3 段 × 5 回。終わるか・点の幅・成功率
   const sim = await pg.evaluate(() => {
-    const play = (rate, aim, err) => {
-      DOPA.start(); const S = DOPA.S; let acc = 0, goal = 0, c = null, t = 0;
-      while (!S.done && t < 200) {
-        t += 1 / 60; acc += 1 / 60;
-        if (S.c !== c) { c = S.c; goal = Math.max(1, Math.round(c.N * (aim + (Math.random() * 2 - 1) * err))); }
-        if (acc > 1 / rate && S.phase === 'pump' && (S.fever > 0 || c.n < goal)) { acc = 0; DOPA.tap(); }
-        DOPA.step(1 / 60, false);
-      }
-      return { score: S.score, sec: t, combo: S.maxCombo, kami: S.kami, ok: !!S.done };
-    };
-    const out = {};
-    for (const [name, a] of Object.entries({ 'はじめて': [5, 0.5, 0.3], 'ふつう': [6.5, 0.75, 0.3], '上手': [8, 0.88, 0.15], '欲ばり': [8, 1.15, 0.1] })) {
-      const r = []; for (let i = 0; i < 6; i++) r.push(play(...a)); r.sort((x, y) => x.score - y.score);
-      out[name] = { 点: [r[0].score, r[3].score, r[5].score], 秒: Math.round(r[3].sec), コンボ: r[3].combo, 紙一重: r[3].kami, 完走: r.every(x => x.ok) };
+    const out = {}, end = K.onEnd; let res = null; K.onEnd = (G, r) => { res = r; };
+    for (const G of K.games) for (const [n, sk] of [['はじめて', 0.15], ['ふつう', 0.55], ['上手', 0.95]]) {
+      const rs = [];
+      for (let i = 0; i < 5; i++) { res = null; K.start(G.id); let t = 0; while (!res && t < 120) { t += 1 / 60; if (!K.isOver() && K.freeze <= 0) G.bot(sk, 1 / 60); K.tick(1 / 60, false); } rs.push({ r: res, t }); }
+      rs.sort((a, b) => (a.r ? a.r.score : 0) - (b.r ? b.r.score : 0)); const m = rs[2];
+      out[G.id + ' ' + n] = [rs[0], m, rs[4]].map(x => x.r ? x.r.text : '終わらない').join(' / ') + ' | ' + Math.round(m.t) + '秒 | ' + (m.r ? m.r.title + ' ' + m.r.stats.map(a => a.join(':')).join(' ') : '');
     }
-    return out;
+    K.onEnd = end; return out;
   });
-  console.log(JSON.stringify(sim, null, 1));
-
-  const shot = async (name, f) => { await pg.evaluate(f); await pg.screenshot({ path: OUT + '/' + name + '.png' }); };
-  await pg.evaluate(() => {
-    window.pump = (n, w = 7) => { for (let i = 0; i < n; i++) { DOPA.tap(); for (let k = 0; k < w; k++) DOPA.step(1 / 60, false); } DOPA.step(0.001); };
-    window.idle = n => { for (let i = 0; i < n; i++) DOPA.step(1 / 60, false); DOPA.step(0.001); };
-    DOPA.start(); DOPA.S.c.N = 14;
-  });
-  await shot('2-pump', () => pump(5));
-  await shot('3-danger', () => { DOPA.S.gauge = 0.5; DOPA.S.combo = 4; pump(9); });
-  await shot('4-kamihitoe', () => idle(34));
-  await shot('5-fever', () => { DOPA.S.gauge = 1; idle(40); pump(22, 6); });
-  await shot('6-burst', () => { DOPA.S.fever = 0.01; idle(60); DOPA.S.gauge = 0; const S = DOPA.S; while (S.phase !== 'pump') idle(1); S.c.N = 8; pump(9, 5); });
-  await pg.evaluate(() => { DOPA.S.left = 0.01; idle(240); DOPA.go(); });
-  await pg.waitForTimeout(1200);
-  await pg.screenshot({ path: OUT + '/7-result.png' });
-  // 本物のタップで動くか
-  await pg.click('#rAgain'); await pg.mouse.click(195, 400); await pg.mouse.click(195, 400);
-  console.log('tap', await pg.evaluate(() => DOPA.S.oden > 0 && DOPA.S.c.n >= 1));
-  // 横長・小さい画面
-  for (const [w, h] of [[1200, 700], [320, 480]]) { await pg.setViewportSize({ width: w, height: h }); await pg.evaluate(() => DOPA.toMenu()); await pg.waitForTimeout(900); await pg.screenshot({ path: OUT + '/8-' + w + '.png' }); }
+  console.log(sim);
+  // 麻雀：答えが必ず 1 つか
+  console.log('麻雀', await pg.evaluate(() => { K.start('last'); const G = K.game; let bad = 0; for (let i = 0; i < 400; i++) { const c = {}; G.V.mahjong.init(c); if (c.opt.filter(t => G.isWin([...c.hand, t])).length !== 1 || c.hand.length !== 13) bad++; } return bad + ' / 400 が不良'; }));
+  // 画面：上手な自動プレイの途中を撮る
+  const run = (id, times) => pg.evaluate(async ([id, times]) => {
+    K.start(id); const G = K.game, imgs = []; let t = 0;
+    for (const at of times) { while (t < at) { t += 1 / 60; if (!K.isOver() && K.freeze <= 0) G.bot(0.95, 1 / 60); K.tick(1 / 60, false); } K.tick(0.001); imgs.push(document.getElementById('cv').toDataURL('image/jpeg', 0.9)); }
+    return imgs;
+  }, [id, times]);
+  const fs = require('fs'), save = (n, a) => a.forEach((d, i) => fs.writeFileSync(OUT + '/' + n + i + '.jpg', Buffer.from(d.split(',')[1], 'base64')));
+  save('press', await run('press', [2.4, 8, 16, 24, 31, 38, 45, 52])); save('day', await run('day', [4.1, 6.2, 8.2, 9.2, 13, 16, 18, 20, 22, 26.6, 30, 32, 34, 39.4, 43.7, 46.5]));
+  // 最後の一手だけ：場面ごと
+  save('last', await pg.evaluate(async () => { const imgs = [], G = (K.start('last'), K.game); await new Promise(r => setTimeout(r, 300)); for (const k of [...Object.keys(G.V)]) { K.start('last'); for (let i = 0; i < 400 && G.c.k !== k; i++) { if (k === 'hanabi') G.s.left = 0; G.c.over = true; G.c.q = 0; G.c.ot = 9; G.update(0.001); } K.clearFx(); for (let i = 0; i < 40; i++) K.tick(1 / 60, false); K.tick(0.001); imgs.push(document.getElementById('cv').toDataURL('image/jpeg', 0.9)); } return imgs; }));
+  // 本物の操作
+  await pg.evaluate(() => { DOPA.menu(); DOPA.go(); });
+  for (const id of ['press', 'last', 'day']) { await pg.click('[data-id=' + id + ']'); await pg.mouse.move(195, 400); await pg.mouse.down(); await pg.waitForTimeout(900); await pg.mouse.up(); await pg.waitForTimeout(300); await pg.click('#backBtn'); }
+  await pg.click('[data-id=press]'); await pg.evaluate(() => { K.game.s.left = 0.1; }); await pg.waitForTimeout(2600); await pg.screenshot({ path: OUT + '/result.png' }); await pg.click('#rAgain'); await pg.click('#backBtn');
+  for (const [w, h] of [[1200, 700], [320, 480]]) { await pg.setViewportSize({ width: w, height: h }); await pg.waitForTimeout(150); await pg.screenshot({ path: OUT + '/m' + w + '.png' }); await pg.click('[data-id=day]'); await pg.waitForTimeout(2500); await pg.screenshot({ path: OUT + '/d' + w + '.png' }); await pg.click('#backBtn'); }
   console.log('errors', errs); await b.close(); if (errs.length) process.exit(1);
 })();

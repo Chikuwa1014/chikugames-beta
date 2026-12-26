@@ -221,23 +221,19 @@ add({
 
 add({
   order: 108,
-  kicker: '連打チキンレース', title: 'ちくわでるでる！ドーパミン', sub: 'はれつ寸前で、指を止めろ',
-  desc: '連打でちくわをふくらませて、はれつ寸前で指を止める。溜めた分だけ、穴からおでんがドバッと出る。1回およそ1分のチキンレース。',
+  kicker: '1分で気持ちいい', title: 'ちくわでるでる！ドーパミン', sub: '3つの試作から選んで遊ぶ',
+  desc: '空き缶から月までつぶす「なんでもプレス」、おいしい所だけを決める「最後の一手だけ」、曲に合わせて全部うまくいく「神がかった一日」。1回およそ1分の3つのゲーム。',
   tags: ['アクション', 'ひとりで遊ぶ'], version: 'β0.3.0', updated: '2026-12-27',
   /* 開発に公開：ぼかして「開発中」。リンクは貼らない（URL は会話の中でだけ共有する） */
   dev: true,
-  /* 160×90 のサムネイル。t は秒。2 秒でふくらんで、でる */
+  /* 160×90 のサムネイル。t は秒。プレス機が空き缶をつぶす */
   draw(c, t) {
-    const g = c.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, '#1C0D26'); g.addColorStop(1, '#7A2C27');
-    c.fillStyle = g; c.fillRect(0, 0, 160, 90);
-    const p = (t % 2) / 2, r = p < 0.7 ? p / 0.7 : 0, w = 13 + r * 8;
-    for (let i = 0; i < 8; i++) { c.fillStyle = i < p * 9 ? '#FF6A3A' : '#54252C'; c.beginPath(); c.ellipse(10 + i * 20, 11, 4, 6, 0, 0, 7); c.fill(); }
-    c.fillStyle = 'rgb(' + (214 + r * 24) + ',' + (150 - r * 80) + ',' + (84 - r * 40) + ')';
-    c.beginPath(); c.moveTo(67, 44); c.quadraticCurveTo(80 - w * 1.5, 65, 67, 86); c.lineTo(93, 86); c.quadraticCurveTo(80 + w * 1.5, 65, 93, 44); c.fill();
-    c.fillStyle = '#FFF4DC'; c.beginPath(); c.ellipse(80, 44, 13, 4, 0, 0, 7); c.fill();
-    c.fillStyle = '#4A2010'; c.beginPath(); c.ellipse(80, 44, 7, 2, 0, 0, 7); c.fill();
-    c.fillRect(74, 62, 3, 4); c.fillRect(83, 62, 3, 4); c.fillRect(77, 70, 6, 2);
-    if (p >= 0.7) for (let i = 0; i < 16; i++) { const q = (p - 0.7) / 0.3, a = (i * 37 % 16) / 16 - 0.5; c.fillStyle = ['#D99A5B', '#FFF6E4', '#FFC628', '#8D8792'][i % 4]; c.beginPath(); c.arc(80 + a * 150 * q, 42 - q * (50 + i * 3 % 20) + q * q * 45, 3.5, 0, 7); c.fill(); }
+    c.fillStyle = '#FFE2A8'; c.fillRect(0, 0, 160, 90); c.fillStyle = '#FFD083'; for (let x = 6; x < 160; x += 24) c.fillRect(x, 0, 2, 74);
+    c.fillStyle = '#3B3F4A'; c.fillRect(0, 74, 160, 16);
+    const p = t % 2, hit = p > 1, y = hit ? 71 - Math.min(1, Math.max(0, p - 1.4) * 3) * 35 : 36 - p * 5;
+    c.fillStyle = '#E23B3B'; if (hit) c.fillRect(63, 71, 34, 3); else { c.fillRect(71, 44, 18, 30); c.fillStyle = '#FFFFFF'; c.fillRect(71, 53, 18, 9); }
+    c.fillStyle = '#8D96A5'; c.fillRect(74, 0, 12, y - 20); c.fillStyle = '#F0A01E'; c.fillRect(46, y - 24, 68, 18); c.fillStyle = '#4C5361'; c.fillRect(43, y - 7, 74, 7); c.fillStyle = '#FFD23C'; for (let i = 0; i < 6; i++) c.fillRect(46 + i * 12, y - 6, 6, 5);
+    if (hit && p < 1.4) for (let i = 0; i < 10; i++) { const q = (p - 1) / 0.4, a = (i % 5 - 2) * 26; c.fillStyle = i % 2 ? '#E23B3B' : '#FFFFFF'; c.fillRect(80 + a * q + (i < 5 ? 12 : -12), 70 - q * (26 + i * 3) + q * q * 30, 4, 3); }
   }
 });
 
