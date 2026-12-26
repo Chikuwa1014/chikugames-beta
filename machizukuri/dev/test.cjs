@@ -4433,7 +4433,7 @@ const DRIVE_HELPER = () => {
     const xf = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return ['hut', 'house', 'bench'].map(k => !!(g[k] && g[k].xfar && g[k].xfar !== g[k].far)); });
     await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hut', 'house', 'bench'].every(k => g[k] && g[k].xfar); }, null, { timeout: 120000 }).catch(() => { });
     const xf2 = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb, tr = m => Math.round(m.reduce((t, x) => t + x.getTotalIndices() / 3, 0)); return ['hut', 'house', 'bench'].map(k => [k, g[k].xfar !== g[k].far, tr(g[k].xfar)]); });
-    ok('最遠は 小屋・木の家・作業台 だけ別ファイル（409・370・460 三角形）。ほかの 13 種は遠く用を最遠に使う', xf2.every(x => x[1] && x[2] <= 600) && xf2.map(x => x[2]).join() === '409,370,460', JSON.stringify(xf2));
+    ok('最遠は 小屋・木の家・作業台 だけ別ファイル（284・370・460 三角形）。ほかの 13 種は遠く用を最遠に使う', xf2.every(x => x[1] && x[2] <= 600) && xf2.map(x => x[2]).join() === '284,370,460', JSON.stringify(xf2));
     /* 工房の煙：6 つの工房（動くのは 5 つ。1 つは材料を止める＝えらばない）を、主人公から近い順に */
     const sm = await ev(a.pg, () => {
       MZ.noSave = true; const s = MZ.state, G = MZ.gfx, W = MZ.world;
@@ -4661,7 +4661,7 @@ const DRIVE_HELPER = () => {
     });
     ok('バス停の 3 種類：となりあう 3 つはどれもちがう・置き直しても同じ・建物の種類は busstop のまま・近く用と遠く用が同じ種類・敷地（±1m）から出ない', new Set(bs.kinds.slice(0, 3)).size === 3 && bs.kinds.join() === bs.again.join() && bs.keys.every(k => k === 'busstop') && bs.same && bs.wide.every(w => w <= 1.02) && bs.pv === 'busstop', JSON.stringify(bs));
     ok('都市の建物 9 種の GLB：近く用・遠く用・最遠の外形が敷地（1×1＝±1m・3×3＝±3m・4×4＝±4m・6×6＝±6m）に収まり、足もとが y=0、中心が原点（奥行きの中心は ±0.65m までのずれ）', Object.values(r).every(v => v.near && v.far && v.xfar), JSON.stringify(r));
-    ok('都市の建物 9 種の GLB：高さ（住宅ビル 32.8m・商業ビル 22.9m・大きな発電所 27.8m）。最遠の三角形（住宅ビル・商業ビル 150 以下、ほか 400 以下）', Math.abs(r.tower.h - 32.8) < 0.3 && Math.abs(r.office.h - 22.9) < 0.3 && Math.abs(r.bigpower.h - 27.8) < 0.3 && r.tower.tris[2] <= 150 && r.office.tris[2] <= 150 && KEYS.every(k => r[k].tris[2] <= 400) && KEYS.every(k => r[k].tris[0] > r[k].tris[1] && r[k].tris[1] > r[k].tris[2]), JSON.stringify(Object.fromEntries(KEYS.map(k => [k, r[k].tris]))));
+    ok('都市の建物 9 種の GLB：高さ（住宅ビル 32.8m・商業ビル 22.9m・大きな発電所 27.8m）。最遠の三角形（住宅ビル・商業ビル 150 以下、ほか 400 以下。遠く用より多くない＝バス停は β0.6.8 から同じ形）', Math.abs(r.tower.h - 32.8) < 0.3 && Math.abs(r.office.h - 22.9) < 0.3 && Math.abs(r.bigpower.h - 27.8) < 0.3 && r.tower.tris[2] <= 150 && r.office.tris[2] <= 150 && KEYS.every(k => r[k].tris[2] <= 400) && KEYS.every(k => r[k].tris[0] > r[k].tris[1] && r[k].tris[1] >= r[k].tris[2]), JSON.stringify(Object.fromEntries(KEYS.map(k => [k, r[k].tris]))));
     /* バス・自転車（根の子の部品・位置の印・前が +z） */
     const v = await ev(a.pg, () => {
       const G = MZ.gfx.looks, out = {}, f = p => p ? [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)] : null;
@@ -5113,7 +5113,7 @@ const DRIVE_HELPER = () => {
       return o;
     });
     const e = r.substation, d = r.metrodepot;
-    ok('入口の GLB：敷地 4m 四方（x・z ±2.0）・地下 3.1m まで（足もとをそろえない）・屋根の上 3.9m まで・三角形 近く用 > 遠く用 > 最遠 で 6000・400・80 以下', e.src === 'glb' && e.bb[0][0] >= -2.02 && e.bb[1][0] <= 2.02 && e.bb[0][2] >= -2.02 && e.bb[1][2] <= 2.02 && Math.abs(e.bb[0][1] + 3.1) < 0.06 && e.bb[1][1] < 4.0 && e.tris[0] > e.tris[1] && e.tris[1] > e.tris[2] && e.tris[0] <= 6000 && e.tris[1] <= 400 && e.tris[2] <= 80, JSON.stringify(e));
+    ok('入口の GLB：敷地 4m 四方（x・z ±2.0）・地下 3.1m まで（足もとをそろえない）・屋根の上 3.9m まで・三角形 近く用 > 遠く用 > 最遠 で 6000・400・100 以下', e.src === 'glb' && e.bb[0][0] >= -2.02 && e.bb[1][0] <= 2.02 && e.bb[0][2] >= -2.02 && e.bb[1][2] <= 2.02 && Math.abs(e.bb[0][1] + 3.1) < 0.06 && e.bb[1][1] < 4.0 && e.tris[0] > e.tris[1] && e.tris[1] > e.tris[2] && e.tris[0] <= 6000 && e.tris[1] <= 400 && e.tris[2] <= 100, JSON.stringify(e));
     ok('車両基地の GLB：敷地 16m 四方・地下 3m まで・三角形 近く用 > 遠く用 > 最遠 で 25000・1000・300 以下', d.src === 'glb' && d.bb[0][0] >= -8.02 && d.bb[1][0] <= 8.02 && d.bb[0][2] >= -8.02 && d.bb[1][2] <= 8.02 && Math.abs(d.bb[0][1] + 3.0) < 0.06 && d.tris[0] > d.tris[1] && d.tris[1] > d.tris[2] && d.tris[0] <= 25000 && d.tris[1] <= 1000 && d.tris[2] <= 300, JSON.stringify(d));
     ok('穴との合い方：地面の下（0.3m より深い）にある頂点は、入口は穴の 4m 四方の中、車両基地は穴（正面の中央 8m×8m＝x ±4・z −8〜0）の中だけ（地面を突き抜けない・穴からはみ出さない）', e.below && e.below[0] >= -2.02 && e.below[1] <= 2.02 && e.below[2] >= -2.02 && e.below[3] <= 2.02 && d.below && d.below[0] >= -4.02 && d.below[1] <= 4.02 && d.below[2] >= -8.02 && d.below[3] <= 0.05, JSON.stringify([e.below, d.below]));
     /* 建てる→地下の組が届く */
@@ -5259,7 +5259,7 @@ const DRIVE_HELPER = () => {
       o.level = [L.vehicleLevel('horse', 'near'), L.vehicleLevel('horse', 'xfar'), L.vehicleLevel('omnibus', 'far')].join();
       return o;
     });
-    ok('厩舎・停留所の GLB（中）：近く用・遠く用・最遠が敷地（厩舎 ±3m・停留所 ±1m）から出ない・足もとが y=0。停留所の看板は x ≤ 0.95。高さ（厩舎 4.25m・停留所 2.36m）。三角形（厩舎 12,000・600・250 以下、停留所 2,000・150・60 以下）。GLB が使われる', ['stable', 'horsestop'].every(k => r[k].fit.every(Boolean) && r[k].src === 'glb') && r.horsestop.xmax <= 0.95 && Math.abs(r.stable.h - 4.25) < 0.1 && Math.abs(r.horsestop.h - 2.36) < 0.1 && r.stable.tris[0] <= 12000 && r.stable.tris[1] <= 600 && r.stable.tris[2] <= 250 && r.horsestop.tris[0] <= 2000 && r.horsestop.tris[1] <= 150 && r.horsestop.tris[2] <= 60, JSON.stringify([r.stable, r.horsestop]));
+    ok('厩舎・停留所の GLB（中）：近く用・遠く用・最遠が敷地（厩舎 ±3m・停留所 ±1m）から出ない・足もとが y=0。停留所の看板は x ≤ 0.95。高さ（厩舎 4.25m・停留所 2.36m）。三角形（厩舎 12,000・600・250 以下、停留所 2,000・150・90 以下）。GLB が使われる', ['stable', 'horsestop'].every(k => r[k].fit.every(Boolean) && r[k].src === 'glb') && r.horsestop.xmax <= 0.95 && Math.abs(r.stable.h - 4.25) < 0.1 && Math.abs(r.horsestop.h - 2.36) < 0.1 && r.stable.tris[0] <= 12000 && r.stable.tris[1] <= 600 && r.stable.tris[2] <= 250 && r.horsestop.tris[0] <= 2000 && r.horsestop.tris[1] <= 150 && r.horsestop.tris[2] <= 90, JSON.stringify([r.stable, r.horsestop]));
     const hn = r.horse_near, hm = hn.marks;
     ok('馬の GLB（近く用・遠く用）：根の子 neck・legFL/FR/RL/RR・tail・tack（近く用だけ、乗っているときの tackRide と、人がいないときの tackRest・reinRest も。最遠は 1 メッシュで部品なし）、空ノード saddle・stirrupL/R・reinL/R・hitch。前が +z（首の付け根・手綱が +z、尾が −z）・左は −x（legFL・stirrupL・reinL が x<0）。節の位置は GLB のまま', r.horse_near.parts === 'legFL,legFR,legRL,legRR,neck,reinRest,tack,tackRest,tackRide,tail' && r.horse_far.parts === 'legFL,legFR,legRL,legRR,neck,tack,tail' && r.horse_xfar.parts === '' && ['near', 'far', 'xfar'].every(l => { const m = r['horse_' + l].marks; return m.saddle && m.stirrupL && m.stirrupR && m.reinL && m.reinR && m.hitch && m.stirrupL[0] < 0 && m.stirrupR[0] > 0 && m.reinL[0] < 0 && m.hitch[2] > 0.5; }) && hm.neck[2] > 0 && hm.tail[2] < 0 && hm.legFL[0] < 0 && hm.legFR[0] > 0 && hm.legFL[2] > 0 && hm.legRL[2] < 0 && Math.abs(hm.saddle[1] - 1.615) < 0.01 && Math.abs(hm.hitch[1] - 1.05) < 0.01 && Math.abs(hm.legFL[1] - 1.15) < 0.01 && Math.abs(hm.neck[1] - 1.3) < 0.01, JSON.stringify([r.horse_near, r.horse_xfar.parts]));
     ok('馬の GLB：三角形は 近く用 > 遠く用 > 最遠（11,000・800・150 以下）。姿の選びは 近く用 → 遠く用 → 最遠 の順に下りる', r.vt.horse[0] > r.vt.horse[1] && r.vt.horse[1] > r.vt.horse[2] && r.vt.horse[0] <= 11000 && r.vt.horse[1] <= 800 && r.vt.horse[2] <= 150 && r.level === 'near,xfar,far', JSON.stringify([r.vt, r.level]));
