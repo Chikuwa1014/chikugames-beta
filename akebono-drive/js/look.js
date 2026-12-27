@@ -3,7 +3,7 @@
 (function () {
   const AD = window.AD, B = BABYLON;
   /* top/mid/hor＝空（上・中・地平）、cl＝雲の色、fog＝もや、amb＝まわりの明るさ、mist＝低い所の霧、sun＝朝日 */
-  const K = [
+  const K0 = [
     { t: 0, top: [44, 58, 98], mid: [58, 74, 110], hor: [74, 80, 94], cl: [44, 54, 86], fog: [46, 54, 74], amb: [33, 40, 60], cloud: .25, fd: .00105, mist: .0010, sun: 0, lamp: 1, win: .30, wet: 1 },
     { t: 22, top: [48, 66, 114], mid: [74, 95, 134], hor: [82, 86, 94], cl: [52, 66, 100], fog: [48, 54, 70], amb: [34, 41, 60], cloud: .25, fd: .00095, mist: .0008, sun: 0, lamp: 1, win: .30, wet: 1 },
     { t: 36, top: [56, 68, 116], mid: [84, 92, 134], hor: [100, 94, 108], cl: [58, 66, 102], fog: [58, 58, 76], amb: [42, 45, 64], cloud: .5, fd: .0010, mist: .0010, sun: 0, lamp: .95, win: .24, wet: 1 },
@@ -17,12 +17,14 @@
   const lin = v => Math.pow(v / 255, 2.2);
   const L = AD.look = {}, C3 = ['top', 'mid', 'hor', 'cl', 'fog', 'amb'], F1 = ['cloud', 'fd', 'mist', 'sun', 'lamp', 'win', 'wet'];
   C3.forEach(k => { L[k] = new B.Color3(); });
+  AD.LOOK = K0;
   AD.setLook = function (t) {
+    const K = AD.stage.look || K0;
     let i = 0; while (i < K.length - 2 && t > K[i + 1].t) i++;
     const a = K[i], b = K[i + 1], f = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
     for (const k of C3) L[k].set(...[0, 1, 2].map(j => lin(a[k][j] + (b[k][j] - a[k][j]) * f)));
     for (const k of F1) L[k] = a[k] + (b[k] - a[k]) * f;
-    L.sunEl = -.04 + .15 * AD.smooth(76, 98, t);
+    L.sunEl = -.04 + .15 * AD.smooth(...(AD.stage.sun || [76, 98]), t);
   };
 
   const COMMON = `
@@ -33,6 +35,7 @@ uniform vec4 uB;   // lamp, win, wet, sunEl
 uniform vec4 uT0,uT1;   // 自分の尾灯の位置（w＝強さ）
 uniform vec4 uC;   // clipY, 映り込みの描画中か, 時間, 前照灯
 uniform sampler2D uCloudT;
+uniform float uSea;   // 1 なら、前と右は海（山を左だけにする）
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
@@ -54,6 +57,7 @@ vec3 sky(vec3 d,float sharp){
   float w=mix(.02,.0012,sharp);
   vec3 dark=uAmb*.55;
   float m1=.022+.052*ridge(az*1.15,1.7), m2=.018+.044*ridge(az*1.7+2.,4.2), m3=.006+.022*ridge(az*2.6+4.,8.3);
+  if(uSea>.5){ float k=smoothstep(-.10,-.62,az)*step(-2.6,az); m1=mix(-.03,m1*.62,k); m2=mix(-.03,m2*.5,k); m3=mix(-.03,m3*.4,k); }
   c=mix(c,mix(uFog,skyBase(vec3(d.x,.05,d.z)),.42),smoothstep(w,-w,e-m1)*.92);
   c=mix(c,mix(uFog,dark,.12),smoothstep(w,-w,e-m2)*.9);
   c=mix(c,mix(uFog,dark,.24),smoothstep(w,-w,e-m3)*.9);
@@ -253,7 +257,7 @@ void main(){ vec4 c=texture2D(textureSampler,vUV); if(uS.y<.5){ gl_FragColor=vec
   for(float i=0.;i<12.;i+=1.){ if(i>=uS.y) break; vec4 t=texture2D(textureSampler,clamp(vUV+v*((i+.5+j)/uS.y-.5),.001,.999)); float k=(t.a<0.)==(c.a<0.)?1.:0.; s+=min(t.rgb,vec3(12.))*k; w+=k; }
   gl_FragColor=vec4(s/w,1.); }`;
 
-  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps', 'uFade', 'uMin', 'uPx', 'uLF', 'uLR', 'uM', 'uCarA', 'uCarB'];
+  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps', 'uFade', 'uMin', 'uPx', 'uLF', 'uLR', 'uM', 'uCarA', 'uCarB', 'uSea'];
   const mats = AD.mats = [];
   AD.mat = function (name, shader, attrs, samplers) {
     const m = new B.ShaderMaterial(name, AD.scene, { vertex: shader, fragment: shader }, { attributes: attrs, uniforms: UN, samplers: ['uCloudT'].concat(samplers || []) });
@@ -265,7 +269,7 @@ void main(){ vec4 c=texture2D(textureSampler,vUV); if(uS.y<.5){ gl_FragColor=vec
     vA.set(L.cloud, L.fd, L.mist, L.sun); vB.set(L.lamp, L.win, L.wet, L.sunEl); vC.set(0, 0, time, headK);
     for (const m of mats) {
       m.setColor3('uTop', L.top); m.setColor3('uMid', L.mid); m.setColor3('uHor', L.hor); m.setColor3('uCl', L.cl); m.setColor3('uFog', L.fog); m.setColor3('uAmb', L.amb);
-      m.setVector3('uEye', eye); m.setVector3('uHeadP', headP); m.setVector3('uHeadD', headD); m.setVector4('uA', vA); m.setVector4('uB', vB); m.setVector4('uC', vC); m.setVector2('uPx', AD.px);
+      m.setVector3('uEye', eye); m.setVector3('uHeadP', headP); m.setVector3('uHeadD', headD); m.setVector4('uA', vA); m.setVector4('uB', vB); m.setVector4('uC', vC); m.setVector2('uPx', AD.px); m.setFloat('uSea', AD.stage.sea ? 1 : 0);
     }
   };
   /* 映り込みを描く間だけ、路面より下を捨てる */

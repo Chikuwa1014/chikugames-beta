@@ -9,14 +9,15 @@
   const eye = AD.eye = new V3(), hp = new V3(), hd = new V3(), look = new V3();
 
   /* ---------- 曲 ---------- */
-  const SONG = { song: 'assets/akebono_highway.mp3', inst: 'assets/akebono_highway_inst.mp3' };
   const A = AD.audio = {
-    mode: 'song', cur: 'song', muted: false, url: {},   // mode：song 歌あり／inst 歌なし／off
+    mode: 'song', cur: 'song', muted: false, url: {}, urls: {}, stage: null,   // mode：song 歌あり／inst 歌なし／off
     async fetch(k) {
-      const url = SONG[k]; if (A.url[k]) return A.url[k];
-      try { const r = await fetch(url); if (!r.ok) throw 0; return A.url[k] = URL.createObjectURL(await r.blob()); } catch (_) { return A.url[k] = url; }
+      const S = AD.stage, U = A.urls[S.id] = A.urls[S.id] || {}, url = S.music[k]; if (S === A.stage) A.url = U; if (U[k]) return U[k];
+      try { const r = await fetch(url); if (!r.ok) throw 0; return U[k] = URL.createObjectURL(await r.blob()); } catch (_) { return U[k] = url; }
     },
-    async load() { audio = A.el = new Audio(); audio.preload = 'auto'; audio.playsInline = true; const k = A.cur, url = await A.fetch(k); if (A.cur === k) audio.src = url; },
+    async load() { audio = A.el = new Audio(); audio.preload = 'auto'; audio.playsInline = true; A.stage = AD.stage; const k = A.cur, url = await A.fetch(k); if (A.cur === k) audio.src = url; },
+    /* 面をかえたとき、その面の曲に入れかえる */
+    async swapStage() { A.stop(); A.stage = AD.stage; const k = A.cur, url = await A.fetch(k); if (audio && A.cur === k) audio.src = url; },
     /* 歌ありと歌なしは頭も長さも同じなので、同じ秒から鳴らし直す。入れかえの間は G.t が自分で進む */
     async set(mode) {
       A.mode = mode; A.mute(mode === 'off'); if (mode === 'off' || mode === A.cur) return;
@@ -101,7 +102,7 @@
     G.v += clamp(tgt - G.v, -(br ? 13 : 3) * dt, (G.v < T.CRUISE ? 6 : 3.2) * dt);
     G.lat += (st * Math.min(1, G.v / 14) * 5.6 - G.lat) * Math.min(1, dt * 5.5);
     G.d += G.lat * dt;
-    if (!G.told && G.u > 1090) { G.told = true; AD.note('fork', 0, true); }
+    if (!G.told && AD.stage.next.main && G.u > 1090) { G.told = true; AD.note('fork', 0, true); }
     if (G.u < T.LOCK) G.r = G.u >= T.RS && G.d < T.SPLIT ? 'ramp' : 'main';
     const [lo, hi] = AD.limits(G.u, G.r);
     if (G.u > T.LOCK && G.u < T.LOCK + 32 && (G.r === 'ramp' ? G.d > hi : G.d < lo)) { G.d = clamp(G.d, lo, hi); G.lat = 0; }   // 分かれ目へ向かって、そっと寄せる
@@ -118,7 +119,7 @@
   }
   function leave(dt) {
     G.v += (24 - G.v) * Math.min(1, dt * .6); G.lat = (base() + T.LANES[0] - G.d) * .8; G.d += G.lat * dt; G.u += G.v * dt; G.brake = 0; G.inv = 0; G.shake = 0;
-    if (!G.done && G.t >= T.FADE) { G.done = true; AD.onFinish && AD.onFinish({ dist: G.hold.u - T.U0, near: G.near, hits: G.hits }); }
+    if (!G.done && G.t >= T.FADE) { G.done = true; AD.onFinish && AD.onFinish({ dist: G.hold.u - T.U0, near: G.near, hits: G.hits, next: AD.stage.next[G.r] || null }); }
   }
   function traffic(dt) {
     const run = G.state === 'drive';
@@ -156,7 +157,7 @@
     for (const k in pools) { pools[k].reset(); lows[k].reset(); }
     const put = (o, x, y, z, h, p, u, d) => { const D = Math.hypot(x - eye.x, z - eye.z), l = lampAt(u, d, o.r); if (D < 130) near.push([D, x, z, Math.sin(h), Math.cos(h), KIND[o.k][1] / 2, KIND[o.k][0] / 2, y]); if (D < CAR[1] + 40) pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); if (D > CAR[0] - 40) lows[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); };
     for (const o of G.npc) { if (o.gone && !film) continue; AD.course(o.u, o.d, q, o.r); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h + Math.atan(AD.mid(o.u + .5, o.r) - AD.mid(o.u - .5, o.r)), q.p, o.u, o.d); }
-    for (const o of G.opp) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h + Math.PI, 0, o.u, 0); }
+    for (const o of G.opp) { AD.at('main', o.u, o.d, q); put(o, q.x, q.y, q.z, q.h + Math.PI, -Math.atan((AD.height('main', o.u + 2) - AD.height('main', o.u - 2)) / 4), o.u, 0); }
     for (const k in pools) { pools[k].flush(); lows[k].flush(); }
     /* 主役の車 */
     const c = AD.course(G.u, G.d, q, G.r); G.yaw += (Math.atan2(G.lat, Math.max(G.v, 8)) - G.yaw) * Math.min(1, dt * 9);
@@ -193,7 +194,7 @@
     }
     else if (G.view === 1 && G.state === 'drive') { [ex, ey, ez] = loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = loc(.16, 1.0, 20); const p = AD.course(G.u + 26, bs + (G.d - bs) * .6, q2, G.r); lx = lerp(lx, p.x, .35); lz = lerp(lz, p.z, .35); f = 62; }
     else {
-      G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, bs + (G.d - bs) * .82 + .25, q2, G.r); ex = p.x; ey = p.y + 1.66; ez = p.z;
+      G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, bs + (G.d - bs) * .82 + .25, q2, G.r); ex = p.x; ey = p.y + 1.66 + (AD.stage.open ? .75 * AD.smooth(AD.stage.open - 60, AD.stage.open + 160, G.u) : 0); ez = p.z;   // 海の上では、海が見えるように少し高くする
       const p2 = AD.course(G.u + 24, bs + (G.d - bs) * .72, q2, G.r); lx = p2.x; ly = p2.y + .62; lz = p2.z; f = 54 + (G.v - T.CRUISE) * .55;
       if (G.state === 'title' || G.t < 4.5) {   // PVの冒頭の俯瞰から、車の後ろへ下りる
         const k = G.state === 'title' ? 0 : AD.smooth(0, 4.5, G.t), i = Math.min(1, (G.idle || 0) / 60), a = AD.at('main', -540 + i * 16, 62, {}), l = AD.at('main', -130 + i * 30, -8, {});
@@ -206,6 +207,7 @@
   const mb = { inv: new B.Matrix(), prev: new B.Matrix(), last: new B.Matrix(), eye: new V3(), vel: new V3(), k: 0 };
   AD.frame = function (dt) {
     G.step(dt); place(dt); camera(dt);
+    AD.w.tick && AD.w.tick(AD.save.busy ? G.t : performance.now() / 1000);
     AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? 420 : 90);
     const pw = 2 * Math.tan(cam.fov / 2); AD.px.set(pw / engine.getRenderWidth(), pw / 768);
     const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); if (G.state === 'film') { AD.look.fd *= R.view.haze; AD.look.mist *= R.view.haze; } AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, AD.save.busy ? G.t : performance.now() / 1000);
@@ -228,7 +230,7 @@
     scene = AD.scene = new B.Scene(engine); scene.clearColor = new B.Color4(0, 0, 0, 1); scene.autoClear = true; scene.skipPointerMovePicking = true;
     cam = AD.cam = new B.FreeCamera('cam', new V3(0, 3, 0), scene); cam.inputs.clear(); cam.minZ = .12; cam.maxZ = 5000; cam.fovMode = B.Camera.FOVMODE_HORIZONTAL_FIXED;
     const tex = (u, w) => { const t = new B.Texture(u, scene, false, true); t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t; };
-    AD.cloudTex = tex('assets/cloud.jpg'); AD.signTex = tex('assets/signs.jpg?v=b080');
+    AD.cloudTex = tex('assets/cloud.jpg'); const signs = {}, sign = () => { const u = AD.stage.signs; AD.signTex = signs[u] = signs[u] || tex(u + '?v=b090'); }; sign();
     await Promise.all([AD.loadModels('assets/models.dat'), A.load()]);
     AD.buildWorld();
     const K = (y, z, w) => new B.Vector4(1, y, z, w || 0);
@@ -239,10 +241,14 @@
     const caps = engine.getCaps(), hf = caps.textureHalfFloatRender && caps.textureHalfFloatLinearFiltering;
     mir = AD.mir = new B.MirrorTexture('mir', { width: 768, height: 384 }, scene, false, hf ? B.Engine.TEXTURETYPE_HALF_FLOAT : B.Engine.TEXTURETYPE_UNSIGNED_BYTE, B.Texture.BILINEAR_SAMPLINGMODE, true);
     mir.blurKernelX = 10; mir.blurKernelY = 44; mir.clearColor = new B.Color4(0, 0, 0, 0); mir.wrapU = mir.wrapV = B.Texture.CLAMP_ADDRESSMODE;
-    const W = AD.w; mir.renderList = [W.mainMesh, W.gantry, W.signs, W.lampBody.mesh, W.lampHead.mesh, hm, wheels.mesh].concat([...Object.values(pools), ...Object.values(lows)].map(p => p.mesh), W.city.filter(c => /mansion|office|danchi|tower|apart|shop/.test(c.n)).map(c => c.pool.mesh));
-    AD.t0 = new B.Vector4(); AD.t1 = new B.Vector4(); W.road.material.setVector4('uT0', AD.t0); W.road.material.setVector4('uT1', AD.t1);
+    const W = AD.w, cars = [hm, wheels.mesh].concat([...Object.values(pools), ...Object.values(lows)].map(p => p.mesh));
+    AD.t0 = new B.Vector4(); AD.t1 = new B.Vector4();
     mir.onBeforeRenderObservable.add(() => AD.mirrorPass(true, G.my + .03)); mir.onAfterRenderObservable.add(() => AD.mirrorPass(false, 0));
-    W.road.material.setTexture('uMir', mir); W.road.material.setFloat('uTaps', 7); scene.customRenderTargets.push(mir);
+    /* 面を作るたびに、映り込みに描く物と路面の材質をつなぎ直す */
+    const wire = () => { mir.renderList = [W.mainMesh, W.gantry, W.signs, W.lampBody.mesh, W.lampHead.mesh].concat(cars, W.mirror, W.city.filter(c => /mansion|office|danchi|tower|apart|shop|crane|boxes/.test(c.n)).map(c => c.pool.mesh));
+      W.road.material.setVector4('uT0', AD.t0); W.road.material.setVector4('uT1', AD.t1);
+      W.road.material.setTexture('uMir', mir); W.road.material.setFloat('uTaps', 7); }; wire();
+    scene.customRenderTargets.push(mir);
     /* 仕上げ：にじみ・周辺の暗さ・粒子（PVの後処理に合わせる） */
     blur = AD.blur = new B.PostProcess('adBlur', 'adBlur', ['uInv', 'uPrev', 'uE', 'uVel', 'uS'], null, 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine, false, null, hf ? B.Engine.TEXTURETYPE_HALF_FLOAT : B.Engine.TEXTURETYPE_UNSIGNED_BYTE);
     blur.samples = 4; blur.taps = hf ? 10 : 0;
@@ -262,6 +268,11 @@
     bind(); AD.toTitle();
     addEventListener('resize', () => { if (AD.save.busy) return; setScale(); engine.resize(); });
     /* 動画の書き出し中だけ、決まった大きさ・いちばんよい画質にする。0 でもとへもどす */
+    /* 面をかえる：道・景色・曲・標識を入れかえて、題の画面の状態にもどす */
+    AD.setStage = async id => {
+      if (AD.stage.id !== id) { AD.useStage(id); sign(); AD.buildStage(); wire(); if (lv >= 3) AD.shorten(.65); quality(LEVEL[lv]); R.clear(); R.shot = null; }
+      AD.toTitle(); if (A.stage !== AD.stage) await A.swapStage();
+    };
     AD.exportSize = (w, h) => {
       const full = w > 0; quality(LEVEL[full ? 0 : lv]);
       if (full) { engine.setHardwareScalingLevel(1); engine.setSize(w, h); } else { setScale(); engine.resize(true); }
