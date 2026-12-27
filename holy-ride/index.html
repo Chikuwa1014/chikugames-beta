@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1428">
+<meta name="robots" content="noindex">
+<title>サイレント夜 滑走編</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ちくわゲームズβ">
+<meta property="og:title" content="サイレント夜 滑走編 HOLY RIDE">
+<meta property="og:description" content="研究所の非常口を出たら、雪山だった。がたすとちんこう、スノーボードで夜明けのおでん横丁まで滑り下りる。">
+<style>
+:root{--ice:#dff0ff;--red:#e2382c;--ink:#07101f;--cg-accent:#e2382c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;touch-action:none}html,body{height:100%;margin:0;overflow:hidden;background:#0b1428}
+body{color:#fff;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;font-feature-settings:"palt"}
+button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:pan-x pan-y;cursor:pointer}
+#cv,#pad{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+.num{font-family:"Avenir Next Condensed","DIN Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:700}
+/* 遊んでいる間 */
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));text-shadow:0 1px 8px rgba(4,12,30,.75)}
+body.play #hud{opacity:1}
+#prog0{position:absolute;left:0;right:0;top:0;height:3px;background:rgba(255,255,255,.16)}#prog{height:100%;background:var(--red);transform-origin:0 0;transform:scaleX(0)}
+#score{font-size:clamp(30px,5.4vw,46px);line-height:1;letter-spacing:.01em}
+#combo{margin-top:5px;opacity:0;transition:opacity .2s;width:128px}#combo.on{opacity:1}#combo b{font-size:24px;color:#ffd35a;margin-right:8px}#combo span{font-size:12px}#combo i{display:block;height:3px;background:#ffd35a;transform-origin:0 0;margin-top:3px;border-radius:2px}
+#bPause{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;border:0;background:rgba(7,16,31,.35);border-radius:50%;pointer-events:auto;font-size:14px;letter-spacing:1px}
+#tricks{position:absolute;left:0;right:0;top:19%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 12px}
+.tk{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px 14px;animation:tk 2.6s both;text-align:center}.tk b{font-size:clamp(20px,3.6vw,34px);font-weight:900;letter-spacing:.02em}.tk span{font:700 clamp(20px,3.2vw,30px)/1 "Avenir Next Condensed","DIN Condensed","Roboto Condensed","Arial Narrow",sans-serif;color:#ffd35a}.tk em{flex-basis:100%;font:italic 900 clamp(15px,2.2vw,21px)/1 "Avenir Next",system-ui,sans-serif;letter-spacing:.16em;color:#8fe4ff}.tk em.s{color:#ffb39a;font-style:normal;letter-spacing:.05em}.tk+.tk{opacity:.5;transform:scale(.7)}
+@keyframes tk{0%{opacity:0;transform:scale(1.5)}7%{opacity:1;transform:scale(.97)}12%{transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+#live{position:absolute;left:0;right:0;bottom:calc(24% + env(safe-area-inset-bottom));text-align:center;font-weight:800;font-size:clamp(17px,2.6vw,24px);color:var(--ice);white-space:pre-wrap}
+#call{position:absolute;left:0;right:0;top:41%;text-align:center;font-weight:900;font-size:clamp(18px,3vw,28px);opacity:0;letter-spacing:.08em}#call.go{animation:call 1.1s both}#call.nice{color:#a7f3c4}#call.bad{color:#ff9c8a;font-size:clamp(26px,5vw,44px)}#call.near{color:#ffe08a;font-size:clamp(15px,2.2vw,20px)}#call.zone{color:#fff;font-size:clamp(24px,4.6vw,42px);text-shadow:0 0 22px var(--red),0 0 6px var(--red)}
+@keyframes call{0%{opacity:0;letter-spacing:.6em}18%{opacity:1;letter-spacing:.08em}70%{opacity:1}100%{opacity:0}}
+#sec{position:absolute;left:0;bottom:36%;padding:9px 40px 9px calc(20px + env(safe-area-inset-left));background:linear-gradient(90deg,rgba(7,16,31,.72),rgba(7,16,31,0));opacity:0;font-weight:900;font-size:clamp(20px,3.6vw,32px);letter-spacing:.12em}#sec.go{animation:sec 3s both}@keyframes sec{0%{opacity:0;transform:translateX(-60px)}14%{opacity:1;transform:none}78%{opacity:1}100%{opacity:0;transform:translateX(30px)}}
+#mt{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:flex-end;gap:12px}#mt .sp{white-space:nowrap;font-size:28px;line-height:.9;min-width:44px;text-align:right}#mt small{font-size:11px;opacity:.8}
+.br{width:124px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden;margin-top:4px}.br i{display:block;height:100%;transform-origin:0 0;transform:scaleX(0)}#gauge{background:linear-gradient(90deg,#ff8a5c,var(--red))}#chg{background:#8fe4ff}.full #gauge,.inzone #gauge{background:#fff}
+#zn{font-size:11px;font-weight:700}
+#sub{position:absolute;left:50%;bottom:calc(66px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(88vw,640px);width:max-content;background:rgba(5,11,24,.62);padding:7px 15px;border-radius:7px;font-size:clamp(14px,2vw,17px);line-height:1.55;opacity:0;transition:opacity .2s}#sub.on{opacity:1}#sub i{font-style:normal;font-weight:800;margin-right:.7em;color:#8fd0f0}#sub i.c{color:#ff8a7a}
+#stick{position:fixed;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;border:2px solid rgba(255,255,255,.42);background:rgba(7,16,31,.16);opacity:.5;left:calc(92px + env(safe-area-inset-left));top:calc(100% - 96px - env(safe-area-inset-bottom));pointer-events:none;display:none}#stick i,#btn i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(255,255,255,.75)}#stick.on{opacity:1}
+#btn{position:fixed;right:calc(26px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:116px;height:116px;border-radius:50%;border:2px solid rgba(255,255,255,.65);background:rgba(226,56,44,.30);pointer-events:none;display:none}#btn i{width:66px;height:66px;margin:-33px;background:rgba(226,56,44,.92)}#btn span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;text-align:center;line-height:1.25}#btn.on{background:rgba(226,56,44,.6)}
+#zoneB{position:fixed;right:calc(36px + env(safe-area-inset-right));bottom:calc(166px + env(safe-area-inset-bottom));min-width:96px;height:48px;border-radius:24px;border:2px solid #fff;background:var(--red);font-weight:900;font-size:14px;display:none;box-shadow:0 0 22px rgba(226,56,44,.9);touch-action:none;pointer-events:auto;padding:0 14px}
+body.touch.play #stick,body.touch.play #btn{display:block}body.touch.play.full #zoneB{display:block}
+.touch #mt{bottom:calc(8px + env(safe-area-inset-bottom))}
+#skip{position:fixed;right:20px;bottom:calc(18px + env(safe-area-inset-bottom));font-size:13px;opacity:.8;pointer-events:none;z-index:6}
+.inzone #hud:before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(226,56,44,.45)}
+/* 画面 */
+.scr{position:fixed;inset:0;z-index:10;padding:calc(16px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left))}
+.top{position:absolute;left:calc(14px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));color:#fff;text-decoration:none;font-size:13px;padding:10px 4px;opacity:.85}
+#title{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:16px;background:linear-gradient(90deg,rgba(5,11,24,.80),rgba(5,11,24,.42) 42%,rgba(5,11,24,0) 66%)}
+h1{margin:0;font-weight:900;line-height:1.12;font-size:clamp(34px,5.6vw,62px);font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;text-shadow:-1.5px 0 rgba(255,40,60,.75),1.5px 0 rgba(60,190,255,.75)}h1 span{display:block;color:var(--red);font-size:1.16em;letter-spacing:.06em;text-shadow:none}h1 small{display:block;font:700 13px/1 "Avenir Next",system-ui,sans-serif;letter-spacing:.42em;margin-top:12px;opacity:.85}
+.chs{display:flex;gap:10px}.ch{width:192px;text-align:left;padding:11px 13px;border:2px solid rgba(255,255,255,.28);background:rgba(7,16,31,.55);border-radius:10px}.ch.sel{border-color:var(--cc);background:rgba(7,16,31,.82);box-shadow:inset 4px 0 0 var(--cc)}.ch b{font-size:18px}.ch p{margin:4px 0 7px;font-size:12px;line-height:1.5;min-height:3em;opacity:.92}.ch dl{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin:0 0 6px;font-size:11px;align-items:center}.ch dt,.ch dd{margin:0}.ch dd{height:4px;background:rgba(255,255,255,.18);border-radius:2px}.ch dd i{display:block;height:100%;background:var(--cc);border-radius:2px}.ch small{font-size:11px;opacity:.85}
+.bt{border:0;border-radius:8px;background:rgba(255,255,255,.14);padding:11px 18px;font-weight:700;font-size:14px;min-height:44px}.bt.go{background:var(--red);font-size:19px;font-weight:900;padding:13px 44px;letter-spacing:.1em}.bt:active{transform:scale(.97)}.bt:focus-visible,.ch:focus-visible{outline:3px solid #ffd35a;outline-offset:2px}.rw{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ver{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));font-size:12px;opacity:.75}
+#result{display:flex;align-items:center;justify-content:flex-end;background:linear-gradient(270deg,rgba(5,11,24,.86),rgba(5,11,24,.55) 48%,rgba(5,11,24,0) 78%)}.rbox{width:min(430px,100%);max-height:100%;overflow:auto;touch-action:pan-y}.rh{display:flex;align-items:center;gap:16px}.rk{font:italic 900 76px/1 "Avenir Next",system-ui,sans-serif;color:var(--ice)}.rk.S,.rk.SS{color:#ffd35a}.rk.A{color:#ff8a7a}#rt{font-size:42px;line-height:1}#rn{font-weight:800}#rb{font-size:12px;opacity:.9}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}td{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.12);white-space:nowrap}td:nth-child(2){text-align:right;padding:0 10px;font-weight:700}td:nth-child(3){width:26%}td i{display:block;height:4px;border-radius:2px;background:var(--red)}
+#rbest{font-size:13px;line-height:1.6}#rbest b{color:#ffd35a}#rtime{font-size:12px;opacity:.85}#rtext{font-size:13px;line-height:1.7;opacity:.95;margin:8px 0 12px}
+.dlg{display:flex;align-items:center;justify-content:center;background:rgba(5,11,24,.66)}.dbox{background:#101c33;border-radius:12px;padding:20px 24px;width:min(620px,100%);max-height:100%;overflow:auto;touch-action:pan-y}.dbox h2{margin:0 0 10px;font-size:20px}.dbox h3{font-size:14px;margin:14px 0 4px;color:#ffd35a}.dbox p,.dbox li{font-size:14px;line-height:1.75;margin:0}.dbox ul{margin:0;padding-left:1.2em}.dbox label{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:14px}.dbox input{flex:1;accent-color:var(--red);touch-action:pan-y}.dbox .rw{margin-top:16px}.gt{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;font-size:12px;text-align:center;margin-top:6px}.gt span{background:rgba(255,255,255,.08);padding:7px 2px;border-radius:5px}
+.dbox textarea,.dbox input[type=text]{font-size:16px!important}
+#help .rw{position:sticky;bottom:-20px;margin:10px -24px -20px;padding:10px 24px 14px;background:#101c33}#load{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0b1428}#load h1{font-size:34px;text-align:center}#ld{width:220px;height:3px;background:rgba(255,255,255,.18)}#bar{height:100%;width:3%;background:var(--red)}#ltxt{font-size:13px;opacity:.85;text-align:center}
+body.cut #score,body.cut #combo,body.cut #mt,body.cut #bPause,body.cut #prog0,body.cut #stick,body.cut #btn{visibility:hidden}.touch .pc{display:none}body:not(.touch) .sp0{display:none}
+@media (orientation:portrait){#title{justify-content:flex-end;align-items:stretch;background:linear-gradient(0deg,rgba(5,11,24,.90) 34%,rgba(5,11,24,.30) 62%,rgba(5,11,24,0));gap:12px}#title h1{position:absolute;top:calc(58px + env(safe-area-inset-top))}.ch{flex:1;width:auto}#result{align-items:flex-end;background:linear-gradient(0deg,rgba(5,11,24,.92) 55%,rgba(5,11,24,0))}.rbox{max-height:76%}.bt.go{flex:1}.rw .bt{padding-left:12px;padding-right:12px}#title .bt:not(.go){font-size:13px}#tricks{top:21%}.touch #mt{bottom:calc(168px + env(safe-area-inset-bottom))}.touch #sub{bottom:calc(222px + env(safe-area-inset-bottom))}.touch #live{bottom:calc(38% + env(safe-area-inset-bottom))}#sec{bottom:50%}}
+@media (max-height:430px){h1{font-size:30px}h1 small{margin-top:6px;font-size:10px}#title{gap:9px}.ch{padding:7px 11px;width:200px}.ch p{min-height:0;margin:2px 0 5px;font-size:11px}.ch dl{gap:1px 8px;margin-bottom:3px}.bt.go{padding:9px 36px}.rk{font-size:52px}#rt{font-size:32px}td{padding:2px 0}table{margin:5px 0}#rtext{margin:2px 0 6px;font-size:12px;line-height:1.5}#rbest,#rtime{display:inline;margin-right:10px;font-size:12px}table{font-size:12px}#result{padding-top:8px;padding-bottom:8px}#result .bt{min-height:40px;padding-top:8px;padding-bottom:8px}#pause .rw{flex-direction:row!important;flex-wrap:wrap}#pause .bt{flex:1 1 40%;padding-left:8px;padding-right:8px;font-size:15px;letter-spacing:0}#title{padding-top:40px}h1 span{display:inline;margin-left:.3em;font-size:1em}.touch #sub{bottom:52px;max-width:52vw}.touch #live{bottom:30%}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas><div id="pad"></div>
+<div id="hud"><div id="prog0"><div id="prog"></div></div><div id="score" class="num">0</div><div id="combo"><b id="comboN" class="num"></b><span id="comboC"></span><i id="comboB"></i></div><button id="bPause" aria-label="一時停止">II</button>
+<div id="tricks"></div><div id="live"></div><div id="call"></div><div id="sec"><span id="secT"></span></div>
+<div id="mt"><div class="sp"><span id="spd" class="num">0</span> <small>km/h</small></div><div><div id="zn">ゾーン<span class="pc">（Shift）</span></div><div class="br"><i id="gauge"></i></div><div class="br" style="height:3px"><i id="chg"></i></div></div></div><div id="sub"></div></div>
+<div id="stick"><i></i></div><div id="btn"><i></i><span>ためる<br>つかむ</span></div><button id="zoneB">ゾーン</button><div id="skip" hidden>押すと とばす</div>
+
+<div id="load" class="scr"><h1>サイレント夜<span>滑走編</span></h1><div id="ld"><div id="bar"></div></div><div id="ltxt">雪山を用意しています</div></div>
+<div id="title" class="scr" hidden><a class="top" href="../">← ちくわゲームズ</a><h1>サイレント夜<span>滑走編</span><small>HOLY RIDE</small></h1>
+<div class="chs" id="chs"></div><div class="rw"><button class="bt go" id="bStart">滑る</button><button class="bt" id="bHelp">あそびかた</button><button class="bt" id="bSnd">音・データ</button></div><div class="ver" id="ver"></div></div>
+<div id="result" class="scr" hidden><div class="rbox"><div class="rh"><div id="rk" class="rk"></div><div><div id="rn"></div><div id="rt" class="num"></div><div id="rb"></div></div></div><table><tbody id="rows"></tbody></table><div id="rbest"></div><div id="rtime"></div><p id="rtext"></p><div class="rw"><button class="bt go" id="bAgain">もう一度</button><button class="bt" id="bShare">共有</button><button class="bt back" id="bTitle">タイトル</button></div></div></div>
+<div id="pause" class="scr dlg" hidden><div class="dbox" style="width:min(340px,100%)"><h2>一時停止</h2><div class="rw" style="flex-direction:column;align-items:stretch"><button class="bt go back" id="bRes">つづける</button><button class="bt" id="bRe">はじめから</button><button class="bt" id="bSnd2">音・データ</button><button class="bt" id="bQuit">タイトルへ</button></div></div></div>
+<div id="help" class="scr dlg" hidden><div class="dbox"><h2>あそびかた</h2><p>青いふちのジャンプ台や地形で跳び、技を決めて得点をかせぐ。押したまま台のふちを越えれば、ひとりでに跳ぶ。</p>
+<h3>操作</h3><div class="sp0"><ul><li>左の指：左右に曲がる。上で加速、下でブレーキ</li><li>右の指：押してためる、はなして跳ぶ</li><li>空中で左の指：左右で回転、上下で宙返り。はなすと着地の向きにそろう</li><li>空中で右の指：押すとつかむ。ずらす向きで 9 種類</li></ul></div><div class="pc"><ul><li>← →：曲がる　↑：加速　↓：ブレーキ</li><li>スペース：押してためる、はなして跳ぶ</li><li>空中で ← →：回転　↑ ↓：宙返り。はなすと着地の向きにそろう</li><li>空中でスペース：つかむ（インディ）。ほかの 8 種類は下のキー</li><li>Shift：ゾーン　R：はじめから　Esc：一時停止</li></ul></div>
+<h3>つかむ技</h3><div class="gt" id="gt"></div><h3>得点のコツ</h3><ul><li>着地の前に手をはなし、板をまっすぐにすると PERFECT</li><li>続けて決めると倍率が上がる（最大 5 倍）。同じ技のくり返しは点が下がる</li><li>レールや丸太に乗って左右でボードスライド、上下でプレス</li><li>ゲージが満タンになったらゾーン。得点 1.5 倍</li></ul><div class="rw"><button class="bt go back" id="bHelpX">とじる</button></div></div></div>
+<div id="sound" class="scr dlg" hidden><div class="dbox" style="width:min(460px,100%)"><h2>音・データ</h2><label>音楽<input type="range" id="v_bgm" min="0" max="100"></label><label>効果音<input type="range" id="v_se" min="0" max="100"></label><label>声<input type="range" id="v_voice" min="0" max="100"></label><div id="move"></div><div class="rw"><button class="bt go back" id="bSndX">とじる</button></div></div></div>
+<script src="../common/v1/core.js"></script><script src="../common/v1/share.js"></script><script src="../common/v1/save.js"></script><script src="../common/v1/move.js"></script><script src="../common/v1/pad.js"></script>
+<script src="../common/lib/babylon/7.54.3/babylon.js"></script><script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
+<script src="js/data.js?v=0.1.0"></script>
+<script>
+CG.init({ game: 'holy-ride', title: HR.TITLE, version: HR.VERSION });
+document.getElementById('ver').textContent = HR.VERSION;
+document.getElementById('chs').innerHTML = Object.entries(HR.CHARS).map(([k, c]) => `<button class="ch" data-c="${k}" style="--cc:${c.color}"><b>${c.name}</b><p>${c.feat}</p><dl>${['回転', '高さ', '速さ', '操作'].map((n, i) => `<dt>${n}</dt><dd><i style="width:${c.bars[i] * 20}%"></i></dd>`).join('')}</dl><small id="best_${k}"></small></button>`).join('');
+{ const A = { '0,0': '押すだけ', '0,-1': '↑', '0,1': '↓', '-1,0': '←', '1,0': '→', '-1,1': '↙', '1,1': '↘', '-1,-1': '↖', '1,-1': '↗' }, T = matchMedia('(pointer:coarse)').matches; document.getElementById('gt').innerHTML = ['japan', 'nose', 'rocket', 'mute', 'indy', 'melon', 'stale', 'tail', 'method'].map(i => { const g = HR.GRABS.find(q => q.id === i); return `<span>${T ? A[g.dir] : g.key.replace('Key', '').replace('Comma', '，')}<br>${g.name}</span>`; }).join(''); }
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !e.target.closest('.dbox,.rbox')) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false }); document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('touchstart', e => { if (e.touches.length > 1 && e.target.closest('.scr')) e.preventDefault(); }, { passive: false });
+</script>
+<script src="js/course.js?v=0.1.0"></script><script src="js/ride.js?v=0.1.0"></script><script src="js/ai.js?v=0.1.0"></script><script src="js/audio.js?v=0.1.0"></script><script src="js/pose.js?v=0.1.0"></script><script src="js/world.js?v=0.1.0"></script><script src="js/fx.js?v=0.1.0"></script><script src="js/input.js?v=0.1.0"></script><script src="js/ui.js?v=0.1.0"></script><script src="js/main.js?v=0.1.0"></script>
+</body>
+</html>

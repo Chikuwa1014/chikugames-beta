@@ -1,0 +1,21 @@
+# 名前|秒|英語の説明（dev/se.sh が ElevenLabs の効果音で作る）
+glide|6|Seamless loop of a snowboard gliding fast straight over packed snow, smooth continuous hiss, close perspective, no music
+carve|2.5|Snowboard edge carving hard into packed snow, a strong crisp scraping spray of snow, single long turn, close
+wind|7|Seamless loop of strong wind rushing past ears at high speed downhill, deep airy roar, no music
+pop|0.8|Snowboard tail snaps off the lip of a snow jump, quick wooden pop and burst of snow
+land|1.1|Snowboarder lands a big jump on soft snow, heavy satisfying whump with snow spray
+landbig|1.6|Huge heavy snowboard landing with deep sub bass impact and explosion of powder snow
+rail|4|Seamless loop of a snowboard sliding along a steel rail, metallic grinding ring, continuous
+railon|0.7|Snowboard base clacks onto a steel handrail, sharp metallic clank
+crash|1.8|Snowboarder tumbles and crashes in deep snow, thuds and snow bursts, no voice
+grab|0.5|Glove grabbing a snowboard edge in the air, tight short slap with fabric rustle
+whoosh|0.9|Fast body spinning in the air, single powerful whoosh
+tree|1.0|Pine branches loaded with snow being brushed at high speed, quick swish and snow falling
+avalanche|9|Seamless loop of a gigantic avalanche rumbling right behind, deep low roar with cracking snow and trees
+crack|2.5|Snow slab on a mountain cracks loose with a thunderous sharp crack, then low rumble begins
+roar|2.6|Hollow monstrous roar of a giant creature with no mouth, resonating through a tube, distant in snowy mountains
+zone|1.6|Powerful energy surge riser that ends in a deep muffled impact, time slows down
+score|0.7|Bright clean crystalline chime for scoring points, short, elegant
+perfect|1.1|Shining triumphant crystal chime with deep soft impact, perfect result
+cheer|5|Small street crowd of Japanese people outdoors cheering and clapping happily at a spectacular jump
+door|1.8|Heavy steel emergency exit door slams open outdoors, wind and snow
