@@ -19,7 +19,9 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     const a = await pg.evaluate(() => ({ p: AD.audio.el.paused, t: AD.audio.el.currentTime, d: AD.audio.el.duration }));
     ok('「走る」で曲が鳴る', !a.p && a.t > .3, a.t.toFixed(2) + ' / ' + a.d.toFixed(1) + '秒');
     const s = await pg.evaluate(() => { AD.game.step(.02); return Math.abs(AD.game.t - AD.audio.el.currentTime); }); ok('時間が曲の秒に合う', s < .25, s.toFixed(3));
-    await pg.click('#bMute'); ok('曲を消せる', await pg.evaluate(() => AD.audio.el.muted)); await pg.click('#bMute');
+    const lab = () => pg.textContent('#bMute'); await pg.click('#bMute'); await pg.waitForTimeout(900);
+    const m = await pg.evaluate(() => ({ s: AD.audio.el.src === AD.audio.url.inst && AD.audio.url.inst !== AD.audio.url.song, p: AD.audio.el.paused, e: Math.abs(AD.audio.el.currentTime - AD.game.t), t: AD.audio.el.currentTime })); ok('走りながら歌なしに切りかわり、同じ秒から続く', m.s && !m.p && m.t > 1 && m.e < 1.5 && await lab() === '曲：歌なし', JSON.stringify(m));
+    await pg.click('#bMute'); ok('曲を消せる', await pg.evaluate(() => AD.audio.el.muted) && await lab() === '曲：オフ'); await pg.click('#bMute'); await pg.waitForTimeout(300); ok('歌ありにもどる', await pg.evaluate(() => !AD.audio.el.muted && AD.audio.el.src === AD.audio.url.song));
     await pg.keyboard.press('KeyC'); ok('C で車内視点', await pg.evaluate(() => AD.game.view === 1)); await pg.keyboard.press('KeyC');
     const d = async k => { const a = await pg.evaluate(() => AD.game.d); await pg.keyboard.down(k); await pg.evaluate(() => { for (let i = 0; i < 12; i++) AD.game.step(.03); }); await pg.keyboard.up(k); return (await pg.evaluate(() => AD.game.d)) - a; };
     ok('→ で右、← で左', (await d('ArrowRight')) > .3 && (await d('ArrowLeft')) < 0);
@@ -94,11 +96,29 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(400); ok('縦持ちで案内が出て止まる', await pg.evaluate(() => AD.paused && getComputedStyle(document.querySelector('#rotate')).display !== 'none'));
   };
   const en = async () => {
-    const pg = await open({ viewport: { width: 1280, height: 720 }, locale: 'en-US' }), jp = () => pg.evaluate(() => [...document.querySelectorAll('header *,#title *,#fin *,#hud *,.rb,#rotate *,#dial text')].filter(e => !e.children.length && e.id !== 'bLang' && /[ぁ-んァ-ヶ一-龠]/.test(e.textContent)).map(e => e.textContent));
+    const pg = await open({ viewport: { width: 1280, height: 720 }, locale: 'en-US' }), jp = () => pg.evaluate(() => [...document.querySelectorAll('header *,#title *,#fin *,#saveS *,#hud *,.rb,#rotate *,#dial text')].filter(e => !e.children.length && e.id !== 'bLang' && /[ぁ-んァ-ヶ一-龠]/.test(e.textContent)).map(e => e.textContent));
     const left = await jp(); ok('英語版：日本語が残らない', !left.length, left.join());
     ok('英語・日本語の項目がそろう', await pg.evaluate(() => Object.keys(AD.dict.ja).join() === Object.keys(AD.dict.en).join()));
     await pg.click('#bLang'); ok('日本語に切りかえて、覚えておく', await pg.evaluate(() => document.querySelector('#start').textContent === '走る' && localStorage.getItem('akebono-drive:lang') === 'ja' && document.documentElement.lang === 'ja'));
   };
-  const all = { pc, sp, en, pop }, only = process.env.ONLY; await Promise.all(Object.keys(all).filter(k => !only || only.split(',').includes(k)).map(k => all[k]()));
+  /* 動画の保存。GPU なしでは1コマが重いので、書き出しは頭の 1 秒だけ。通しの長さは、絵をほとんど描かずに確かめる */
+  const save = async () => {
+    const pg = await open({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
+    await pg.click('#start'); await pg.evaluate(() => { AD.audio.stop(); const G = AD.game; while (!G.done) { G.inv = 9; G.step(1 / 30); } const mk = AD.save.make; AD.save.make = o => (window.opt = o, mk({ ...o, small: true, len: window.LEN || 1 })); });
+    const boxes = b => { const o = {}; for (let p = 0; p < b.length;) { const n = b.readUInt32BE(p); o[b.toString('latin1', p + 4, p + 8)] = n; p += n; } return { o, tracks: b.toString('latin1').split('trak').length - 1, len: b.length }; };
+    for (const [k, n] of [['song', 2], ['off', 1]]) {
+      await pg.click('#bSave'); if (n === 2) await pg.screenshot({ path: OUT + 'save-pick.png' }); await pg.click(`[data-sound=${k}]`); if (n === 2) { await pg.waitForTimeout(6000); await pg.screenshot({ path: OUT + 'save-make.png' }); }
+      await pg.waitForSelector('#svGet:not([hidden])', { timeout: 90000 }); if (n === 2) await pg.screenshot({ path: OUT + 'save-done.png' });
+      const [d] = await Promise.all([pg.waitForEvent('download'), pg.click('#svGet')]), f = OUT + 'pv-' + k + '.mp4'; await d.saveAs(f); const b = boxes(require('fs').readFileSync(f));
+      ok('PVを動画で保存できる（' + k + '）', Object.keys(b.o).join() === 'ftyp,moov,mdat' && b.tracks === n && d.suggestedFilename().endsWith('.mp4'), JSON.stringify(b)); await pg.click('#svX');
+    }
+    ok('保存のあと、結果と画面の大きさがもどる', await pg.evaluate(() => !document.querySelector('#fin').hidden && document.querySelector('#saveS').hidden && !AD.save.busy && AD.engine.getRenderWidth() === 1280 && AD.game.state === 'leave'));
+    await pg.evaluate(() => { window.LEN = 60; }); await pg.click('#bSave'); await pg.click('[data-sound=inst]'); await pg.waitForTimeout(2500); await pg.click('#svX'); await pg.waitForFunction(() => !AD.save.busy, null, { timeout: 20000 }); ok('とちゅうでやめられる', await pg.evaluate(() => !document.querySelector('#fin').hidden && document.querySelector('#saveS').hidden));
+    const full = await pg.evaluate(async () => { const fr = AD.frame; let n = 0; AD.frame = dt => { n++ % 480 ? AD.game.t += dt : fr(dt); }; window.LEN = 120; const b = await AD.save.make({ sound: 'inst', view: document.createElement('canvas') }); AD.frame = fr; const v = document.createElement('video'); v.src = URL.createObjectURL(b); await new Promise((r, x) => { v.onloadedmetadata = r; v.onerror = () => x(v.error.message); }); v.currentTime = 100; await new Promise(r => { v.onseeked = r; }); return [v.duration, v.videoWidth, v.videoHeight].join(); });
+    ok('曲の終わりまで入り、再生できる', full === '120,1280,720', full);
+    await pg.click('#again'); ok('保存のあと、もう一度走れる', await pg.evaluate(() => { AD.frame(.02); return AD.game.state === 'drive'; }));
+    await pg.evaluate(() => { AD.audio.stop(); AD.save.can = () => false; document.querySelector('#fin').hidden = false; document.querySelector('#bSave').click(); }); ok('保存できないブラウザでは、わけを出す', await pg.evaluate(() => /保存できません/.test(document.querySelector('#svP').textContent) && document.querySelector('#svPick').hidden));
+  };
+  const all = { pc, sp, en, pop, save }, only = process.env.ONLY; await Promise.all(Object.keys(all).filter(k => !only || only.split(',').includes(k)).map(k => all[k]()));
   ok('エラーなし', !errs.length, errs.join(' | ')); await br.close(); process.exit(bad ? 1 : 0);
 })();

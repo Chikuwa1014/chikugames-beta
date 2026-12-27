@@ -9,11 +9,20 @@
   const eye = AD.eye = new V3(), hp = new V3(), hd = new V3(), look = new V3();
 
   /* ---------- 曲 ---------- */
+  const SONG = { song: 'assets/akebono_highway.mp3', inst: 'assets/akebono_highway_inst.mp3' };
   const A = AD.audio = {
-    muted: false,
-    async load(url) {
-      audio = A.el = new Audio(); audio.preload = 'auto'; audio.playsInline = true;
-      try { const r = await fetch(url); if (!r.ok) throw 0; audio.src = URL.createObjectURL(await r.blob()); } catch (_) { audio.src = url; }
+    mode: 'song', cur: 'song', muted: false, url: {},   // mode：song 歌あり／inst 歌なし／off
+    async fetch(k) {
+      const url = SONG[k]; if (A.url[k]) return A.url[k];
+      try { const r = await fetch(url); if (!r.ok) throw 0; return A.url[k] = URL.createObjectURL(await r.blob()); } catch (_) { return A.url[k] = url; }
+    },
+    async load() { audio = A.el = new Audio(); audio.preload = 'auto'; audio.playsInline = true; const k = A.cur, url = await A.fetch(k); if (A.cur === k) audio.src = url; },
+    /* 歌ありと歌なしは頭も長さも同じなので、同じ秒から鳴らし直す。入れかえの間は G.t が自分で進む */
+    async set(mode) {
+      A.mode = mode; A.mute(mode === 'off'); if (mode === 'off' || mode === A.cur) return;
+      A.cur = mode; if (!audio) return; const url = await A.fetch(mode); if (A.cur !== mode) return;
+      const on = !audio.paused; A.swap = true; audio.src = url;
+      audio.onloadedmetadata = () => { audio.onloadedmetadata = null; const go = G.state === 'drive' || G.state === 'film' || G.state === 'leave'; if (go) audio.currentTime = G.t; A.swap = false; if (on && go) { const p = audio.play(); if (p) p.catch(() => { }); } };
     },
     start() { try { audio.currentTime = 0; audio.muted = A.muted; audio.volume = 1; const p = audio.play(); if (p) p.catch(e => console.log('曲を鳴らせませんでした', e && e.name)); } catch (_) { } },
     pause() { if (audio && !audio.paused) { audio.pause(); A.held = true; } },
@@ -61,7 +70,7 @@
   }
   AD.begin = function () { reset(); R.clear(); G.state = 'drive'; A.start(); AD.stream(G.u, true); };
   /* 走りの見返し。終わるか、とじると結果の画面へもどる */
-  AD.playFilm = function () { if (!R.ready()) return false; G.recOn = false; R.shot = null; Object.assign(G, { state: 'film', t: 0, inv: 0, shake: 0, yaw: 0 }); A.start(); return true; };
+  AD.playFilm = function (silent) { if (!R.ready()) return false; G.recOn = false; R.shot = null; Object.assign(G, { state: 'film', t: 0, inv: 0, shake: 0, yaw: 0 }); if (!silent) A.start(); return true; };
   AD.endFilm = function () {
     if (G.state !== 'film') return; const e = R.snaps[R.snaps.length - 1]; G.t = e.t; R.apply(G); Object.assign(G, { state: 'leave', npc: [], inv: 0, brake: 0, done: true, lt: G.t - 7 });
     A.stop(); AD.stream(G.hold.u, true); AD.onFilmEnd && AD.onFilmEnd();
@@ -75,7 +84,7 @@
   G.step = function (dt) {
     if (G.state === 'drive' || G.state === 'film') {
       G.t += dt;
-      if (audio && !audio.paused && audio.readyState > 2) { const e = audio.currentTime - G.t; G.t += Math.abs(e) > .2 ? e : e * .06; }
+      if (audio && !A.swap && !audio.paused && !audio.seeking && audio.readyState > 2) { const e = audio.currentTime - G.t; G.t += Math.abs(e) > .2 ? e : e * .06; }
       if (G.state === 'film') { if (G.t >= R.END) AD.endFilm(); else R.apply(G); return; }
       drive(dt);
     } else if (G.state === 'title') { G.idle = (G.idle || 0) + dt; }
@@ -189,7 +198,7 @@
   AD.frame = function (dt) {
     G.step(dt); place(dt); camera(dt);
     AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? 420 : 90);
-    const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); if (G.state === 'film') { AD.look.fd *= R.view.haze; AD.look.mist *= R.view.haze; } AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, performance.now() / 1000);
+    const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); if (G.state === 'film') { AD.look.fd *= R.view.haze; AD.look.mist *= R.view.haze; } AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, AD.save.busy ? G.t : performance.now() / 1000);
     /* 映り込みの面は、車のいる所の路面に合わせる（坂では傾ける） */
     const r = G.state === 'title' ? { x: 0, y: 0, z: 0, p: 0, h: 0 } : AD.course(G.state === 'leave' ? G.hold.u + 8 : G.u + 9, base(), q2, G.r), n = new V3(-Math.sin(r.h) * Math.sin(r.p), Math.cos(r.p), -Math.cos(r.h) * Math.sin(r.p));
     mir.mirrorPlane = new B.Plane(-n.x, -n.y, -n.z, n.x * r.x + n.y * r.y + n.z * r.z); G.my = r.y;
@@ -206,7 +215,7 @@
     cam = AD.cam = new B.FreeCamera('cam', new V3(0, 3, 0), scene); cam.inputs.clear(); cam.minZ = .12; cam.maxZ = 5000; cam.fovMode = B.Camera.FOVMODE_HORIZONTAL_FIXED;
     const tex = (u, w) => { const t = new B.Texture(u, scene, false, true); t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t; };
     AD.cloudTex = tex('assets/cloud.jpg'); AD.signTex = tex('assets/signs.jpg');
-    await Promise.all([AD.loadModels('assets/models.dat'), A.load('assets/akebono_highway.mp3')]);
+    await Promise.all([AD.loadModels('assets/models.dat'), A.load()]);
     AD.buildWorld();
     const K = (y, z, w) => new B.Vector4(1, y, z, w || 0);
     for (const k in KIND) { pools[k] = AD.pool(AD.fade(AD.model(k, K(2.6, 6)), -2, -1, CAR[0], CAR[1]), 24); lows[k] = AD.pool(AD.fade(AD.modelLow(k, .3, true, K(2.6, 6)), CAR[0], CAR[1], 780, 900), 40); }
@@ -225,14 +234,20 @@
     pipe.samples = 4; pipe.bloomEnabled = true; pipe.bloomThreshold = .55; pipe.bloomScale = .5; pipe.bloomKernel = 72; pipe.bloomWeight = .4;
     pipe.imageProcessing.contrast = 1.16; const cc = new B.ColorCurves(); cc.globalSaturation = 16; pipe.imageProcessing.colorCurves = cc; pipe.imageProcessing.colorCurvesEnabled = true; pipe.imageProcessing.exposure = 1; pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = .9; pipe.imageProcessing.vignetteStretch = .3; pipe.imageProcessing.vignetteColor = new B.Color4(0, 0, 0, 0);
     pipe.grainEnabled = true; pipe.grain.intensity = 5; pipe.grain.animated = true;
-    const base = () => Math.min(window.devicePixelRatio || 1, 1.75); let scale = 1; const setScale = () => engine.setHardwareScalingLevel(1 / (base() * scale)); setScale();
+    const base = () => Math.min(window.devicePixelRatio || 1, 1.75); let scale = 1, lv = 0; const setScale = () => engine.setHardwareScalingLevel(1 / (base() * scale)); setScale();
     bind(); AD.toTitle();
-    addEventListener('resize', () => { setScale(); engine.resize(); });
+    addEventListener('resize', () => { if (AD.save.busy) return; setScale(); engine.resize(); });
+    /* 動画の書き出し中だけ、決まった大きさ・いちばんよい画質にする。0 でもとへもどす */
+    AD.exportSize = (w, h) => {
+      const full = w > 0; W.road.material.setFloat('uTaps', full || lv < 2 ? 7 : 4); pipe.samples = full || lv < 2 ? 4 : 1; mir.refreshRate = full || lv < 4 ? 1 : 2; pipe.grainEnabled = full || lv < 5;
+      if (full) { engine.setHardwareScalingLevel(1); engine.setSize(w, h); } else { setScale(); engine.resize(true); }
+    };
     document.addEventListener('visibilitychange', () => { AD.hidden = document.hidden; });
     /* 重い端末では、解像度→映り込みの細かさ→遠くの家の順に下げる */
-    let last = performance.now(), acc = 0, cnt = 0, lv = 0;
+    let last = performance.now(), acc = 0, cnt = 0;
     engine.runRenderLoop(() => {
       if (AD.stopLoop) return;
+      if (AD.save.busy) { last = performance.now(); acc = cnt = 0; return; }
       const n = performance.now(), raw = (n - last) / 1000; last = n;
       const off = AD.paused || AD.hidden; if (off) { A.pause(); return; } A.resume();
       AD.frame(Math.min(raw, .1));

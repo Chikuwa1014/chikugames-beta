@@ -82,6 +82,12 @@ body:not(.playing) #bView{display:none}
 #fin h2 small{display:block;font-size:.36em;letter-spacing:.4em;margin:.7em -.4em 0 0;font-weight:300}
 #fin p{margin:0;font-size:15px;line-height:2;letter-spacing:.06em}
 #fin p b{font-weight:300;font-size:22px;margin:0 3px;font-variant-numeric:tabular-nums}
+#saveS{background:rgba(6,6,8,.9);z-index:11}
+#saveS h2{margin:0;font-weight:300;font-size:clamp(18px,2.6vw,28px);letter-spacing:.12em}#saveS p{margin:0;font-size:14px;line-height:1.8}
+#svV{flex:none;max-width:min(78vw,860px);max-height:44vh;border:1px solid var(--line)}
+#svBar{flex:none;width:min(78vw,520px);height:4px;border-radius:4px;background:rgba(241,238,233,.2);overflow:hidden}#svBar i{display:block;height:100%;width:0;background:#ffb52e}
+.go.sub{border-color:transparent;background:none;color:var(--sub)}
+body.saving header{display:none}
 #rotate{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0a0c12;text-align:center;font-size:18px;padding:20px}
 #rotate .ph{width:54px;height:92px;border:3px solid var(--ink);border-radius:12px;animation:rot 2.4s ease-in-out infinite}
 @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
@@ -101,7 +107,7 @@ body:not(.playing) #bView{display:none}
   <button id="bDial" type="button"></button>
   <button id="bView" type="button"></button>
   <button id="bClose" type="button" data-t="close"></button>
-  <button id="bMute" type="button" aria-pressed="false"></button>
+  <button id="bMute" type="button"></button>
 </header>
 <div id="hud" hidden><span class="v"><b id="spdN">0</b>km/h</span><span><b id="km">0.0</b>km</span><span><span data-t="near"></span> <b id="nm">0</b></span></div>
 <div id="dial" role="img" data-ta="meter" hidden></div>
@@ -126,20 +132,30 @@ body:not(.playing) #bView{display:none}
 <section class="scr" id="fin" hidden>
   <h2>AKEBONO HIGHWAY<small data-t="end">アケボノハイウェイ</small></h2>
   <p id="finP"></p>
-  <div class="row"><button class="go" id="bFilm" data-t="film"></button><button class="go" id="again" data-t="again"></button></div>
+  <div class="row"><button class="go" id="bFilm" data-t="film"></button><button class="go" id="bSave" data-t="save"></button><button class="go" id="again" data-t="again"></button></div>
+</section>
+
+<section class="scr" id="saveS" hidden>
+  <h2 id="svT"></h2>
+  <canvas id="svV" width="1280" height="720" hidden></canvas>
+  <div id="svBar" hidden><i></i></div>
+  <p id="svP" aria-live="polite"></p>
+  <div class="row" id="svPick"><button class="go" data-sound="song" data-t="saveSong"></button><button class="go" data-sound="inst" data-t="saveInst"></button><button class="go" data-sound="off" data-t="saveOff"></button></div>
+  <div class="row"><button class="go" id="svGet" data-t="get" hidden></button><button class="go sub" id="svX"></button></div>
 </section>
 
 <div id="rotate"><div class="ph"></div><div data-t="rotate">よこ向きにしてあそんでね</div></div>
 
 <script src="../common/v1/core.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
-<script src="js/road.js?v=b050"></script>
-<script src="js/i18n.js?v=b050"></script>
-<script src="js/meter.js?v=b050"></script>
-<script src="js/replay.js?v=b050"></script>
-<script src="js/look.js?v=b050"></script>
-<script src="js/world.js?v=b050"></script>
-<script src="js/game.js?v=b050"></script>
+<script src="js/road.js?v=b060"></script>
+<script src="js/i18n.js?v=b060"></script>
+<script src="js/meter.js?v=b060"></script>
+<script src="js/replay.js?v=b060"></script>
+<script src="js/save.js?v=b060"></script>
+<script src="js/look.js?v=b060"></script>
+<script src="js/world.js?v=b060"></script>
+<script src="js/game.js?v=b060"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), AD = window.AD;
@@ -154,16 +170,16 @@ body:not(.playing) #bView{display:none}
   const begin = () => { $('#title').hidden = $('#fin').hidden = true; $('#hud').hidden = $('#dial').hidden = false; body.add('playing'); if (document.activeElement) document.activeElement.blur(); AD.begin(); };
   btn.addEventListener('click', begin); $('#again').addEventListener('click', begin);
   $('#bView').addEventListener('click', e => { AD.toggleView(); e.currentTarget.blur(); });
-  $('#bMute').addEventListener('click', e => { AD.audio.mute(!AD.audio.muted); labels(); e.currentTarget.blur(); });
+  $('#bMute').addEventListener('click', e => { const m = ['song', 'inst', 'off'], n = m[(m.indexOf(AD.audio.mode) + 1) % 3]; AD.audio.set(n); CG.ls.set('akebono-drive:music', n); labels(); e.currentTarget.blur(); });
   /* 速さの見せ方：数字／針のメーター。えらんだ方を覚えておく */
   AD.meter.build($('#dial'));
   const dial = (on, save) => { body.toggle('dial', on); if (save) CG.ls.set('akebono-drive:dial', on ? 1 : 0); labels(); };
   $('#bDial').addEventListener('click', e => { dial(!body.contains('dial'), true); e.currentTarget.blur(); });
-  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && body.contains('playing')) dial(!body.contains('dial'), true); if (e.code === 'Escape') AD.endFilm(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && body.contains('playing')) dial(!body.contains('dial'), true); if (e.code === 'Escape' && !AD.save.busy) AD.endFilm(); });
   $('#bLang').addEventListener('click', e => { AD.setLang(AD.lang === 'ja' ? 'en' : 'ja', true); labels(); e.currentTarget.blur(); });
   /* そのときの状態で変わる文字 */
   function labels() {
-    $('#bMute').textContent = t(AD.audio.muted ? 'off' : 'on'); $('#bMute').setAttribute('aria-pressed', AD.audio.muted);
+    $('#bMute').textContent = t(AD.audio.mode);
     $('#bDial').textContent = t(body.contains('dial') ? 'digits' : 'gauge'); $('#bView').textContent = t(AD.game.view ? 'outside' : 'inside');
     btn.textContent = t(ready ? 'start' : 'loading'); if (!msg.hidden) msg.textContent = t('fail');
     if (result) $('#finP').innerHTML = t('result')((result.dist / 1000).toFixed(2), result.near, result.hits);
@@ -187,6 +203,27 @@ body:not(.playing) #bView{display:none}
   $('#bClose').addEventListener('click', () => AD.endFilm());
   for (const n of ['pointermove', 'pointerdown', 'keydown']) addEventListener(n, wake);
   AD.onFilmEnd = () => { body.remove('film', 'calm'); clearTimeout(calm); film.hidden = true; $('#fin').hidden = false; };
+  /* PVを動画で保存する：曲をえらぶ → 書き出す → 保存する */
+  const sv = { scr: $('#saveS'), v: $('#svV'), bar: $('#svBar'), fill: $('#svBar i'), p: $('#svP'), pick: $('#svPick'), get: $('#svGet'), x: $('#svX') }; let file = null;
+  const step = (k, text) => { $('#svT').textContent = t({ pick: 'saveT', make: 'making', done: 'made', bad: 'saveT' }[k]); sv.p.textContent = text; sv.pick.hidden = k !== 'pick'; sv.v.hidden = sv.bar.hidden = k !== 'make'; sv.get.hidden = k !== 'done'; sv.x.textContent = t(k === 'make' ? 'cancel' : 'back'); };
+  $('#bSave').addEventListener('click', () => { $('#fin').hidden = true; sv.scr.hidden = false; body.add('saving'); file = null; if (AD.save.can()) step('pick', t('saveQ')); else step('bad', t('noSave')); });
+  sv.pick.addEventListener('click', async e => {
+    const b = e.target.closest('[data-sound]'); if (!b || AD.save.busy) return; let from = performance.now(), pc = -1; sv.fill.style.width = 0; step('make', t('keep'));
+    try {
+      const blob = await AD.save.make({ sound: b.dataset.sound, view: sv.v, small: matchMedia('(pointer:coarse)').matches, onProgress: k => { const n = Math.floor(k * 100); if (n === pc) return; pc = n; sv.fill.style.width = n + '%'; sv.p.textContent = `${n}%　${t('keep')}`; } });
+      $('#fin').hidden = true; if (!blob) return shut();
+      file = new File([blob], 'akebono-highway-pv.mp4', { type: 'video/mp4' }); step('done', `MP4・${(blob.size / 1048576).toFixed(0)}MB`);
+    } catch (err) { console.warn('PVを書き出せませんでした', err); $('#fin').hidden = true; step('bad', t('badSave')); }
+  });
+  const shut = () => { file = null; sv.scr.hidden = true; body.remove('saving'); $('#fin').hidden = false; };
+  sv.x.addEventListener('click', () => { if (AD.save.busy) AD.save.cancel(); else shut(); });
+  /* スマホは共有の画面（「ビデオを保存」で写真に入る）、PCはそのままダウンロード */
+  sv.get.addEventListener('click', async () => {
+    if (!file) return;
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'), url = URL.createObjectURL(file); a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+  { const m = CG.ls.get('akebono-drive:music', 'song'); if (m === 'inst') AD.audio.mode = AD.audio.cur = m; else if (m === 'off') { AD.audio.mode = m; AD.audio.muted = true; } }
   AD.setLang(AD.lang); dial(!!+CG.ls.get('akebono-drive:dial', 0));
   AD.boot($('#cv')).then(() => { btn.disabled = false; ready = true; labels(); })
     .catch(e => { console.error(e); msg.hidden = false; labels(); btn.hidden = true; });
