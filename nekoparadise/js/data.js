@@ -4,7 +4,7 @@
    座標：x 東、z 北、y 上（メートル）。猫は足元（y）が基準。 */
 (function () {
   const NP = window.NP = window.NP || {};
-  NP.VERSION = 'β0.3.0';
+  NP.VERSION = 'β0.4.0';
   NP.SAVE_KEY = 'nekoparadise-save';
   NP.SAVE_VER = 1;
 
@@ -163,11 +163,18 @@
     if (Math.hypot(a, b) > 0.45) L.deco.push({ t: i % 6 ? 'grass' : ['daisy', 'bell', 'poppy'][(i / 6 | 0) % 3], x: (r5.x0 + r5.x1) / 2 + a, y: r5.y1, z: (r5.z0 + r5.z1) / 2 + b, ry: rnd() * 6.28, s: 0.6 + rnd() * 0.35, c: i % 3 });
   }
 
-  /* ---------- 猫の模様（名前と、一覧の丸の色）。下の 4 つは子猫にだけ出る ---------- */
+  /* ---------- 子猫の寝床（南の桜の下。birth.js）。yaw は正面の向き ---------- */
+  L.nest = { x: -1.3, y: 0, z: -16.5, yaw: 0.45 };
+  L.deco = L.deco.filter(d => Math.hypot(d.x - L.nest.x, d.z - L.nest.z) > 1.25 && Math.hypot(d.x - L.nest.x - 0.75, d.z - L.nest.z - 1.45) > 0.9);   // 寝床と、その正面は草をあける
+  col('nest', L.nest.x, L.nest.z, 1.1, 0.95, -0.1, 0.2);
+
+  /* ---------- 猫の模様（名前と、一覧の丸の色）。茶白・キジ白・クリーム・さび・レッドポイントは子猫にだけ出る ---------- */
   NP.COATS = {
     orange: ['茶トラ', '#f3a344', '#cf6d1c'], kijitora: ['キジトラ', '#b08a62', '#46342a'], calico: ['三毛', '#fffaf2', '#e88f35'], hachiware: ['ハチワレ', '#34323c', '#fffaf2'],
     white: ['白', '#fdf8ef', '#efe3d0'], gray: ['グレー', '#8795aa', '#64738a'], sabashiro: ['サバ白', '#a3abb8', '#ffffff'], black: ['黒', '#33323d', '#23222b'],
-    chashiro: ['茶白', '#f3a344', '#fffaf2'], kijishiro: ['キジ白', '#b08a62', '#fffaf2'], cream: ['クリーム', '#f8ddb0', '#e6b678'], sabi: ['さび', '#3a3138', '#d5782f']
+    chashiro: ['茶白', '#f3a344', '#fffaf2'], kijishiro: ['キジ白', '#b08a62', '#fffaf2'], cream: ['クリーム', '#f8ddb0', '#e6b678'], sabi: ['さび', '#3a3138', '#d5782f'], redpoint: ['レッドポイント', '#fff3df', '#e8a157'],
+    siam: ['シャム', '#f6e8d2', '#4e3932'], ushi: ['牛柄', '#fffaf2', '#2d2b34'], bengal: ['ベンガル', '#dba052', '#4a2c1b'], silver: ['シルバー', '#d3d7de', '#3e444f'],
+    abi: ['アビシニアン', '#b9743f', '#3d241a'], usumike: ['うす三毛', '#fffaf2', '#98a2b4'], choco: ['チョコ', '#7a4e38', '#56321f']
   };
 
   /* ---------- 島に住んでいる猫（n 名前・at いる所。仲よくなると家族になれる。family.js） ---------- */
@@ -178,7 +185,14 @@
     { skin: 'white', x: -3.4, y: 0, z: 4.4, yaw: -2.6, anim: 'Groom', n: 'ユキ', at: '灯台の西' },
     { skin: 'gray', x: 4.9, y: 2.0, z: 16.1, yaw: 3.6, anim: 'Sleep', n: 'ソラ', at: '北の小屋の屋根' },
     { skin: 'sabashiro', x: 27.0, y: 0.3, z: -5.6, yaw: 1.2, anim: 'Sit', n: 'サバ', at: '東の桟橋' },
-    { skin: 'black', x: -13.8, y: 3.4, z: 3.5, yaw: 2.6, anim: 'Loaf', n: 'クロ', at: '西の家の屋根' }
+    { skin: 'black', x: -13.8, y: 3.4, z: 3.5, yaw: 2.6, anim: 'Loaf', n: 'クロ', at: '西の家の屋根' },
+    { skin: 'ushi', x: -15.6, y: 0, z: 7.4, yaw: 2.2, anim: 'Loaf', n: 'ウシオ', at: '畑の北' },
+    { skin: 'abi', x: 17.6, y: 0, z: -4.0, yaw: -1.7, anim: 'Sit', n: 'アビ', at: '桟橋の手前' },
+    { skin: 'usumike', x: -1.6, y: 0, z: 16.8, yaw: 2.6, anim: 'Groom', n: 'ミルク', at: '北の木箱の近く' },
+    { skin: 'choco', x: -14.2, y: 0.75, z: 5.0, yaw: 2.9, anim: 'Sleep', n: 'ココ', at: 'まきの上' },
+    { skin: 'siam', x: 12.7, y: NP.H(12.6, 12) + 0.55, z: 12.1, yaw: -2.4, anim: 'Sit', n: 'シャル', at: '丘のテーブルの上' },
+    { skin: 'bengal', x: -9.6, y: 2.1, z: 1.1, yaw: 2.4, anim: 'PoseElegant', n: 'レオ', at: '岩の階段の3段目' },
+    { skin: 'silver', x: 1.6, y: 8.5, z: 2.6, yaw: 2.5, anim: 'Loaf', n: 'ギン', at: '灯台の上' }
   ];
 
   /* ---------- にぼし 12 個（足元の y と一緒に。多くは高い所） ---------- */

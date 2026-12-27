@@ -5,7 +5,7 @@
 (function () {
   const NP = window.NP, B = BABYLON;
   /* 目の種類（模様ごと）と、その場の動きの速さに合わせるための、クリップ本来の速さ（m/s） */
-  const EYES = { orange: 'gold', kijitora: 'gold', calico: 'green', hachiware: 'gold', white: 'blue', gray: 'gold', sabashiro: 'green', black: 'gold', chashiro: 'gold', kijishiro: 'green', cream: 'gold', sabi: 'gold' };
+  const EYES = { orange: 'gold', kijitora: 'gold', calico: 'green', hachiware: 'gold', white: 'blue', gray: 'gold', sabashiro: 'green', black: 'gold', chashiro: 'gold', kijishiro: 'green', cream: 'gold', sabi: 'gold', redpoint: 'blue', siam: 'blue', ushi: 'gold', bengal: 'green', silver: 'green', abi: 'gold', usumike: 'blue', choco: 'gold' };
   const WALK_V = 0.5, RUN_V = 1.4;
   let box = null, scene = null, dir = '', ver = ''; const mats = {};
 
@@ -18,6 +18,8 @@
 
   NP.cat = {
     EYES,
+    /* 寝床の灯りに照らされた色（birth.js）。0 で、ふだんの色 */
+    warm(k) { Object.keys(mats).forEach(n => { if (n.indexOf('cat_') === 0) mats[n].emissiveColor.set(0.06 + k, 0.06 + k * 0.72, 0.07 + k * 0.38); }); },
     async load(sc, d, v) { scene = sc; dir = d; ver = v; box = await B.SceneLoader.LoadAssetContainerAsync(d, 'cat.glb?v=' + v, sc, null, '.glb'); },
     create(skin, eyes, always) {
       const inst = box.instantiateModelsToScene(n => skin + '_' + n, false, { doNotInstantiate: true });

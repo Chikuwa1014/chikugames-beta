@@ -1,7 +1,7 @@
 /* ローポリ猫パラダイス — 猫の操作・カメラ・にぼしを拾う・落ちたら戻す（毎フレームの更新） */
 (function () {
   const NP = window.NP, B = BABYLON, T = NP.T;
-  const G = NP.game = { p: null, cam: { yaw: 0, pitch: 0.42, dist: 3.4, cx: 0, cy: 0, cz: 0 }, got: [], respawns: 0, t: 0, onNibo: null, onAll: null, onRespawn: null };
+  const G = NP.game = { p: null, cam: { yaw: 0, pitch: 0.42, dist: 3.4, cx: 0, cy: 0, cz: 0 }, got: [], respawns: 0, t: 0, zoom: 1, onNibo: null, onAll: null, onRespawn: null };
 
   G.init = function () {
     G.p = NP.newPlayer();
@@ -31,7 +31,8 @@
     const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
     const tx = c.cx, ty = c.cy + 0.15, tz = c.cz;
     let dx = -Math.sin(c.yaw) * cp, dy = sp, dz = -Math.cos(c.yaw) * cp;
-    const want = c.dist;
+    G.zoom = snap ? 1 : G.zoom + ((NP.family.act && NP.family.act.kind === 'family' ? 0.5 : 1) - G.zoom) * (1 - Math.exp(-dt * 1.8));   // 家族になる間は、近づいて見る
+    const want = c.dist * G.zoom;
     let px = tx + dx * want, py = ty + dy * want, pz = tz + dz * want;
     /* 地面と海の下にもぐらない・壁にめり込まない */
     const hit = NP.rayT(tx, ty, tz, px + dx * 0.25, py + dy * 0.25, pz + dz * 0.25);

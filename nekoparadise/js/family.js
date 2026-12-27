@@ -3,7 +3,7 @@
    子猫は主人公についてきて、GROW 秒でおとなになり、島で暮らす。ルール（計算）は DOM を使わない。画面の表示は ui.js。 */
 (function () {
   const NP = window.NP, B = BABYLON, T = NP.T, L = NP.level, C = NP.COATS;
-  const F = NP.family = { love: {}, rest: {}, kids: [], act: null, near: null, nextId: 1, MAX: 12, GROW: 300, REST: 180, onEvent: null };
+  const F = NP.family = { love: {}, rest: {}, kids: [], act: null, near: null, nextId: 1, MAX: 20, GROW: 300, REST: 180, onEvent: null };
   const LOVE = 3, REACH = 1.0, KID = 0.42;
   const rnd = a => a[(Math.random() * a.length) | 0], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const turnTo = (yaw, to, k) => { const d = Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)); return yaw + clamp(d, -k, k); };
@@ -12,7 +12,8 @@
   /* ---------- 模様の受けつぎ：主人公（茶トラ）ゆずり・相手ゆずり・まざった模様 ---------- */
   const MIX = {
     calico: ['chashiro', 'sabi'], kijitora: ['kijishiro', 'sabi'], hachiware: ['chashiro', 'sabi'], white: ['cream', 'chashiro'],
-    gray: ['cream', 'sabashiro'], sabashiro: ['chashiro', 'kijishiro'], black: ['sabi', 'kijitora']
+    gray: ['cream', 'sabashiro'], sabashiro: ['chashiro', 'kijishiro'], black: ['sabi', 'kijitora'],
+    siam: ['redpoint', 'cream'], ushi: ['chashiro', 'calico'], bengal: ['kijitora', 'sabi'], silver: ['sabashiro', 'cream'], abi: ['kijitora', 'chashiro'], usumike: ['cream', 'calico'], choco: ['sabi', 'redpoint']
   };
   F.coatOf = function (mate, r) { return r < 0.3 ? 'orange' : r < 0.6 ? mate : MIX[mate][r < 0.82 ? 0 : 1]; };
   const NAMES = 'こむぎ きなこ あずき もち だいず ごま ゆず くるみ まめ おはぎ しらたま みかん くり そら はな ちゃちゃ むぎ ぽんず わらび あんず すだち よもぎ ひなた つむぎ'.split(' ');
@@ -90,7 +91,7 @@
     const n = F.near = findNear(); if (!n) return false;
     const p = NP.game.p, st = n.k ? 'kid' : F.mateState(n.c.skin); p.vx = p.vz = 0; p.jumpBuf = 0;
     if (st === 'ready' && F.kids.length >= F.MAX) { say('full'); return true; }
-    F.act = { n, kind: st === 'ready' ? 'family' : 'rub', t: 0, len: st === 'ready' ? 2.6 : 1.7, heart: 0.35, done: false };
+    F.act = { n, kind: st === 'ready' ? 'family' : 'rub', t: 0, len: st === 'ready' ? 3.4 : 1.7, heart: 0.35, done: false };
     return true;
   };
   function finish(a) {
@@ -106,9 +107,9 @@
     F.rest[s] = F.REST;
     for (let i = 0; i < n; i++) {
       const g = i / n * 6.283 + p.yaw + 0.8, d = { id: F.nextId++, n: newName(), skin: F.coatOf(s, Math.random()), eye: rnd([NP.cat.EYES.orange, NP.cat.EYES[s]]), pa: s, age: 0, x: p.x, z: p.z, yaw: g + 3.14 };
-      const mx = (p.x + a.n.x) / 2, mz = (p.z + a.n.z) / 2; born.push(add(d, mx + Math.sin(g) * 0.3, p.y + 0.05, mz + Math.cos(g) * 0.3)); born[i].wait = 2.5; hearts(d.x, p.y + 0.3, d.z);
+      const mx = (p.x + a.n.x) / 2, mz = (p.z + a.n.z) / 2; born.push(add(d, mx + Math.sin(g) * 0.3, p.y + 0.05, mz + Math.cos(g) * 0.3)); born[i].wait = 2.5;
     }
-    say('birth', { c: a.n.c, kids: born.map(k => k.d) });
+    say('birth', { c: a.n.c, res: a.n.res, kids: born });
   }
   F.sendOff = function (id) { const k = F.kids.find(q => q.d.id === id); if (!k || F.isKid(k)) return false; const n = k.d.n; remove(k); say('off', { n }); return true; };
 
@@ -124,6 +125,9 @@
     const h = pool.reduce((a, b) => b.t > a.t ? b : a); h.t = 0; h.x = x + (Math.random() - 0.5) * 0.3; h.y = y; h.z = z + (Math.random() - 0.5) * 0.3; h.m.setEnabled(true);
   }
   F.hearts = hearts;
+  function heartStep(dt) { if (pool) pool.forEach(h => { if (h.t > 1.3) return; h.t += dt; if (h.t > 1.3) { h.m.setEnabled(false); return; } const k = h.t / 1.3; h.m.position.set(h.x + Math.sin(h.t * 5 + h.x * 9) * 0.04, h.y + k * 0.55, h.z); h.m.scaling.setAll(Math.min(1, k * 6) * (1 - Math.max(0, k - 0.6) * 2.2)); }); }
+  F.heartStep = heartStep;
+  F.settle = () => F.kids.forEach(place);   // 見た目を、体のある所へもどす
 
   /* ---------- 毎フレーム ---------- */
   /* 主人公の動きを止めて、すりすりの動きにする（player.js が使う）。返すのは動きの名前 */
@@ -131,6 +135,7 @@
 
   function resident(i, dt) {   // 住んでいる猫：ふれあっている間と、そのあと少しだけ、こちらを向く
     const c = L.cats[i], w = NP.world.cats[i]; if (!w) return;
+    const cam = NP.world.camera.position; w.show(Math.hypot(c.x - cam.x, c.z - cam.z) < 34);   // 遠くの猫は描かない
     const a = F.act && F.act.n.res === i ? F.act : null, p = NP.game.p; w.awake = a ? 5 : Math.max(0, (w.awake || 0) - dt);
     const yaw = w.awake > 0 ? Math.atan2(p.x - c.x, p.z - c.z) : c.yaw;
     if (w.awake > 0 || w.moved) { w.root.rotation.y = turnTo(w.root.rotation.y, yaw, dt * 4); w.moved = w.awake > 0 || Math.abs(Math.sin((w.root.rotation.y - yaw) / 2)) > 0.01; }
@@ -179,12 +184,12 @@
       a.t += dt; const tx = a.n.k ? a.n.k.b.x : a.n.x, tz = a.n.k ? a.n.k.b.z : a.n.z;
       p.yaw = turnTo(p.yaw, Math.atan2(tx - p.x, tz - p.z), dt * 7);
       a.heart -= dt; if (a.heart <= 0) { a.heart = a.kind === 'family' ? 0.16 : 0.42; hearts((p.x + tx) / 2, p.y + 0.42, (p.z + tz) / 2); }
-      if (a.kind === 'family' && !a.fade && a.t > 1.7) { a.fade = true; say('fade'); }
+      if (a.kind === 'family' && !a.fade && a.t > 2.6) { a.fade = true; say('fade'); }
       if (a.t >= a.len) { F.act = null; finish(a); }
     }
     L.cats.forEach((c, i) => resident(i, dt));
     F.kids.slice().forEach(k => { stepKid(k, dt); place(k); });
-    if (pool) pool.forEach(h => { if (h.t > 1.3) return; h.t += dt; if (h.t > 1.3) { h.m.setEnabled(false); return; } const k = h.t / 1.3; h.m.position.set(h.x + Math.sin(h.t * 5 + h.x * 9) * 0.04, h.y + k * 0.55, h.z); h.m.scaling.setAll(Math.min(1, k * 6) * (1 - Math.max(0, k - 0.6) * 2.2)); });
+    heartStep(dt);
     F.near = findNear();
   };
 })();

@@ -53,6 +53,15 @@ SK = {   # base 地・light 明るい所（口もと・胸・腹）・stripe 縞
     'kijishiro': dict(base='#b08a62', back='#9c7650', light='#fffaf2', stripe='#46342a', tip='#33261f', ear='#8d6a4a', inn='#f0b0a8', nose='#e0858c', amt=1, paw='#fffaf2', white='hachi'),
     'cream': dict(base='#f8ddb0', back='#f2cf9a', light='#fff6e2', stripe='#e6b678', tip='#dfa968', ear='#efc68e', inn='#f5b9b0', nose='#ee9a9e', amt=.8, paw='#fff3da'),
     'sabi': dict(base='#3a3138', back='#30282f', light='#5a4336', stripe='#d5782f', tip='#d5782f', ear='#352c33', inn='#b57c7c', nose='#6b4a50', amt=0, paw='#8a5533', white='sabi'),
+    'redpoint': dict(base='#fff3df', back='#fbe6c8', light='#fffaf0', stripe='#f3cf9f', tip='#e59a4e', ear='#e8a055', inn='#f5b9b0', nose='#ee9a9e', amt=.25, paw='#eeb273', white='point', pt='#e8a157'),
+    # 島に住む猫（β0.4.0 でふやした 7 匹）
+    'siam': dict(base='#f6e8d2', back='#ead6b8', light='#fff6e6', stripe='#e0c8a6', tip='#4a3630', ear='#46332e', inn='#c99a92', nose='#5a4038', amt=.15, paw='#5b443b', white='point', pt='#4e3932'),
+    'ushi': dict(base=W_, back=W_, light=W_, stripe='#2d2b34', tip='#2d2b34', ear='#2d2b34', inn='#f2b0ae', nose='#ec8f9a', amt=0, paw=W_, white='ushi'),
+    'bengal': dict(base='#dba052', back='#cb8a3c', light='#fbe6bd', stripe='#4a2c1b', tip='#2f1d14', ear='#b67c3a', inn='#e0a592', nose='#b8655a', amt=.0, paw='#e3b272', white='rosette'),
+    'silver': dict(base='#d3d7de', back='#c0c6d0', light='#ffffff', stripe='#3e444f', tip='#343a45', ear='#aab1bd', inn='#f0b9bc', nose='#cf7f7c', amt=1, paw='#e6e9ee', spine=1),
+    'abi': dict(base='#b9743f', back='#9a5a2d', light='#e9b27d', stripe='#8a4d27', tip='#3d241a', ear='#8a4f2b', inn='#dc9f8c', nose='#b05f50', amt=.22, paw='#c98a55', spine=1),
+    'usumike': dict(base=W_, back=W_, light=W_, stripe='#f0c48e', tip='#f0c48e', ear='#f0c48e', inn='#f6bdb8', nose='#f09aa4', amt=0, paw=W_, white='calico', patch='#98a2b4'),
+    'choco': dict(base='#7a4e38', back='#683f2c', light='#93634a', stripe='#5a3525', tip='#56321f', ear='#613a29', inn='#b98476', nose='#5e3a30', amt=.5, paw='#87583f'),
 }
 def bands(ph, w, aa): d = np.abs(ph - np.floor(ph) - .5); return 1 - sm(d, w * .5 - aa, w * .5 + aa)
 
@@ -105,10 +114,20 @@ def paint(name, m, R, seed):
         f = np.maximum(f, fore * (1 - sm(z + n1 * .012, *((.074, .076) if wh == 'hachi' else (.168, .170))))); f = np.maximum(f, hind * (1 - sm(z + n1 * .012, *((.058, .060) if wh == 'hachi' else (.090, .092)))))
         put(f, WH)
         if wh == 'hachi': put(tail * sm(t + n1 * .2, 7.9, 7.95), WH)
+    PC = c3(s.get('patch', '#34303a'))
     if wh == 'calico':
         o = sm(n3 + .25 * n1, .10, .125); k = sm(noise3(P * np.array([13, 11, 13]) + 7.7, seed + 9) + .25 * n1, .12, .145); zone = body * sm(z + n1 * .02, .176, .182) + hind * sm(z + n1 * .02, .120, .126)
-        put(o * zone, C['stripe']); put(k * zone, c3('#34303a')); put(tail * bands(t * .30 + .1 + n1 * .1, .55, .02), C['stripe']); put(tail * bands(t * .30 + .55 + n1 * .1, .42, .02), c3('#34303a'))
-        hf = head * sm(z + ax * .20 + n1 * .010, .318, .321); put(hf * (x > .008 + n2 * .002), C['stripe']); put(hf * (x < -.012 + n2 * .002), c3('#34303a')); put(head * (x < -.052 + n1 * .01) * (z > .28), c3('#34303a'))
+        put(o * zone, C['stripe']); put(k * zone, PC); put(tail * bands(t * .30 + .1 + n1 * .1, .55, .02), C['stripe']); put(tail * bands(t * .30 + .55 + n1 * .1, .42, .02), PC)
+        hf = head * sm(z + ax * .20 + n1 * .010, .318, .321); put(hf * (x > .008 + n2 * .002), C['stripe']); put(hf * (x < -.012 + n2 * .002), PC); put(head * (x < -.052 + n1 * .01) * (z > .28), PC)
+    if wh == 'point':                                                                    # ポイント：耳・顔のまん中・足先・しっぽだけ濃い
+        pc = C['pt']; put(tail * sm(t, .2, 2.2) * .95, pc); put(leg * (1 - sm(z + n1 * .012, .045, .105)) * .95, pc)
+        put(((pt == 'muzzle') | (pt == 'jaw')) * .88, pc); put(fr * (1 - sm(np.hypot(ax / .050, (z - .288) / .052) + n1 * .06, .62, 1.05)) * .85, pc)
+    if wh == 'ushi':                                                                     # 牛柄：白に、大きな黒いぶち
+        k = sm(noise3(P * np.array([11, 9.5, 11]) + 3.3, seed + 4) + .16 * n1, .06, .075); put(k * (body * sm(z + n1 * .02, .165, .170) + hind * sm(z, .115, .120)), C['stripe']); put(tail * 1., C['stripe'])
+        put(head * sm(z + ax * .10 + n1 * .008, .322, .325) * (ax > .010 + n2 * .002), C['stripe'])
+    if wh == 'rosette':                                                                  # ベンガル：ふちの黒い、豹のような輪の形
+        r1 = noise3(P * np.array([52, 44, 52]), seed + 3) + .12 * n2; up = body * sm(z, .150, .175) + (hind | fore) * sm(z, .060, .085) + head * sm(z, .322, .335)
+        put(up * sm(r1, .10, .17), C['stripe']); put(up * sm(r1, .40, .50) * (body | hind), C['back'] * .82); put(tail * bands(t * .98 + n1 * .12, .5, .05), C['stripe'])
     if wh == 'sabi':                                                                     # さび：黒の地に、細かい茶のまだら
         k = sm(noise3(P * np.array([34, 30, 34]), seed + 3) + .55 * n2, .10, .16); put(k * (body | leg | tail | head) * .92, C['stripe']); put(head * (y < -.125) * sm(x + n2 * .002, .004, .006) * (z > .285) * (z < .345) * .85, C['stripe'])
     # ---- 目のふち・鼻・口・耳・ひげ・足の指 ----
@@ -116,7 +135,7 @@ def paint(name, m, R, seed):
     put(fr * (1 - sm(np.abs(z - (EZ + .004 + (ax - EX - ER) * .55)), .0008, .0020)) * (ax > EX + ER * .9) * (ax < EX + ER * 1.55) * .8, ln)                # 目じり
     def cc(nm): return cl == nm
     put(cc('nose') * 1., C['nose']); put(cc('nose') * sm(z, .2795, .284) * .35, np.ones(3)); put(cc('mline') * 1., ln * .7 + C['nose'] * .3); put(cc('whisker') * 1., c3('#fffdf6') if name != 'white' else c3('#d9d2c6'))
-    if wh == 'calico': put(cc('ear_out') * (x < 0), c3('#34303a')); put(cc('ear_out') * (x > 0), C['ear'])
+    if wh == 'calico': put(cc('ear_out') * (x < 0), PC); put(cc('ear_out') * (x > 0), C['ear'])
     else: put(cc('ear_out') * 1., C['ear'])
     put(cc('ear_out') * sm(z, .405, .425) * .6 * (s['amt'] > 0), C['tip']); put(cc('ear_in') * 1., C['inn']); put(cc('ear_in') * (1 - sm(z, .355, .395)) * .45, C['inn'] * .72); put(cc('ear_fur') * 1., C['light'] * .5 + .5)
     for sx, k in ((-1, .043), (1, .043), (-1, .050), (1, .050)):

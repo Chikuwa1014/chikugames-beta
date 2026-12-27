@@ -47,14 +47,19 @@
     else if (type === 'full') U.notice('家族がいっぱい（' + F.MAX + 'ひき）。おとなの子を「かぞく」から旅に出せるよ');
     else if (type === 'grown') U.notice(d.n + ' が おとなになった！ 島でくらすよ');
     else if (type === 'off') U.notice(d.n + ' は旅に出た。いってらっしゃい！');
-    else if (type === 'fade') { const f = $('#fade'); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1500); return; }
-    else if (type === 'birth') {
-      $('#birthH').textContent = '子猫が ' + d.kids.length + 'ひき うまれた！';
-      const b = $('#birthL'); b.textContent = ''; d.kids.forEach(k => { const c = el('div', 'kid'); c.append(dot(k.skin), el('b', '', k.n), el('small', '', C[k.skin][0])); b.appendChild(c); });
-      setTimeout(() => { $('#birth').hidden = false; NP.menu = true; $('#tag').hidden = true; }, 1500);
-    }
+    else if (type === 'fade') { U.fade(true); return; }
+    else if (type === 'birth') { NP.menu = true; $('#tag').hidden = true; $('#notes').textContent = ''; setTimeout(() => { NP.birth.start(d); U.fade(false); }, 250); }
     U.famCount(); U.save();
   };
+  U.fade = on => $('#fade').classList.toggle('on', on);
+  /* 生まれる場面のことば（大きい字と小さい字）。空なら消す */
+  U.caption = function (a, b) { const c = $('#cap'); c.classList.remove('in'); if (!a) { c.textContent = ''; return; } c.textContent = ''; c.append(el('b', '', a), el('span', '', b)); void c.offsetWidth; c.classList.add('in'); };
+  U.birthCard = function (d) {
+    $('#birthH').textContent = '子猫が ' + d.kids.length + 'ひき うまれた！';
+    const b = $('#birthL'); b.textContent = ''; d.kids.forEach(k => { const c = el('div', 'kid'); c.append(dot(k.d.skin), el('b', '', k.d.n), el('small', '', C[k.d.skin][0])); b.appendChild(c); });
+    $('#birth').hidden = false; document.body.classList.add('born');
+  };
+  U.birthOk = function () { $('#birth').hidden = true; U.fade(true); setTimeout(() => { document.body.classList.remove('born'); NP.birth.end(); U.fade(false); }, 750); };
   /* 家族の一覧（開いている間は止まる） */
   U.famOpen = function () {
     if (!NP.started || NP.menu || F.act) return;

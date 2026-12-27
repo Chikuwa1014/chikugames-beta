@@ -74,7 +74,17 @@ body.touch.playing .rb{display:block}
 #tag small{display:block;font-size:12px;font-weight:700}
 .ht{color:#C93A58;letter-spacing:.08em;margin-left:6px;font-size:14px}
 #bAct{padding:0;white-space:nowrap}.rb.love{background:rgba(226,90,120,.92)!important;font-size:12px!important}
-#fade{position:fixed;inset:0;z-index:9;background:#FFF1E6;opacity:0;pointer-events:none;transition:opacity .7s}#fade.on{opacity:1}
+/* 子猫が生まれる場面：上下の黒い帯・ことば・とばす */
+body.cine header,body.cine #stick,body.cine .rb,body.cine #keys,body.cine #notes,body.cine #tag{display:none!important}
+#cine{position:fixed;inset:0;z-index:8;pointer-events:none;display:none}body.cine #cine{display:block}
+#cine:before,#cine:after{content:"";position:absolute;left:0;right:0;height:9%;background:#171a33}#cine:before{top:0}#cine:after{bottom:0}
+#cap{position:absolute;left:0;right:0;bottom:10.5%;text-align:center;color:#fff;text-shadow:0 1px 10px rgba(20,20,50,.95),0 0 3px rgba(20,20,50,.9)}
+#cap b{font-size:clamp(17px,2.7vw,28px);letter-spacing:.12em;margin-right:.9em}#cap span{font-size:clamp(13px,1.8vw,18px);font-weight:700;letter-spacing:.08em}
+#cap.in{animation:capin .7s both}@keyframes capin{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:none}}
+body.born #skip{display:none}
+#skip{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:calc(11% + env(safe-area-inset-top,0px));pointer-events:auto;border:1px solid rgba(255,255,255,.6);background:rgba(23,26,51,.55);color:#fff;border-radius:999px;font-size:13px;font-weight:700;padding:12px 18px;cursor:pointer}
+#birth{background:transparent;justify-content:flex-end;padding-right:max(5vw,env(safe-area-inset-right,0px));align-items:center;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}#birth .card{background:rgba(255,251,243,.93);padding:10px 22px 14px;gap:6px}
+#fade{position:fixed;inset:0;z-index:9;background:#1d2350;opacity:0;pointer-events:none;transition:opacity .7s}#fade.on{opacity:1}
 .pop{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(58,53,80,.35);padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
 .card{background:#FFFBF3;border-radius:18px;padding:16px 18px;max-height:100%;width:min(720px,100%);display:flex;flex-direction:column;gap:10px}
 .card h2{margin:0;font-size:20px;display:flex;align-items:center}.card h2 span{flex:1}
@@ -108,6 +118,7 @@ body.touch.playing .rb{display:block}
 </header>
 <div id="notes"></div>
 <div id="tag" hidden></div>
+<div id="cine"><div id="cap"></div><button id="skip">とばす</button></div>
 <div id="fade"></div>
 <div id="keys" hidden>WASD 移動 ・ Shift 走る ・ Space ジャンプ ・ E 座る・すりすり ・ ドラッグ でカメラ</div>
 <div id="stick"><i></i></div>
@@ -151,17 +162,18 @@ body.touch.playing .rb{display:block}
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
 <!-- 自分のスクリプトは ?v=版 を付けて読む（古い JS が残らないように）。版を上げたら全部そろえて変える -->
-<script src="js/data.js?v=b030"></script>
-<script src="js/physics.js?v=b030"></script>
-<script src="js/glb.js?v=b030"></script>
-<script src="js/sea.js?v=b030"></script>
-<script src="js/cat.js?v=b030"></script>
-<script src="js/world.js?v=b030"></script>
-<script src="js/input.js?v=b030"></script>
-<script src="js/family.js?v=b030"></script>
-<script src="js/player.js?v=b030"></script>
-<script src="js/ui.js?v=b030"></script>
-<script src="js/main.js?v=b030"></script>
+<script src="js/data.js?v=b040"></script>
+<script src="js/physics.js?v=b040"></script>
+<script src="js/glb.js?v=b040"></script>
+<script src="js/sea.js?v=b040"></script>
+<script src="js/cat.js?v=b040"></script>
+<script src="js/world.js?v=b040"></script>
+<script src="js/input.js?v=b040"></script>
+<script src="js/family.js?v=b040"></script>
+<script src="js/birth.js?v=b040"></script>
+<script src="js/player.js?v=b040"></script>
+<script src="js/ui.js?v=b040"></script>
+<script src="js/main.js?v=b040"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), NP = window.NP;
@@ -199,7 +211,8 @@ body.touch.playing .rb{display:block}
   } else mk('はじめる', 'go', () => enter(null));
   }
   $('#celeOk').addEventListener('click', () => { $('#cele').hidden = true; });
-  $('#birthOk').addEventListener('click', () => { $('#birth').hidden = true; NP.menu = false; });
+  $('#birthOk').addEventListener('click', NP.ui.birthOk);
+  $('#skip').addEventListener('click', () => NP.birth.skip());
   $('#famB').addEventListener('click', () => { $('#famB').blur(); NP.ui.famOpen(); }); $('#famX').addEventListener('click', NP.ui.famClose);
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('#fam').hidden) NP.ui.famClose(); });
   /* 縦持ちのタッチ端末では止める（「よこ向きに」の画面が出る） */
