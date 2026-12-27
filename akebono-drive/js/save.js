@@ -2,7 +2,7 @@
    画面の録画ではなく、1コマずつ（毎秒24コマ）描いて動画に書き出すので、遅い端末でもコマが落ちない。
    絵は WebCodecs の VideoEncoder、音は用意した AAC（assets/*.aac）をそのまま入れる。サーバーへは何も送らない。 */
 (function () {
-  const AD = window.AD, FPS = 24, LEN = 120, RATIO = 2.39, PRIME = 1024;   // PRIME：AAC の頭にある無音のサンプル数
+  const AD = window.AD, FPS = 24, LEN = 120, RATIO = 2.39, FINE = 1.5, PRIME = 1024;   // FINE：この倍率で大きく描いてから縮める（輪郭がなめらかになる）、PRIME：AAC の頭にある無音のサンプル数
   const S = AD.save = { busy: false };
   const AAC = { song: 'assets/akebono_highway.aac', inst: 'assets/akebono_highway_inst.aac' };
 
@@ -64,8 +64,8 @@
     [...s].forEach((k, i) => { c.fillText(k, p, y); p += w[i]; });
   }
   function compose(c, src, w, h, t) {
-    const vh = src.height, top = (h - vh) / 2, f = AD.replay.fade(t); c.globalAlpha = 1; c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
-    if (t < AD.replay.END) c.drawImage(src, 0, top);
+    const vh = src.height * w / src.width, top = (h - vh) / 2, f = AD.replay.fade(t); c.globalAlpha = 1; c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+    if (t < AD.replay.END) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(src, 0, top, w, vh); }
     if (f.black > 0) { c.globalAlpha = f.black; c.fillRect(0, 0, w, h); }
     c.fillStyle = '#edebe6'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = w * .012;
     if (f.open > 0) { c.globalAlpha = f.open; text(c, 'AKEBONO HIGHWAY', w / 2, h * .5 - w * .016, w * .03, .32); text(c, 'アケボノハイウェイ', w / 2, h * .5 + w * .022, w * .018, .55); }
@@ -97,7 +97,7 @@
       const out = { w, h, codec: conf.codec, list: [] }; let err = null;
       enc = new VideoEncoder({ error: e => { err = e; }, output: (k, m) => { const d = new Uint8Array(k.byteLength); k.copyTo(d); out.list.push({ data: d, key: k.type === 'key', ts: k.timestamp }); const dc = m && m.decoderConfig; if (dc) { if (dc.description && !out.desc) { const q = dc.description; out.desc = new Uint8Array(ArrayBuffer.isView(q) ? q.buffer.slice(q.byteOffset, q.byteOffset + q.byteLength) : q.slice(0)); } out.color = dc.colorSpace || out.color; } } });
       enc.configure(conf); view.width = w; view.height = h; const c = view.getContext('2d', { alpha: false });
-      if (!AD.playFilm(true)) throw new Error('走りの記録がありません'); film = true; AD.exportSize(w, Math.round(w / RATIO / 2) * 2);
+      if (!AD.playFilm(true)) throw new Error('走りの記録がありません'); film = true; AD.exportSize(w * FINE, Math.round(w / RATIO / 2) * 2 * FINE);
       const N = FPS * len, cv = AD.engine.getRenderingCanvas();
       for (let i = 0; i < N; i++) {
         const t = i / FPS; if (t < AD.replay.END) { AD.game.t = t - 1 / FPS; AD.frame(1 / FPS); }

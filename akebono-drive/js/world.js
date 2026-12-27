@@ -16,7 +16,7 @@
   AD.objMat = function (name, lo, sz, k) {
     const m = AD.mat(name, 'adObj', ATT);
     m.setVector3('uLo', lo || B.Vector3.Zero()); m.setVector3('uSz', sz || B.Vector3.One()); m.setFloat('uPack', lo ? 1 : 0);
-    m.setVector4('uK', k || new B.Vector4(0, 0, 0, 0)); m.setVector4('uFade', new B.Vector4(-2, -1, 1e6, 2e6)); return m;
+    m.setVector4('uK', k || new B.Vector4(0, 0, 0, 0)); m.setVector4('uFade', new B.Vector4(-2, -1, 1e6, 2e6)); for (const n of ['uMin', 'uLF', 'uLR']) m.setVector4(n, B.Vector4.Zero()); return m;
   };
   AD.model = function (name, k) {
     const it = W.js[name], e = AD.engine, m = new B.Mesh(name, AD.scene), VB = B.VertexBuffer;
@@ -55,6 +55,15 @@
     else { const ring = [[0, .02]].concat(bin.map((q, k) => [q.R * [.62, 1, .98, .80, .46][k], (k + .5) / R]), [[0, 1]]); for (let k = 0; k < ring.length - 1; k++) for (let s = 0; s < S; s++) { const c = bin[Math.min(R - 1, k)].c, f = (j, t) => { const a = 6.2832 * t / S, w = ring[j][0] * jit(j, t); return [Math.cos(a) * w, Y(ring[j][1]) + (jit(j + 9, t) - .98) * (ring[j][0] ? 1.6 : 0), Math.sin(a) * w]; }; if (k) tri(f(k, s), f(k, s + 1), f(k + 1, s), c); if (k < ring.length - 2) tri(f(k, s + 1), f(k + 1, s + 1), f(k + 1, s), c); } }
     const c = [.05, .038, .028], bot = cone ? h0 : h0 - 2.2, up = cone ? Y(.05) : Y(.25); for (let s = 0; s < 3; s++) { const p = (y, t) => [Math.cos(t * 2.0944) * .18, y, Math.sin(t * 2.0944) * .18]; tri(p(bot, s), p(bot, s + 1), p(up, s), c); tri(p(bot, s + 1), p(up, s + 1), p(up, s), c); }
     return b.mesh(name + 'Low');
+  };
+  /* 車の灯の場所と大きさをはかって、シェーダーへ渡す（遠くで1画素より小さくならないように） */
+  AD.carLights = function (name, mesh) {
+    const it = W.js[name], D = new DataView(W.buf, W.base + it.v, it.nv * 20);
+    for (const [kind, u] of [[2, 'uLF'], [1, 'uLR']]) {
+      const lo = [9, 9], hi = [-9, -9]; for (let i = 0; i < it.nv; i++) { if (D.getUint8(i * 20 + 17) !== kind) continue; const p = [0, 1].map(j => it.lo[j] + D.getUint16(i * 20 + j * 2, true) / 65535 * it.sz[j]); if (p[0] <= 0) continue; for (const j of [0, 1]) { lo[j] = Math.min(lo[j], p[j]); hi[j] = Math.max(hi[j], p[j]); } }
+      if (hi[0] > 0) mesh.material.setVector4(u, new B.Vector4((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, Math.max(.02, (hi[0] - lo[0]) / 2), Math.max(.02, (hi[1] - lo[1]) / 2)));
+    }
+    return mesh;
   };
   /* 出しはじめと消えおわりの距離（m）。a0〜a1 でじわっと出て、b0〜b1 でじわっと消える */
   AD.fade = (m, a0, a1, b0, b1) => { m.material.setVector4('uFade', new B.Vector4(a0, a1, b0, b1)); return m; };
@@ -207,6 +216,7 @@
     for (let s = 20; s < 3900; s += 40) { const q = AD.at('ramp', s, -T.RH, {}), rb = AD.PATHS.rampB; let ok = true; for (let k = 300; k < rb.n; k += 6) if (Math.hypot(rb.X[k] - q.x, rb.Z[k] - q.z) < 10) ok = false; if (ok) add('ramp', s, -T.RH - .5, 0, T.RS + s); }
     W.lamps.sort((a, b) => a[0] - b[0]);
     W.lampBody = AD.pool(AD.fade(LB.mesh('lampBody'), -2, -1, 1650, 1850), 420); W.lampHead = AD.pool(AD.fade(LH.mesh('lampHead'), -2, -1, 1650, 1850), 420);
+    W.lampHead.mesh.material.setVector4('uMin', new B.Vector4(2.43, 10.02, 0, 1)); W.lampBody.mesh.material.setVector4('uMin', new B.Vector4(0, 5, 0, 2));
 
     /* 標識：門型 2 か所と速度標識。街灯（40m おき）と同じ所に立てない。柱は壁の外がわ */
     const g = new Builder(), sg = new Builder(); const sp = [], su = [], si = [];
@@ -272,7 +282,7 @@
       else add(AD.fade(AD.model(n), -2, -1, far * .87, far), 0, far);
     }
     W.dots.sort((a, b) => a[0] - b[0]);
-    const db = new Builder(); db.box(-.36, .36, -.25, .25, -.36, .36, [.8, .8, .8], 0, 6); W.dotPool = AD.pool(AD.fade(db.mesh('dots'), -2, -1, 1700, 1950), 2500);
+    const db = new Builder(); db.box(-.36, .36, -.25, .25, -.36, .36, [.8, .8, .8], 0, 6); W.dotPool = AD.pool(AD.fade(db.mesh('dots'), -2, -1, 1700, 1950), 2500); W.dotPool.mesh.material.setVector4('uMin', new B.Vector4(0, 0, 0, 1));
   }
   /* 重い端末用：街の見える距離を k 倍にちぢめる（消えぎわのなめらかさは同じ） */
   AD.shorten = k => { for (const c of W.city) { const mat = c.pool.mesh.material, near = c.r0 === 0 && c.r1 < 500; if (near) continue; c.r1 *= k; mat.setVector4('uFade', c.r0 ? new B.Vector4(c.r0, c.r0 * 1.15, c.r1 * .85, c.r1) : new B.Vector4(-2, -1, c.r1 * .85, c.r1)); } };

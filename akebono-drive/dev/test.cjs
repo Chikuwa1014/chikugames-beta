@@ -104,7 +104,7 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
   /* 動画の保存。GPU なしでは1コマが重いので、書き出しは頭の 1 秒だけ。通しの長さは、絵をほとんど描かずに確かめる */
   const save = async () => {
     const pg = await open({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
-    await pg.click('#start'); await pg.evaluate(() => { AD.audio.stop(); const G = AD.game; while (!G.done) { G.inv = 9; G.step(1 / 30); } const mk = AD.save.make; AD.save.make = o => (window.opt = o, mk({ ...o, small: true, len: window.LEN || 1 })); });
+    await pg.click('#start'); await pg.evaluate(() => { AD.audio.stop(); const G = AD.game; while (!G.done) { G.inv = 9; G.step(1 / 30); } window.WID = AD.engine.getRenderWidth(); const mk = AD.save.make; AD.save.make = o => (window.opt = o, mk({ ...o, small: true, len: window.LEN || 1 })); });
     const boxes = b => { const o = {}; for (let p = 0; p < b.length;) { const n = b.readUInt32BE(p); o[b.toString('latin1', p + 4, p + 8)] = n; p += n; } return { o, tracks: b.toString('latin1').split('trak').length - 1, len: b.length }; };
     for (const [k, n] of [['song', 2], ['off', 1]]) {
       await pg.click('#bSave'); if (n === 2) await pg.screenshot({ path: OUT + 'save-pick.png' }); await pg.click(`[data-sound=${k}]`); if (n === 2) { await pg.waitForTimeout(6000); await pg.screenshot({ path: OUT + 'save-make.png' }); }
@@ -112,13 +112,28 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
       const [d] = await Promise.all([pg.waitForEvent('download'), pg.click('#svGet')]), f = OUT + 'pv-' + k + '.mp4'; await d.saveAs(f); const b = boxes(require('fs').readFileSync(f));
       ok('PVを動画で保存できる（' + k + '）', Object.keys(b.o).join() === 'ftyp,moov,mdat' && b.tracks === n && d.suggestedFilename().endsWith('.mp4'), JSON.stringify(b)); await pg.click('#svX');
     }
-    ok('保存のあと、結果と画面の大きさがもどる', await pg.evaluate(() => !document.querySelector('#fin').hidden && document.querySelector('#saveS').hidden && !AD.save.busy && AD.engine.getRenderWidth() === 1280 && AD.game.state === 'leave'));
+    ok('保存のあと、結果と画面の大きさがもどる', await pg.evaluate(() => !document.querySelector('#fin').hidden && document.querySelector('#saveS').hidden && !AD.save.busy && AD.engine.getRenderWidth() === window.WID && AD.game.state === 'leave'));
     await pg.evaluate(() => { window.LEN = 60; }); await pg.click('#bSave'); await pg.click('[data-sound=inst]'); await pg.waitForTimeout(2500); await pg.click('#svX'); await pg.waitForFunction(() => !AD.save.busy, null, { timeout: 20000 }); ok('とちゅうでやめられる', await pg.evaluate(() => !document.querySelector('#fin').hidden && document.querySelector('#saveS').hidden));
     const full = await pg.evaluate(async () => { const fr = AD.frame; let n = 0; AD.frame = dt => { n++ % 480 ? AD.game.t += dt : fr(dt); }; window.LEN = 120; const b = await AD.save.make({ sound: 'inst', view: document.createElement('canvas') }); AD.frame = fr; const v = document.createElement('video'); v.src = URL.createObjectURL(b); await new Promise((r, x) => { v.onloadedmetadata = r; v.onerror = () => x(v.error.message); }); v.currentTime = 100; await new Promise(r => { v.onseeked = r; }); return [v.duration, v.videoWidth, v.videoHeight].join(); });
     ok('曲の終わりまで入り、再生できる', full === '120,1280,720', full);
     await pg.click('#again'); ok('保存のあと、もう一度走れる', await pg.evaluate(() => { AD.frame(.02); return AD.game.state === 'drive'; }));
     await pg.evaluate(() => { AD.audio.stop(); AD.save.can = () => false; document.querySelector('#fin').hidden = false; document.querySelector('#bSave').click(); }); ok('保存できないブラウザでは、わけを出す', await pg.evaluate(() => /保存できません/.test(document.querySelector('#svP').textContent) && document.querySelector('#svPick').hidden));
   };
-  const all = { pc, sp, en, pop, save }, only = process.env.ONLY; await Promise.all(Object.keys(all).filter(k => !only || only.split(',').includes(k)).map(k => all[k]()));
+  /* 街灯がちらつかない：いちばん粗い画質で、1/60 秒ごとのランプの明るさ（いちばん明るい点）の変わり方をはかる。β0.6.0 は 11〜21% */
+  const flick = async () => {
+    const pg = await open({ viewport: { width: 844, height: 390 } }); await pg.click('#start');
+    const r = await pg.evaluate(async () => {
+      const G = AD.game, W = AD.w, V = BABYLON.Vector3; AD.audio.stop(); AD.pipe.grainEnabled = false; AD.engine.setHardwareScalingLevel(1); while (G.t < 17) { G.inv = 9; G.step(1 / 60); }
+      for (let i = 0; i < 6; i++) { AD.frame(0); await new Promise(r => setTimeout(r, 250)); }
+      const gl = AD.engine.getRenderingCanvas(), c = document.createElement('canvas'), w = c.width = gl.width, h = c.height = gl.height, x = c.getContext('2d', { willReadFrequently: true }), at = new Map();
+      for (let f = 0; f < 20; f++) {
+        AD.frame(1 / 60); x.drawImage(gl, 0, 0); const d = x.getImageData(0, 0, w, h).data, M = AD.scene.getTransformMatrix();
+        W.lamps.forEach((l, i) => { const X = l[1] + Math.cos(l[4]) * 2.43, Z = l[3] - Math.sin(l[4]) * 2.43, D = Math.hypot(X - AD.eye.x, Z - AD.eye.z), p = V.TransformCoordinates(new V(X, l[2] + 10.02, Z), M); if (D < 100 || D > 800 || p.z < 0 || p.z > 1 || Math.abs(p.x) > .95 || Math.abs(p.y) > .9) return; const a = Math.round((p.x * .5 + .5) * w), b = Math.round((.5 - p.y * .5) * h); let m = 0; for (let j = -6; j <= 6; j++) for (let k = -6; k <= 6; k++) { const o = ((b + j) * w + a + k) * 4; m = Math.max(m, d[o] + d[o + 1] + d[o + 2]); } (at.get(i) || at.set(i, []).get(i)).push(m); });
+      }
+      const L = [...at.values()].filter(a => a.length > 15).map(a => { let s = 0; for (let i = 1; i < a.length - 1; i++) s += Math.abs(a[i - 1] - 2 * a[i] + a[i + 1]) / 2; return 100 * s / (a.length - 2) / (a.reduce((p, q) => p + q) / a.length); }); return { n: L.length, avg: L.reduce((p, q) => p + q, 0) / L.length };
+    });
+    ok('街灯がちらつかない', r.n > 10 && r.avg < 2, JSON.stringify(r));
+  };
+  const all = { pc, sp, en, pop, save, flick }, only = process.env.ONLY; await Promise.all(Object.keys(all).filter(k => !only || only.split(',').includes(k)).map(k => all[k]()));
   ok('エラーなし', !errs.length, errs.join(' | ')); await br.close(); process.exit(bad ? 1 : 0);
 })();

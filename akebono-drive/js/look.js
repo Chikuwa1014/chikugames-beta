@@ -80,17 +80,25 @@ void main(){ vD=position; vec4 p=viewProjection*vec4(position*60.+uEye,1.); gl_P
   S.adObjVertexShader = `
 precision highp float;
 attribute vec3 position; attribute vec3 normal; attribute vec4 acol; attribute vec4 aaux; attribute vec4 tint;
-uniform mat4 viewProjection; uniform vec3 uLo,uSz,uEye; uniform float uPack; uniform vec4 uFade;
+uniform mat4 viewProjection; uniform vec3 uLo,uSz,uEye; uniform float uPack; uniform vec4 uFade,uC,uMin,uLF,uLR; uniform vec2 uPx;   // uMin：灯の中心と種類（1 灯, 2 細い柱）、uPx：1m 先の1画素の幅（画面, 映り込み）、uLF・uLR：車の前と後ろの灯（右がわ）の中心 x,y と半分の大きさ
 #include<instancesDeclaration>
-varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT; varying vec2 vD;
+varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT; varying vec2 vD; varying float vG;
 void main(){
   #include<instancesVertex>
   vec3 q=uPack>.5?uLo+position*uSz:position;
+  vG=1.;
+  // 1画素より小さい灯は、画素の間に落ちて点滅して見える。最低でも約2画素の大きさにして、広げた分だけ暗くする
+  if(uMin.w>.5){ vec3 v=(finalWorld*vec4(uMin.xyz,1.)).xyz-uEye; float d=length(v), px=d*(uC.y>.5?uPx.y:uPx.x);
+    if(uMin.w<1.5){ vec3 e=q-uMin.xyz, h=abs(e), H=max(h,vec3(px*.6,px,px*.6)); q=uMin.xyz+sign(e)*H; float k=abs(v.y)/max(d,1.); vG=pow((h.x*(h.y+h.z*k))/(H.x*(H.y+H.z*k)),.5); }
+    else q+=normal*clamp(px*.55-.06,0.,.30); }
+  float kd=floor(aaux.y*255.+.5);
+  if(uLF.z>0.&&kd>.5&&kd<2.5){ vec4 L=kd<1.5?uLR:uLF; float px=distance(finalWorld[3].xyz,uEye)*(uC.y>.5?uPx.y:uPx.x)*.75; vec2 k=max(vec2(1.),vec2(px)/L.zw), c=vec2(q.x<0.?-L.x:L.x,L.y);
+    q.xy=c+(q.xy-c)*k; if(k.x*k.y>1.) q.z+=q.z<0.?-.06:.06; vG=pow(1./(k.x*k.y),.65); }
   vec4 w=finalWorld*vec4(q,1.); vP=w.xyz; vL=q; vN=mat3(finalWorld)*normal; vF=finalWorld[2].xyz;
   vC=vec4(acol.rgb*acol.rgb,acol.a); vA=aaux; vT=tint; gl_Position=viewProjection*w;
   float D=distance(finalWorld[3].xz,uEye.xz); vD=vec2(smoothstep(uFade.x,uFade.y,D),smoothstep(uFade.z,uFade.w,D)); }`;
   S.adObjFragmentShader = COMMON + `
-varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT; varying vec2 vD;   // vD：出はじめ・消えおわりの度合い（uFade の距離で、点々にして混ぜる）
+varying float vG; varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT; varying vec2 vD;   // vD：出はじめ・消えおわりの度合い（uFade の距離で、点々にして混ぜる）
 uniform vec4 uK;   // x=1 車（vT.a は街灯の当たり方）, y=尾灯の強さ, z=前照灯の強さ, w=1 車内
 void main(){
   if(uC.y>.5&&vP.y<uC.x) discard;
@@ -117,12 +125,12 @@ void main(){
   }
   vec3 em=vec3(0.);
   float rn=fract(vA.z+vT.a*7.31+(uK.x>.5?0.:floor(vP.x*.013)*.37));
-  if(kind>.5&&kind<1.5) em=vec3(1.,.030,.018)*uK.y*step(dot(vF,uEye-vP),0.);
-  else if(kind<2.5&&kind>1.5) em=vec3(1.,.94,.82)*uK.z*step(0.,dot(vF,uEye-vP));
+  if(kind>.5&&kind<1.5) em=vec3(1.,.030,.018)*uK.y*vG*step(dot(vF,uEye-vP),0.);
+  else if(kind<2.5&&kind>1.5) em=vec3(1.,.94,.82)*uK.z*vG*step(0.,dot(vF,uEye-vP));
   else if(kind<3.5&&kind>2.5){ float on=step(rn,uB.y); em=mix(vec3(1.,.66,.32),vec3(.78,.88,1.),step(.72,fract(rn*53.)))*on*(.25+.75*fract(rn*91.))*1.15; }
   else if(kind<4.5&&kind>3.5){ float on=step(rn,uB.y*1.5); em=vec3(.80,.92,1.)*on*(.3+.6*fract(rn*31.))*1.1; }
   else if(kind<5.5&&kind>4.5) em=vec3(1.,.05,.03)*3.*(.5+.5*sin(uC.z*2.1))*step(.04,uB.y);
-  else if(kind<6.5&&kind>5.5) em=mix(vec3(1.,.60,.26),vec3(1.,.86,.66),vT.r)*uB.x*5.;
+  else if(kind<6.5&&kind>5.5) em=mix(vec3(1.,.60,.26),vec3(1.,.86,.66),vT.r)*uB.x*5.*vG;
   else if(kind<7.5&&kind>6.5) em=vec3(.72,.86,.80)*.42*smoothstep(.02,.2,uB.y);
   else if(kind>7.5) em=al*1.1*smoothstep(0.,.5,uB.x+.12);
   if(uC.y>.5&&kind<6.5&&(kind<2.5||kind>5.5)) em*=kind<1.5?2.6:1.5;
@@ -189,18 +197,19 @@ void main(){ vec2 c0=floor(vP.xz/24.); float k=h21(c0); vec3 a=mix(vec3(.055,.05
   vec2 g=abs(fract(vP.xz/vec2(48.,72.))-.5)*vec2(48.,72.); float rd=min(24.-g.x,36.-g.y); a=mix(vec3(.05,.05,.052),a,smoothstep(2.4,2.8,rd));
   gl_FragColor=vec4(fogIt(a*uAmb*1.7,vP),1.); }`;
 
-  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps', 'uFade'];
+  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps', 'uFade', 'uMin', 'uPx', 'uLF', 'uLR'];
   const mats = AD.mats = [];
   AD.mat = function (name, shader, attrs, samplers) {
     const m = new B.ShaderMaterial(name, AD.scene, { vertex: shader, fragment: shader }, { attributes: attrs, uniforms: UN, samplers: ['uCloudT'].concat(samplers || []) });
     m.backFaceCulling = false; m.setTexture('uCloudT', AD.cloudTex); mats.push(m); return m;
   };
+  AD.px = new B.Vector2(.001, .002);
   const vA = new B.Vector4(), vB = new B.Vector4(), vC = new B.Vector4();
   AD.applyLook = function (eye, headP, headD, headK, time) {
     vA.set(L.cloud, L.fd, L.mist, L.sun); vB.set(L.lamp, L.win, L.wet, L.sunEl); vC.set(0, 0, time, headK);
     for (const m of mats) {
       m.setColor3('uTop', L.top); m.setColor3('uMid', L.mid); m.setColor3('uHor', L.hor); m.setColor3('uCl', L.cl); m.setColor3('uFog', L.fog); m.setColor3('uAmb', L.amb);
-      m.setVector3('uEye', eye); m.setVector3('uHeadP', headP); m.setVector3('uHeadD', headD); m.setVector4('uA', vA); m.setVector4('uB', vB); m.setVector4('uC', vC);
+      m.setVector3('uEye', eye); m.setVector3('uHeadP', headP); m.setVector3('uHeadD', headD); m.setVector4('uA', vA); m.setVector4('uB', vB); m.setVector4('uC', vC); m.setVector2('uPx', AD.px);
     }
   };
   /* 映り込みを描く間だけ、路面より下を捨てる */

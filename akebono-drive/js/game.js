@@ -198,6 +198,7 @@
   AD.frame = function (dt) {
     G.step(dt); place(dt); camera(dt);
     AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? 420 : 90);
+    const pw = 2 * Math.tan(cam.fov / 2); AD.px.set(pw / engine.getRenderWidth(), pw / 768);
     const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); if (G.state === 'film') { AD.look.fd *= R.view.haze; AD.look.mist *= R.view.haze; } AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, AD.save.busy ? G.t : performance.now() / 1000);
     /* 映り込みの面は、車のいる所の路面に合わせる（坂では傾ける） */
     const r = G.state === 'title' ? { x: 0, y: 0, z: 0, p: 0, h: 0 } : AD.course(G.state === 'leave' ? G.hold.u + 8 : G.u + 9, base(), q2, G.r), n = new V3(-Math.sin(r.h) * Math.sin(r.p), Math.cos(r.p), -Math.cos(r.h) * Math.sin(r.p));
@@ -218,7 +219,7 @@
     await Promise.all([AD.loadModels('assets/models.dat'), A.load()]);
     AD.buildWorld();
     const K = (y, z, w) => new B.Vector4(1, y, z, w || 0);
-    for (const k in KIND) { pools[k] = AD.pool(AD.fade(AD.model(k, K(2.6, 6)), -2, -1, CAR[0], CAR[1]), 24); lows[k] = AD.pool(AD.fade(AD.modelLow(k, .3, true, K(2.6, 6)), CAR[0], CAR[1], 780, 900), 40); }
+    for (const k in KIND) { pools[k] = AD.pool(AD.fade(AD.carLights(k, AD.model(k, K(2.6, 6))), -2, -1, CAR[0], CAR[1]), 24); lows[k] = AD.pool(AD.fade(AD.carLights(k, AD.modelLow(k, .3, true, K(2.6, 6))), CAR[0], CAR[1], 780, 900), 40); }
     AD.cars = { near: Object.values(pools), low: Object.values(lows) };
     heroM = K(1.7, 5); const hm = AD.model('hero', heroM); hero = AD.pool(hm, 1); wheels = AD.pool(AD.model('wheel', K(0, 0)), 4); incarM = K(0, 0, 1); incar = AD.pool(AD.model('incar', incarM), 1);
     /* 路面への映り込み */
@@ -231,20 +232,27 @@
     W.road.material.setTexture('uMir', mir); W.road.material.setFloat('uTaps', 7); scene.customRenderTargets.push(mir);
     /* 仕上げ：にじみ・周辺の暗さ・粒子（PVの後処理に合わせる） */
     pipe = AD.pipe = new B.DefaultRenderingPipeline('p', true, scene, [cam]);
-    pipe.samples = 4; pipe.bloomEnabled = true; pipe.bloomThreshold = .55; pipe.bloomScale = .5; pipe.bloomKernel = 72; pipe.bloomWeight = .4;
+    pipe.samples = 4;
+    /* FXAA は小さな灯をまだらに消して、かえってちらつかせるので、samples が効かない端末だけで使う */
+    { const gl = engine._gl, s = gl.getInternalformatParameter(gl.RENDERBUFFER, hf ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES); if (!s || !s.length || s[0] < 4) pipe.fxaaEnabled = true; }
+    pipe.bloomEnabled = true; pipe.bloomThreshold = .55; pipe.bloomScale = .5; pipe.bloomKernel = 72; pipe.bloomWeight = .4;
     pipe.imageProcessing.contrast = 1.16; const cc = new B.ColorCurves(); cc.globalSaturation = 16; pipe.imageProcessing.colorCurves = cc; pipe.imageProcessing.colorCurvesEnabled = true; pipe.imageProcessing.exposure = 1; pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = .9; pipe.imageProcessing.vignetteStretch = .3; pipe.imageProcessing.vignetteColor = new B.Color4(0, 0, 0, 0);
     pipe.grainEnabled = true; pipe.grain.intensity = 5; pipe.grain.animated = true;
-    const base = () => Math.min(window.devicePixelRatio || 1, 1.75); let scale = 1, lv = 0; const setScale = () => engine.setHardwareScalingLevel(1 / (base() * scale)); setScale();
+    /* こまかさ。スマホの画面は1点が3画素あるので、2.25 倍までこまかく描く（前は 1.75 倍で、ギザギザが見えた） */
+    const base = () => Math.max(1.25, Math.min(window.devicePixelRatio || 1, 2.25)); let lv = 0;
+    /* 重い端末で下げる順。輪郭のなめらかさ（samples）は、下げるとギザギザと灯の点滅が目立つので、最後まで残す */
+    const LEVEL = [{ scale: 1, taps: 7 }, { scale: 1, taps: 4 }, { scale: .85, taps: 4 }, { scale: .85, taps: 4, far: 1 }, { scale: .7, taps: 4, far: 1 }, { scale: .58, taps: 4, far: 1, plain: 1 }, { scale: .45, taps: 4, far: 1, plain: 1 }];
+    const setScale = () => engine.setHardwareScalingLevel(1 / (base() * LEVEL[lv].scale)), quality = l => { W.road.material.setFloat('uTaps', l.taps); mir.refreshRate = l.far ? 2 : 1; pipe.grainEnabled = !l.plain; }; setScale();
     bind(); AD.toTitle();
     addEventListener('resize', () => { if (AD.save.busy) return; setScale(); engine.resize(); });
     /* 動画の書き出し中だけ、決まった大きさ・いちばんよい画質にする。0 でもとへもどす */
     AD.exportSize = (w, h) => {
-      const full = w > 0; W.road.material.setFloat('uTaps', full || lv < 2 ? 7 : 4); pipe.samples = full || lv < 2 ? 4 : 1; mir.refreshRate = full || lv < 4 ? 1 : 2; pipe.grainEnabled = full || lv < 5;
+      const full = w > 0; quality(LEVEL[full ? 0 : lv]);
       if (full) { engine.setHardwareScalingLevel(1); engine.setSize(w, h); } else { setScale(); engine.resize(true); }
     };
     document.addEventListener('visibilitychange', () => { AD.hidden = document.hidden; });
-    /* 重い端末では、解像度→映り込みの細かさ→遠くの家の順に下げる */
-    let last = performance.now(), acc = 0, cnt = 0;
+    /* 重い端末では、上の LEVEL の順に下げる。読み込みなどの一時のつまりでは下げない（2回つづけて遅いときだけ。とても遅いときはすぐ） */
+    let last = performance.now(), acc = 0, cnt = 0, slow = 0;
     engine.runRenderLoop(() => {
       if (AD.stopLoop) return;
       if (AD.save.busy) { last = performance.now(); acc = cnt = 0; return; }
@@ -252,7 +260,7 @@
       const off = AD.paused || AD.hidden; if (off) { A.pause(); return; } A.resume();
       AD.frame(Math.min(raw, .1));
       if (raw < .3) { acc += raw; cnt++; }
-      if (acc > 2.5) { const fps = cnt / acc; acc = cnt = 0; AD.fps = fps; if (fps < 42 && lv < 5) { lv++; if (lv === 1) scale = .8; if (lv === 2) { W.road.material.setFloat('uTaps', 4); pipe.samples = 1; } if (lv === 3) scale = .62; if (lv === 4) { AD.shorten(.65); AD.stream(G.u, true); mir.refreshRate = 2; } if (lv === 5) { pipe.grainEnabled = false; scale = .5; } setScale(); } }
+      if (acc > 2.5) { const fps = cnt / acc; acc = cnt = 0; AD.fps = fps; slow = fps < 42 ? slow + 1 : 0; if ((slow > 1 || fps < 26) && lv < (fps < 32 ? 6 : 5)) { slow = 0; lv++; if (lv === 3) { AD.shorten(.65); AD.stream(G.u, true); } quality(LEVEL[lv]); setScale(); } }
     });
   };
 })();
