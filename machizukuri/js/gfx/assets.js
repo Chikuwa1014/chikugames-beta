@@ -337,7 +337,7 @@
     omnibus: { near: 'b_omnibus', far: 'b_omnibus_far', xfar: 'b_omnibus_xfar', parts: ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'], marks: ['horseL', 'horseR', 'driver'], town: true, noLow: true }
   };
 
-  const MARKS = ['stair_top', 'stair_bottom', 'rail_L', 'rail_C', 'rail_R', 'tunnel_mouth', 'track_L', 'track_R', 'eye', 'smoke', 'smoke2', 'flame', 'seat', 'gripL', 'gripR', 'pedalL', 'pedalR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'wheelF', 'wheelR', 'crank', 'bar', 'neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail', 'tack', 'tackRide', 'tackRest', 'reinRest', 'saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR', 'hitch', 'horseL', 'horseR', 'driver', 'eye', 'wheel', 'dash', 'show1', 'show2'];
+  const MARKS = ['wrist', 'stair_top', 'stair_bottom', 'rail_L', 'rail_C', 'rail_R', 'tunnel_mouth', 'track_L', 'track_R', 'eye', 'smoke', 'smoke2', 'flame', 'seat', 'gripL', 'gripR', 'pedalL', 'pedalR', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'wheelF', 'wheelR', 'crank', 'bar', 'neck', 'legFL', 'legFR', 'legRL', 'legRR', 'tail', 'tack', 'tackRide', 'tackRest', 'reinRest', 'saddle', 'stirrupL', 'stirrupR', 'reinL', 'reinR', 'hitch', 'horseL', 'horseR', 'driver', 'eye', 'wheel', 'dash', 'show1', 'show2'];
   const MP = {};   // 名前 → 読んで作り直したメッシュの Promise（A.model）
   const A = G.assets = { reqKeys: {}, done: 0, total: 0, reqDone: 0, reqTotal: 0, failed: [], okMap: {}, started: {}, onProgress: null, onBg: null, tierAsked: {}, conc: 5, idle: 20000, retryWait: [3000, 8000] };
   const P = {};   // path → Promise<boolean>
