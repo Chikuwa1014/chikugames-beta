@@ -1,174 +1,199 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<!-- β版のトップ（ちくわゲームズβ）。号口トップの見た目をもとに、cards.js のβのゲームだけを並べる -->
+<!-- β版のトップ（ちくわげーむず）。スクロールで3Dの横丁（top3d.js）を歩き、屋台ごとに cards.js のβのゲームを紹介する -->
 <meta name="robots" content="noindex">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ちくわゲームズβ</title>
-<meta name="description" content="ちくわゲームズの試作中のゲーム（β版）のあつまり。">
+<title>ちくわげーむず</title>
+<meta name="description" content="ちくわげーむずの試作中のゲーム（β版）のあつまり。ちくわくんと、屋台が並ぶ横丁を歩いてえらべます。">
 <meta property="og:type" content="website">
-<meta property="og:title" content="ちくわゲームズβ">
-<meta property="og:description" content="ちくわゲームズの試作中のゲーム（β版）のあつまり。">
+<meta property="og:title" content="ちくわげーむず">
+<meta property="og:description" content="ちくわげーむずの試作中のゲーム（β版）のあつまり。">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#F4F5F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0E1014" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#141A33">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23C9772E'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%23E9A55B'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFF6EA'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=M+PLUS+1:wght@400;500;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1:wght@400;500;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": { "three": "./common/lib/three/0.170.0/three.module.min.js" } }
+</script>
 <style>
-/* Layout: 1カラム。ブランド行 → 短いヒーロー → ゲームカードのグリッド → フッター */
+/* Layout：背景に3Dの横丁を固定。タイトル → ゲームごとの場面（文字を大きく、枠なし） → 出口とフッター。色はだし色・焼き目の茶・ちょうちんの赤 */
 :root{
-  --bg:#F4F5F7; --surface:#FFFFFF; --sunk:#E9EBEF; --ink:#111318; --muted:#5C6270; --line:#DFE2E8;
-  --accent:#C9772E; --accent-soft:#F6E3CF; --accent-ink:#FFFFFF;
-  --f-display:"Bricolage Grotesque","M PLUS 1",system-ui,sans-serif;
+  --bg:#141A33; --bg2:#1B2244; --surface:#212A50; --sunk:#2A3460; --ink:#F6EBD3; --muted:#B6B4C8; --line:#36406E;
+  --dashi:#F3DDB2; --yaki:#C9772E; --yaki-hi:#E9A55B; --chochin:#E2483A;
+  --accent:#E9A55B; --accent-ink:#2A1405;
   --f-body:"M PLUS 1","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-  --shadow:0 1px 2px rgba(17,19,24,.05),0 8px 24px rgba(17,19,24,.06);
-  --shadow-hi:0 2px 4px rgba(17,19,24,.06),0 18px 40px rgba(17,19,24,.12);
-  color-scheme:light;
-  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.28);
+  --shadow-hi:0 2px 4px rgba(0,0,0,.35),0 20px 46px rgba(0,0,0,.45);
+  color-scheme:dark;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0E1014; --surface:#171A20; --sunk:#1F232B; --ink:#ECEEF2; --muted:#9BA2AF; --line:#2A2F39;
-  --accent:#F0A35A; --accent-soft:#3A2A1B; --accent-ink:#1A1007;
-  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
-  --shadow-hi:0 2px 4px rgba(0,0,0,.35),0 18px 44px rgba(0,0,0,.45);
-  color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#0E1014; --surface:#171A20; --sunk:#1F232B; --ink:#ECEEF2; --muted:#9BA2AF; --line:#2A2F39;
-  --accent:#F0A35A; --accent-soft:#3A2A1B; --accent-ink:#1A1007;
-  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
-  --shadow-hi:0 2px 4px rgba(0,0,0,.35),0 18px 44px rgba(0,0,0,.45);
-  color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased}
+html{background:linear-gradient(var(--sky1,#33285F),var(--sky2,#F2935C)) fixed}
+body{color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 a{color:inherit}
 .wrap{max-width:1080px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
 
-/* ブランド行 */
-.top{padding-block:22px}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
-.brand svg{width:34px;height:34px;flex:none}
-.brand b{font-family:var(--f-body);font-weight:800;font-size:18px;letter-spacing:.02em}
-.brand small{display:block;font-family:var(--f-display);font-weight:600;font-size:11px;letter-spacing:.18em;color:var(--muted);line-height:1}
-.toplink{font-size:14px;color:var(--muted);text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line)}
-.toplink:hover{color:var(--ink);border-color:var(--muted)}
+/* ブランド行（いつも上に） */
+.top{position:fixed;top:0;left:0;right:0;z-index:5;padding-top:calc(12px + env(safe-area-inset-top,0px));pointer-events:none}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:none}
+.top a,.menu{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.brand svg{width:30px;height:30px;flex:none}
+.brand b{font-weight:800;font-size:16px;letter-spacing:.04em;line-height:1.3;display:block}
+.brand small{display:block;font-family:var(--f-mono);font-size:10px;letter-spacing:.2em;line-height:1}
+.right{display:flex;align-items:center;gap:8px}
+.toplink,.menu summary{font-size:13px;font-weight:700;color:var(--ink);text-decoration:none;padding:7px 13px;border-radius:999px;border:1px solid rgba(246,235,211,.28);background:rgba(20,18,36,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);white-space:nowrap}
+.toplink:hover,.menu summary:hover{border-color:var(--ink)}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer}
+.menu summary::-webkit-details-marker{display:none}
+.menu ol{position:absolute;right:0;top:calc(100% + 8px);margin:0;padding:8px;list-style:none;width:min(300px,calc(100vw - 40px));max-height:70vh;overflow:auto;border-radius:18px;background:rgba(20,18,36,.94);border:1px solid rgba(246,235,211,.18);box-shadow:var(--shadow-hi)}
+.menu li a{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;text-decoration:none;font-size:14px;font-weight:700;line-height:1.4}
+.menu li a:hover{background:rgba(246,235,211,.12)}
+.menu li small{flex:none;font-weight:500;font-size:12px;color:var(--muted)}
+a:focus-visible,.menu summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 
-/* ヒーロー */
-.hero{padding-block:36px 40px}
-.hero h1{font-family:var(--f-body);font-weight:800;font-size:clamp(32px,6.2vw,60px);line-height:1.18;letter-spacing:-.01em;margin:0;text-wrap:balance}
-.hero h1 em{font-style:normal;color:var(--accent)}
-.hero p{margin:16px 0 0;color:var(--muted);font-size:17px;max-width:34em}
-.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;padding:0;list-style:none}
-.facts li{font-size:13px;font-weight:500;padding:5px 12px;border-radius:999px;background:var(--sunk);color:var(--muted)}
-.facts li b{color:var(--ink);font-family:var(--f-mono);font-weight:500;margin-right:4px}
+/* 3Dの横丁（ページの背景に固定） */
+.stage{position:fixed;inset:0 0 auto 0;height:100vh;height:100lvh;z-index:0;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+/* 文字の後ろの、うすい影 */
+.scrim{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(to right,rgba(10,8,22,.74),rgba(10,8,22,.5) 30%,transparent 56%)}
+.scrim.flip{background:linear-gradient(to left,rgba(10,8,22,.74),rgba(10,8,22,.5) 30%,transparent 56%)}
+main,footer{position:relative;z-index:1;pointer-events:none}
+main a,main button,main input,footer a{pointer-events:auto}
+/* ちくわくんのふきだし（3Dの頭の位置に合わせて動かす） */
+.bubble{position:absolute;z-index:2;left:0;top:0;pointer-events:none;font-size:14px;font-weight:800;color:#3A1F0C;background:#FFF8EA;padding:7px 13px;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap;opacity:0;transition:opacity .25s ease;transform:translate(-50%,-100%)}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#FFF8EA}
+.bubble.on{opacity:1}
 
-/* ゲームカード */
-.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
-.section-head h2{font-family:var(--f-display);font-weight:800;font-size:15px;letter-spacing:.16em;text-transform:uppercase;margin:0}
-.section-head span{font-family:var(--f-mono);font-size:13px;color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:20px;padding-bottom:56px}
-.card{position:relative;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);text-decoration:none;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
-.card:hover{transform:translateY(-4px);box-shadow:var(--shadow-hi);border-color:transparent}
-.card:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-.thumb{position:relative;aspect-ratio:16/9;max-width:100%;background:var(--sunk)}
+/* 入口 */
+.hero{height:100vh;height:100svh;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;padding:calc(84px + env(safe-area-inset-top,0px)) 20px calc(26px + env(safe-area-inset-bottom,0px));opacity:var(--o,1)}
+.hero h1{margin:0;font-weight:900;font-size:clamp(44px,7.4vw,96px);line-height:1.05;letter-spacing:.01em;color:#FFF3DC;text-shadow:0 2px 30px rgba(40,16,30,.55)}
+.hero p{margin:12px 0 0;font-size:clamp(15px,1.7vw,20px);font-weight:700;text-shadow:0 1px 12px rgba(30,12,24,.8)}
+.go{font-size:14px;font-weight:800;text-decoration:none;padding:11px 22px;border-radius:999px;background:var(--dashi);color:#3A1F0C}
+
+/* ゲームごとの場面。文字は画面に止まり、3Dの屋台が後ろで動く */
+.stop{height:190vh;height:190svh}
+.pin{position:sticky;top:0;height:100vh;height:100svh;display:flex;align-items:center;padding:90px max(6vw,28px)}
+.stop:nth-child(even) .pin{justify-content:flex-end}
+.card{position:relative;display:block;width:min(560px,36vw);text-decoration:none;opacity:var(--o,1);transform:translateY(var(--dy,0));text-shadow:0 1px 14px rgba(8,6,20,.85)}
+.away .card{pointer-events:none;visibility:hidden}
+.thumb{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:var(--sunk);margin-bottom:18px}
 .thumb canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
-.ver{position:absolute;top:12px;right:12px;font-family:var(--f-mono);font-size:12px;padding:3px 9px;border-radius:999px;background:rgba(14,16,20,.62);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.body{display:flex;flex-direction:column;gap:10px;padding:20px 22px 22px;flex:1}
-.kicker{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--accent)}
-.card h3{margin:0;font-size:24px;font-weight:800;line-height:1.3}
-.card h3 small{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-top:2px}
-.desc{margin:0;color:var(--muted);font-size:15px}
+.has3d .thumb{aspect-ratio:auto;border-radius:0;overflow:visible;background:none;margin:0 0 14px;display:flex;gap:8px;text-shadow:none}
+.has3d .thumb canvas{display:none}
+.has3d .thumb .ver,.has3d .lockmark,.has3d .devmark{position:static;display:block}
+.has3d .lockmark,.has3d .devmark{order:2}
+.has3d .lockmark span,.has3d .devmark span{padding:3px 11px;font-size:12px;background:rgba(20,18,36,.7);box-shadow:none}
+.has3d .lockmark svg{width:13px;height:13px}
+.ver{position:absolute;top:12px;right:12px;font-family:var(--f-mono);font-size:12px;line-height:1.7;padding:3px 9px;border-radius:999px;background:rgba(14,16,20,.62);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.body{display:flex;flex-direction:column;gap:10px}
+.kicker{font-size:14px;font-weight:700;letter-spacing:.08em;color:#FFCB85}
+.card h3{margin:0;font-size:clamp(24px,3.15vw,50px);font-weight:900;line-height:1.16;letter-spacing:-.01em;color:#FFF6E4;word-break:keep-all;overflow-wrap:anywhere}
+.card h3 small{display:block;font-size:clamp(15px,1.5vw,19px);font-weight:700;letter-spacing:0;line-height:1.5;color:#E8DCCB;margin-top:10px}
+.desc{text-wrap:pretty;margin:0;color:#DDD5DC;font-size:15px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;list-style:none}
 .tags li{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .play{margin-top:auto;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .play span:first-child{font-size:13px;color:var(--muted)}
-.btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;padding:10px 18px;border-radius:999px;background:var(--ink);color:var(--bg);transition:background .2s ease,color .2s ease}
+.btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;padding:10px 18px;border-radius:999px;background:var(--dashi);color:#3A1F0C;transition:background .2s ease,color .2s ease}
 .btn svg{width:16px;height:16px;transition:transform .2s ease}
 .card:hover .btn{background:var(--accent);color:var(--accent-ink)}
 .card:hover .btn svg{transform:translateX(3px)}
 
-/* ベータ版の欄（card.js に beta: true があるゲーム） */
-.beta-sec{padding-top:8px}
-.beta-note{margin:-6px 0 16px;color:var(--muted);font-size:14px}
 .ver.beta{background:var(--accent);color:var(--accent-ink);font-weight:700}
-.card.is-beta{border-style:dashed}
-.card.is-beta:hover{border-color:transparent}
 
-/* 限定公開（card.js に lock があるカード）。パスワードが合うまでは中身を伏せる */
-.card.is-locked{cursor:default}
-.card.is-locked:hover{transform:none;box-shadow:var(--shadow);border-color:var(--line)}
+/* 限定公開（cards.js に lock があるカード）。パスワードが合うまでは中身を伏せる */
 .card.is-locked .thumb canvas{filter:blur(6px) saturate(.6);opacity:.55}
 .lockmark{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink)}
 .lockmark span{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;background:var(--surface);box-shadow:var(--shadow)}
 .lockmark svg{width:16px;height:16px}
-/* 開発中（card.js に dev: true があるカード）。中身をぼかし、リンクを貼らない */
-.card.is-dev{cursor:default}
-.card.is-dev:hover{transform:none;box-shadow:var(--shadow);border-color:var(--line)}
+/* 開発中（cards.js に dev: true があるカード）。中身をぼかし、リンクを貼らない */
+.card.is-dev .btn{display:none}
 .card.is-dev .thumb canvas{filter:blur(6px) saturate(.6);opacity:.55}
 .devmark{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink)}
 .devmark span{font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;background:var(--surface);box-shadow:var(--shadow)}
 .unlock{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}
-.unlock input{flex:1 1 160px;min-width:0;font:inherit;font-size:15px;padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--sunk);color:var(--ink)}
+.unlock input{flex:1 1 160px;min-width:0;font:inherit;font-size:15px;padding:9px 14px;border-radius:999px;border:1px solid rgba(246,235,211,.35);background:rgba(20,18,36,.6);color:var(--ink)}
 .unlock input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
-.unlock button{font:inherit;font-weight:700;font-size:15px;padding:9px 18px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);cursor:pointer}
+.unlock button{font:inherit;font-weight:700;font-size:15px;padding:9px 18px;border:0;border-radius:999px;background:var(--dashi);color:#3A1F0C;cursor:pointer}
 .unlock button:hover{background:var(--accent);color:var(--accent-ink)}
 .unlock button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .unlock-msg{flex-basis:100%;margin:0;font-size:13px;color:var(--muted);min-height:1.5em}
-.unlock-msg.ng{color:#C2412D}
+.unlock-msg.ng{color:#FF8A78}
 
-footer{border-top:1px solid var(--line);padding-block:26px 34px;color:var(--muted);font-size:13px}
+/* 出口とフッター（夜明け） */
+.exit{height:130vh;height:130svh;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:0 20px 34px}
+.exit h2{margin:0;font-weight:900;font-size:clamp(32px,5vw,64px);line-height:1.15;color:#FFF9EC;text-shadow:0 2px 26px rgba(70,30,20,.7)}
+.exit p{margin:10px 0 0;font-weight:700;text-shadow:0 1px 12px rgba(60,26,18,.85)}
+.exit .toplink{margin-top:20px;font-size:15px;padding:11px 22px}
+footer{background:rgba(24,18,32,.86);padding:22px 0 calc(28px + env(safe-area-inset-bottom,0px));color:var(--muted);font-size:13px}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
 footer a{text-decoration:none}
 .footnav{display:flex;flex-wrap:wrap;gap:6px 18px}
 footer a:hover{color:var(--ink)}
 
-@media (prefers-reduced-motion:reduce){*{transition:none!important}.card:hover{transform:none}}
+@media (max-aspect-ratio:9/10){
+  .stop .pin,.stop:nth-child(even) .pin{align-items:flex-end;justify-content:center;padding:0 24px calc(30px + env(safe-area-inset-bottom,0px))}
+  .scrim,.scrim.flip{background:linear-gradient(transparent 42%,rgba(10,8,22,.8) 72%)}
+  .card{width:100%;max-width:520px}
+  .card h3{font-size:clamp(24px,7.6vw,46px)}
+}
+@media (max-width:640px){.menu{position:static}.menu ol{right:20px;top:calc(56px + env(safe-area-inset-top,0px))}.toplink{padding:7px 11px}.top .toplink span{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="./" aria-label="ちくわゲームズβ トップ">
+    <a class="brand" href="./" aria-label="ちくわげーむず トップ">
       <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#C9772E"/><circle cx="16" cy="16" r="12" fill="#E9A55B"/><path d="M8 11.5c2-.6 3.4-.3 4.6.6M19.5 22c1.6.4 3 .2 4.3-.7" stroke="#B5651F" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle cx="16" cy="16" r="6.2" fill="#FFF6EA"/></svg>
-      <span><b>ちくわゲームズβ</b><small>CHIKUWA GAMES BETA</small></span>
+      <span><b>ちくわげーむず</b><small>BETA</small></span>
     </a>
-    <a class="toplink" href="https://games.chikuwa-hookah.com/">ちくわゲームズへ</a>
+    <div class="right">
+      <details class="menu" id="menu"><summary>おしながき</summary><ol id="menu-list"></ol></details>
+      <a class="toplink" href="https://games.chikuwa-hookah.com/">正式版<span>のゲーム</span>へ</a>
+    </div>
   </div>
 </header>
 
+<!-- 3Dの横丁：ちくわくんをタップすると跳ねる。屋台をタップすると、そのゲームの場面へ -->
+<div class="stage" id="stage">
+  <canvas aria-hidden="true"></canvas>
+  <div class="scrim" id="scrim"></div>
+  <div class="bubble" id="bubble" aria-live="polite"></div>
+</div>
+
 <main>
-  <section class="hero">
-    <div class="wrap">
-      <h1>できたて、<em>試作中。</em><br>ちくわゲームズβ。</h1>
-      <p>ちくわゲームズで作っている途中のゲームを、ひと足先に試せる場所です。内容が変わったり、セーブが消えたりすることがあります。</p>
-      <ul class="facts">
-        <li><b id="count">0</b>タイトル</li>
-        <li>β版</li>
-        <li>スマホ・PC対応</li>
-      </ul>
+  <section class="hero" id="hero">
+    <div>
+      <h1>ちくわげーむず</h1>
+      <p>できたてβ、食べ歩き。</p>
     </div>
+    <a class="go" href="#stops">横丁を歩く ↓</a>
   </section>
 
-  <section class="wrap beta-sec" id="beta-sec" aria-labelledby="beta-h">
-    <div class="section-head">
-      <h2 id="beta-h">Beta</h2>
-      <span id="updated"></span>
-    </div>
-    <div class="grid" id="beta-grid"></div>
+  <div id="stops"></div>
+
+  <section class="exit">
+    <h2>また、あしたの晩に。</h2>
+    <p>β版は作っている途中です。内容が変わったり、セーブが消えたりすることがあります。</p>
+    <a class="toplink" href="https://games.chikuwa-hookah.com/">正式版のゲームへ</a>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>© 2026 ちくわゲームズ</span>
+    <span>© 2026 ちくわげーむず</span>
     <nav class="footnav" aria-label="サイトの情報">
-      <a href="https://games.chikuwa-hookah.com/">ちくわゲームズ（正式版のゲーム）</a>
+      <a href="https://games.chikuwa-hookah.com/">ちくわげーむず（正式版のゲーム）</a>
       <a href="https://games.chikuwa-hookah.com/about/">運営者情報・お問い合わせ</a>
       <a href="https://games.chikuwa-hookah.com/privacy/">プライバシーポリシー</a>
       <a href="https://x.com/ChikuwaDev" target="_blank" rel="noopener">X（@ChikuwaDev）</a>
@@ -196,6 +221,8 @@ const verText = g => g.beta ? 'β' + String(g.version).replace(/^β/, '') : 'v' 
 const lockIcon = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.6"/></svg>';
 const unlockKey = g => 'chikuwa-unlock:' + g.href;
 const isUnlocked = g => { try { return localStorage.getItem(unlockKey(g)) === g.lock; } catch (e) { return false; } };
+/* 3Dの屋台が、鍵のかかり方を知るのに使う */
+window.CHIKUWA_TOP = { isUnlocked };
 async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -206,6 +233,7 @@ function addCard(g, grid, before) {
   const locked = !dev && g.lock && !isUnlocked(g);
   const a = document.createElement(locked || dev ? 'div' : 'a');
   a.className = (g.beta ? 'card is-beta' : 'card') + (locked ? ' is-locked' : '') + (dev ? ' is-dev' : '');
+  a.id = 'game-' + g.order;
   if (!locked && !dev) a.href = g.href;
   const mark = dev ? `<div class="devmark"><span>開発中</span></div>` : locked ? `<div class="lockmark"><span>${lockIcon}限定公開</span></div>` : '';
   const head = `
@@ -249,21 +277,31 @@ function addCard(g, grid, before) {
       thumbs.splice(thumbs.indexOf(th), 1);
       g.lock = null;                 /* この表示中は鍵を外す（保存できないブラウザでも開ける） */
       addCard(g, grid, a); a.remove();
+      window.dispatchEvent(new CustomEvent('chikuwa-unlock', { detail: g.order }));   /* 屋台の看板も「遊べる」に */
+      menuState();
       if (still) drawAll(0);
     });
   }
 }
-const bg = document.getElementById('beta-grid');
-BETAS.forEach(g => addCard(g, bg));
-document.getElementById('count').textContent = BETAS.length;
-const latest = BETAS.map(g => g.updated).sort().pop();
-if (latest) document.getElementById('updated').textContent = '最終更新 ' + latest;
-
+/* 1つのゲームが1つの場面（.stop）。文字は .pin で画面に止める */
+const box = document.getElementById('stops'), list = document.getElementById('menu-list'), menu = document.getElementById('menu');
+BETAS.forEach(g => {
+  const s = document.createElement('section'), pin = document.createElement('div');
+  s.className = 'stop'; s.id = 'stop-' + g.order; pin.className = 'pin'; s.append(pin); box.append(s);
+  addCard(g, pin);
+});
+function menuState() {
+  list.innerHTML = BETAS.map(g => `<li><a href="#stop-${g.order}">${esc(g.title)}<small>${g.dev ? '準備中' : g.lock && !isUnlocked(g) ? '限定' : '遊べる'}</small></a></li>`).join('');
+}
+menuState();
+list.addEventListener('click', () => { menu.open = false; });
+document.addEventListener('click', e => { if (!menu.contains(e.target)) menu.open = false; });
 
 /* ---------- アニメーション（動きを減らす設定では静止画） ---------- */
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const start = performance.now();
-function drawAll(t) { for (const th of thumbs) { try { th.draw(th.ctx, t); } catch (e) {} } }
+function drawAll(t) { if (document.documentElement.classList.contains('has3d')) return;   /* 3Dのときは屋台の中に描く */
+  for (const th of thumbs) { try { th.draw(th.ctx, t); } catch (e) {} } }
 function loop(now) {
   const t = (now - start) / 1000;
   drawAll(t);
@@ -272,5 +310,8 @@ function loop(now) {
 requestAnimationFrame(loop);
 })();
 </script>
+
+<!-- 3Dの横丁（three.js。common/lib のもの）。WebGL が使えないときは、空の色だけが変わる -->
+<script type="module" src="./top3d.js"></script>
 </body>
 </html>
