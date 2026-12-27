@@ -80,14 +80,19 @@
     [2347, 2561, { lens: [38, 41], haze: .32, init(s) { s.h = heroU(s.a); s.x = pick(s, [-95, 95, -70, 70], x => this.pos(s, x)); }, pos(s, x) { return from(course(s.h - 130, mid(s.h)), x, 62); }, cam(s, e) { return [this.pos(s, s.x), mix(road(s.h + 340, mid(s.h), 0), road(s.h + 400, mid(s.h), 0), e), 0]; } }],
     [2561, 2850, { lens: [100, 100], init(s) { s.h = heroU(s.a); }, cam(s, e, t) { return [road(s.h - 44, mid(s.h) - 1.9, 2.3), road(heroU(t) + 160, mid(s.h), lerp(2.0, 2.4, e)), 0]; } }]
   ].map(([a, b, c], i) => ({ i, a: a / F, b: b / F, c }));
-  R.SHOTS = SHOTS; R.END = 118.6;
+  /* 面ごとのカット割り。AD.stages の shots（部品を受けとって [始まりの秒, 終わりの秒, カット] のならびを返す）があれば使う */
+  const own = {}, kit = { lerp, sm, clamp, from, course, road, main, mid, mix, heroU, heroD, inRoad, chase, incar, above,
+    /* 秒 t に、道のり u・横 d のまわりにほかの車がいるか（カメラが車の中に入らないように） */
+    near: (t, u, d) => [...R.snaps[at(t)].npc.values()].some(p => Math.abs(p[0] - u) < 9 && Math.abs(p[1] - d) < 2.4) };
+  const shots = () => { const S = AD.stage; return !S.shots ? SHOTS : own[S.id] || (own[S.id] = S.shots(kit).map(([a, b, c], i) => ({ i, a, b, c }))); };
+  Object.defineProperty(R, 'SHOTS', { get: shots }); R.END = 118.6;
 
   /* いまのカットの目・見る先・レンズ。車内は G の車の座標から作るので、向きだけ返す */
   R.camera = function (G) {
-    const s = SHOTS.find(x => G.t < x.b) || SHOTS[SHOTS.length - 1];
+    const L = shots(), s = L.find(x => G.t < x.b) || L[L.length - 1];
     R.cut = s !== R.shot; if (R.cut) { R.shot = s; s.c.init && s.c.init(s); }
     let e = clamp((G.t - s.a) / (s.b - s.a), 0, 1); e = e * e * (3 - 2 * e) * .6 + e * .4;
-    const o = { incar: s.c.incar, side: s.side, haze: s.c.haze || 1, fov: 2 * Math.atan(18 / lerp(...s.c.lens, e)) * 180 / Math.PI };
+    const o = { back: s.c.back, incar: s.c.incar, side: s.side, haze: s.c.haze || 1, fov: 2 * Math.atan(18 / lerp(...s.c.lens, e)) * 180 / Math.PI };
     if (!o.incar) { const [p, l, a] = s.c.cam(s, e, G.t), j = shake(G.t, a); o.eye = p.map((v, i) => v + j[i]); o.look = l.map((v, i) => v + j[i] * .5); }
     else o.shake = shake(G.t, .0022);
     return R.view = o;

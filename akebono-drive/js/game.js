@@ -63,7 +63,7 @@
   const gap = t => t < 10 ? 3.2 : t < 35.6 ? 2.3 : t < 53.4 ? 1.8 : t < 80 ? 1.55 : 1.9;
   /* ほかの車は 1.5km 先で出す（遠くてまだ見えない）。前は 375m 先で出していたので、出会う時刻が同じになるよう先の秒の間隔を使う。
      追いぬいた車も 700m 後ろまで残す。見返しの動かないカメラや空撮には、自分の車よりずっと後ろの車も映るため */
-  const BEHIND = 700, OPP = { n: 34, gap: 70 }, AHEAD = 1500, LEAD = (AHEAD - 375) / 9;
+  const BEHIND = 1500, OPP = { n: 34, gap: 70 }, AHEAD = 1500, LEAD = (AHEAD - 375) / 9;
 
   function reset() {
     Object.assign(G, { r: 'main', told: false, u: T.U0, d: T.LANES[0], v: 24, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, inv: 0, shake: 0, sp: 1.5, npc: [], brake: 0, hold: null, done: false, recOn: true });
@@ -156,23 +156,23 @@
     if (film) R.camera(G);
     for (const k in pools) { pools[k].reset(); lows[k].reset(); }
     const put = (o, x, y, z, h, p, u, d) => { const D = Math.hypot(x - eye.x, z - eye.z), l = lampAt(u, d, o.r); if (D < 130) near.push([D, x, z, Math.sin(h), Math.cos(h), KIND[o.k][1] / 2, KIND[o.k][0] / 2, y]); if (D < CAR[1] + 40) pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); if (D > CAR[0] - 40) lows[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); };
-    for (const o of G.npc) { if (o.gone && !film) continue; AD.course(o.u, o.d, q, o.r); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h + Math.atan(AD.mid(o.u + .5, o.r) - AD.mid(o.u - .5, o.r)), q.p, o.u, o.d); }
+    for (const o of G.npc) { if (!film && (o.gone || o.u < G.u - 700)) continue; AD.course(o.u, o.d, q, o.r); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h + Math.atan(AD.mid(o.u + .5, o.r) - AD.mid(o.u - .5, o.r)), q.p, o.u, o.d); }
     for (const o of G.opp) { AD.at('main', o.u, o.d, q); put(o, q.x, q.y, q.z, q.h + Math.PI, -Math.atan((AD.height('main', o.u + 2) - AD.height('main', o.u - 2)) / 4), o.u, 0); }
     for (const k in pools) { pools[k].flush(); lows[k].flush(); }
     /* 主役の車 */
-    const c = AD.course(G.u, G.d, q, G.r); G.yaw += (Math.atan2(G.lat, Math.max(G.v, 8)) - G.yaw) * Math.min(1, dt * 9);
+    const c = AD.course(G.u, G.d, q, G.r); G.yaw += (Math.atan2(G.lat, Math.max(G.v, 8)) - G.yaw) * (film ? 1 : Math.min(1, dt * 9));
     const h = c.h + G.yaw, roll = -G.lat * .006, bob = Math.sin(G.u * .9) * .004 + Math.sin(G.u * .37) * .005, lv = lampAt(G.u, G.d - base());
     const inside = film ? !!R.view.incar : G.view === 1 && G.state === 'drive', blink = G.inv > 0 && Math.floor(G.inv * 14) % 2;
     hero.reset(); incar.reset(); wheels.reset();
     if (inside) incar.add(c.x, c.y + bob, c.z, h, c.p, 1, 1, 1, lv, 1, 1, 1, roll);
     else if (!blink && !title) {
-      hero.add(c.x, c.y + bob, c.z, h, c.p, 1, 1, 1, lv, 1, 1, 1, roll); G.spin = ((G.spin || 0) + G.v * dt / .3175) % 6.2832;
+      hero.add(c.x, c.y + bob, c.z, h, c.p, 1, 1, 1, lv, 1, 1, 1, roll); G.spin = film ? G.u / .3175 % 6.2832 : ((G.spin || 0) + G.v * dt / .3175) % 6.2832;   // 見返しは場所だけで決める（どのコマから描いても同じ絵になる）
       const ch = Math.cos(h), sh = Math.sin(h); AD.w.js.wheel.at.forEach((w, i) => { const st = i > 1 ? 0 : 0, f = w[0] < 0 ? Math.PI : 0; wheels.add(c.x + ch * w[0] + sh * w[2], c.y + w[1] + Math.sin(c.p) * w[2], c.z - sh * w[0] + ch * w[2], h + f + (w[2] > 0 ? G.yaw * 1.5 : 0), f ? G.spin : -G.spin, 1, 1, 1, lv); });
     }
     hero.flush(); incar.flush(); wheels.flush();
     heroM.y = lerp(2.6, 7, G.brake);
     hp.set(c.x + Math.sin(h) * 2.2, c.y + .66, c.z + Math.cos(h) * 2.2); hd.set(Math.sin(h) * Math.cos(c.p - .03), Math.sin(c.p - .03), Math.cos(h) * Math.cos(c.p - .03)); hd.normalize();
-    const tw = inside || title || blink ? 0 : lerp(1.15, 2.6, G.brake) * (1 - AD.smooth(18, 60, Math.hypot(c.x - eye.x, c.z - eye.z))), sx = Math.cos(h), sz = Math.sin(h), bx = c.x - sz * 2.3, bz = c.z - sx * 2.3;
+    const tw = inside || title || blink ? 0 : lerp(1.15, 2.6, G.brake) * (1 - AD.smooth(18, 60, Math.hypot(c.x - eye.x, c.z - eye.z))) * (Math.sin(h) * (eye.x - c.x) + Math.cos(h) * (eye.z - c.z) < -1.5 ? 1 : 0), sx = Math.cos(h), sz = Math.sin(h), bx = c.x - sz * 2.3, bz = c.z - sx * 2.3;
     AD.t0.set(bx - sx * .66, c.y + .74, bz + sz * .66, tw); AD.t1.set(bx + sx * .66, c.y + .74, bz - sz * .66, tw);
     /* 路面に落ちる、近い車10台の影 */
     near.sort((a, b) => a[0] - b[0]); if (!inside && !title && !blink) near.unshift([0, c.x, c.z, Math.sin(h), Math.cos(h), .84, 2.3, c.y]);
@@ -208,13 +208,13 @@
   AD.frame = function (dt) {
     G.step(dt); place(dt); camera(dt);
     AD.w.tick && AD.w.tick(AD.save.busy ? G.t : performance.now() / 1000);
-    AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? 420 : 90);
+    AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? R.view.back || 420 : 90);
     const pw = 2 * Math.tan(cam.fov / 2); AD.px.set(pw / engine.getRenderWidth(), pw / 768);
     const lt = G.state === 'title' ? 5 : G.t; AD.setLook(lt); if (G.state === 'film') { AD.look.fd *= R.view.haze; AD.look.mist *= R.view.haze; } AD.applyLook(eye, hp, hd, G.state === 'title' ? 0 : AD.look.lamp * .9 + .1, AD.save.busy ? G.t : performance.now() / 1000);
     /* 映り込みの面は、車のいる所の路面に合わせる（坂では傾ける） */
     const r = G.state === 'title' ? { x: 0, y: 0, z: 0, p: 0, h: 0 } : AD.course(G.state === 'leave' ? G.hold.u + 8 : G.u + 9, base(), q2, G.r), n = new V3(-Math.sin(r.h) * Math.sin(r.p), Math.cos(r.p), -Math.cos(r.h) * Math.sin(r.p));
     mir.mirrorPlane = new B.Plane(-n.x, -n.y, -n.z, n.x * r.x + n.y * r.y + n.z * r.z); G.my = r.y;
-    pipe.bloomWeight = lerp(.42, .30, AD.smooth(50, 90, lt));
+    pipe.bloomWeight = lerp(.42, .30, AD.smooth(50, 90, lt)) * (AD.stage.glow ? AD.stage.glow(lt) : 1);
     pipe.imageProcessing.exposure = G.state === 'title' ? 1.55 : lerp(1.55, 1.04, AD.smooth(0, 4, G.t));
     /* 動きのぶれ：1コマ前のカメラと車の位置から、シャッター（映像は 1/48 秒、運転中は短め）の分だけ流す。場面の切りかわりでは流さない */
     { const cur = cam.getViewMatrix(true).multiply(cam.getProjectionMatrix(true)), cut = !mb.t || dt < .001 || V3.Distance(eye, mb.eye) > 8 || G.state !== mb.st || (G.state === 'film' && R.cut);

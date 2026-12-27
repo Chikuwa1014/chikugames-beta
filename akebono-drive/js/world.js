@@ -350,7 +350,7 @@
       p.flush();
     }
     W.dotPool.reset(); for (const d of W.dots) { if (d[0] < a) continue; if (d[0] > u + 3000) break; if (Math.hypot(d[1] - lx, d[3] - lz) < 2500) W.dotPool.add(d[1], d[2], d[3], 0, 0, d[4], 0, 0, d[4], 1); } W.dotPool.flush();
-    W.lampBody.reset(); W.lampHead.reset(); for (const l of W.lamps) { if (l[0] < u - Math.max(60, Math.min(back || 0, 300))) continue; if (l[0] > u + 2900) break; if (Math.hypot(l[1] - lx, l[3] - lz) > 2400) continue; W.lampBody.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); W.lampHead.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); } W.lampBody.flush(); W.lampHead.flush();
+    W.lampBody.reset(); W.lampHead.reset(); for (const l of W.lamps) { if (l[0] < u - Math.max(60, back > 1000 ? back : Math.min(back || 0, 300))) continue; if (l[0] > u + 2900) break; if (Math.hypot(l[1] - lx, l[3] - lz) > 2400) continue; W.lampBody.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); W.lampHead.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); } W.lampBody.flush(); W.lampHead.flush();
   };
   AD.buildWorld = function () {
     const sc = AD.scene;

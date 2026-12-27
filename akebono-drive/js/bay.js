@@ -9,7 +9,10 @@
 
   /* 空の色は1つ目の面と同じ。海の上は見通しがよいので、もやだけ薄くし、日の出を曲の最後のサビ（80秒）に合わせる */
   ST.sun = [72, 94];
-  ST.look = AD.LOOK.map(k => ({ ...k, t: k.t > 60 ? k.t - 4.5 : k.t, fd: k.fd * (k.t > 70 ? .5 : .62), mist: k.mist * (k.t > 70 ? .12 : .35) }));
+  ST.look = AD.LOOK.map(k => ({ ...k, t: k.t > 60 ? k.t - 4.5 : k.t, cloud: k.cloud * (k.t > 70 ? .35 : 1), fd: k.fd * (k.t > 70 ? .5 : .62), mist: k.mist * (k.t > 70 ? .12 : .35) }));
+
+  /* 空がにじみの始まる明るさをこえる間（74〜80 秒）は、にじみを弱める。境目が雲の形にくっきり出るのを防ぐ */
+  ST.glow = t => 1 - .9 * sm(70, 73.5, t) * (1 - sm(79.4, 82.5, t));
 
   /* ---------- 海と港の地面 ---------- */
   S.adSeaVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 uEye; varying vec3 vP;
@@ -25,7 +28,7 @@ void main(){ vec3 V=uEye-vP; float D=length(V); V/=D; float t=uC.z;
   vec3 c=mix(deep,sky(normalize(vec3(R.x,R.y+.03,R.z)),0.)*.30+skyBase(R)*.45,F)*mix(vec3(1.),vec3(.56,.62,.70),uA.w);
   // 朝日の道：波で細かくちぎれて、太陽の真下へのびる
   vec3 sd=sunDir(); vec2 f=normalize(-V.xz), s=normalize(sd.xz); float side=f.x*s.y-f.y*s.x, w=.030+.10*exp(-D/160.);
-  float gl=exp(-side*side/(w*w))*step(0.,dot(f,s)), sp=mix(.55,smoothstep(.42,.80,vn(vP.xz*vec2(.55,.24)+vec2(t*.9,-t*.6))),exp(-D/900.));
+  float gl=exp(-side*side/(w*w))*step(0.,dot(f,s)), sp=mix(.55,smoothstep(.40,.72,vn(vP.xz*vec2(.42,.20)+vec2(t*.9,-t*.6))*.55+vn(vP.xz*vec2(1.7,.9)+vec2(-t*1.3,t))*.45),exp(-D/900.));
   c+=vec3(2.5,1.36,.52)*uA.w*smoothstep(-.004,.03,uB.w)*gl*sp*(.30+.75*smoothstep(60.,900.,D));
   // 沖の島の街の灯が、水面に縦にのびる
   for(int i=0;i<2;i++){ float g=i==0?f.x:f.y, k=((i==0?${ISL[0].toFixed(1)}:${ISL[2].toFixed(1)})-(i==0?vP.x:vP.z))/max(g,.02); if(g>.02&&k>0.){ float z=i==0?vP.z+f.y*k:vP.x+f.x*k, q=z/17., a=h11(floor(q)+float(i)*50.), l=smoothstep(.5,.12,abs(fract(q)-.5+n.x*.35))*step(.35,a)*(i==0?step(${ISL[2].toFixed(1)},z)*step(z,${ISL[3].toFixed(1)}):step(${ISL[0].toFixed(1)},z)*step(z,${ISL[1].toFixed(1)}));
@@ -142,6 +145,43 @@ void main(){ vec2 g=floor(vP.xz/vec2(60.,84.)); float k=h21(g); vec3 a=mix(vec3(
       for (let y = 12; y < 30; y += 3.4) for (let i = 0; i < 7; i++) for (const z of [-61.95, -74.05]) b.quad([[-9.6 + i * 2.9, y, z], [-8.4 + i * 2.9, y, z], [-8.4 + i * 2.9, y + 1.3, z], [-9.6 + i * 2.9, y + 1.3, z]], [.3, .3, .3], .5, 3); b.quad([[-12, 31.2, -62.9], [12, 31.2, -62.9], [12, 32.6, -62.9], [-12, 32.6, -62.9]], [.2, .24, .24], .6, 4);
     });
   }
+
+  /* PVのカット割り。「湾岸サンライズ」の小節（1小節 20/9 秒）で切り、歌詞の景色を写す。レンズは 35mm 換算の mm */
+  ST.shots = k => {
+    const { lerp, from, course, road, main, mix, heroU, heroD, incar } = k, bar = n => n * 20 / 9, at = (u, l, y) => main(u, l, y);
+    /* 低く寄るカット：横にほかの車がいたら反対がわ、それもだめなら後ろから */
+    const low = { lens: [28, 28], init(s) { s.v = [[8.8, 6.8, 3.2], [8.8, 6.8, -3.2], [7.6, 6.6, .7]].find(([a, b, x]) => [0, .2, .4, .6, .8, 1].every(f => { const t = lerp(s.a, s.b, f), u = heroU(t) - lerp(a, b, f), d = heroD(t) + x; return Math.abs(d) < 5.2 && !k.near(t, u, d); })) || [7.6, 6.6, .7]; },
+      cam(s, e, t) { const u = heroU(t), d = heroD(t), b = lerp(s.v[0], s.v[1], e); return [road(u - b, d + s.v[2], .85), road(u + 8, d, .8), .012]; } };
+    const L = [
+      /* 前奏：港の俯瞰と題字 → クレーンの下 → 横から並んで走る */
+      [0, 4, { back: 3400, lens: [31, 37], haze: .8, init(s) { s.h = heroU(0); }, cam(s, e) { return [mix(at(s.h - 150, 66, 96), at(s.h - 90, 60, 74), e), mix(at(s.h + 330, -14, 0), at(s.h + 470, -10, 4), e), 0]; } }],
+      [4, 6, { lens: [58, 64], init(s) { s.h = heroU(s.a); }, cam(s, e) { return [at(s.h - 26, -4.6, lerp(7.2, 6.6, e)), at(s.h + 130, 0, lerp(7, 8, e)), 0]; } }],
+      [6, 8, { lens: [24, 25], cam(s, e, t) { const u = heroU(t), d = heroD(t); return [road(u + lerp(-6.2, -2.4, e), -5.2, 1.25), road(u + lerp(3, 2.2, e), d + 1, 1.1), .012]; } }],
+      /* Aメロ「みぎてに ひかる よるの うみ／しおの かおりが ながれこむ」 */
+      [8, 10, { lens: [34, 36], haze: .8, cam(s, e, t) { const u = heroU(t); return [at(u - lerp(74, 60, e), -34, lerp(36, 29, e)), at(u + 120, 62, 2), .05]; } }],
+      [10, 12, incar(30)],
+      /* 「はしの あかりを かぞえながら」：望遠で橋を引きよせる ／「ねむる まちを あとに する」：前からふり返る */
+      [12, 14, { lens: [92, 100], cam(s, e, t) { const u = heroU(t); return [at(u - 34, -9.6, 2.7), at(u + 260, lerp(-3, -1, e), lerp(7.5, 9, e)), .02]; } }],
+      [14, 16, { back: 3400, lens: [34, 38], cam(s, e, t) { const u = heroU(t); return [road(u + lerp(9.5, 12.5, e), lerp(3.0, 2.4, e), 1.25), road(u - 6, heroD(t) - lerp(1.6, 1.1, e), 1.9), .014]; } }],
+      /* サビ1：海の上へ。空から橋へ向かう → 低く寄る → 車内 */
+      [16, 20, { lens: [33, 38], haze: .7, cam(s, e, t) { const u = heroU(t); return [at(u - lerp(96, 60, e), lerp(64, 38, e), lerp(50, 24, e)), at(u + lerp(150, 210, e), lerp(-10, 0, e), lerp(4, 16, e)), .06]; } }],
+      [20, 22, low],
+      [22, 24, incar(33)],
+      /* 間奏：ケーブルの外を並んで飛ぶ → 塔をくぐって見上げる → 海から橋の全景 */
+      [24, 28, { lens: [34, 37], haze: .8, cam(s, e, t) { const u = heroU(t); return [at(u - lerp(46, 18, e), lerp(-44, -34, e), lerp(16, 7, e)), at(u + lerp(24, 10, e), 0, lerp(4, 3, e)), .05]; } }],
+      [28, 32, { lens: [24, 24], cam(s, e, t) { const u = heroU(t); return [road(u - 10.5, heroD(t) * .5 + .5, 1.1), road(u + 34, 0, lerp(9.5, 6.5, e)), .012]; } }],
+      [32, 36, { back: 3400, lens: [40, 47], haze: .5, cam(s, e) { return [[at(1330, -330, 0)[0], lerp(9, 17, e), at(1330, -330, 0)[2]], mix(at(2080, -40, 22), at(2160, -30, 22), e), .05]; } }],
+      /* 最後のサビ「うみの むこうに ひが のぼる」：太陽と車を1つの画面に → 「きんいろの みちが のびて ゆくよ」：光の道 */
+      [36, 38, { lens: [62, 84], cam(s, e, t) { const u = heroU(t); return [road(u - lerp(27, 34, e), 3.0, lerp(2.2, 2.8, e)), road(u + 200, lerp(-9, -17, e), lerp(3, 4.5, e)), .012]; } }],
+      [38, 41, { lens: [34, 38], haze: .5, cam(s, e, t) { const u = heroU(t); return [at(u - lerp(82, 110, e), lerp(26, 52, e), lerp(20, 40, e)), at(u + lerp(150, 125, e), lerp(-50, -22, e), 0), .05]; } }],
+      [41, 42.5, incar(34)],
+      [42.5, 44, { back: 3400, lens: [36, 40], cam(s, e, t) { const u = heroU(t); return [road(u + lerp(8, 11, e), -4.4, .95), road(u - 2, heroD(t) + .5, 1.15), .014]; } }],
+      /* 後奏：海の上から横顔 → 見送り */
+      [44, 48, { lens: [58, 64], haze: .8, cam(s, e, t) { const u = heroU(t); return [at(u - lerp(34, 20, e), -58, lerp(7.5, 6, e)), at(u + lerp(2, 6, e), -4, 1.6), .03]; } }],
+      [48, 54, { back: 3400, lens: [96, 100], init(s) { s.h = heroU(s.a); s.d = heroD(s.a); }, cam(s, e, t) { return [road(s.h - 40, s.d + 1.2, 2.3), road(heroU(t) + 160, lerp(0, -12, e), lerp(2.2, 5, e)), 0]; } }]
+    ];
+    return L.map(([a, b, c]) => [bar(a), bar(b), c]);
+  };
 
   ST.place = function ({ put, rnd, rr, pick, HCOL }) {
     if (!W.js.crane) models(); const D = W.dots, light = (u, x, y, z, t) => D.push([u, x, y, z, t]), red = W.bayRed, W1 = [1, 1, 1], GY = T.GROUND;

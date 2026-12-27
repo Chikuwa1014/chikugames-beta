@@ -50,7 +50,7 @@ vec3 skyBase(vec3 d){
 vec3 sky(vec3 d,float sharp){
   float e=d.y, az=atan(d.x,d.z);
   vec3 c=skyBase(d);
-  float cl=texture2D(uCloudT,vec2(az/2.2+.5,clamp(e/.62,0.004,.99))).r*step(abs(az),1.1);
+  float cl=texture2D(uCloudT,vec2(az/2.2+.5,clamp(e/.62,0.004,.99))).r*smoothstep(1.1,.85,abs(az));
   c=mix(c,uCl,cl*uA.x*smoothstep(.02,.07,e)*(1.-smoothstep(.35,.6,e)));
   float s=dot(d,sunDir());
   c=mix(c,vec3(1.9,1.55,1.15),uA.w*smoothstep(cos(.0150),cos(.0138),s)*sharp);

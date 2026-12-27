@@ -72,6 +72,7 @@
     c.shadowColor = 'transparent'; c.shadowBlur = 0;
   }
 
+  S.compose = compose;
   /* ---------- 書き出し ---------- */
   /* 使える形をさがす。H.264 がいちばん広く再生できる */
   async function config(w, h) {
