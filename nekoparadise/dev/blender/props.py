@@ -176,14 +176,56 @@ def small():
         bm.free(); out['cloud%d' % k] = g
     return out
 
+def nest():
+    """子猫の寝床：編んだかご・クッション・毛布・ハートの札。正面は +y（ゲームの +z）"""
+    g = G(77); r = g.r; A, B = .58, .44; W = ['#d9a766', '#c98f4f', '#e6bd80', '#b97f45']
+    E = lambda a, k=1, z=0: (A * k * math.cos(a), B * k * math.sin(a), z)
+    dip = lambda a: 1 - .30 * max(0, math.sin(a)) ** 3                     # 正面はふちを低くして、中が見えるように
+    N, R = 30, 4
+    for j in range(R):
+        for i in range(N):
+            a, b = TAU * i / N, TAU * (i + 1) / N; o = .018 if (i + j) % 2 else -.004; k = .93 + .02 * j + o; h = .245 / R; ma = dip((a + b) / 2)
+            z0, z1 = j * h * ma, (j + 1) * h * ma - .004; c = lite(W[(i * 7 + j * 3) % 4], r.uniform(-.05, .05)); p, q = E(a, k, z0), E(b, k, z0); p1, q1 = E(a, k + .015, z1), E(b, k + .015, z1)
+            g.face([p, q, q1, p1], c, .03); g.face([E(b, k - .07, z0), E(a, k - .07, z0), E(a, k - .06, z1), E(b, k - .06, z1)], lite(c, -.12), .03); g.face([p1, q1, E(b, k - .06, z1), E(a, k - .06, z1)], lite(c, .10), .02)
+    rim = [(E(TAU * i / N, 1.0)[0], E(TAU * i / N, 1.0)[1], .250 * dip(TAU * i / N)) for i in range(N + 1)]
+    g.tube(rim, .032, 6, lambda i, j: W[(i + j) % 3], cap=False)
+    # クッション：まん中がくぼむ、やわらかい面
+    M = 5; cz = lambda k: .105 - .020 * (1 - k) + .012 * math.sin(k * 9)
+    for i in range(20):
+        a, b = TAU * i / 20, TAU * (i + 1) / 20
+        for m in range(M):
+            k0, k1 = m / M * .90, (m + 1) / M * .90; col = lite('#f7b8c4' if (i // 2 + m) % 2 else '#fbd3d8', r.uniform(-.03, .03)); q = [E(a, k0, cz(k0)), E(a, k1, cz(k1)), E(b, k1, cz(k1)), E(b, k0, cz(k0))]
+            g.face(q if m else [q[0], q[1], q[2]], col, .02)
+    # 毛布：後ろのふちにかかって、外へたれる
+    bl = lambda u, v: (lambda a, k: (A * k * math.cos(a), B * k * math.sin(a)))(math.radians(205 + 100 * u), 1)
+    prof = [(.52, .125), (.74, .150), (.90, .235), (1.00, .292), (1.10, .262), (1.15, .150), (1.17, .040)]
+    for i in range(9):
+        for m in range(len(prof) - 1):
+            def P(u, w): a = math.radians(205 + 100 * u / 9); k, z = prof[w]; wv = .012 * math.sin(u * 2.3 + w); return (A * (k + wv) * math.cos(a), B * (k + wv) * math.sin(a), z + (.008 * math.cos(u * 1.9) if w < 6 else .012 * (u % 2)))
+            c = '#7fb2dc' if (i + m) % 2 else '#f6f1e4'; g.face([P(i, m), P(i, m + 1), P(i + 1, m + 1), P(i + 1, m)], c, .03)
+    # ハートの札
+    g.push(0, .458, .10, rx=-.10); H = [(0, -.055), (.055, .005), (.052, .036), (.028, .050), (0, .030), (-.028, .050), (-.052, .036), (-.055, .005)]
+    g.face([(-x, .012, z) for x, z in H], '#e8657f', 0)
+    for k in range(8): a, b = H[k], H[(k + 1) % 8]; g.face([(-a[0], .012, a[1]), (-b[0], .012, b[1]), (-b[0], -.004, b[1]), (-a[0], -.004, a[1])], '#c24c66', 0)
+    g.pop()
+    # わきの灯り（小さなランタン）
+    g.push(-.80, .10, 0); g.lathe([(.075, 0), (.075, .025), (.055, .035)], 8, '#5b5668'); g.lathe([(.050, .035), (.056, .11), (.046, .165)], 8, '#ffe9a8'); g.lathe([(.070, .165), (.052, .19), (.018, .225), (0, .23)], 8, '#5b5668')
+    for k in range(4): a = TAU * k / 4; g.beam((.058 * math.cos(a), .058 * math.sin(a), .03), (.056 * math.cos(a), .056 * math.sin(a), .17), .010, .010, '#5b5668', 0)
+    g.pop()
+    # 毛布のふくらみ（子猫が出てくる前に、もぞもぞ動く）
+    l = G(78); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+    for v in bm.verts: v.co = Vector((v.co.x * .125, v.co.y * .115, max(-.01, v.co.z) * .125)) * l.r.uniform(.95, 1.05)
+    l.bm(bm, lambda p, n: '#7fb2dc' if (int((p.x + 1) * 22) + int((p.y + 1) * 22)) % 2 else '#f6f1e4', .03)
+    return g, l
+
 def build():
     out = {}
     out['grass'] = grass(1, 8, .17, .08, ['#74cd79', '#86d684', '#9be08f']); out['tall'] = grass(2, 11, .33, .09, ['#66c474', '#80d181', '#a2df8b'])
     for i, k in enumerate(('daisy', 'tulip', 'bell', 'poppy')): out[k], out[k + '_p'] = flower(30 + i, k)
     out['bush'] = bush(3); out['berry'] = bush(4, True)
     for i, k in enumerate(('oak', 'sakura', 'pine', 'palm')): out[k] = tree(41 + i, k)
-    out.update(small()); return out
-SOLID = ('oak', 'sakura', 'pine', 'palm', 'bush', 'berry', 'shroom', 'pebble')
+    out.update(small()); out['nest'], out['lump'] = nest(); return out
+SOLID = ('oak', 'sakura', 'pine', 'palm', 'bush', 'berry', 'shroom', 'pebble', 'nest')
 
 if __name__ == '__main__':
     import sys

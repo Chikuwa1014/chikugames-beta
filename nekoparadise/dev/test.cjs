@@ -29,7 +29,7 @@ const ok = (name, cond, detail) => { results.push({ name, ok: !!cond }); console
     const ctx = await br.newContext({ viewport: { width: 1280, height: 720 } });
     const pg = await ctx.newPage(); watch(pg);
     await pg.goto(URL); await ready(pg);
-    ok('PC：タイトルに題名と「はじめる」と版数が出る', await pg.evaluate(() => /ローポリ猫パラダイス/.test(document.querySelector('h1').textContent) && !!document.querySelector('.go') && document.querySelector('#ver').textContent === 'β0.2.1'), await pg.evaluate(() => document.querySelector('.go').textContent));
+    ok('PC：タイトルに題名と「はじめる」と版数が出る', await pg.evaluate(() => /ローポリ猫パラダイス/.test(document.querySelector('h1').textContent) && !!document.querySelector('.go') && document.querySelector('#ver').textContent === 'β0.4.0'), await pg.evaluate(() => document.querySelector('.go').textContent));
     ok('PC：タイトルに PC の操作説明が出て、スマホの説明は出ない', await pg.evaluate(() => { const a = document.querySelector('.pc-only'), b = document.querySelector('.touch-only'); return a.offsetParent !== null && getComputedStyle(b).display === 'none'; }));
     ok('戻るリンク「← ちくわゲームズ」', await pg.evaluate(() => { const a = document.querySelector('header a'); return a && a.textContent.indexOf('ちくわゲームズ') >= 0 && a.getAttribute('href') === '../'; }));
     await pg.screenshot({ path: OUT + 'pc-title.png' });

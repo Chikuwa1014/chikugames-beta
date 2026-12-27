@@ -66,7 +66,7 @@
     scene.fogMode = B.Scene.FOGMODE_LINEAR; scene.fogColor = B.Color3.FromHexString('#DBEDF4'); scene.fogStart = 45; scene.fogEnd = 330;
     scene.skipPointerMovePicking = true;
 
-    const hemi = new B.HemisphericLight('hemi', new B.Vector3(0.1, 1, 0.15), scene);
+    const hemi = W.hemi = new B.HemisphericLight('hemi', new B.Vector3(0.1, 1, 0.15), scene);
     hemi.intensity = 0.80; hemi.diffuse = B.Color3.FromHexString('#EAF3FF'); hemi.groundColor = B.Color3.FromHexString('#DDD2CC'); hemi.specular = B.Color3.Black();
     const sun = W.sun = new B.DirectionalLight('sun', SUN.scale(-1), scene);
     sun.position = SUN.scale(60); sun.intensity = 0.56; sun.diffuse = B.Color3.FromHexString('#FFEBC4'); sun.specular = B.Color3.Black();
@@ -95,13 +95,23 @@
   W.load = async function (onStep) {
     let n = 0; const st = p => p.then(r => { onStep && onStep(++n / 3); return r; });
     const [isl, props] = await Promise.all([st(NP.glb.load(M + 'island.glb?v=' + V)), st(NP.glb.load(M + 'props.glb?v=' + V)), st(NP.cat.load(W.scene, M, V))]);
-    W.buildIsland(isl); W.buildProps(props); W.buildAir(props); W.buildNibo(props); W.buildShadow();
-    W.cat = NP.cat.create('orange');
+    W.buildIsland(isl); W.buildProps(props); W.buildAir(props); W.buildNibo(props); NP.birth.build(props); W.buildShadow();
+    W.cat = NP.cat.create('orange', null, true);
     L.cats.forEach((d, i) => {
       const c = NP.cat.create(d.skin); c.root.position.set(d.x, d.y, d.z); c.root.rotation.y = d.yaw; c.play(d.anim, 0.85 + (i % 4) * 0.09, i * 0.7); W.cats.push(c);
-      const b = W.makeBlob(0.33); b.position.set(d.x, d.y + 0.012, d.z); b.rotation.y = d.yaw; b.scaling.y = 1.3; b.freezeWorldMatrix();
+      const b = W.makeBlob(0.33); b.position.set(d.x, d.y + 0.012, d.z); b.rotation.y = d.yaw; b.scaling.y = 1.3; c.blob = b;
     });
     W.ready = true;
+  };
+
+  /* 空の色と明るさ：night 0〜1（夜）、dusk 0〜1（夕焼け・朝焼け）。0, 0 で、ふだんの昼 */
+  const C3 = B.Color3.FromHexString, MOOD = { hemi: ['#EAF3FF', '#7F93DA', '#FFD9C4'], ground: ['#DDD2CC', '#4A5590', '#D8A9A6'], sun: ['#FFEBC4', '#9DB4FF', '#FFB07A'], fog: ['#DBEDF4', '#2A3868', '#F0BFA8'], cloud: ['#FFFFFF', '#4A5A92', '#FFC9B4'] };
+  Object.keys(MOOD).forEach(k => { MOOD[k] = MOOD[k].map(h => C3(h)); });
+  W.mood = function (night, dusk) {
+    const mixTo = (k, out) => { const [a, n, d] = MOOD[k]; ['r', 'g', 'b'].forEach(c => { const v = a[c] + (d[c] - a[c]) * dusk; out[c] = v + (n[c] - v) * night; }); };
+    mixTo('hemi', W.hemi.diffuse); mixTo('ground', W.hemi.groundColor); mixTo('sun', W.sun.diffuse); mixTo('fog', W.scene.fogColor); mixTo('cloud', W.cloudMat.emissiveColor);
+    W.hemi.intensity = 0.80 * (1 - 0.42 * night); W.sun.intensity = 0.56 * (1 - 0.45 * night);
+    W.moodV = W.moodV || new B.Vector3(); W.moodV.set(night, dusk, W.time); NP.skyMat.setVector3('mood', W.moodV); NP.seaMat.setVector3('mood', W.moodV);
   };
 
   W.casters = [];
@@ -150,7 +160,7 @@
 
   /* 空と、島を飛ぶもの：雲・かもめ・ちょう・沖のヨット */
   W.buildAir = function (P) {
-    const scene = W.scene, cm = new B.StandardMaterial('cloudm', scene); cm.disableLighting = true; cm.emissiveColor = B.Color3.White(); cm.fogEnabled = false; cm.backFaceCulling = false; cm.specularColor = B.Color3.Black();
+    const scene = W.scene, cm = W.cloudMat = new B.StandardMaterial('cloudm', scene); cm.disableLighting = true; cm.emissiveColor = B.Color3.White(); cm.fogEnabled = false; cm.backFaceCulling = false; cm.specularColor = B.Color3.Black();
     W.clouds = [];
     for (let i = 0; i < 13; i++) {
       const m = NP.glb.mesh('cl' + i, P['cloud' + (i % 3)], scene, cm), a = i * 0.483 * 2.1, r = 130 + (i * 47) % 130; m.ph = a; m.r = r; m.h = 40 + (i * 19) % 46; m.scaling.setAll(0.8 + (i * 7 % 5) * 0.18); W.clouds.push(m);

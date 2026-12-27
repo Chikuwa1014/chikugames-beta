@@ -21,7 +21,7 @@
     addEventListener('keydown', e => {
       if (e.repeat && e.code === 'Space') { e.preventDefault(); return; }
       if (e.code === 'Space') { e.preventDefault(); I.onJump && I.onJump(); return; }
-      if (e.code === 'KeyE') { I.onAct && I.onAct(); return; }
+      if (e.code === 'KeyE') { if (!e.repeat && I.onAct) I.onAct(); return; }
       const k = KEYMAP[e.code]; if (k) { I.keys[k] = true; if (e.code.indexOf('Arrow') === 0) e.preventDefault(); }
     });
     addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) I.keys[k] = false; });
