@@ -1,14 +1,14 @@
 /* ローポリ猫パラダイス — 猫の操作・カメラ・にぼしを拾う・落ちたら戻す（毎フレームの更新） */
 (function () {
   const NP = window.NP, B = BABYLON, T = NP.T;
-  const G = NP.game = { p: null, cam: { yaw: 0, pitch: 0.42, dist: 3.4, cx: 0, cy: 0, cz: 0 }, got: [], respawns: 0, t: 0, onNibo: null, onAll: null, onRespawn: null };
+  const G = NP.game = { p: null, cam: { yaw: 0, pitch: 0.42, dist: 3.4, cx: 0, cy: 0, cz: 0 }, got: [], respawns: 0, t: 0, zoom: 1, onNibo: null, onAll: null, onRespawn: null };
 
   G.init = function () {
     G.p = NP.newPlayer();
     G.cam.yaw = G.p.yaw;
-    NP.input.onJump = () => { if (NP.started && !NP.paused) { G.p.jumpBuf = 0.2; } };
-    NP.input.onAct = () => { if (NP.started && !NP.paused) G.toggleSit(); };
-    NP.input.onLook = (dx, dy) => { if (!NP.started || NP.paused) return; const c = G.cam; c.yaw += dx * 0.0065; c.pitch = Math.max(-0.1, Math.min(1.25, c.pitch + dy * 0.005)); };
+    NP.input.onJump = () => { if (NP.started && !NP.paused && !NP.menu && !NP.family.act) { G.p.jumpBuf = 0.2; } };
+    NP.input.onAct = () => { if (NP.started && !NP.paused && !NP.menu && !NP.family.doAct()) G.toggleSit(); };
+    NP.input.onLook = (dx, dy) => { if (!NP.started || NP.paused || NP.menu) return; const c = G.cam; c.yaw += dx * 0.0065; c.pitch = Math.max(-0.1, Math.min(1.25, c.pitch + dy * 0.005)); };
     G.snapCamera();
   };
   G.toggleSit = function () {
@@ -31,7 +31,8 @@
     const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
     const tx = c.cx, ty = c.cy + 0.15, tz = c.cz;
     let dx = -Math.sin(c.yaw) * cp, dy = sp, dz = -Math.cos(c.yaw) * cp;
-    const want = c.dist;
+    G.zoom = snap ? 1 : G.zoom + ((NP.family.act && NP.family.act.kind === 'family' ? 0.5 : 1) - G.zoom) * (1 - Math.exp(-dt * 1.8));   // 家族になる間は、近づいて見る
+    const want = c.dist * G.zoom;
     let px = tx + dx * want, py = ty + dy * want, pz = tz + dz * want;
     /* 地面と海の下にもぐらない・壁にめり込まない */
     const hit = NP.rayT(tx, ty, tz, px + dx * 0.25, py + dy * 0.25, pz + dz * 0.25);
@@ -45,7 +46,7 @@
 
   G.update = function (dt) {
     const p = G.p, c = G.cam; G.t += dt;
-    const m = NP.input.move();
+    const act = NP.family.act, m = act ? { x: 0, z: 0, run: false } : NP.input.move();   // すりすりの間は動かない
     /* 画面の向き（x 右・z 前）→ 世界の向き */
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
     const inp = { x: rx * m.x + fx * m.z, z: rz * m.x + fz * m.z, run: m.run };
@@ -68,7 +69,8 @@
     /* 見た目 */
     const cat = NP.world.cat; if (!cat) return;
     cat.root.position.set(p.x, p.y, p.z); cat.root.rotation.y = p.yaw;
-    cat.update(dt, { speed: p.speed, run: p.speed > 2.2, grounded: p.grounded, vy: p.vy, sit: p.sit, landT: p.landT, t: G.t });
+    cat.update(dt, { speed: p.speed, run: p.speed > 2.2, grounded: p.grounded, vy: p.vy, sit: p.sit, landT: p.landT, t: G.t, act: NP.family.playerAnim() });
+    NP.family.update(dt);
     /* 丸い影：足元の真下の地面 */
     const bl = NP.world.blob; let gy = NP.H(p.x, p.z);
     const cols = NP.level.cols;

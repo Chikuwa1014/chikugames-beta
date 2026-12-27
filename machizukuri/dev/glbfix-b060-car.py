@@ -4,7 +4,8 @@
     黒い外輪（半径 0.21）・ハブ・スポークだけが残り、ハンドルが 1 つに見える。
  2・3. ルームミラー（body の M_dark の先頭 12 三角形の箱 x ±0.1・y 1.29〜1.35・z −0.40〜−0.38）を、
     幅 0.12・高さ 0.04 に小さくして、運転席から見える位置（x +0.05〜+0.17）へ寄せる。支柱（M_chrome の 168〜175）も同じだけ動かす。
- 運転手がわの面に銀色の鏡の板を 1 枚足す（新しい primitive。M_chrome）。
+ 運転手がわの面に鏡の板を 1 枚足す（新しい primitive。β0.6.9 から材質 M_mirror＝つるつるの金属で、うしろの空と地平線が映る。前は M_chrome で真っ白に見えた）。
+β0.6.4 で車を作り直したときにこの直しを通し忘れ、ハンドルの銀の輪がもどり鏡の板が消えていた（β0.6.9 で通し直した）。b_car.glb を作り直したら、必ずこれを通す。
 元の GLB は /mnt/project-files/machizukuri/models/b060/final/b_car.glb。"""
 import json, struct, sys, math
 
@@ -60,7 +61,7 @@ def main(src, dst):
     edit(dark, set(range(12)), mirror)
     edit(chrome, set(range(168, 176)), lambda v: (v[0] + dx, v[1] - 0.004 if v[1] < 1.36 else v[1], v[2]))
     # 3. ミラーの鏡（運転手がわの面に、銀色の板を 1 枚足す。新しい primitive を足して、頂点・法線・添字をバイナリの終わりに足す）
-    chrome_mat = chrome['material']
+    chrome_mat = len(j['materials']); j['materials'].append({'name': 'M_mirror', 'pbrMetallicRoughness': {'baseColorFactor': [0.82, 0.85, 0.88, 1], 'metallicFactor': 1, 'roughnessFactor': 0.03}})
     x0, x1, y0, y1, z = cx - 0.054, cx + 0.054, 1.311, 1.339, -0.3835
     pos = [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
     def add(data, comp, target, mn=None, mx=None):

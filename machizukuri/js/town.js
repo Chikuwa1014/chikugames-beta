@@ -188,6 +188,16 @@
     Tn.meshes[b.id] = { obj, dispose() { obj.dispose(); (Tn.pierObjs[b.id] || []).forEach(o => o.obj.dispose()); delete Tn.pierObjs[b.id]; } };
     /* 部品の下の採れる物は片づける（二度と出ない。持ち物には入れない） */
     cellsOf(b, ci => { const ni = W.cellNode[ci]; if (ni < 0 || W.takenOf(ni) === -1) return; if (W.nodeActive(ni)) W.take(ni, -1); else W.forbid(ni); });
+    /* 部品のまわり 2 マス（4m）の木も片づける：枝が車線に入りこむため（β0.6.8。岩や鉱脈は残す。古い保存を読んだときも同じ） */
+    const near = new Set(); cellsOf(b, ci => near.add(ci));
+    Array.from(near).forEach(ci => {
+      const gx = ci % MZ.GN + MZ.G0, gz = Math.floor(ci / MZ.GN) + MZ.G0;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        const c2 = MZ.ci(gx + i, gz + j); if (c2 < 0 || near.has(c2)) continue; near.add(c2);
+        const ni = W.cellNode[c2]; if (ni < 0 || W.takenOf(ni) === -1 || !W.nodes[ni] || W.nodes[ni].k !== 'tree') continue;
+        if (W.nodeActive(ni)) W.take(ni, -1); else W.forbid(ni);
+      }
+    });
   }
   /* 高架の層のマスの表・柱・つながり・柵の外の高架を作り直す（高架の部品を建てた・こわした・大通りをこわした・起動のときだけ） */
   Tn.refreshOver = function () {

@@ -154,7 +154,7 @@
     const M = Mt(), g = M.geomOf(b), root = U.platRoot = new B.TransformNode('plat', G.scene);
     root.position.set(g.cx, DEPTH(), g.cz); root.rotation.y = M.platYaw(g);
     const li = M.lineOfStation(b.id), lh = li >= 0 ? lineHex(M.lines()[li].c) : '#9AA0A6', P = root, L = 110;
-    if (U.glbOk()) { U.platGlb = true; buildPlatformGlb(root, li >= 0 ? M.lines()[li].c : -1); return; }
+    if (U.glbOk()) { U.platGlb = true; glbSigns(b, buildPlatformGlb(root, li >= 0 ? M.lines()[li].c : -1)); return; }
     /* 床：ホーム（v −8〜−0.5・y 0）と線路の床（y −1）。トンネルは u ±110 まで */
     bx(P, UG, 72, 1.0, 7.5, 0, -0.5, -4.25, '#B9B6AC'); bx(P, UG, 72, 0.02, 7.5, 0, 0.01, -4.25, '#C9C6BC');
     bx(P, UG, 2 * L, 0.2, 8, 0, -1.1, 0, '#2E2D2B');
@@ -180,6 +180,8 @@
     for (let u = -L; u < L; u += 10) { bx(P, UG, 0.4, 0.25, 0.2, u, 3.2, 3.9, '#FFE9A8'); }
     for (let u = -L; u < -36; u += 10) bx(P, UG, 0.4, 0.25, 0.2, u, 3.2, -3.95, '#FFE9A8');
     for (let u = 36; u < L; u += 10) bx(P, UG, 0.4, 0.25, 0.2, u, 3.2, -3.95, '#FFE9A8');
+    /* 駅の看板（うしろのかべ・階段の口の上） */
+    signs(b, P, [-30, -18, -8, 8, 18, 30].map(u => ['name', u, 2.3, -7.97, 0, 1, 3.2, 0.8]).concat([['exit', 0, 3.9, -7.99, 0, 1, 1.4, 0.42]]), 0.95);
     /* 電車（4 両） */
     const tr = U.train = { root: new B.TransformNode('train', G.scene), doors: [] };
     tr.root.parent = P;
@@ -195,6 +197,63 @@
     }
     tr.root.setEnabled(false);
   };
+  /* 駅の看板（β0.6.8。真っ白だった）：駅の名前（線の名前と何駅めか）・となりの駅・線の色・出口・ポスターを、1 枚の絵（計算で描く）にまとめ、1 つのメッシュで描く。
+     quads：[絵の名前, 中心 x・y・z, 面の向き nx・nz, 幅, 高さ]（ホームの局所座標） */
+  const SG = { name: [0, 0, 1024, 256], hang: [0, 260, 840, 256], num: [848, 264, 172, 172], exit: [0, 520, 504, 150], p0: [512, 520, 508, 232], p1: [0, 760, 508, 232], p2: [512, 760, 508, 232] };
+  function signTex(b) {
+    const M = Mt(), li = M.lineOfStation(b.id), ln = li >= 0 ? M.lines()[li] : null, k = ln ? ln.s.indexOf(b.id) : -1, hex = ln ? lineHex(ln.c) : '#9AA0A6';
+    const t = new B.DynamicTexture('ugSign', { width: 1024, height: 1024 }, G.scene, true), c = t.getContext(), F = '"Hiragino Sans","Noto Sans JP","Yu Gothic","Meiryo",sans-serif';
+    const nm = ln ? M.lineName(li) : '地下鉄', no = ln ? (k + 1) + ' 駅め' : '駅';
+    const tx = (s, x, y, px, col, al, mw) => { c.font = '700 ' + px + 'px ' + F; c.fillStyle = col; c.textAlign = al || 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y, mw || 900); };
+    const box = (r, col) => { c.fillStyle = col; c.fillRect(r[0], r[1], r[2], r[3]); };
+    const dot = (x, y, r, s) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = hex; c.fill(); c.lineWidth = r * 0.14; c.strokeStyle = '#FFFFFF'; c.stroke(); tx(s, x, y + r * 0.06, r * 1.15, '#FFFFFF'); };
+    c.fillStyle = '#F4F3EE'; c.fillRect(0, 0, 1024, 1024);
+    /* 駅名の板：上に名前、下に線の色の帯と、となりの駅 */
+    let r = SG.name; box(r, '#F7F6F1'); tx(nm + ' ' + no, 540, 84, 96, '#1F2328', 'center', 760); if (ln) dot(98, 84, 62, String(k + 1));
+    c.fillStyle = hex; c.fillRect(0, 164, 1024, 92);
+    if (ln) {
+      const loop = !!ln.loop, n = ln.s.length, pv = k > 0 ? k : 0, nx = k + 1 < n ? k + 2 : 0;
+      tx(pv ? '◀ ' + pv + ' 駅め' : loop ? '' : '線のはし', 40, 212, 50, '#FFFFFF', 'left'); tx(nx ? nx + ' 駅め ▶' : loop ? '' : '線のはし', 984, 212, 50, '#FFFFFF', 'right');
+    } else tx('この駅は まだ線に つながっていません', 512, 212, 46, '#FFFFFF');
+    /* つり下げの板 */
+    r = SG.hang; box(r, '#1F2A3A'); c.fillStyle = hex; c.fillRect(r[0], r[1] + 210, r[2], 46); if (ln) dot(r[0] + 100, r[1] + 105, 66, String(k + 1));
+    tx(nm + ' のりば', r[0] + 500, r[1] + 108, 92, '#FFFFFF', 'center', 620);
+    /* 柱の板 */
+    r = SG.num; box(r, '#F7F6F1'); if (ln) dot(r[0] + 86, r[1] + 70, 54, String(k + 1)); tx(ln ? nm : '駅', r[0] + 86, r[1] + 148, 36, '#1F2328', 'center', 160);
+    r = SG.exit; box(r, '#0E7A43'); tx('出口', r[0] + 330, r[1] + 78, 96, '#FFFFFF');
+    c.strokeStyle = '#FFFFFF'; c.lineWidth = 15; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(60, r[1] + 118); c.lineTo(94, r[1] + 118); c.lineTo(94, r[1] + 92); c.lineTo(128, r[1] + 92); c.lineTo(128, r[1] + 66); c.lineTo(162, r[1] + 66); c.lineTo(162, r[1] + 40); c.lineTo(196, r[1] + 40); c.stroke();   // 階段の絵
+    [['p0', '#2F6E3B', 'とれたて やさい', '市場で まいにち'], ['p1', '#8A3B22', '馬車で お出かけ', '停留所で お待ちください'], ['p2', '#24507F', '電車で となりの町へ', 'かけこみ乗車は あぶないです']].forEach(p => {
+      const q = SG[p[0]]; box(q, '#FBFAF6'); c.fillStyle = p[1]; c.fillRect(q[0], q[1], q[2], 26); c.fillRect(q[0], q[1] + q[3] - 26, q[2], 26); tx(p[2], q[0] + q[2] / 2, q[1] + 96, 54, p[1], 'center', 480); tx(p[3], q[0] + q[2] / 2, q[1] + 166, 32, '#3A3A3A', 'center', 480);
+    });
+    t.update(true); t.anisotropicFilteringLevel = 8; return t;
+  }
+  function signs(b, parent, quads, bright) {
+    const t = signTex(b), pos = [], uv = [], ix = [], nor = [];
+    quads.forEach(q => {
+      const [k, x, y, z, nx, nz, w, h] = q, r = SG[k], rx = -nz, rz = nx, n = pos.length / 3;   // 見る人の右＝上 × 視線（視線は −n）
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(p => {
+        pos.push(x + rx * p[0] * w / 2, y + p[1] * h / 2, z + rz * p[0] * w / 2); nor.push(nx, 0, nz);
+        uv.push((r[0] + (p[0] + 1) / 2 * r[2]) / 1024, 1 - (r[1] + (1 - p[1]) / 2 * r[3]) / 1024);
+      });
+      ix.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    });
+    const m = new B.Mesh('ugSigns', G.scene), vd = new B.VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = ix; vd.applyToMesh(m);
+    const mt = new B.StandardMaterial('ugSignM', G.scene); mt.disableLighting = true; mt.emissiveTexture = t; t.level = bright; mt.emissiveColor = B.Color3.Black(); mt.diffuseColor = B.Color3.Black(); mt.specularColor = B.Color3.Black(); mt.fogEnabled = false; mt.backFaceCulling = false;
+    m.material = mt; fin(m, UG, parent); U.signM = mt; return m;
+  }
+  const dropSigns = () => { if (U.signM) { if (U.signM.emissiveTexture) U.signM.emissiveTexture.dispose(); U.signM.dispose(); U.signM = null; } };
+  /* GLB のホームの看板の場所（subway_platform.py の「駅名の板」「柱の板」「つり下げの板」「出口の灯り」「ポスター」と同じ。x は左右同じ形） */
+  function glbSigns(b, gl) {
+    const Q = [], WX = 6.5;
+    for (const s of [1, -1]) {
+      [-27, -15, -3, 3, 15, 27].forEach(z => Q.push(['name', (WX - 0.225) * s, 1.85, z, -s, 0, 2.4, 0.6]));
+      [-33, -21, -9, 9, 21, 33].forEach((z, i) => Q.push(['p' + ((i + (s > 0 ? 1 : 0)) % 3), (WX - 0.245) * s, 1.625, z, -s, 0, 1.2, 0.55]));
+    }
+    [-30, -24, -18, -12, -6, 6, 12, 18, 24, 30].forEach(z => [1.9, -1.9].forEach(x => [-1, 1].forEach(e => Q.push(['num', x, 2.4, z + e * 0.296, 0, e, 0.4, 0.4]))));
+    [-33, -9, 9, 33].forEach(z => [-1, 1].forEach(e => Q.push(['hang', 0, 2.775, z + e * 0.042, 0, e, 1.8, 0.55])));
+    [-4.5, 5].forEach(z => [-1, 1].forEach(e => Q.push(['exit', 0, 2.85, z + e * 0.042, 0, e, 1.0, 0.3])));
+    signs(b, gl, Q, 0.8);
+  }
   /* ホーム（GLB）：GLB を回して置き、電車 4 両（20m）を x=−4.98 の線路に止める。電車は tr.root.position.z（局所の u）で前後に動かし、両開きの扉 door_L*a・b を左右へ 0.62m ずつ戸袋へすべらせて開く */
   function buildPlatformGlb(P, c) {
     U.ensureLights();
@@ -214,8 +273,9 @@
       });
     }
     tr.root.setEnabled(false);
+    return gl;
   }
-  U.dropPlatform = () => { dispose(U.platRoot); U.platRoot = null; U.train = null; };
+  U.dropPlatform = () => { dropSigns(); dispose(U.platRoot); U.platRoot = null; U.train = null; };
 
   function platUpdate() {
     const M = Mt(), tr = U.train; if (!tr) return;
