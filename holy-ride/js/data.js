@@ -1,7 +1,7 @@
 /* サイレント・ダウンヒル：調整用の数値・人物・トリック・セリフ。window.HR の下に置く（画面が無くても動く。node のテストでも読む） */
 (function (G) {
   const HR = G.HR = G.HR || {};
-  HR.VERSION = 'β0.8.0';
+  HR.VERSION = 'β0.9.0';
   HR.TITLE = 'サイレント・ダウンヒル';
   HR.KEY = 'holy-ride-v1';
 
@@ -19,6 +19,7 @@
     tolYaw: 52, tolFlip: 62, perfYaw: 15, perfFlip: 20, // 着地のゆるし（度）
     combo: 6.5, multStep: .5, multMax: 5,
     edgeT: .30, edgeOn: .32, edgeEasy: .26, edgeHard: .24, edgePre: 2.6, edgePt: 1.25,   // 踏み切りのエッジ：効いているとみなす秒・量、同じ向きに回るときの速さの増え、逆の減り、踏み切った瞬間の回り出し、逆に回ったときの点の倍率
+    deep: 2.2,                      // コースの外の深い雪の重さ（板の浮きが .3 のとき 0。浮く板は速くなる）
     gspin: 6.2, gdrag: 1.4,         // グランドトリックの回る速さ（rad/s）と、しているあいだの減速
     zone: 9, zoneMul: 1.5, zoneSpin: 1.25, zoneBoost: 1.5,   // ゾーンの秒・得点・回転・加速の倍率
     cueT: .9, justW: .09, justUp: 1.2, justAir: 1.4,   // ゾーン中の踏み切り：輪郭が近づく秒・ジャストのゆるし（前後の秒）・上への足し・飛んでいる時間の最低

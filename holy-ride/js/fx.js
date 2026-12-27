@@ -56,6 +56,7 @@
       const sc = P.root.getScene(), base = P.ms.filter(m => m.getTotalVertices() > 0), mk = (n, grp, hull) => { const o = { c: new V3(), k: 1, w: 0 }, m = new B.StandardMaterial('gh' + n + P.id, sc); m.diffuseColor = m.specularColor = B.Color3.Black(); m.fogEnabled = false; m.maxSimultaneousLights = 1; if (hull) m.cullBackFaces = false; else m.disableColorWrite = true; o.g = new Gh(m, o); o.m = m; o.ms = base.map(b => { const x = b.clone('gh' + n + b.name, b.parent, true); x.material = m; x.renderingGroupId = grp; x.isPickable = false; x.receiveShadows = false; x.alwaysSelectAsActiveMesh = true; x.setEnabled(false); m.forceCompilation(x); return x; }); o.on = false; return o; };
       sc.setRenderingAutoClearDepthStencil(2, false); this.own = mk('o', 0, true); this.fill = mk('f', 1, false); this.line = mk('l', 2, true); this.fl = 0; this.fk = 1; this.fc = [1, 1, 1];
     }
+    dispose() { for (const o of [this.own, this.fill, this.line]) { o.ms.forEach(m => m.dispose(true)); o.m.dispose(); } }
     /** ぴったり重なったときの光（広がって消える） */
     flash(c) { this.fl = 1; this.fc = c; }
     step(dt, cue, c, w) {

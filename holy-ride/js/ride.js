@@ -4,8 +4,8 @@
 (function (G) {
   const HR = G.HR, C = HR.course, T = HR.T, { clamp, sm } = HR, D = 180 / Math.PI, PI = Math.PI;
   HR.Ride = class {
-    constructor(char) {
-      this.ch = HR.CHARS[char]; this.id = char; const s = 6; this.p = C.pos(s, 0); this.v = [0, 0, -7]; this.n = [0, 1, 0]; C.normal(this.p[0], this.p[2], this.n);
+    constructor(char, board) {   // board＝板（gear.js の番号）。無ければ基準の板
+      this.ch = board && HR.boardCh ? HR.boardCh(HR.CHARS[char], board) : HR.CHARS[char]; this.slip = this.ch.slip || 1; this.press = this.ch.press || 1; this.float = this.ch.float ?? .3; this.id = char; const s = 6; this.p = C.pos(s, 0); this.v = [0, 0, -7]; this.n = [0, 1, 0]; C.normal(this.p[0], this.p[2], this.n);
       this.mode = 'ground'; this.head = 0; this.yaw = 0; this.flip = 0; this.wy = 0; this.wf = 0; this.t = 0; this.charge = 0; this.held = false; this.ev = []; this.lean = 0; this.tuck = 0;
       this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0; this.gauge = 0; this.zoneT = 0; this.used = {}; this.best = null; this.maxAir = 0; this.maxV = 0; this.crashes = 0; this.perfects = 0; this.tricks = []; this.maxCombo = 0; this.dist = 0;
       this.boost = 1; this.boosting = false; this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.gt = null; this.rt = null; this.cue = null; this.safeT = 0; this.bigs = 0; this.edge = 0; this.gtLock = false; this.heldTj = false; this.chain = new Set(); this.sum.ground = 0; this.done = false; this.seen = new Set();
@@ -40,8 +40,8 @@
       const u = this.u, w = C.w(this.s), over = Math.abs(u) - w - (C.pipe(this.s) > .3 ? 2 : C.mar(this.s)); if (over > 0) v[0] -= Math.sign(u) * Math.min(14, over * 3.2 + 3) * dt;
       // 抵抗
       const drag = (HR.lerp(T.drag, T.dragTuck, this.tuck) / (ch.speed * ch.speed)) * (zone && this.id === 'chinko' ? .78 : 1); sp = Math.hypot(...v);
-      let dec = drag * sp * sp + T.mu * T.g + Math.abs(sx) * T.edge + (I.y > .5 ? T.brake : 0) + (this.gt ? T.gdrag : 0); if (zone && this.id === 'chinko') dec -= 1.5; if (this.boosting) dec -= T.boost * (zone ? T.zoneBoost : 1) * (I.boost ? 1 : -clamp(I.y, -1, 0));
-      if (this.rt && this.rt.t < T.rtT) dec += (1 - this.rt.deep) * 14;   // 浅いまま返すと、板が横を向いてブレーキになる
+      let dec = drag * sp * sp + T.mu * T.g + Math.abs(sx) * (T.edge * this.slip + Math.max(0, this.slip - 1) * 1.5) + (Math.abs(u) > w * .85 && C.pipe(this.s) < .3 ? (.3 - this.float) * T.deep : 0) + (I.y > .5 ? T.brake : 0) + (this.gt ? T.gdrag : 0); if (zone && this.id === 'chinko') dec -= 1.5; if (this.boosting) dec -= T.boost * (zone ? T.zoneBoost : 1) * (I.boost ? 1 : -clamp(I.y, -1, 0));
+      if (this.rt && this.rt.t < T.rtT) dec += (1 - this.rt.deep) * 14 * this.slip;   // 浅いまま返すと、板が横を向いてブレーキになる
       let ns = Math.max(sp - dec * dt, 0); if (ns < T.minV) ns = Math.min(T.minV, sp + 4 * dt); if (sp > 1e-3) { const k = ns / sp; v[0] *= k; v[1] *= k; v[2] *= k; }
       if (v[2] > -2) v[2] -= 9 * dt;
       // 進む → 地面から離れたか
@@ -142,11 +142,11 @@
       r.t += dt; const on = Math.sign(I.x) === r.d && Math.abs(I.x) > .4; this.yaw = r.y0 - r.d * PI * sm(r.t / T.rtT); if (r.t < T.rtT) return; if (!r.set) { r.set = true; this.emit('rtset'); } if (on) r.hold += dt; if (!on || r.hold > T.rtHold) this.endReverse();
     }
     revName(r) { return (r.sw ? 'スイッチ' : '') + (r.toe ? 'リバースターン' : 'ヒールリバース'); }
-    endReverse() { const r = this.rt; if (!r) return; this.rt = null; this.yaw = this.nearest(this.yaw, PI); if (!r.set) return; const pt = (260 + 220 * r.deep + 260 * Math.min(T.rtHold, r.hold)) * (r.sw ? 1.2 : 1); this.sum.ground += pt; this.award(this.revName(r), pt, r.deep > .93 && r.v > 13 && r.hold > .6 ? 'perfect' : 'ok', { ground: true }); }
+    endReverse() { const r = this.rt; if (!r) return; this.rt = null; this.yaw = this.nearest(this.yaw, PI); if (!r.set) return; const pt = (260 + 220 * r.deep + 260 * Math.min(T.rtHold, r.hold)) * (r.sw ? 1.2 : 1) * this.press; this.sum.ground += pt; this.award(this.revName(r), pt, r.deep > .93 && r.v > 13 && r.hold > .6 ? 'perfect' : 'ok', { ground: true }); }
     // ---------- グランドトリック（雪の上で、板を立てる・回す） ----------
     butter(dt, I, sp) {
       const G = I.gt; if (!G) this.gtLock = false; if (this.rt) return; let g = this.gt; if (G && !g && !this.gtLock && sp > 6 && C.pipe(this.s) < .6) { g = this.gt = { t: 0, y0: this.yaw, sw: this.isSwitch, press: null, nose: 0, tail: 0, end: 0, half: 0 }; this.wy = 0; this.emit('gt'); } if (!g) return;
-      const acc = (w, t, m) => w + clamp(t - w, -m * dt, m * dt), w = T.gspin * this.ch.spin * (this.zoneT > 0 ? T.zoneSpin : 1), X = G && Math.abs(G[0]) > .38 ? Math.sign(G[0]) : 0, Y = G && Math.abs(G[1]) > .38 ? Math.sign(G[1]) : 0; g.t += dt; g.press = Y < 0 ? 'nose' : Y > 0 ? 'tail' : null; if (g.press) g[g.press] += dt;
+      const acc = (w, t, m) => w + clamp(t - w, -m * dt, m * dt), w = T.gspin * this.ch.spin * this.press * (this.zoneT > 0 ? T.zoneSpin : 1), X = G && Math.abs(G[0]) > .38 ? Math.sign(G[0]) : 0, Y = G && Math.abs(G[1]) > .38 ? Math.sign(G[1]) : 0; g.t += dt; g.press = Y < 0 ? 'nose' : Y > 0 ? 'tail' : null; if (g.press) g[g.press] += dt;
       if (X) this.wy = acc(this.wy, -X * w, 26); else { const e = this.nearest(this.yaw + this.wy * .16, PI) - this.yaw; this.wy = acc(this.wy, clamp(e * 11, -w, w), 60); } this.yaw += this.wy * dt;
       const h = Math.floor((Math.abs(this.yaw - g.y0) + .35) / PI); if (h > g.half) { g.half = h; this.emit('gtspin', { h }); }
       if (G) g.end = 0; else { g.end += dt; if (Math.abs(this.yaw - this.nearest(this.yaw, PI)) < .10 && Math.abs(this.wy) < 2 || g.end > .5) { this.yaw = this.nearest(this.yaw, PI); this.wy = 0; this.endGround(); } }
@@ -156,7 +156,7 @@
     endGround() {
       this.endReverse();
       const g = this.gt; if (!g) return; this.gt = null; const { half, p, name } = this.groundName(g); if (!name || !half && g.nose + g.tail < .5) return;
-      const pt = (HR.GSPIN[half] + HR.PRESS_PT * Math.min(3, g.nose + g.tail)) * (half && p ? 1.25 : 1) * (g.sw ? 1.2 : 1); this.sum.ground += pt; this.award(name, pt, 'ok', { ground: true });
+      const pt = (HR.GSPIN[half] + HR.PRESS_PT * Math.min(3, g.nose + g.tail)) * (half && p ? 1.25 : 1) * (g.sw ? 1.2 : 1) * this.press; this.sum.ground += pt; this.award(name, pt, 'ok', { ground: true });
     }
     // ---------- 棒 ----------
     tryRail(I) {
