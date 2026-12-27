@@ -1,5 +1,5 @@
 /* 湾岸のPVを描く。`python3 -m http.server 8000` を動かして、still（カットの見本を /tmp/st へ）か render <係の番号> <係の数>（コマを /tmp/fr へ。何人かで分けて同時に動かせる。描けたコマは飛ばす）。
-   環境変数：SEED 走りの種（15 は接触なし）、FINE 描く細かさの倍率（1.5）。動画にするのは ffmpeg（24fps、曲は /mnt/project-files/music/wangan_sunrise.wav）。 */
+   環境変数：SEED 走りの種（15 は接触なし）、FINE 描く細かさの倍率（1.5）。動画にするのは ffmpeg（24fps、-filter_complex_script dev/pv.filter.txt、曲は /mnt/project-files/music/wangan_sunrise.wav）。 */
 const { chromium } = require('playwright'), fs=require('fs');
 const [mode,part='0',parts='1']=process.argv.slice(2);const FPS=24,N=24*120;
 const W=mode==='still'?960:+process.env.W||1920,H=Math.round(W/2.39/2)*2;

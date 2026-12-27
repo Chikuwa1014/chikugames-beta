@@ -150,7 +150,7 @@ void main(){ vec2 g=floor(vP.xz/vec2(60.,84.)); float k=h21(g); vec3 a=mix(vec3(
   ST.shots = k => {
     const { lerp, from, course, road, main, mix, heroU, heroD, incar } = k, bar = n => n * 20 / 9, at = (u, l, y) => main(u, l, y);
     /* 低く寄るカット：横にほかの車がいたら反対がわ、それもだめなら後ろから */
-    const low = { lens: [28, 28], init(s) { s.v = [[8.8, 6.8, 3.2], [8.8, 6.8, -3.2], [7.6, 6.6, .7]].find(([a, b, x]) => [0, .2, .4, .6, .8, 1].every(f => { const t = lerp(s.a, s.b, f), u = heroU(t) - lerp(a, b, f), d = heroD(t) + x; return Math.abs(d) < 5.2 && !k.near(t, u, d); })) || [7.6, 6.6, .7]; },
+    const low = { lens: [28, 28], init(s) { s.v = [[8.8, 6.8, 3.2], [8.8, 6.8, -3.2], [7.6, 6.6, .7]].find(([a, b, x]) => [0, .2, .4, .6, .8, 1].every(f => { const t = lerp(s.a, s.b, f), u = heroU(t) - lerp(a, b, f), d = heroD(t) + x; return Math.abs(d) < 4.4 && !k.near(t, u, d); })) || [7.6, 6.6, .7]; },
       cam(s, e, t) { const u = heroU(t), d = heroD(t), b = lerp(s.v[0], s.v[1], e); return [road(u - b, d + s.v[2], .85), road(u + 8, d, .8), .012]; } };
     const L = [
       /* 前奏：港の俯瞰と題字 → クレーンの下 → 横から並んで走る */
