@@ -1,8 +1,8 @@
-/* 画面なしの自動運転。時間・滞空・転び・得点の分布を見る。使い方：node holy-ride/dev/sim.cjs [v] */
-const path = require('path'); ['data', 'course', 'ride', 'ai'].forEach(f => require(path.join(__dirname, '../js', f + '.js'))); const HR = globalThis.HR, C = HR.course, verbose = process.argv[2] === 'v';
+/* 画面なしの自動運転。時間・滞空・転び・得点の分布を見る。使い方：node holy-ride/dev/sim.cjs [v] [dawn|kemono|gake|free] */
+const path = require('path'); ['data', 'course', 'ride', 'ai'].forEach(f => require(path.join(__dirname, '../js', f + '.js'))); const HR = globalThis.HR, C = HR.course, verbose = process.argv[2] === 'v', course = process.argv[verbose ? 3 : 2] || 'dawn'; C.load(course, 5); const FREE = C.L === Infinity;   // free は 6 km まで
 function run(ch, skill, seed) {
   const R = HR.rng(seed), r = new HR.Ride(ch), dt = 1 / 60, airs = [], pi = new HR.Pilot(Math.max(0, skill), seed), log = [];
-  while (!r.done && r.t < 400) {
+  while (!r.done && r.t < 400 && !(FREE && r.s > 6000)) { if (FREE && C.ready < r.s + 1200) C.extend(r.s + 1200);
     let I = pi.input(r); if (skill < 0) { I = { x: r.mode === 'air' ? R() * 2 - 1 : Math.sin(r.t * 1.3) * .5, y: 0, jump: R() < .5, grab: null }; }   // skill -1＝でたらめな操作
     r.step(dt, I); for (const e of r.ev) { if (e.t === 'land' && e.real) airs.push(e.t2 = e.t && r.maxAir); if (verbose && ['score', 'crash', 'land', 'finish', 'rail'].includes(e.t)) log.push(`${r.t.toFixed(1)}s s=${r.s.toFixed(0)} u=${r.u.toFixed(1)} v=${(r.speed * 3.6).toFixed(0)} ${e.t} ${e.name || e.why || ''} ${e.pt || ''} ${e.q || ''} ${e.t === 'land' ? 'vn' + e.vn.toFixed(1) : ''}`); } r.ev.length = 0;
   }

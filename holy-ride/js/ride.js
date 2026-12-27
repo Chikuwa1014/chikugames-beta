@@ -22,7 +22,7 @@
       if (this.mode === 'ground') this.ground(dt, I); else if (this.mode === 'air') this.fly(dt, I); else if (this.mode === 'rail') this.slide(dt, I); else this.tumble(dt);
       this.held = I.jump; this.heldTj = !!I.tj; this.near(); this.maxV = Math.max(this.maxV, this.speed);
       if (this.mode === 'ground' && this.combo) { if (!this.gt || this.gt.t > 3) this.comboT -= dt; if (this.comboT <= 0) { this.emit('comboend', { n: this.combo }); this.combo = 0; this.mult = 1; this.chain.clear(); } }
-      if (this.s > HR.L - 95 && this.mode === 'ground') { this.endGround(true); this.yaw = this.nearest(this.yaw, PI); this.done = true; this.emit('finish'); }
+      if (this.s > C.L - 95 && this.mode === 'ground') { this.endGround(true); this.yaw = this.nearest(this.yaw, PI); this.done = true; this.emit('finish'); }
     }
     glide(dt) { const k = Math.exp(-dt * 1.5); this.v[0] *= k; this.v[2] *= k; this.p[0] += this.v[0] * dt; this.p[2] += this.v[2] * dt; this.p[1] = C.H(this.p[0], this.p[2]); C.normal(this.p[0], this.p[2], this.n); this.tuck *= k; this.lean *= k; }
     ground(dt, I) {
@@ -37,7 +37,7 @@
       const sx = clamp(I.x, -1, 1), turn = sx * T.turn * ch.turn / (1 + sp / T.turnV) * (I.jump ? .8 : 1) * (this.gt ? .6 : 1) * dt, c = Math.cos(turn), q = Math.sin(turn), vx = v[0]; v[0] = vx * c - v[2] * q; v[2] = vx * q + v[2] * c;
       this.lean += (sx - this.lean) * Math.min(1, dt * 8); this.edge += ((this.gt ? 0 : sx) - this.edge) * Math.min(1, dt / T.edgeT);
       // 壁ぎわの押し返し（森へ入りすぎない）・まん中へ戻す助け
-      const u = this.u, w = C.w(this.s), over = Math.abs(u) - w - (C.pipe(this.s) > .3 ? 2 : 5); if (over > 0) v[0] -= Math.sign(u) * Math.min(14, over * 3.2 + 3) * dt;
+      const u = this.u, w = C.w(this.s), over = Math.abs(u) - w - (C.pipe(this.s) > .3 ? 2 : C.mar(this.s)); if (over > 0) v[0] -= Math.sign(u) * Math.min(14, over * 3.2 + 3) * dt;
       // 抵抗
       const drag = (HR.lerp(T.drag, T.dragTuck, this.tuck) / (ch.speed * ch.speed)) * (zone && this.id === 'chinko' ? .78 : 1); sp = Math.hypot(...v);
       let dec = drag * sp * sp + T.mu * T.g + Math.abs(sx) * T.edge + (I.y > .5 ? T.brake : 0) + (this.gt ? T.gdrag : 0); if (zone && this.id === 'chinko') dec -= 1.5; if (this.boosting) dec -= T.boost * (I.boost ? 1 : -clamp(I.y, -1, 0));
@@ -60,14 +60,15 @@
     takeoff(I, auto, pipe) {
       if (auto && this.charge > .12) { this.v[1] += (T.pop + T.popMax * this.charge) * this.ch.pop * auto; this.emit('pop', { k: this.charge }); }
       this.charge = 0; const gl = this.gt && this.gt.press, gw = this.gt ? this.wy : 0; this.endGround(true); this.mode = 'air'; const ed = Math.abs(this.edge) > T.edgeOn && !gl && !pipe ? this.edge : 0; this.edge = 0; this.wy = gw - ed * T.edgePre; this.wf = 0; this.flip = 0; this.rail = null;
-      this.air = { t: 0, v0: this.speed, y0: this.nearest(this.yaw, PI), lead: gl, edge: ed, toe: ed ? (ed > 0) === ((Math.cos(this.yaw) > 0) !== this.ch.goofy) : null, sw: this.isSwitch, h0: this.p[1], top: 0, grabs: {}, order: [], cur: null, gt: 0, pipe: !!pipe, wait: I.jump ? .16 : 0, real: false, big: this.s > HR.FEAT.find(f => f.big).s - 1.5 && this.s < HR.FEAT.find(f => f.big).s + 12, nearMiss: 0 };
-      this.air.dir = this.head; this.emit('air', { pipe, big: this.air.big });
+      this.air = { t: 0, v0: this.speed, y0: this.nearest(this.yaw, PI), lead: gl, edge: ed, toe: ed ? (ed > 0) === ((Math.cos(this.yaw) > 0) !== this.ch.goofy) : null, sw: this.isSwitch, h0: this.p[1], top: 0, grabs: {}, order: [], cur: null, gt: 0, pipe: !!pipe, wait: I.jump ? .16 : 0, real: false, big: false, cliff: null, nearMiss: 0 };
+      this.air.dir = this.head; this.emit('air', { pipe });
     }
     /** 着地までの秒（だいたい） */
     ttl() { const [x, y, z] = this.p, v = this.v; for (let t = .06; t < 3; t += .06) if (y + v[1] * t - .5 * T.g * t * t <= C.H(x + v[0] * t, z + v[2] * t)) return t; return 3; }
     fly(dt, I) {
       const a = this.air, p = this.p, v = this.v, ch = this.ch, zone = this.zoneT > 0 ? T.zoneSpin : 1; a.t += dt;
       v[1] -= T.g * dt; { const h = Math.hypot(v[0], v[2]), k = Math.max(0, 1 - T.dragAir * h * dt); v[0] *= k; v[2] *= k; } p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt; const gy = C.H(p[0], p[2]); a.top = Math.max(a.top, p[1] - gy);
+      if (!a.big && !a.cliff) { const f = C.cliffAt(this.s); if (f && this.s >= f.s) { a.cliff = f; this.emit('cliff', { h: f.h }); } else if (C.big && this.s >= C.big.s && this.s < C.big.s + 12) { a.big = true; this.emit('bigair'); } }   // 飛び立った所ではなく、ふちを越えた所で決める
       if (!a.real && a.t > .28 && a.top > .7) { a.real = true; this.emit('realair', { big: a.big, edge: a.edge, toe: a.toe }); }
       const ttl = this.ttl(), acc = (w, t, m) => w + clamp(t - w, -m * dt, m * dt);
       // つかむ
@@ -79,7 +80,7 @@
       if (Math.abs(I.y) > .45) this.wf = acc(this.wf, -I.y * fl, T.flipAcc); else { const e = this.nearest(this.flip + this.wf * .24, 2 * PI) - this.flip, k = ttl < .5 ? 11 : 6; this.wf = acc(this.wf, clamp(e * k, -fl * 1.1, fl * 1.1), 40); }
       this.yaw += this.wy * dt; this.flip += this.wf * dt;
       if (a.pipe) { const u = this.u; if (Math.abs(u) > 8.3) v[0] -= Math.sign(u) * 6 * dt; }
-      else { const u = this.u, o = Math.abs(u) - C.w(this.s) - 3; if (o > 0) v[0] -= Math.sign(u) * (4 + o * 1.5) * dt; }
+      else { const u = this.u, w = C.w(this.s), o = Math.abs(u) - w - 3; if (o > 0) v[0] -= Math.sign(u) * (4 + o * 1.5) * dt; if (w < 12 && ttl > .15) { const sL = this.s - v[2] * ttl, wL = C.w(sL) - 1.5, x = p[0] + v[0] * ttl - C.cx(sL); if (Math.abs(x) > wL) v[0] += clamp((Math.sign(x) * wL - x) / ttl * 2.5, -16, 16) * dt; } }   // 獣道：曲がった先の道へ下りるように、そっと寄せる
       this.tryRail(I); if (this.mode !== 'air') return; this.hitTest(); if (this.mode !== 'air') return;
       if (p[1] <= C.H(p[0], p[2])) { p[1] = C.H(p[0], p[2]); this.touch(); }
     }
@@ -107,7 +108,7 @@
       }
       if (a.lead && (half || nf)) { w[0] = (a.lead === 'nose' ? 'ノーリー' : 'オーリー') + w[0]; pt *= a.lead === 'nose' ? 1.25 : 1.1; }
       let gp = 0; a.order.forEach((g, i) => { const h = a.grabs[g.id]; if (h < .12) return; const sig = this.zoneT > 0 && g.id === 'indy'; gp += (g.pt + g.sec * Math.min(h, 2.5)) * (h > .8 ? 1.25 : 1) * this.ch.grab * (sig ? 2.5 : 1); w.push(sig ? this.ch.sig : g.name); });
-      if (!w.length && a.t > .75) w.push(a.pipe ? 'エアー' : 'ストレートエアー'); const height = Math.round(a.top * 32 + a.t * 60); this.sum.spin += pt; this.sum.grab += gp; this.sum.height += height;
+      if (!w.length && a.t > .75) w.push(a.cliff ? 'クリフドロップ' : a.pipe ? 'エアー' : 'ストレートエアー'); const height = Math.round(a.top * 32 + a.t * 60 + (a.cliff ? a.cliff.h * 30 : 0)); this.sum.spin += pt; this.sum.grab += gp; this.sum.height += height;
       return { name: w.join(' '), pt: pt + gp + height, deg, nf, w: w.length };
     }
     settle(a, q, vn) {
@@ -165,6 +166,6 @@
       this.downT -= dt; const p = this.p, v = this.v; const k = Math.exp(-dt * 1.1); v[0] *= k; v[2] = Math.min(v[2] * k, -4.5); v[1] -= T.g * dt; p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt; const h = C.H(p[0], p[2]); if (p[1] < h) { p[1] = h; C.normal(p[0], p[2], this.n); v[1] = Math.max(v[1] * -.25, -2); }
       this.flip += dt * 9 * clamp(this.downT, 0, 1); if (this.downT <= 0 && p[1] <= h + .3) { this.mode = 'ground'; this.yaw = this.nearest(this.yaw, PI); this.flip = 0; p[1] = h; const sp = 9; this.head = 0; v[0] = 0; v[1] = 0; v[2] = -sp; this.emit('up'); }
     }
-    result() { const uniq = Object.keys(this.used).length, vb = uniq * 250, cb = this.crashes === 0 ? 3000 : 0, total = this.score + vb + cb; let r = HR.RANKS[0]; HR.RANKS.forEach(x => { if (total >= x[0]) r = x; }); return { total, base: this.score, uniq, vb, cb, rank: r[1], rname: r[2], time: this.t }; }
+    result() { const uniq = Object.keys(this.used).length, vb = uniq * 250, cb = this.crashes === 0 && C.L < 1e9 ? 3000 : 0, total = this.score + vb + cb; let r = HR.RANKS[0]; HR.RANKS.forEach(x => { if (total >= x[0]) r = x; }); return { total, base: this.score, uniq, vb, cb, rank: r[1], rname: r[2], time: this.t }; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
