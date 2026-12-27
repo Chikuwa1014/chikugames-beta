@@ -8,7 +8,7 @@
       this.ch = HR.CHARS[char]; this.id = char; const s = 6; this.p = C.pos(s, 0); this.v = [0, 0, -7]; this.n = [0, 1, 0]; C.normal(this.p[0], this.p[2], this.n);
       this.mode = 'ground'; this.head = 0; this.yaw = 0; this.flip = 0; this.wy = 0; this.wf = 0; this.t = 0; this.charge = 0; this.held = false; this.ev = []; this.lean = 0; this.tuck = 0;
       this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0; this.gauge = 0; this.zoneT = 0; this.used = {}; this.best = null; this.maxAir = 0; this.maxV = 0; this.crashes = 0; this.perfects = 0; this.tricks = []; this.maxCombo = 0; this.dist = 0;
-      this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.done = false; this.seen = new Set();
+      this.boost = 1; this.boosting = false; this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.done = false; this.seen = new Set();
     }
     get s() { return -this.p[2]; } get u() { return this.p[0] - C.cx(this.s); } get speed() { return Math.hypot(...this.v); }
     get isSwitch() { return Math.cos(this.yaw) < 0; }
@@ -18,6 +18,7 @@
       this.t += dt; if (this.railCd > 0) this.railCd -= dt;
       if (I.zone && this.gauge >= 1 && this.zoneT <= 0) { this.zoneT = T.zone; this.gauge = 0; this.emit('zone'); }
       if (this.zoneT > 0) { this.zoneT -= dt; if (this.zoneT <= 0) this.emit('zoneoff'); }
+      this.boosting = this.mode === 'ground' && (I.y < -.4 || I.boost) && this.boost > (this.boosting ? 0 : .12); this.boost = clamp(this.boost + (this.boosting ? -dt / T.boostT : dt / T.boostRe), 0, 1);
       if (this.mode === 'ground') this.ground(dt, I); else if (this.mode === 'air') this.fly(dt, I); else if (this.mode === 'rail') this.slide(dt, I); else this.tumble(dt);
       this.held = I.jump; this.near(); this.maxV = Math.max(this.maxV, this.speed);
       if (this.mode === 'ground' && this.combo) { this.comboT -= dt; if (this.comboT <= 0) { this.emit('comboend', { n: this.combo }); this.combo = 0; this.mult = 1; } }
@@ -29,7 +30,7 @@
       // ため
       if (I.jump) this.charge = Math.min(1, this.charge + dt / T.charge); else if (this.held && this.charge > 0) return this.pop(false);
       else this.charge = 0;
-      this.tuck += ((I.jump || I.y < -.4 ? 1 : 0) - this.tuck) * Math.min(1, dt * 10);
+      this.tuck += ((I.jump || I.y < -.4 || I.boost ? 1 : 0) - this.tuck) * Math.min(1, dt * 10);
       // 重力を面にそわせる
       const gn = -T.g * n[1]; v[0] += -gn * n[0] * dt; v[1] += (-T.g - gn * n[1]) * dt; v[2] += -gn * n[2] * dt;
       const sx = clamp(I.x, -1, 1), turn = sx * T.turn * ch.turn / (1 + sp / T.turnV) * (I.jump ? .8 : 1) * dt, c = Math.cos(turn), q = Math.sin(turn), vx = v[0]; v[0] = vx * c - v[2] * q; v[2] = vx * q + v[2] * c;
@@ -38,7 +39,7 @@
       const u = this.u, w = C.w(this.s), over = Math.abs(u) - w - (C.pipe(this.s) > .3 ? 2 : 5); if (over > 0) v[0] -= Math.sign(u) * Math.min(14, over * 3.2 + 3) * dt;
       // 抵抗
       const drag = (HR.lerp(T.drag, T.dragTuck, this.tuck) / (ch.speed * ch.speed)) * (zone && this.id === 'chinko' ? .78 : 1); sp = Math.hypot(...v);
-      let dec = drag * sp * sp + T.mu * T.g + Math.abs(sx) * T.edge + (I.y > .5 ? T.brake : 0); if (zone && this.id === 'chinko') dec -= 1.5;
+      let dec = drag * sp * sp + T.mu * T.g + Math.abs(sx) * T.edge + (I.y > .5 ? T.brake : 0); if (zone && this.id === 'chinko') dec -= 1.5; if (this.boosting) dec -= T.boost * (I.boost ? 1 : -clamp(I.y, -1, 0));
       let ns = Math.max(sp - dec * dt, 0); if (ns < T.minV) ns = Math.min(T.minV, sp + 4 * dt); if (sp > 1e-3) { const k = ns / sp; v[0] *= k; v[1] *= k; v[2] *= k; }
       if (v[2] > -2) v[2] -= 9 * dt;
       // 進む → 地面から離れたか
@@ -88,7 +89,7 @@
       if (a.real && (ey > (T.tolYaw + 24) * k || ef > T.tolFlip * k)) return this.crash('着地失敗');
       const holding = a.cur && a.t > .4, sketchy = a.real && (ey > T.tolYaw * k || ef > T.tolFlip * .7 * k || holding);
       const perfect = a.real && !sketchy && ey < T.perfYaw * k && ef < T.perfFlip * k && a.t > .6;
-      this.settle(a, perfect ? 'perfect' : sketchy ? 'sketchy' : 'ok', vn);
+      this.settle(a, perfect ? 'perfect' : sketchy ? 'sketchy' : 'ok', vn); if (a.real && !sketchy) this.boost = Math.min(1, this.boost + (perfect ? T.boostPerf : T.boostLand));
       const s0 = Math.hypot(...v); v[0] -= n[0] * vn; v[1] -= n[1] * vn; v[2] -= n[2] * vn; const s1 = Math.hypot(...v), keep = perfect ? 1.0 : sketchy ? .6 : .93; if (s1 > .1) { const f = Math.min(HR.lerp(s1, s0, .12), Math.max(T.landCap, a.v0 * 1.06)) / s1 * (perfect ? 1.03 : sketchy ? .72 : .97); v[0] *= f; v[1] *= f; v[2] *= f; }
       this.yaw = this.nearest(this.yaw, PI); this.flip = 0; this.mode = 'ground'; this.head = Math.atan2(v[0], -v[2]); this.air = null;
     }

@@ -1,6 +1,6 @@
 /* 操作：キーボード・指（左＝向き、右＝ためる／つかむ）・コントローラー → ride.step に渡す形へまとめる */
 (function () {
-  const HR = window.HR, I = HR.input = { state: { x: 0, y: 0, jump: false, grab: null, gid: null, zone: false } }, K = {}, T = { l: null, r: null }; let zoneQ = false; I.device = 'key';
+  const HR = window.HR, I = HR.input = { state: { x: 0, y: 0, jump: false, grab: null, gid: null, zone: false, boost: false } }, K = {}, T = { l: null, r: null }; let zoneQ = false, aHold = false; I.device = 'key';
   const act = () => HR.game && HR.game.playing;
   addEventListener('keydown', e => { if (e.repeat) { if (act() && /^(Arrow|Space)/.test(e.code)) e.preventDefault(); return; } I.device = 'key'; if (e.code === 'Escape' || e.code === 'KeyP' && !act()) { if (HR.game) HR.game.togglePause(); return; } if (!act()) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); K[e.code] = true; if (/^Shift|^KeyZ$/.test(e.code)) zoneQ = true; if (e.code === 'KeyR') HR.game.restart(); HR.game.skip && HR.game.skip(); });
   addEventListener('keyup', e => { K[e.code] = false; }); addEventListener('blur', () => { for (const k in K) K[k] = false; T.l = T.r = null; draw(); });
@@ -13,13 +13,13 @@
     const up = e => { for (const k of 'lr') if (T[k] && T[k].id === e.pointerId) { T[k] = null; draw(); } }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     $('zoneB').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); zoneQ = true; });
   };
-  I.clear = () => { zoneQ = false; T.l = T.r = null; for (const k in K) K[k] = false; draw(); };
+  I.zone = () => { zoneQ = true; }; I.clear = () => { zoneQ = false; aHold = true; T.l = T.r = null; for (const k in K) K[k] = false; draw(); };
   I.read = air => {
-    const s = I.state; let x = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0), y = (K.ArrowDown || K.KeyS ? 1 : 0) - (K.ArrowUp || K.KeyW ? 1 : 0), jump = !!K.Space, grab = null, gid = null;
+    const s = I.state; let x = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0), y = (K.ArrowDown || K.KeyS ? 1 : 0) - (K.ArrowUp || K.KeyW ? 1 : 0), jump = !!K.Space, grab = null, gid = null, boost = false;
     for (const g of HR.GRABS) if (K[g.key]) gid = g.id;
     if (T.l) { const c = v => Math.abs(v) < .16 ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - .16) / .7); x = c(T.l.dx); y = c(T.l.dy); if (Math.abs(x) > Math.abs(y) * 2.2) y = 0; if (Math.abs(y) > Math.abs(x) * 2.2) x = 0; }
     if (T.r) { jump = true; grab = [T.r.dx, T.r.dy]; }
-    const p = HR.pad; if (p && p.connected) { if (Math.abs(p.lx) + Math.abs(p.ly) > .1 || p.any) I.device = 'pad'; if (Math.abs(p.lx) > .1) x = p.lx; if (Math.abs(p.ly) > .1) y = p.ly; if (p.down.left) x = -1; if (p.down.right) x = 1; if (p.down.up) y = -1; if (p.down.down) y = 1; if (p.down.a || p.down.b) jump = true; if (Math.hypot(p.rx, p.ry) > .5) { grab = [p.rx, p.ry]; } if (p.pressed.l1 || p.pressed.r1 || p.pressed.l2 || p.pressed.r2 || p.pressed.x || p.pressed.y) zoneQ = true; }
-    s.x = x; s.y = y; s.jump = jump; s.grab = grab; s.gid = air ? gid : null; s.zone = zoneQ; zoneQ = false; return s;
+    const p = HR.pad; if (p && p.connected) { if (Math.abs(p.lx) + Math.abs(p.ly) > .1 || p.any) I.device = 'pad'; if (Math.abs(p.lx) > .1) x = p.lx; if (Math.abs(p.ly) > .1) y = p.ly; if (p.down.left) x = -1; if (p.down.right) x = 1; if (p.down.up) y = -1; if (p.down.down) y = 1; if (!p.down.a) aHold = false; else if (!aHold) jump = true; if (p.down.r2 || p.down.x) boost = true; if (p.down.l2 && !air) y = 1; if (Math.hypot(p.rx, p.ry) > .5) { grab = [p.rx, p.ry]; } }
+    s.x = x; s.y = y; s.jump = jump; s.grab = grab; s.gid = air ? gid : null; s.boost = boost; s.zone = zoneQ; zoneQ = false; return s;
   };
 })();

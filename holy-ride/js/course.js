@@ -19,7 +19,8 @@
       let g = mix(i, 'grade'); if (i < 40) g = HR.lerp(.12, g, sm(i / 40));
       if (i > land0) g = HR.lerp(g, .60, sm((i - land0) / 40));           // 大ジャンプの着地の坂
       if (i > land0 + 130) g = HR.lerp(.60, .015, sm((i - land0 - 130) / 130));
-      B[i] = y; y -= g; W[i] = mix(i, 'w'); PI[i] = sm((i - 1670) / 50) * (1 - sm((i - 2170) / 45));
+      B[i] = y; y -= g; W[i] = HR.lerp(mix(i, 'w'), 95, sm((i - L + 150) / 110));                 // ふもとは広く平ら（ドライブイン）
+      PI[i] = sm((i - 1670) / 50) * (1 - sm((i - 2170) / 45));
       const k = sm(i / 200) * (1 - sm((i - 2700) / 200)); CX[i] = k * (26 * Math.sin(i / 172) + 13 * Math.sin(i / 71 + 1)) * (1 - .35 * PI[i]);
     } }
   const at = (A, s) => { s = clamp(s, 0, N); const i = Math.floor(s), f = s - i; return A[i] + (A[i + 1 > N ? N : i + 1] - A[i]) * f; };
@@ -71,6 +72,7 @@
     }
     for (let i = 0; i < 95; i++) { const s = 455 + R() * 530, u = (R() * 2 - 1) * 18; if (Math.abs(u) > 3.5 && !near(s, u, 3)) add('fir', s, u, .7 + R() * .5, .5); }
     for (let i = 0; i < 70; i++) { const s = 2270 + R() * 600, u = (R() * 2 - 1) * 30; if (Math.abs(u) > 4 && !near(s, u, 4)) add('ice', s, u, .6 + R() * .6, .8); }
+    for (let i = 0; i < 230; i++) { const s = L + 6 + R() * 60, u = (R() * 2 - 1) * 74; add('fir', s, u, .8 + R() * .8, 0); } for (let i = 0; i < 70; i++) { const q = i % 2 ? 1 : -1; add('fir', L - 110 + R() * 100, q * (44 + R() * 30), .8 + R() * .7, 0); }   // 国道の向こうと、駐車場の両わきの林
     for (const [s, u] of [[330, 9], [334, 10.5], [700, 4], [985, -8], [1160, 0], [1250, -12], [1365, 11], [2905, 9]]) add('man', s, u, 1, .5);
   }
 })(typeof window !== 'undefined' ? window : globalThis);
