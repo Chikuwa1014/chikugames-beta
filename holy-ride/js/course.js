@@ -68,6 +68,8 @@
   C.pos = (s, u) => [at(CX, s) + u, C.hs(s, u), -s];
   /** 次のジャンプ台のふちまでの道のり（無ければ大きい数） */
   C.lipAhead = (s, u) => { let d = 1e9; for (let k = Math.floor(s / 20); k <= Math.floor(s / 20) + 1; k++) for (const f of grid[k] || []) if (f.t !== 'roll' && f.s >= s && Math.abs(u - f.u) <= f.w) d = Math.min(d, f.s - s); return d; };
+  /** ゾーンの輪郭を出すふち（レール前の小さい台は数えない） */
+  C.lipBig = (s, u) => { let d = 1e9; for (let k = Math.floor(s / 20); k <= Math.floor(s / 20) + 2; k++) for (const f of grid[k] || []) if (f.t !== 'roll' && !f.small && f.s >= s && Math.abs(u - f.u) <= f.w + 1.2) d = Math.min(d, f.s - s); return d; };
   /** 抜けたばかりの大きな崖 */
   C.cliffAt = s => { for (const f of land) if (s > f.s - 1.5 && s < f.s + 12) return f; return null; };
 

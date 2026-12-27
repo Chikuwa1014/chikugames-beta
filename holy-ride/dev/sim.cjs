@@ -4,7 +4,7 @@ function run(ch, skill, seed) {
   const R = HR.rng(seed), r = new HR.Ride(ch), dt = 1 / 60, airs = [], pi = new HR.Pilot(Math.max(0, skill), seed), log = [];
   while (!r.done && r.t < 400 && !(FREE && r.s > 6000)) { if (FREE && C.ready < r.s + 1200) C.extend(r.s + 1200);
     let I = pi.input(r); if (skill < 0) { I = { x: r.mode === 'air' ? R() * 2 - 1 : Math.sin(r.t * 1.3) * .5, y: 0, jump: R() < .5, grab: null }; }   // skill -1＝でたらめな操作
-    r.step(dt, I); for (const e of r.ev) { if (e.t === 'land' && e.real) airs.push(e.t2 = e.t && r.maxAir); if (verbose && ['score', 'crash', 'land', 'finish', 'rail'].includes(e.t)) log.push(`${r.t.toFixed(1)}s s=${r.s.toFixed(0)} u=${r.u.toFixed(1)} v=${(r.speed * 3.6).toFixed(0)} ${e.t} ${e.name || e.why || ''} ${e.pt || ''} ${e.q || ''} ${e.t === 'land' ? 'vn' + e.vn.toFixed(1) : ''}`); } r.ev.length = 0;
+    r.step(dt, I); for (const e of r.ev) { if (e.t === 'land' && e.real) airs.push(r.maxAir); if (verbose && ['score', 'crash', 'land', 'finish', 'rail'].includes(e.t)) log.push(`${r.t.toFixed(1)}s s=${r.s.toFixed(0)} u=${r.u.toFixed(1)} v=${(r.speed * 3.6).toFixed(0)} ${e.t} ${e.name || e.why || ''} ${e.pt || ''} ${e.q || ''} ${e.t === 'land' ? 'vn' + e.vn.toFixed(1) : ''}`); } r.ev.length = 0;
   }
   if (verbose) console.log(log.join('\n')); const q = r.result(); return { ch, skill, seed, time: +r.t.toFixed(0), done: r.done, vmax: +(r.maxV * 3.6).toFixed(0), air: +r.maxAir.toFixed(1), crash: r.crashes, perf: r.perfects, combo: r.maxCombo, total: q.total, rank: q.rank, best: r.best && r.best.name };
 }

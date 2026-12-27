@@ -13,7 +13,7 @@
         if (k > 0) { const far = !(f && f.s < s + 34) && !o && C.pipe(s) < .3; if (!far || I.jump) this.g = null; else if (!this.g && R() < .012) this.g = { t: .5 + R() * .7, d: [R() < .5 ? -1 : 1, R() < .4 ? -1 : R() < .6 ? 1 : 0] }; else if (this.g && (this.g.t -= 1 / 60) < 0) this.g = null; if (this.g) I.gt = this.g.d; }
       } else if (r.mode === 'air') {
         const t = r.ttl(), p = this.plan = this.plan || { x: r.air.edge && R() < .85 ? Math.sign(r.air.edge) : R() < .5 ? -1 : 1, y: k > 1 && t > 1.7 ? (R() < .6 ? 1 : -1) : 0, g: HR.GRABS[Math.floor(R() * 9)].id, stop: k > 1 ? .28 : .5 };
-        if (!k) { I.x = r.air.t < .5 ? 1 : 0; I.jump = t > .4; } else { if (t > p.stop) I.x = p.x; if (t > .9) I.y = p.y; if (t > .35) I.gid = p.g; }
+        if (!k) { I.x = r.air.t < .5 ? 1 : 0; I.jump = t > .4; } else { if (t > p.stop) I.x = p.x; if (t > .9) I.y = p.y; if (t > .35) I.gid = p.g; } if (k > 1 && r.air.ch && Math.abs(r.air.ch.t) < .02) I.big = (p.big = p.big ?? R()) < .8;
       } else if (r.mode === 'rail') { I.x = k > 0 && r.rail.len > 8 ? 1 : 0; I.y = k > 1 && r.rail.len < 6 ? -1 : 0; }
       return I;
     }
