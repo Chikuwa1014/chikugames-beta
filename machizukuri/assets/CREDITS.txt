@@ -122,3 +122,6 @@ concrete_floor_worn_001  高速道路のげた・壁・柱（m_concrete_*_512.jp
 主人公と住民 8 人（b_player_v2・b_person_a_v2〜h_v2：近く用と _far）：体の形・服・靴・帽子・髪・目・肌の絵は MakeHuman の公式の素材（CC0。https://static.makehumancommunity.org/ 。利用者が投稿した素材は使っていない）。形の合成・色の直し・骨・焼きこみは Blender の Python（リポジトリ外）。β0.6.4 までの b_player・b_person_a〜c は使わなくなった。
 地下鉄の電車（b_train_mid・b_train_head・b_train_depot_far・m_train_depot_bake.jpg）：形・絵はすべて自作。名古屋市営地下鉄 N3000 形の公開されている資料を参考にした（写真・紋章・会社名は入れていない）。b_train_car は使わなくなった。
 分かれ道・車両基地・れんがの家・かまど・畑：形は自作。写真は前からある物だけ（畑の遠くの葉は m_leaves_col_512.jpg を焼きこんだ）。
+
+--- 車を運転する手（β0.6.9） ---
+手とそで（b_carhand.glb）：体の形・肌・上着は、主人公と同じ MakeHuman の公式の素材（CC0）。ルームミラーの景色（assets/tex/mirror.jpg）は、このゲームの画面を撮ったもの。

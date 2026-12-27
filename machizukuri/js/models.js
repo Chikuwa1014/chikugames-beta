@@ -488,7 +488,7 @@
     const ring = merge('wheelM', [tor(0.38, 0.035, 0, 0, 0, '#2A2A2C', 14), box(0.34, 0.03, 0.03, 0, 0, 0, '#2A2A2C'), box(0.03, 0.18, 0.03, 0, -0.09, 0, '#2A2A2C'), cyl(0.09, 0.09, 0.05, 0, 0, 0, '#5A6068', 8)]);
     ring.rotation.x = Math.PI / 2;   // トーラスは XZ 平面なので、法線を z に向ける
     ring.bakeCurrentTransformIntoVertices();
-    ring.rotationQuaternion = null; ring.rotation.set(-CAR_TILT, 0, 0);   // final 座標：法線 (0,0,−1)→ (0, sin, −cos)。x まわり +CAR_TILT で (0,0,1)→(0,−sin,cos)、法線を反転して使うので −CAR_TILT
+    ring.rotationQuaternion = null; ring.rotation.set(CAR_TILT, 0, 0);   // x まわり +CAR_TILT で法線 (0,0,1)→(0,−sin,cos)＝CAR_AXIS の逆向き（同じ面）。β0.6.9 まで符号が逆で、輪が軸に対してかたむいて回っていた
     ring.parent = hw; ring.isVisible = true;
     /* 計器盤：パッド・計器のおおい・メーター・コラム・グローブボックス。ハンドルより前（z が大きい） */
     const dash = new B.TransformNode('dash', S); dash.parent = root;

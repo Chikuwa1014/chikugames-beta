@@ -258,7 +258,9 @@
   Mt.trackHint = () => (MZ.build.msg || '') + (MZ.build.ok || !MZ.build.reason ? '' : '　<em>' + MZ.build.reason + '</em>');
 
   /* ---------- 電車（時刻から位置を決める簡単な形） ---------- */
-  const SPAN = 4, SRUN = 60;   // 着く・出るのにかかる秒・ホームの手前の距離（m）
+  /* 着く・出るのにかかる秒・電車を出す／消す所（電車の真ん中とホームの中心の距離 m）。電車は長さ 80m（真ん中から 40m）で、トンネルの突き当たりは 44m なので、
+     84m より先で出し入れしないと、最後尾（着くときは先頭）がホームの中で急に消える・現れる（β0.6.7 で 4 秒・60m から直した） */
+  const SPAN = 8, SRUN = 90; Mt.SPAN = SPAN;
   /* 駅 stId のホームの電車：{ present, u（電車の真ん中のホームの中心からの位置 m。のびる向きが +）, open（扉 0〜1）, phase, state }。駅が線に入っていなければ来ない */
   Mt.trainState = (stId, t) => {
     if (Mt.lineOfStation(stId) < 0) return { present: false, u: 0, open: 0, phase: 0, state: 'none' };
@@ -294,9 +296,9 @@
   Mt.toLocal = (g, x, z) => g.ax === 'x' ? [x - g.cx, z - g.cz] : [z - g.cz, g.cx - x];
   Mt.toWorld = (g, u, v) => g.ax === 'x' ? [g.cx + u, g.cz + v] : [g.cx - v, g.cz + u];
   Mt.platYaw = g => g.ax === 'x' ? 0 : -Math.PI / 2;   // 局所のむき（v の正のほう＝線路のほう）を向く yaw
-  Mt.STAIR = [0, -3.5];   // 階段の足もと（u, v）（コードの形のホーム。壁がわの真ん中）
-  Mt.STAIR_G = { u: [-3.6, -2.2], v0: -2.15, hw: 0.85, ub: [-2.2, 2.95] };   // GLB のホーム：階段は島の真ん中（u −2.7〜+2.76・幅 1.6）。足もとの 1.4m 四方（u の範囲 u・v は v0 ± hw）に入ると上がる。階段の上は歩けない（ub の範囲）
-  Mt.PLAT_V = [-3.6, -0.7];   // 歩ける v の範囲（島式ホーム 3.0m の幅）
+  Mt.STAIR = [0, -7.5];   // 階段の足もと（u, v）（コードの形のホーム。壁がわの真ん中）
+  Mt.STAIR_G = { u: [-3.6, -2.2], v0: -4.15, hw: 1.6, ub: [-2.2, 3.1] };   // GLB のホーム：階段は島の真ん中（u −2.7〜+2.76・幅 2.4、てすりの壁まで 2.7）。足もと（u の範囲 u・v は v0 ± hw）に入ると上がる。階段の上は歩けない（ub の範囲）
+  Mt.PLAT_V = [-7.6, -0.7];   // 歩ける v の範囲（島式ホーム 7.0m の幅。β0.6.6 で 3.0m から広げた。置くときの地下の四角 8m は変えていない＝駅の中は駅ごとに別の場面なので、となりの駅と重ならない）
   const glbPlat = () => !!(MZ.gfx.under && MZ.gfx.under.platGlb);
   const curStation = () => Tn().byId[Mt.cur];
   const curGeom = () => { const b = curStation(); return b ? geomOf(b) : null; };
@@ -359,7 +361,7 @@
   Mt.arrive = (stId, fromTrain) => {
     const b = Tn().byId[stId], g = geomOf(b), s = MZ.state.player, pl = P();
     Mt.cur = stId; Mt.ride = null; Mt.pickOpen = false; MZ.ui.modal = false; hidePick();
-    const w = Mt.toWorld(g, fromTrain ? 7 : 6, -2.0);
+    const w = Mt.toWorld(g, fromTrain ? 9 : 8, -2.0);
     s.x = w[0]; s.z = w[1]; s.yaw = Mt.platYaw(g); s.pitch = 0;
     pl.baseY = -T.subDepth; pl.moving = false; pl.mv = [0, 0]; pl.keys = {}; pl.hitHeld = false;
     Mt.graceT = 1.0;
@@ -382,7 +384,7 @@
   };
   /* 駅や線をこわすときなど：暗転なしで地上へ */
   Mt.forceSurface = () => { Mt.fade = null; const el = fadeEl(); if (el) el.style.opacity = '0'; Mt.toSurface(); };
-  /* ホームで、電車に乗れるか（電車が止まって扉が開いている間。島式ホームは 3m の幅で、電車は 80m あるので、どこにいても扉は近い）。
+  /* ホームで、電車に乗れるか（電車が止まって扉が開いている間。島式ホームは 7m の幅で、電車は 80m あるので、どこにいても扉は近い）。
      前は、線路がわの縁の近くだけ乗れて、扉が開いていても縁から離れているとボタンが「電車を待つ」のままだった（β0.6.3 区切り 4 で直した） */
   Mt.trainReady = () => { if (Mt.mode !== 'platform') return false; const ts = Mt.trainState(Mt.cur, Mt.clock); return ts.present && ts.open >= 0.5 && ts.state === 'stop'; };
   Mt.canBoard = () => {

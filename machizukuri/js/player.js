@@ -286,33 +286,70 @@
   /* 一人称の両手（区切り 3 の直し）：握りこぶし（M.carArms。親指が輪の内側・手の甲と指の付け根が運転手がわ）を、握る位置 gripL/R（回したハンドルの輪の芯）に重ね、
      手首から肩（目の下・左右 ±0.2m・うしろ 0.1m）まで袖の腕がのびる。車の根の子。ハンドルを回すと手も回る。スマホは肩を握る位置の下・うしろにして、画面の下からのびる */
   const _n = new B.Vector3(), _r = new B.Vector3(), _t = new B.Vector3(), _w = new B.Vector3(), _d = new B.Vector3(), _c = new B.Vector3(), _q2 = new B.Quaternion();
+  /* 本物の形の手（β0.6.9。b_carhand.glb：主人公と同じ体・上着から作った右手 hand とそで fore。元は models/b069/carhand.py）。はじめて車に乗ったときに読み、届くまで・読めないときは M.carArms の形。
+     手は 1 つだけ持ち、左手は輪にそった向き（y）を裏返す。返す形は M.carArms と同じ（metadata.parts の armL・armR、その fist・fore） */
+  let hand = null;
+  const loadHand = () => { if (hand) return; hand = 'load'; MZ.gfx.assets.model('b_carhand').then(ms => { hand = ms; P.disposeCarArms(); }, () => { hand = 'none'; }); };
+  /* ルームミラーに映る景色（β0.6.9）：うしろの景色を毎コマ描くと重いので、ゲームの中で撮った 1 周ぶんの景色の帯（assets/tex/mirror.jpg。真ん中の高さ +8°・上下 28°・左はしが北）を、車の向きに合わせてずらして貼る */
+  const MIR = { x: 0.11, y: 1.325, z: 0.382, w: 0.108, h: 0.028, span: 80 / 360 };   // GLB の M_mirror の板（dev/glbfix-b060-car.py）の少し手前
+  let mirMat = null;
+  const mirror = root => {
+    if (!mirMat) {
+      mirMat = new B.StandardMaterial('carMirrorM', MZ.world.scene);
+      const t = new B.Texture('assets/tex/mirror.jpg', MZ.world.scene); t.wrapU = 1; t.wrapV = 0; t.level = 0.95;
+      mirMat.emissiveTexture = t; mirMat.emissiveColor = B.Color3.Black(); mirMat.diffuseColor = B.Color3.Black(); mirMat.specularColor = B.Color3.Black(); mirMat.disableLighting = true; mirMat.fogEnabled = false;
+    }
+    const m = B.MeshBuilder.CreatePlane('carMirror', { width: MIR.w, height: MIR.h }, MZ.world.scene), uv = m.getVerticesData('uv'), v = MIR.h / MIR.w * 80 / 28;
+    for (let i = 0; i < uv.length; i += 2) { uv[i] = (0.5 - uv[i]) * MIR.span; uv[i + 1] = 0.5 + (uv[i + 1] - 0.5) * v; }   // 鏡なので左右が逆
+    m.setVerticesData('uv', uv); m.material = mirMat; m.parent = root; m.position.set(MIR.x, MIR.y, MIR.z);
+  };
+  const glbArms = () => {
+    const S = MZ.world.scene, root = new B.TransformNode('carArms', S), parts = {}, by = n => hand.find(m => m.name === n);
+    ['armL', 'armR'].forEach((nm, k) => {
+      const nd = new B.TransformNode(nm, S), fore = new B.TransformNode(nm + 'Fore', S), sg = k ? 1 : -1; nd.parent = root; fore.parent = nd;
+      const fist = by('hand').clone(nm + 'Fist', nd), sl = by('fore').clone(nm + 'Sleeve', fore); [fist, sl].forEach(m => { m.setEnabled(true); m.isVisible = true; });
+      nd.metadata = { sg, fist, fore, glb: true, wrist: hand.marks.wrist }; parts[nm] = nd;
+    });
+    root.metadata = { parts }; return root;
+  };
+  P.carHandSlip = ang => 0.8 * Math.tanh(ang / 0.8) - ang;   // 輪の回り → 手だけもどす角度
   P.layoutCar = function (grips) {
-    const key = P.carKey;
+    const key = P.carKey; loadHand();
     if (!P.carArms || P.carArms.key !== key) {
       P.disposeCarArms();
-      const ar = MZ.models.carArms(); ar.key = key; ar.parent = P.car; P.carArms = ar;
+      const ar = Array.isArray(hand) ? glbArms() : MZ.models.carArms(); ar.key = key; ar.parent = P.car; P.carArms = ar;
+      if (key === 'near') mirror(ar);
       ar.getChildMeshes().forEach(m => { m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; });
     }
     P.carArms.setEnabled(true);
+    if (mirMat) mirMat.emissiveTexture.uOffset = P.carHead / (2 * Math.PI) + 0.5;
     const mk = P.car.metadata.marks, pt = P.carArms.metadata.parts, ax = P.car.metadata.wheelAxis, cv = P.carView();
     if (!mk.wheel || !ax) { P.carArms.setEnabled(false); return; }
     _n.copyFrom(ax); _c.set(mk.wheel.x + cv.dx, mk.wheel.y + cv.dy, mk.wheel.z);
-    const hs = Math.max(cv.ws, 0.4);
+    const hs = P.carArms.metadata.parts.armL.metadata.glb ? cv.ws : Math.max(cv.ws, 0.4);   // 本物の形の手は、輪と同じ割合で小さくする（指が輪からはなれない）
     [pt.armL, pt.armR].forEach(arm => {
       const sg = arm.metadata.sg, g = sg > 0 ? grips[1] : grips[0];
       /* 輪の座標：x＝輪の中心→握る位置の向き（面の中）・z＝運転手のほう・y＝輪にそった向き（z × x の逆でなく、x × y = z になる向き） */
       _r.copyFrom(g).subtractInPlace(_c); _r.addInPlace(_n.scale(-B.Vector3.Dot(_r, _n))); _r.normalize();
+      /* 大きく切ったときは、手は輪の上をすべる（輪は 137° まで回るが、手は約 46° まで。腕が目の前をふさがない・交差しない） */
+      const over = P.carHandSlip(P.carSteer * CAR_WHEEL_MAX); if (over) { B.Quaternion.RotationAxisToRef(ax, over, _q); _r.applyRotationQuaternionInPlace(_q); }
       B.Vector3.CrossToRef(_n, _r, _t);
       B.Quaternion.RotationQuaternionFromAxisToRef(_r, _t, _n, _q2);
       const f = arm.metadata.fist, fo = arm.metadata.fore;
-      f.rotationQuaternion = f.rotationQuaternion || new B.Quaternion(); f.rotationQuaternion.copyFrom(_q2); f.scaling.setAll(hs);
-      const rc = 0.21 * hs, gl = Math.hypot(g.x - _c.x, g.y - _c.y, g.z - _c.z);   // 輪の芯（輪の太さの中心）の半径。握る位置は輪の内側のふち
-      _w.copyFrom(g).addInPlace(_r.scale(rc - gl)); f.position.copyFrom(_w);
+      f.rotationQuaternion = f.rotationQuaternion || new B.Quaternion(); f.rotationQuaternion.copyFrom(_q2); const real = arm.metadata.glb, wm = arm.metadata.wrist; f.scaling.set(hs, real && sg < 0 ? -hs : hs, hs);
+      const rc = (key === 'near' ? 0.195 : 0.19) * (real ? cv.ws : hs);   // 輪の芯（輪の太さの中心）の半径。GLB の車は 0.195、コードの車は 0.19
+      _w.copyFrom(_c).addInPlace(_r.scale(rc)); f.position.copyFrom(_w);
       /* 手首：こぶしの手首の根もと（z +0.088 の先）。肩のほうへ */
-      _w.addInPlace(_n.scale(0.112 * hs)).addInPlace(_r.scale(0.014 * hs));
-      const sx = MZ.touch ? g.x : mk.eye.x + sg * 0.2, sy = MZ.touch ? g.y - 0.5 : mk.eye.y - 0.3, sz = MZ.touch ? g.z - 0.45 : mk.eye.z - 0.1;
+      if (real) _w.addInPlace(_r.scale(wm.x * hs)).addInPlace(_t.scale(wm.y * hs * sg)).addInPlace(_n.scale(wm.z * hs));
+      else _w.addInPlace(_n.scale(0.112 * hs)).addInPlace(_r.scale(0.014 * hs));
+      const sx = MZ.touch ? _w.x + (real ? sg * 0.12 : 0) : mk.eye.x + sg * (real ? 0.3 : 0.2), sy = MZ.touch ? _w.y - 0.5 : mk.eye.y - (real ? 0.52 : 0.3), sz = MZ.touch ? _w.z - 0.45 : mk.eye.z - (real ? -0.05 : 0.1);
       _d.set(sx - _w.x, sy - _w.y, sz - _w.z); _d.normalize();
       fo.position.copyFrom(_w); fo.scaling.setAll(hs);
+      if (real) {   // そでの平たい向きを手のひらの向きに合わせる（z＝手のひら）
+        fo.scaling.x = sg * hs; fo.rotationQuaternion = fo.rotationQuaternion || new B.Quaternion();
+        const pz = _r.scale(-0.83).addInPlace(_n.scale(0.56)); pz.subtractInPlace(_d.scale(B.Vector3.Dot(pz, _d))).normalize();
+        B.Quaternion.RotationQuaternionFromAxisToRef(B.Vector3.Cross(_d, pz), _d, pz, fo.rotationQuaternion); return;
+      }
       const ca = B.Vector3.Cross(B.Axis.Y, _d), sn = ca.length();
       fo.rotationQuaternion = fo.rotationQuaternion || new B.Quaternion();
       if (sn > 1e-6) B.Quaternion.RotationAxisToRef(ca.scale(1 / sn), Math.acos(Math.max(-1, Math.min(1, _d.y))), fo.rotationQuaternion); else fo.rotationQuaternion.set(0, 0, 0, 1);

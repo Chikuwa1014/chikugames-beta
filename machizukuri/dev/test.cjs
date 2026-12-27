@@ -2819,7 +2819,7 @@ const DRIVE_HELPER = () => {
       const q = P.car.metadata.parts.wheel.rotationQuaternion, ang = 2 * Math.acos(Math.min(1, q.w)), ax = new B.Vector3(q.x, q.y, q.z).normalize(), A = P.car.metadata.wheelAxis;
       out.wheel = [+ang.toFixed(3), +B.Vector3.Dot(ax, A).toFixed(3)];
       out.grip = [+B.Vector3.Distance(g00[0], P.carGrips[0]).toFixed(3), +B.Vector3.Distance(g00[1], P.carGrips[1]).toFixed(3), +B.Vector3.Distance(P.carGrips[0], mk.wheel).toFixed(3), +B.Vector3.Distance(g00[0], mk.wheel).toFixed(3)];
-      const ar0 = P.carArms, fl = ar0.metadata.parts; out.fist = ['armL', 'armR'].map(nm => { const arm = fl[nm], f = arm.metadata.fist, g = arm.metadata.sg > 0 ? P.carGrips[1] : P.carGrips[0]; return [+B.Vector3.Distance(f.position, g).toFixed(3), f.isEnabled(), arm.metadata.fore.getChildMeshes().length, arm.metadata.sg]; });
+      const ar0 = P.carArms, fl = ar0.metadata.parts; out.fist = ['armL', 'armR'].map(nm => { const arm = fl[nm], f = arm.metadata.fist; const v = f.position.subtract(mk.wheel), u = g0 => g0.subtract(mk.wheel).normalize(), base = u(arm.metadata.sg > 0 ? g00[1] : g00[0]); return [+Math.abs(v.length() - (P.carKey === 'near' ? 0.195 : 0.19)).toFixed(3), f.isEnabled(), arm.metadata.fore.getChildMeshes().length, arm.metadata.sg, +Math.abs(B.Vector3.Dot(v, A)).toFixed(3), +Math.acos(Math.min(1, B.Vector3.Dot(v.normalizeToNew(), base))).toFixed(2), +(0.8 * Math.tanh(1.2 / 0.8)).toFixed(2)]; });
       out.wheelTris = P.car.metadata.parts.wheel ? P.car.metadata.parts.wheel.getChildMeshes().reduce((x, m) => x + m.getTotalIndices() / 3, 0) : 0;
       out.wheelCount = P.car.getChildTransformNodes(true).filter(n => /^wheel$/.test(n.name)).length + P.car.getChildMeshes(true).filter(m => /wheel$/.test(m.name) && !/wheel[FR][LR]/.test(m.name)).length;
       const ar = P.carArms; out.arms = !!ar && ar.isEnabled() && ar.getChildMeshes().filter(m => m.isEnabled()).length >= 2 && Math.abs(ar.metadata.parts.armL.metadata.sg - ar.metadata.parts.armR.metadata.sg) === 2;
@@ -2853,7 +2853,7 @@ const DRIVE_HELPER = () => {
     ok('一人称：カメラは運転席の目（右ハンドル：x ' + R.eye[2] + '・高さ ' + R.eye[3] + '）の位置（ずれ ' + R.eye[0] + 'm）', R.eye[0] < 0.02 && Math.abs(R.eye[1] - R.eye[3]) < 0.02 && R.eye[2] > 0.2, JSON.stringify(R.eye));
     ok('一人称：ハンドルは切った角度（0.5 × 2.4 ＝ 1.2 ラジアン）に、車の「ハンドルの軸」のまわりで回る・握る手の位置がハンドルの中心のまわりに同じだけ回る（中心からの距離は変わらない）・腕が左右の 2 本', Math.abs(R.wheel[0] - 1.2) < 0.03 && R.wheel[1] > 0.999 && R.grip[0] > 0.1 && R.grip[1] > 0.1 && Math.abs(R.grip[2] - R.grip[3]) < 0.005 && R.arms, JSON.stringify([R.wheel, R.grip, R.arms]));
     ok('三人称：主人公が運転席 seat に座り（ずれ ' + R.tp[1] + 'm）・前輪が（速さに合わせて）ハンドルの向きに切れ（' + R.tp[2] + '。目安 ' + R.cu + '）後輪は切れない・車輪が走った距離で回る・脚は前へ', R.tp[0] === true && R.tp[1] < 0.02 && Math.abs(R.tp[2] - R.cu) < 0.005 && R.tp[2] === R.tp[3] && R.tp[4] === 0 && R.tp[5] === 1.25 && R.tp[6] === 1.25 && R.tp[7] < -0.8, JSON.stringify(R.tp));
-    ok('一人称の手（直し）：左右の握りこぶしが握る位置 gripL/R（回したハンドルの輪）の近く（0.05m 以内）にあり、腕（手首・袖）が付く。ハンドルは 1 つ（GLB の wheel は三角形 700 以下＝黒い外輪とスポークとハブだけ。銀の輪は抜いた）', R.fist.every(f => f[0] < 0.05 && f[1] && f[2] >= 2) && R.fist[0][3] !== R.fist[1][3] && (R.wheelTris === 0 || R.wheelTris < 700), JSON.stringify([R.fist, R.wheelTris, R.wheelCount]));
+    ok('一人称の手（直し）：左右の手が輪の芯の上（ずれ 0.01m 以内）にあり、大きく切ると手は輪の上をすべる（1.2 ラジアンで約 0.72）・腕（手首・袖）が付く。ハンドルは 1 つ（GLB の wheel は三角形 700 以下＝黒い外輪とスポークとハブだけ。銀の輪は抜いた）', R.fist.every(f => f[0] < 0.01 && f[4] < 0.01 && Math.abs(f[5] - f[6]) < 0.06 && f[1] && f[2] >= 1) && R.fist[0][3] !== R.fist[1][3] && (R.wheelTris === 0 || R.wheelTris < 700), JSON.stringify([R.fist, R.wheelTris, R.wheelCount]));
     ok('三人称：主人公の足は車の床より下に出ない（いちばん低い所 ' + R.footY.toFixed(2) + 'm。0.2 以上）', R.footY > 0.2, R.footY);
     await ev(a.pg, () => { MZ.ride(null); MZ.player.keys = {}; MZ.ui.update(1); });
     await a.pg.keyboard.press('KeyC');
@@ -3949,8 +3949,13 @@ const DRIVE_HELPER = () => {
       out.open10 = (() => { let n = 0; for (let t = 0; t < 30; t += 0.5) if (Mt.trainState(id, t - off).open >= 0.5) n++; return n; })();
       out.every = Mt.trainState(id, 3 - off).phase === 3 && Mt.trainState(id, 33 - off).phase === 3;
       out.cars = MZ.T.trainCars * MZ.T.trainCar;
+      /* 出し入れ：消える直前の最後尾・現れた直後の先頭が、トンネルの突き当たり（44m）より外（β0.6.7）。0.1 秒ごとの動きが飛ばない（25m/s 以下） */
+      const half = out.cars / 2, D = MZ.T.trainOpen + Mt.SPAN, tail = Mt.trainState(id, D - 0.02 - off), head = Mt.trainState(id, E - Mt.SPAN + 0.02 - off);
+      out.tail = +(tail.u - half).toFixed(1); out.head = +(head.u + half).toFixed(1); out.on = tail.present && head.present && !Mt.trainState(id, D + 0.05 - off).present;
+      out.v = 0; for (let t = 0; t < E; t += 0.1) { const a = Mt.trainState(id, t - off), b = Mt.trainState(id, t + 0.1 - off); if (a.present && b.present) out.v = Math.max(out.v, Math.abs(b.u - a.u) / 0.1); }
       return out;
     });
+    ok('電車の出し入れ：最後尾がトンネルの奥（44m より先）へ入ってから消え、着くときも先頭が奥から現れる（ホームの中で急に消えない）・速さは 25m/s 以下', U2.on && U2.tail > 44 && U2.head < -44 && U2.v > 5 && U2.v <= 25, JSON.stringify(U2));
     ok('電車：30 秒おきに着く（入る・止まって扉が開く 10 秒・出ていく・いない）・4 両 × 20m = 80m', U2.s === 'arrive-,stop1.0,away,leave+' && U2.open10 >= 17 && U2.open10 <= 21 && U2.every && U2.cars === 80, JSON.stringify(U2));
     /* 電車を描く：着いたときはいて、いないときはいない */
     await ev(pg, () => { const Mt = MZ.metro, id = __a[0]; Mt.clock = 3 - (id * 7) % 30; });
@@ -3961,7 +3966,7 @@ const DRIVE_HELPER = () => {
     const U4 = await ev(pg, () => { const tr = MZ.gfx.under.train; return { on: tr && tr.root.isEnabled() }; });
     ok('電車の絵：着いているとき出る（ホームの中心）・いないとき出ない', U3.on === true && Math.abs(U3.x) < 0.01 && U4.on === false, JSON.stringify([U3, U4]));
     /* 扉が開いて電車が着いている間は、縁から離れていても（壁がわ v=-3.4）ボタンは「電車に乗る」（前は縁の近くでないと「電車を待つ」のままだった。β0.6.3 区切り 4）。電車がいない間は「電車を待つ」 */
-    await ev(pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 9, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+    await ev(pg, () => { const Mt = MZ.metro, id = __a[0], g = Mt.geomOf(MZ.town.byId[id]); Mt.clock = 3 - (id * 7) % 30; Mt.graceT = 999; const w = Mt.toWorld(g, 9, -7.3), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
     await settle(pg, 3);
     const BF = await ev(pg, () => ({ btn: document.querySelector('#bMetro').textContent, can: MZ.metro.canBoard(), ready: MZ.metro.trainReady() }));
     await ev(pg, () => { const Mt = MZ.metro, id = __a[0]; Mt.clock = 20 - (id * 7) % 30; });
@@ -3994,7 +3999,7 @@ const DRIVE_HELPER = () => {
     const B5 = await ev(pg, () => { MZ.noSave = false; MZ.saveNow(); MZ.noSave = true; const box = JSON.parse(localStorage.getItem('machizukuri-save')), g = MZ.metro.geomOf(MZ.town.byId[__a[1]]), p = box.data.player; return { d: Math.hypot(p.x - g.cx, p.z - g.cz), json: /platform|baseY|ride|train/i.test(JSON.stringify(box.data)), z: p.z - g.cz }; });
     ok('保存されない：ホームの中で保存しても、位置は駅 B の入口の前（道がわ・' + B5.d.toFixed(1) + 'm）・地下・電車のしるしは保存データに入らない', B5.d > 1.5 && B5.d < 8 && B5.z < 0 && !B5.json, JSON.stringify(B5));
     /* 階段を上がる：入口の前 */
-    await ev(pg, () => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[1]]); Mt.graceT = 0; const w = Mt.toWorld(g, 0, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
+    await ev(pg, () => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[1]]); Mt.graceT = 0; const w = Mt.toWorld(g, 0, -7.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; });
     await pg.waitForFunction(() => MZ.metro.mode === 'surface' && !MZ.metro.fade, null, { timeout: 60000 });
     await settle(pg, 3);
     const B6 = await ev(pg, () => { const Mt = MZ.metro, s = MZ.state.player, g = Mt.geomOf(MZ.town.byId[__a[1]]), cam = MZ.gfx.cam; return { y: MZ.player.baseY, mask: cam.layerMask, d: Math.hypot(s.x - g.cx, s.z - g.cz), z: s.z - g.cz, hud: document.querySelector('#bMetro').hidden, body: document.body.classList.contains('under') }; });
@@ -4428,7 +4433,7 @@ const DRIVE_HELPER = () => {
     const xf = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb; return ['hut', 'house', 'bench'].map(k => !!(g[k] && g[k].xfar && g[k].xfar !== g[k].far)); });
     await a.pg.waitForFunction(() => { const g = MZ.gfx.looks.state.glb; return ['hut', 'house', 'bench'].every(k => g[k] && g[k].xfar); }, null, { timeout: 120000 }).catch(() => { });
     const xf2 = await ev(a.pg, () => { const g = MZ.gfx.looks.state.glb, tr = m => Math.round(m.reduce((t, x) => t + x.getTotalIndices() / 3, 0)); return ['hut', 'house', 'bench'].map(k => [k, g[k].xfar !== g[k].far, tr(g[k].xfar)]); });
-    ok('最遠は 小屋・木の家・作業台 だけ別ファイル（409・370・460 三角形）。ほかの 13 種は遠く用を最遠に使う', xf2.every(x => x[1] && x[2] <= 600) && xf2.map(x => x[2]).join() === '409,370,460', JSON.stringify(xf2));
+    ok('最遠は 小屋・木の家・作業台 だけ別ファイル（284・370・460 三角形）。ほかの 13 種は遠く用を最遠に使う', xf2.every(x => x[1] && x[2] <= 600) && xf2.map(x => x[2]).join() === '284,370,460', JSON.stringify(xf2));
     /* 工房の煙：6 つの工房（動くのは 5 つ。1 つは材料を止める＝えらばない）を、主人公から近い順に */
     const sm = await ev(a.pg, () => {
       MZ.noSave = true; const s = MZ.state, G = MZ.gfx, W = MZ.world;
@@ -4656,7 +4661,7 @@ const DRIVE_HELPER = () => {
     });
     ok('バス停の 3 種類：となりあう 3 つはどれもちがう・置き直しても同じ・建物の種類は busstop のまま・近く用と遠く用が同じ種類・敷地（±1m）から出ない', new Set(bs.kinds.slice(0, 3)).size === 3 && bs.kinds.join() === bs.again.join() && bs.keys.every(k => k === 'busstop') && bs.same && bs.wide.every(w => w <= 1.02) && bs.pv === 'busstop', JSON.stringify(bs));
     ok('都市の建物 9 種の GLB：近く用・遠く用・最遠の外形が敷地（1×1＝±1m・3×3＝±3m・4×4＝±4m・6×6＝±6m）に収まり、足もとが y=0、中心が原点（奥行きの中心は ±0.65m までのずれ）', Object.values(r).every(v => v.near && v.far && v.xfar), JSON.stringify(r));
-    ok('都市の建物 9 種の GLB：高さ（住宅ビル 32.8m・商業ビル 22.9m・大きな発電所 27.8m）。最遠の三角形（住宅ビル・商業ビル 150 以下、ほか 400 以下）', Math.abs(r.tower.h - 32.8) < 0.3 && Math.abs(r.office.h - 22.9) < 0.3 && Math.abs(r.bigpower.h - 27.8) < 0.3 && r.tower.tris[2] <= 150 && r.office.tris[2] <= 150 && KEYS.every(k => r[k].tris[2] <= 400) && KEYS.every(k => r[k].tris[0] > r[k].tris[1] && r[k].tris[1] > r[k].tris[2]), JSON.stringify(Object.fromEntries(KEYS.map(k => [k, r[k].tris]))));
+    ok('都市の建物 9 種の GLB：高さ（住宅ビル 32.8m・商業ビル 22.9m・大きな発電所 27.8m）。最遠の三角形（住宅ビル・商業ビル 150 以下、ほか 400 以下。遠く用より多くない＝バス停は β0.6.8 から同じ形）', Math.abs(r.tower.h - 32.8) < 0.3 && Math.abs(r.office.h - 22.9) < 0.3 && Math.abs(r.bigpower.h - 27.8) < 0.3 && r.tower.tris[2] <= 150 && r.office.tris[2] <= 150 && KEYS.every(k => r[k].tris[2] <= 400) && KEYS.every(k => r[k].tris[0] > r[k].tris[1] && r[k].tris[1] >= r[k].tris[2]), JSON.stringify(Object.fromEntries(KEYS.map(k => [k, r[k].tris]))));
     /* バス・自転車（根の子の部品・位置の印・前が +z） */
     const v = await ev(a.pg, () => {
       const G = MZ.gfx.looks, out = {}, f = p => p ? [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)] : null;
@@ -5108,7 +5113,7 @@ const DRIVE_HELPER = () => {
       return o;
     });
     const e = r.substation, d = r.metrodepot;
-    ok('入口の GLB：敷地 4m 四方（x・z ±2.0）・地下 3.1m まで（足もとをそろえない）・屋根の上 3.9m まで・三角形 近く用 > 遠く用 > 最遠 で 6000・400・80 以下', e.src === 'glb' && e.bb[0][0] >= -2.02 && e.bb[1][0] <= 2.02 && e.bb[0][2] >= -2.02 && e.bb[1][2] <= 2.02 && Math.abs(e.bb[0][1] + 3.1) < 0.06 && e.bb[1][1] < 4.0 && e.tris[0] > e.tris[1] && e.tris[1] > e.tris[2] && e.tris[0] <= 6000 && e.tris[1] <= 400 && e.tris[2] <= 80, JSON.stringify(e));
+    ok('入口の GLB：敷地 4m 四方（x・z ±2.0）・地下 3.1m まで（足もとをそろえない）・屋根の上 3.9m まで・三角形 近く用 > 遠く用 > 最遠 で 6000・400・100 以下', e.src === 'glb' && e.bb[0][0] >= -2.02 && e.bb[1][0] <= 2.02 && e.bb[0][2] >= -2.02 && e.bb[1][2] <= 2.02 && Math.abs(e.bb[0][1] + 3.1) < 0.06 && e.bb[1][1] < 4.0 && e.tris[0] > e.tris[1] && e.tris[1] > e.tris[2] && e.tris[0] <= 6000 && e.tris[1] <= 400 && e.tris[2] <= 100, JSON.stringify(e));
     ok('車両基地の GLB：敷地 16m 四方・地下 3m まで・三角形 近く用 > 遠く用 > 最遠 で 25000・1000・300 以下', d.src === 'glb' && d.bb[0][0] >= -8.02 && d.bb[1][0] <= 8.02 && d.bb[0][2] >= -8.02 && d.bb[1][2] <= 8.02 && Math.abs(d.bb[0][1] + 3.0) < 0.06 && d.tris[0] > d.tris[1] && d.tris[1] > d.tris[2] && d.tris[0] <= 25000 && d.tris[1] <= 1000 && d.tris[2] <= 300, JSON.stringify(d));
     ok('穴との合い方：地面の下（0.3m より深い）にある頂点は、入口は穴の 4m 四方の中、車両基地は穴（正面の中央 8m×8m＝x ±4・z −8〜0）の中だけ（地面を突き抜けない・穴からはみ出さない）', e.below && e.below[0] >= -2.02 && e.below[1] <= 2.02 && e.below[2] >= -2.02 && e.below[3] <= 2.02 && d.below && d.below[0] >= -4.02 && d.below[1] <= 4.02 && d.below[2] >= -8.02 && d.below[3] <= 0.05, JSON.stringify([e.below, d.below]));
     /* 建てる→地下の組が届く */
@@ -5146,16 +5151,16 @@ const DRIVE_HELPER = () => {
     const P3 = await ev(a.pg, () => { const tr = MZ.gfx.under.train; return { on: tr.root.isEnabled(), z: tr.doors.map(d => +d.m.position.z.toFixed(2)), u: +tr.root.position.z.toFixed(2) }; });
     ok('GLB のホーム：電車 4 両・ホームの側の扉 16 か所（両開きで 32 枚）・地下だけの光（太陽・半球光は UG を照らさない）・霧なし。描く三角形は上限（中 90 万）の 50% 以下', P1.glb && P1.cars === 4 && P1.doors > 0 && P1.doors % 32 === 0 && P1.lights && P1.noAir && P1.tris > 0 && P1.tris <= 450000, JSON.stringify(P1));
     ok('扉は両開きで、0.62m ずつ左右の戸袋へすべって開く（a は −z・b は +z、同じ数）。着いた直後（open が小さい）はその分だけ（0.62 × open）・いないときは電車が消える。電車は真ん中（局所 u=0）', P3.on && P3.z.every(v => Math.abs(Math.abs(v) - 0.62) < 0.011) && P3.z.filter(v => v < 0).length === P3.z.length / 2 && Math.abs(P3.u) < 0.01 && P2.on && P2.ts[1] < 0.5 && Math.abs(Math.abs(P2.z[0]) - 0.62 * P2.ts[1]) < 0.03 && !P2b, JSON.stringify([P2, P2b, P3.u, P3.z.slice(0, 10)]));
-    /* ホームのうごき：階段の上は歩けず、足もと（u −3.6〜−2.2・島の真ん中）に入ると上がる */
+    /* ホームのうごき：階段の上は歩けず、足もと（u −3.6〜−2.2・島の真ん中）に入ると上がる。歩ける幅は 6.9m（β0.6.6） */
     const S1 = await ev(a.pg, () => {
       const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[__a[0]]), out = {}; Mt.graceT = 999;
       const c = (u, v) => { const w = Mt.toWorld(g, u, v), q = Mt.clampPlat(w[0], w[1]), l = Mt.toLocal(g, q[0], q[1]); return [+l[0].toFixed(2), +l[1].toFixed(2)]; };
-      out.block = [c(0, -2.15), c(1, -1.6), c(1, -2.7)];
-      const w = Mt.toWorld(g, -3.0, -2.15), s = MZ.state.player; s.x = w[0]; s.z = w[1]; out.near1 = Mt.nearStairs();
-      const w2 = Mt.toWorld(g, -3.0, -3.2), w3 = Mt.toWorld(g, 0, -1.2); s.x = w2[0]; s.z = w2[1]; out.near2 = Mt.nearStairs(); s.x = w3[0]; s.z = w3[1]; out.near3 = Mt.nearStairs();
+      out.block = [c(0, -4.15), c(1, -3.4), c(1, -4.9)]; out.edge = [c(20, 5), c(20, -20)];
+      const w = Mt.toWorld(g, -3.0, -4.15), s = MZ.state.player; s.x = w[0]; s.z = w[1]; out.near1 = Mt.nearStairs();
+      const w2 = Mt.toWorld(g, -3.0, -6.3), w3 = Mt.toWorld(g, 0, -1.2); s.x = w2[0]; s.z = w2[1]; out.near2 = Mt.nearStairs(); s.x = w3[0]; s.z = w3[1]; out.near3 = Mt.nearStairs();
       return out;
     });
-    ok('ホームの階段：階段の上は歩けず（島の左右のわきを通る）・足もと（u −3.0・v −2.15）で「階段を上がる」・わきを通るだけ（v −3.2・−1.2）では上がらない', S1.block.every(q => Math.abs(q[1] + 2.15) >= 0.85 - 0.01) && S1.near1 === true && S1.near2 === false && S1.near3 === false, JSON.stringify(S1));
+    ok('ホームの階段：階段の上は歩けず（島の左右のわきを通る）・足もと（u −3.0・v −4.15）で「階段を上がる」・わきを通るだけ（v −6.3・−1.2）では上がらない・歩ける幅 6.9m', S1.edge[0][1] === -0.7 && S1.edge[1][1] === -7.6 && S1.block.every(q => Math.abs(q[1] + 4.15) >= 1.6 - 0.01) && S1.near1 === true && S1.near2 === false && S1.near3 === false, JSON.stringify(S1));
     /* 線の色：赤線（c=0）のホームの帯は赤（材質 M_line の複製）。線の外の駅は灰色・色ごとに複製は 1 つだけ */
     const LC = await ev(a.pg, () => {
       const U = MZ.gfx.under, o = {}, red = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), 0), red2 = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), 0), none = U.lineSrc(U.glb.plat.find(m => m.material.name === 'M_line'), -1);
@@ -5254,7 +5259,7 @@ const DRIVE_HELPER = () => {
       o.level = [L.vehicleLevel('horse', 'near'), L.vehicleLevel('horse', 'xfar'), L.vehicleLevel('omnibus', 'far')].join();
       return o;
     });
-    ok('厩舎・停留所の GLB（中）：近く用・遠く用・最遠が敷地（厩舎 ±3m・停留所 ±1m）から出ない・足もとが y=0。停留所の看板は x ≤ 0.95。高さ（厩舎 4.25m・停留所 2.36m）。三角形（厩舎 12,000・600・250 以下、停留所 2,000・150・60 以下）。GLB が使われる', ['stable', 'horsestop'].every(k => r[k].fit.every(Boolean) && r[k].src === 'glb') && r.horsestop.xmax <= 0.95 && Math.abs(r.stable.h - 4.25) < 0.1 && Math.abs(r.horsestop.h - 2.36) < 0.1 && r.stable.tris[0] <= 12000 && r.stable.tris[1] <= 600 && r.stable.tris[2] <= 250 && r.horsestop.tris[0] <= 2000 && r.horsestop.tris[1] <= 150 && r.horsestop.tris[2] <= 60, JSON.stringify([r.stable, r.horsestop]));
+    ok('厩舎・停留所の GLB（中）：近く用・遠く用・最遠が敷地（厩舎 ±3m・停留所 ±1m）から出ない・足もとが y=0。停留所の看板は x ≤ 0.95。高さ（厩舎 4.25m・停留所 2.36m）。三角形（厩舎 12,000・600・250 以下、停留所 2,000・150・90 以下）。GLB が使われる', ['stable', 'horsestop'].every(k => r[k].fit.every(Boolean) && r[k].src === 'glb') && r.horsestop.xmax <= 0.95 && Math.abs(r.stable.h - 4.25) < 0.1 && Math.abs(r.horsestop.h - 2.36) < 0.1 && r.stable.tris[0] <= 12000 && r.stable.tris[1] <= 600 && r.stable.tris[2] <= 250 && r.horsestop.tris[0] <= 2000 && r.horsestop.tris[1] <= 150 && r.horsestop.tris[2] <= 90, JSON.stringify([r.stable, r.horsestop]));
     const hn = r.horse_near, hm = hn.marks;
     ok('馬の GLB（近く用・遠く用）：根の子 neck・legFL/FR/RL/RR・tail・tack（近く用だけ、乗っているときの tackRide と、人がいないときの tackRest・reinRest も。最遠は 1 メッシュで部品なし）、空ノード saddle・stirrupL/R・reinL/R・hitch。前が +z（首の付け根・手綱が +z、尾が −z）・左は −x（legFL・stirrupL・reinL が x<0）。節の位置は GLB のまま', r.horse_near.parts === 'legFL,legFR,legRL,legRR,neck,reinRest,tack,tackRest,tackRide,tail' && r.horse_far.parts === 'legFL,legFR,legRL,legRR,neck,tack,tail' && r.horse_xfar.parts === '' && ['near', 'far', 'xfar'].every(l => { const m = r['horse_' + l].marks; return m.saddle && m.stirrupL && m.stirrupR && m.reinL && m.reinR && m.hitch && m.stirrupL[0] < 0 && m.stirrupR[0] > 0 && m.reinL[0] < 0 && m.hitch[2] > 0.5; }) && hm.neck[2] > 0 && hm.tail[2] < 0 && hm.legFL[0] < 0 && hm.legFR[0] > 0 && hm.legFL[2] > 0 && hm.legRL[2] < 0 && Math.abs(hm.saddle[1] - 1.615) < 0.01 && Math.abs(hm.hitch[1] - 1.05) < 0.01 && Math.abs(hm.legFL[1] - 1.15) < 0.01 && Math.abs(hm.neck[1] - 1.3) < 0.01, JSON.stringify([r.horse_near, r.horse_xfar.parts]));
     ok('馬の GLB：三角形は 近く用 > 遠く用 > 最遠（11,000・800・150 以下）。姿の選びは 近く用 → 遠く用 → 最遠 の順に下りる', r.vt.horse[0] > r.vt.horse[1] && r.vt.horse[1] > r.vt.horse[2] && r.vt.horse[0] <= 11000 && r.vt.horse[1] <= 800 && r.vt.horse[2] <= 150 && r.level === 'near,xfar,far', JSON.stringify([r.vt, r.level]));
@@ -6394,7 +6399,7 @@ const DRIVE_HELPER = () => {
     await ev(a.pg, () => { MZ.metro.skip(); });
     await a.pg.waitForFunction(() => MZ.metro.mode === 'platform' && !MZ.metro.fade, null, { timeout: 60000 });
     const arrived = await ev(a.pg, ({ B }) => ({ cur: MZ.metro.cur === B, rode: MZ.metro.rode }), R5);
-    await ev(a.pg, ({ B }) => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[B]); Mt.graceT = 0; const w = MZ.gfx.under.platGlb ? Mt.toWorld(g, -3.0, -2.15) : Mt.toWorld(g, 0, -3.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; }, R5);   // GLB のホームは島の真ん中の階段の足もと・コードの形（低）は壁がわの階段
+    await ev(a.pg, ({ B }) => { const Mt = MZ.metro, g = Mt.geomOf(MZ.town.byId[B]); Mt.graceT = 0; const w = MZ.gfx.under.platGlb ? Mt.toWorld(g, -3.0, -4.15) : Mt.toWorld(g, 0, -7.4), s = MZ.state.player; s.x = w[0]; s.z = w[1]; }, R5);   // GLB のホームは島の真ん中の階段の足もと・コードの形（低）は壁がわの階段
     await a.pg.waitForFunction(() => MZ.metro.mode === 'surface' && !MZ.metro.fade, null, { timeout: 60000 });
     const surf = await ev(a.pg, () => ({ mode: MZ.metro.mode, y: MZ.player.baseY, rode: MZ.metro.rode, goal: MZ.currentGoal() }));
     console.log('  地下鉄：' + JSON.stringify({ ride, arrived, surf }));

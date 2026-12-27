@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<!-- 試作環境：ちいさなお店 v2.5.0（号口へ出す前の確認用） -->
+<!-- 試作環境：ちいさなお店 v2.5.1（号口へ出す前の確認用） -->
 <meta name="robots" content="noindex">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
@@ -3541,6 +3541,9 @@ const PRODUCTS = [
 
 ];
 
+/** 「いつものお店」の商品の番号（PRODUCTS の並び順）。イベント・売れ方の式では、数字ではなくこの名前で書く（v2.5.1〜） */
+const PID = { onigiri: 0, drink: 1, snack: 2, pen: 3, magazine: 4, cosme: 5, earphone: 6, rice: 7, health: 8, watch: 9, phone: 10, ride: 11 };
+
 /** 季節（春夏秋冬）と購買力の倍率。巡り方は util.js の seaOf（3ヶ月ずつ） */
 const SEA = [
     { n: '春', e: '🌸', p: 1.1 },
@@ -3569,13 +3572,14 @@ const WW = [
 const PHN = { prep: '① 開店準備', open: '② 開店', closed: '③ 閉店後' };
 
 /** バージョン（大きな機能追加で真ん中、細かい修正で右端を上げる）。上げたら下の CHANGES・CHANGELOG.md・README.md・card.js もそろえる */
-const VERSION = '2.5.0';
+const VERSION = '2.5.1';
 
 /**
  * 画面の「更新履歴」（設定タブの一番下。v1.4.0〜）。新しい版を先頭に足す。
  * 先頭（最新）だけ表示し、残りは「過去の更新履歴」を開いて見る（つくれ！おでん横丁と同じ形）。詳しい内容は CHANGELOG.md
  */
 const CHANGES = [
+    ['2.5.1', '2026-12-27', '夜に、事故や爆発で割れた窓・すすけた窓が無傷にもどって見える不具合を修正（炎上の炎も夜に明るく見えるように）。いつものお店だけのはずの「超セレブ」「パパ活カップル」が、ほかのスタイルのお店でも起きていたのを修正。'],
     ['2.5.0', '2026-12-26', 'お店の絵を、昔のRPGのような見下ろしの町のドット絵に描き直し。季節で草木の色が変わり、夜は窓・街灯・おとなりの家に明かりがともる。人の気持ちは頭の上のふきだしで出る。出店場所ごとの町並みとイベントの絵も新しい絵に。'],
     ['2.4.4', '2026-12-25', '営業中の毎秒の保存を5秒おきに間引いて動きを軽く（閉店・停止・画面を離れるときは必ず保存）。月末の費用の計算を1か所にまとめて、支払い予想と実際の月末の支払いがずれないように。セーブの読み込みで、古いデータの足りない項目を初期値で補い、壊れた数値を直すように。遊び方は変わりません。'],
     ['2.4.3', '2026-11-01', '預金がたくさんあるのに倒産することがある不具合を修正。閉店のときに強盗などで所持金が倒産ラインを下回っても、預金があれば自動で引き出してから判定するように。ほかのお店のその日の売上が入ったあとで判定するように'],
@@ -3946,9 +3950,6 @@ document.addEventListener('click', e => {
 /** 店員の時給（難易度で変わる） */
 let WAGE = 1195;
 
-/** 倒産ライン（毎日の閉店時に再計算） */
-let LIMIT = -1000;
-
 /** 新規ゲームの初期状態 */
 const fresh = () => ({
     money: 5000,
@@ -4138,6 +4139,9 @@ function quota() {
     return quotaParts().q;
 }
 
+/** 倒産ライン（ノルマに難易度の割合をかけたマイナスの額。いまの状態から毎回計算する。v2.5.1〜） */
+const bankLine = () => -Math.floor(quota() * difficulty().bank / 1000) * 1000;
+
 /** 月末に引かれる費用の内訳（v2.4.4：月末の閉店処理と支払い予想で同じ式を使う） */
 function monthFees() {
     const f = tenantFee(), cf = Math.round(state.mSales * 0.0375 * state.pays.length), lp = loanPay(), sal = state.sal || 0, wg = Math.round(state.mWage || 0), mp = mgrPay();
@@ -4177,7 +4181,20 @@ const upCost = (id, L) => r100(PRODUCTS[id].b * 15 * Math.pow(1.8, L));
 
 /** 客の性別による商品の買いやすさ */
 // スタイルの店は、スタイルの「よく買う人」（m 男性・f 女性が2.5倍、もう片方は0.5倍。v2.3.0〜）
-const gf = (id, g) => isShisha() ? 1 : styAlt() ? ({ m: g ? 0.5 : 2.5, f: g ? 2.5 : 0.5 }[styAlt().items[id].g] || 1) : (id === 6 || id === 9) ? (g ? 0.5 : 2.5) : (id === 5 || id === 7) ? (g ? 2.5 : 0.5) : 1;
+const GENDER = { [PID.earphone]: 'm', [PID.watch]: 'm', [PID.cosme]: 'f', [PID.rice]: 'f' };
+const gf = (id, g) => {
+    const k = isShisha() ? '' : styAlt() ? styAlt().items[id].g : GENDER[id];
+    return k === 'm' ? (g ? 0.5 : 2.5) : k === 'f' ? (g ? 2.5 : 0.5) : 1;
+};
+
+/** 「いつものお店」か（おにぎりブーム・超セレブなど、商品の番号で決まるイベントはこの店だけ。v2.5.1〜） */
+const isPlain = () => !isShisha() && !styAlt();
+
+/** いつものお店で、その商品が最終段階（Lv7）まで上がって棚に並んでいるか */
+const maxed = id => isPlain() && state.up[id] === 7 && state.shelf.some(s => s && s.id === id);
+
+/** おにぎりブームが効く商品か（ブーム中に別のスタイルへ改装したら効かない） */
+const riceBoom = id => state.rb > 0 && id === PID.onigiri && isPlain();
 
 /** アップグレードと原価変動を商品へ反映 */
 function applyUp() {
@@ -4279,12 +4296,10 @@ function sellUnit(s, q, m) {
     return a;
 }
 
-/** 開店時のイベント（超セレブ・パパ活） */
+/** 開店時のイベント（超セレブ・パパ活）。いつものお店だけ（v2.5.1 で、ほかのスタイルの店でも起きていたのを直した） */
 function openEv() {
-    if (isShisha())
-        return;
-    const on = id => state.up[id] === 7 && state.shelf.some(s => s && s.id === id), sh = state.shelf.filter(Boolean);
-    if (on(5) && Math.random() < 0.05) {
+    const sh = state.shelf.filter(Boolean);
+    if (maxed(PID.cosme) && Math.random() < 0.05) {
         let t = 0;
         sh.forEach(s => {
             if (s.st > 0)
@@ -4292,7 +4307,7 @@ function openEv() {
         });
         addEvent('💎 超セレブが来店！全商品を+15%の価格で買い占め（+' + yen(t) + '）');
     }
-    if (on(9) && Math.random() < 0.15) {
+    if (maxed(PID.watch) && Math.random() < 0.15) {
         const top = sh.filter(s => s.st > 0).sort((a, b) => PRODUCTS[b.id].c - PRODUCTS[a.id].c).slice(0, 3);
         let t = 0;
         for (let i = 0; i < 3; i++) {
@@ -4309,43 +4324,43 @@ function openEv() {
 /** 最終段階の商品によるイベント抽選 */
 function rollProd() {
     // シーシャ屋と、いつもの以外のスタイルでは起きない（新しいスタイルのイベントは保留。v2.3.0〜）
-    if (isShisha() || styAlt())
+    if (!isPlain())
         return;
-    const R = Math.random, on = id => state.up[id] === 7 && state.shelf.some(s => s && s.id === id);
-    if (on(0) && R() < 0.02) {
+    const R = Math.random;
+    if (maxed(PID.onigiri) && R() < 0.02) {
         resetInv(1);
         addEvent('💣 熱ばくだんおにぎりが爆発！棚が1つだけ残り、投資がすべてリセットされました', 1);
     }
-    if (on(1) && R() < 0.02) {
+    if (maxed(PID.drink) && R() < 0.02) {
         state.happy = clamp100(state.happy - 25);
         addEvent('🀄 黒烏龍茶がツモでアガった…！（幸福度-25%）');
     }
-    if ((on(2) && R() < 0.18) || (on(4) && R() < 0.15)) {
+    if ((maxed(PID.snack) && R() < 0.18) || (maxed(PID.magazine) && R() < 0.15)) {
         state.fem = 3;
         addEvent('🍌 皮が剥けた！女性客が5倍に（3日間）');
     }
-    if (on(6) && R() < 0.05) {
+    if (maxed(PID.earphone) && R() < 0.05) {
         const f = 0.75 + R() * 1.2;
-        state.cm[6] = Math.min(5, Math.max(0.5, state.cm[6] * f));
+        state.cm[PID.earphone] = Math.min(5, Math.max(0.5, state.cm[PID.earphone] * f));
         applyUp();
         addEvent('📈 アップレの原価が' + (f >= 1 ? '+' : '') + Math.round((f - 1) * 100) + '%変動しました', f > 1);
     }
-    if (on(7) && R() < 0.25) {
+    if (maxed(PID.rice) && R() < 0.25) {
         state.rb = 3;
         addEvent('🍙 おにぎりブーム到来！おにぎりの購入客とまとめ買いが80%増（3日間）');
     }
-    if (on(8) && R() < 0.05) {
-        state.up[4] = 0;
+    if (maxed(PID.health) && R() < 0.05) {
+        state.up[PID.magazine] = 0;
         applyUp();
         addEvent('👩‍🏫 教育ママが来店。雑誌のアップグレードがリセットされました', 1);
     }
-    if (on(10) && R() < 0.05) {
+    if (maxed(PID.phone) && R() < 0.05) {
         state.flame = 14;
         state.boost = 0;
         state.gauge = Math.min(state.gauge, 4);
         addEvent('📱 無断撮影（盗撮）トラブルがSNSで炎上。2ヶ月間、購買欲が5以上になりません', 1);
     }
-    if (on(11) && R() < 0.05) {
+    if (maxed(PID.ride) && R() < 0.05) {
         let n = 0;
         for (let i = 0; i < 6; i++) {
             if (lose())
@@ -4558,7 +4573,7 @@ const LOCS = {
     downtown: { n: '繁華街', e: '🌃', d: '治安は悪いが来店数が多い・テナント料ふつう', cust: 1.45, crime: 2.2, fee: 1, dis: 1, cost: 5000000 },
     uptown: { n: '高級住宅街', e: '🏰', d: '治安がよい・高級な品が売れる・テナント料が高い', cust: 0.9, crime: 0.5, fee: 1.6, dis: 1, cost: 8000000, pref: id => id >= 5 ? 2.5 : id <= 2 ? 0.6 : 1 },
     dept: { n: 'デパート', e: '🏬', d: '治安最高・まんべんなく売れる・テナント料が高い・災害の被害なし', cust: 1.15, crime: 0.15, fee: 1.8, dis: 0, cost: 12000000, indoor: 1 },
-    station: { n: '駅ナカ', e: '🚉', d: '治安ふつう・飲食物と雑誌が売れやすい・テナント料ふつう・災害の被害が少し多い', cust: 1.25, crime: 1, fee: 1.1, dis: 1.3, cost: 6000000, indoor: 1, pref: id => [0, 1, 2, 4].includes(id) ? 2 : 1 },
+    station: { n: '駅ナカ', e: '🚉', d: '治安ふつう・飲食物と雑誌が売れやすい・テナント料ふつう・災害の被害が少し多い', cust: 1.25, crime: 1, fee: 1.1, dis: 1.3, cost: 6000000, indoor: 1, pref: id => [PID.onigiri, PID.drink, PID.snack, PID.magazine].includes(id) ? 2 : 1 },
     shisha: { n: 'シーシャ屋', e: '💨', d: '治安ふつう・フレーバーを売る・テナント料ふつう・災害ふつう（ほかの出店場所すべてに出すと解放）', cust: 1, crime: 1, fee: 1, dis: 1, cost: 5000000, kind: 'shisha' }
 };
 
@@ -5806,7 +5821,8 @@ let lastSale = '';
 
 /** 閉店処理（盗難・月末・倒産判定） */
 function endDay() {
-    LIMIT = -Math.floor(quota() * difficulty().bank / 1000) * 1000;
+    // 倒産ラインは、今日の盗難・月末の支払いで店の状態が変わる前の値で決める
+    const line = bankLine();
     state.gu = false;
     if (state.dSold > 0 && Math.random() < 0.01 * difficulty().ev * locF('crime')) {
         state.happy = clamp100(state.happy - 5);
@@ -5831,7 +5847,7 @@ function endDay() {
         state.overMsg = '幸福度5%未満が7日続き、店主は限界を迎えて店を続けられなくなりました。';
         addLog(state.overMsg);
     }
-    if (!isShisha() && !styAlt() && state.up[3] === 7 && state.shelf.some(s => s && s.id === 3) && state.dSold > 0 && Math.random() < 0.1) {
+    if (maxed(PID.pen) && state.dSold > 0 && Math.random() < 0.1) {
         const k = 0.05 + Math.random() * 0.2, a = Math.round(state.dRev * k);
         state.money -= guard(a);
         addEvent('🥷 ダイヤモンド万年筆を狙った泥棒が侵入！売上金の' + Math.round(k * 100) + '%（' + yen(a) + '）が盗まれました' + (state.clerk > 0 ? '。店員が疑われました' : ''), 1);
@@ -5904,7 +5920,7 @@ function endDay() {
     }
     state.phase = 'closed';
     coDaily();
-    overCheck();
+    overCheck(line);
     clrCheck();
     sbCheck();
 }
@@ -5913,19 +5929,19 @@ function endDay() {
  * 資金の倒産判定（v2.4.3）。ほかの店のその日の売上（coDaily）が入った後に呼ぶ。
  * 倒産ラインを下回る・商品が尽きて資金がマイナスのときは、先に預金から自動で引き出し、それでも足りないときだけ倒産にする。
  */
-function overCheck() {
+function overCheck(line = bankLine()) {
     if (state.over)
         return;
     const empty = () => state.shelf.every(s => !s || s.st <= 0);
-    if ((state.money < LIMIT || (state.money < 0 && empty())) && (state.sv || 0) > 0) {
+    if ((state.money < line || (state.money < 0 && empty())) && (state.sv || 0) > 0) {
         const w = Math.min(state.sv, Math.ceil(-state.money));
         state.money += w;
         state.sv -= w;
         addLog('🏦 預金から' + yen(w) + 'を自動で引き出しました。');
     }
-    if (state.money < LIMIT) {
+    if (state.money < line) {
         state.over = true;
-        addLog('資金が' + fmt(LIMIT) + '円を下回り、倒産しました。');
+        addLog('資金が' + fmt(line) + '円を下回り、倒産しました。');
     }
     else if (state.money < 0 && empty()) {
         state.over = true;
@@ -6059,7 +6075,7 @@ function tick() {
             state.dF = (state.dF || 0) + 1;
         else
             state.dM = (state.dM || 0) + 1;
-        const wt = sh.map(t => Math.pow(80 / PRODUCTS[t.id].c, 0.6) * gf(t.id, g) * locPref(t.id) * (state.rb > 0 && t.id === 0 ? 1.8 : 1));
+        const wt = sh.map(t => Math.pow(80 / PRODUCTS[t.id].c, 0.6) * gf(t.id, g) * locPref(t.id) * (riceBoom(t.id) ? 1.8 : 1));
         let x = Math.random() * wt.reduce((a, b) => a + b, 0), s = sh[sh.length - 1];
         for (let i = 0; i < sh.length; i++) {
             if ((x -= wt[i]) < 0) {
@@ -6074,7 +6090,7 @@ function tick() {
                 state.gauge = Math.max(0, state.gauge - 3);
             continue;
         }
-        const p = PRODUCTS[s.id], pp = priceOf(p), q = Math.min(s.st, Math.round((1 + (Math.random() < 0.25 + 0.05 * state.ad ? 1 : 0) + (state.boom > 0 && Math.random() < 0.5 ? 1 : 0)) * (state.rb > 0 && s.id === 0 ? 1.8 : 1)));
+        const p = PRODUCTS[s.id], pp = priceOf(p), q = Math.min(s.st, Math.round((1 + (Math.random() < 0.25 + 0.05 * state.ad ? 1 : 0) + (state.boom > 0 && Math.random() < 0.5 ? 1 : 0)) * (riceBoom(s.id) ? 1.8 : 1)));
         s.st -= q;
         state.sd[s.id] += q;
         bc++;
@@ -7301,6 +7317,7 @@ function drawPx() {
         // 屋内（デパート・駅ナカ）は照明があるので、暗くするのは少しだけ
         Rt(0, 0, TWW, TWH, ind ? 'rgba(18,20,70,.2)' : 'rgba(18,20,74,.54)');
         pxLights(op, true);
+        pxFxWin();
         // 看板・窓・街灯・おとなりの明かり
         if (!ind) {
             twShopText((x, y, c) => Rt(x, y, 1, 1, c), TWS.sign + 8, 21, '#fff5dc', '#2a1f3d');
@@ -7467,11 +7484,13 @@ function pxCar(x, y, c) {
 
 /** 炎を描く（x,y は足もと。s は大きさ） */
 function pxFlame(x, y, s, k) {
-    const X = Math.round((x + s * 1.5) * 1.25) - 4, Y = Math.round(y * 1.25) - 12;
+    const X = Math.round((x + s * 1.5) * 1.25) - 4, Y = Math.round(y * 1.25) - 12, dk = pxDk;
+    pxDk = false;   // 炎は夜でも明るい
     PXFL[(fr + k) % 3].forEach((r, j) => [...r].forEach((v, i) => {
         if (v !== '.')
             Rt(X + i, Y + j, 1, 1, { r: '#d8402f', o: '#f58a2e', y: '#ffcf4a', w: '#fff6c4' }[v]);
     }));
+    pxDk = dk;
 }
 
 /** 煙のかたまりを上へ流す（x,y は元の位置、n は個数、c は色） */
@@ -7510,6 +7529,14 @@ function pxBroken(fx) {
     });
     for (let i = 0; i < 8; i++)
         Rc(fx + 2 + i * 4, 60 + (i % 3), 1, 1, '#e6f1f7');
+}
+
+/** 炎上：看板と店先の炎 */
+function pxFire() {
+    for (let i = 0; i < 5; i++)
+        pxFlame(78 + i * 8, 22, 2, i);
+    for (let i = 0; i < 9; i++)
+        pxFlame(50 + i * 10, 62, 2, i * 2);
 }
 
 /** 店に付くもの・地面にあるもの（人物より奥） */
@@ -7597,12 +7624,8 @@ function pxFxShop() {
         Rc(150, 38, 6, 3, '#1d3a2c');
     }
     // 炎上：看板と店先に炎
-    if (has('flame')) {
-        for (let i = 0; i < 5; i++)
-            pxFlame(78 + i * 8, 22, 2, i);
-        for (let i = 0; i < 9; i++)
-            pxFlame(50 + i * 10, 62, 2, i * 2);
-    }
+    if (has('flame'))
+        pxFire();
     // テナント料の改定：立て看板（上がると赤い↑、下がると青い↓）
     if (has('tenantUp') || has('tenantDown')) {
         const up = has('tenantUp'), c = up ? '#e63946' : '#2a6fdb';
@@ -7623,6 +7646,27 @@ function pxFxShop() {
             Rc(x + 1, 30, 3, 1, c);
         }
     pxFxPay();
+}
+
+/**
+ * 夜、窓と戸口の明かりを描き直したあとに、そこに重なっていた事故・爆発の絵（割れた窓・すすけた窓・車・炎・ひび）を描き直す（v2.5.1〜）。
+ * 窓と戸口の中だけを塗るので、まわりの暗さとつながって見える。車とがれきには夜の暗さを重ね、窓の中の炎は明るいままにする
+ */
+const FXWIN = ['car', 'crash6', 'bomb', 'quake', 'sandbag'];
+function pxFxWin() {
+    if (fxList().includes('flame'))
+        pxFire();
+    if (!fxList().some(k => FXWIN.includes(k)))
+        return;
+    cx.save();
+    cx.beginPath();
+    TWS.win.forEach(x => cx.rect(x + 3, 52, 36, 17));
+    cx.rect(TWS.door, 49, 24, 29);
+    cx.clip();
+    pxDk = true;
+    pxFxShop();
+    pxDk = false;
+    cx.restore();
 }
 
 /** キャッシュレス対応：窓のステッカー（夜に窓を描き直したあとにも呼ぶ。v1.5.1〜） */
