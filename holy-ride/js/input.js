@@ -19,7 +19,7 @@
     for (const g of HR.GRABS) if (K[g.key]) gid = g.id;
     if (T.l) { const c = v => Math.abs(v) < .16 ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - .16) / .7); x = c(T.l.dx); y = c(T.l.dy); if (Math.abs(x) > Math.abs(y) * 2.2) y = 0; if (Math.abs(y) > Math.abs(x) * 2.2) x = 0; }
     if (T.r) { jump = true; grab = [T.r.dx, T.r.dy]; }
-    const p = HR.pad; if (p && p.connected) { if (Math.abs(p.lx) + Math.abs(p.ly) > .1 || p.any) I.device = 'pad'; if (Math.abs(p.lx) > .1) x = p.lx; if (Math.abs(p.ly) > .1) y = p.ly; if (p.down.left) x = -1; if (p.down.right) x = 1; if (p.down.up) y = -1; if (p.down.down) y = 1; if (!p.down.a) aHold = false; else if (!aHold) jump = true; if (HR.game.r.mode === 'ground' && y < 0) y = 0; if (p.down.r2) boost = true; if (p.down.l2 && !air) y = 1; if (Math.hypot(p.rx, p.ry) > .5) { grab = [p.rx, p.ry]; } }
+    const p = HR.pad; if (p && p.connected) { if (Math.abs(p.lx) + Math.abs(p.ly) > .1 || p.any) I.device = 'pad'; if (Math.abs(p.lx) > .1) x = p.lx; if (Math.abs(p.ly) > .1) y = p.ly; if (p.down.left) x = -1; if (p.down.right) x = 1; if (p.down.up) y = -1; if (p.down.down) y = 1; if (!p.down.a) aHold = false; else if (!aHold) jump = true; if (HR.game.r.mode === 'ground' && y < 0) y = 0; if (p.down.r2) boost = true; if (p.down.l2 && !air) y = 1; if (Math.hypot(p.rx, p.ry) > .5) grab = [p.rx, p.ry]; else if (p.down.r1 && air) grab = [0, 0]; }
     s.x = x; s.y = y; s.jump = jump; s.grab = grab; s.gid = air ? gid : null; s.gt = null; s.tj = false; if (!air) { const q = gid ? HR.GRABS.find(g => g.id === gid).dir : grab; if (q && Math.hypot(q[0], q[1]) > .55) { s.gt = q; s.tj = !!T.r; } } s.boost = boost; s.zone = zoneQ; zoneQ = false; return s;
   };
 })();
