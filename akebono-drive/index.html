@@ -65,6 +65,7 @@ body.playing #bLang,body.film #bLang,body:not(.playing) #bDial{display:none}
 .go{border:1px solid rgba(241,238,233,.75);border-radius:99px;padding:13px 46px;font-size:16px;letter-spacing:.24em;text-indent:.24em;background:rgba(10,12,18,.45);cursor:pointer;min-width:190px;min-height:48px}
 .go:hover,.go:focus-visible{background:rgba(241,238,233,.18)}
 .go[disabled]{opacity:.55}
+.go.on{background:rgba(255,181,46,.24);border-color:#ffcf7a}
 .how{font-size:12px;line-height:1.9;margin:0;color:var(--ink);text-shadow:0 1px 5px #000;letter-spacing:.03em}
 .tmsg{margin:0;font-size:13px;color:#ffb3a3;max-width:520px;background:rgba(0,0,0,.6);padding:6px 12px;border-radius:8px}
 .ver{position:absolute;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:11px;color:var(--sub)}
@@ -99,7 +100,7 @@ body.saving header{display:none}
 <body>
 <canvas id="cv" data-ta="canvas"></canvas>
 <div class="lb t"></div><div class="lb b"></div>
-<div id="film" hidden><div class="k"></div><div class="o">AKEBONO HIGHWAY<small>アケボノハイウェイ</small></div><div class="c">AKEBONO HIGHWAY</div></div>
+<div id="film" hidden><div class="k"></div><div class="o"><span></span><small></small></div><div class="c"></div></div>
 <header>
   <a href="../" data-t="home">← ちくわゲームズ</a>
   <span class="sp"></span>
@@ -120,6 +121,7 @@ body.saving header{display:none}
 <section class="scr" id="title">
   <h1>AKEBONO DRIVE<small data-t="sub">アケボノドライブ（仮）</small></h1>
   <button class="go" id="start" disabled></button>
+  <button class="go sub" id="bStage" type="button" hidden></button>
   <p class="tmsg" id="tmsg" hidden></p>
   <p class="how">
     <span class="pc-only" data-t="how1"></span>
@@ -130,9 +132,10 @@ body.saving header{display:none}
 </section>
 
 <section class="scr" id="fin" hidden>
-  <h2>AKEBONO HIGHWAY<small data-t="end">アケボノハイウェイ</small></h2>
+  <h2><span></span><small></small></h2>
   <p id="finP"></p>
-  <div class="row"><button class="go" id="bFilm" data-t="film"></button><button class="go" id="bSave" data-t="save"></button><button class="go" id="again" data-t="again"></button></div>
+  <p class="how" id="finN" data-t="nextHint" hidden></p>
+  <div class="row"><button class="go on" id="bNext" data-t="next" hidden></button><button class="go" id="bFilm" data-t="film"></button><button class="go" id="bSave" data-t="save"></button><button class="go" id="again" data-t="again"></button></div>
 </section>
 
 <section class="scr" id="saveS" hidden>
@@ -148,14 +151,15 @@ body.saving header{display:none}
 
 <script src="../common/v1/core.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
-<script src="js/road.js?v=b070"></script>
-<script src="js/i18n.js?v=b070"></script>
-<script src="js/meter.js?v=b070"></script>
-<script src="js/replay.js?v=b070"></script>
-<script src="js/save.js?v=b070"></script>
-<script src="js/look.js?v=b070"></script>
-<script src="js/world.js?v=b070"></script>
-<script src="js/game.js?v=b070"></script>
+<script src="js/road.js?v=b090"></script>
+<script src="js/i18n.js?v=b090"></script>
+<script src="js/meter.js?v=b090"></script>
+<script src="js/replay.js?v=b090"></script>
+<script src="js/save.js?v=b090"></script>
+<script src="js/look.js?v=b090"></script>
+<script src="js/world.js?v=b090"></script>
+<script src="js/bay.js?v=b090"></script>
+<script src="js/game.js?v=b090"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), AD = window.AD;
@@ -169,6 +173,14 @@ body.saving header{display:none}
   const body = document.body.classList, t = AD.tr; let result = null, ready = false;
   const begin = () => { $('#title').hidden = $('#fin').hidden = true; $('#hud').hidden = $('#dial').hidden = false; body.add('playing'); if (document.activeElement) document.activeElement.blur(); AD.begin(); };
   btn.addEventListener('click', begin); $('#again').addEventListener('click', begin);
+  /* 面。1つ目の面で分岐を直進して走りきると「湾岸」がひらき、題の画面からもえらべる。?stage=bay でも開ける */
+  const SEEN = 'akebono-drive:bay', names = () => { const [a, b] = AD.stage.title; film.querySelector('.o span').textContent = fc.textContent = $('#fin h2 span').textContent = a; film.querySelector('.o small').textContent = $('#fin h2 small').textContent = b; };
+  const go = async (id, run) => {   // 作り直す間、ボタンに「よみこみ中」を出す
+    const b = run ? $('#bNext') : btn; ready = false; b.disabled = btn.disabled = $('#bStage').disabled = true; b.textContent = t('loading'); await new Promise(r => setTimeout(r, 60));
+    try { await AD.setStage(id); } finally { ready = true; b.disabled = btn.disabled = $('#bStage').disabled = false; b.textContent = t(run ? 'next' : 'start'); names(); labels(); } if (run) begin();
+  };
+  $('#bNext').addEventListener('click', () => go(result.next, true));
+  $('#bStage').addEventListener('click', () => go(AD.stage.id === 'bay' ? 'akebono' : 'bay'));
   $('#bView').addEventListener('click', e => { AD.toggleView(); e.currentTarget.blur(); });
   $('#bMute').addEventListener('click', e => { const m = ['song', 'inst', 'off'], n = m[(m.indexOf(AD.audio.mode) + 1) % 3]; AD.audio.set(n); CG.ls.set('akebono-drive:music', n); labels(); e.currentTarget.blur(); });
   /* 速さの見せ方：数字／針のメーター。えらんだ方を覚えておく */
@@ -181,6 +193,7 @@ body.saving header{display:none}
   function labels() {
     $('#bMute').textContent = t(AD.audio.mode);
     $('#bDial').textContent = t(body.contains('dial') ? 'digits' : 'gauge'); $('#bView').textContent = t(AD.game.view ? 'outside' : 'inside');
+    $('#bStage').textContent = t('stage')[AD.stage.id]; $('#bStage').hidden = !ready || !(CG.ls.get(SEEN, 0) || AD.stage.id === 'bay');
     btn.textContent = t(ready ? 'start' : 'loading'); if (!msg.hidden) msg.textContent = t('fail');
     if (result) $('#finP').innerHTML = t('result')((result.dist / 1000).toFixed(2), result.near, result.hits);
   }
@@ -196,7 +209,7 @@ body.saving header{display:none}
   };
   AD.note = (k, bad, info) => { const e = document.createElement('div'), old = document.querySelector('.note' + (info ? '.info' : ':not(.info)')); e.className = 'note' + (bad ? ' bad' : info ? ' info' : ''); e.textContent = t(k); if (old) old.remove(); $('#notes')[info ? 'prepend' : 'append'](e); };
   AD.onLeave = () => { body.remove('playing'); $('#hud').hidden = $('#dial').hidden = true; };
-  AD.onFinish = r => { result = r; labels(); $('#fin').hidden = false; };
+  AD.onFinish = r => { result = r; if (r.next) CG.ls.set(SEEN, 1); $('#bNext').hidden = !r.next; $('#finN').hidden = !!r.next || !AD.stage.next.main; labels(); $('#fin').hidden = false; };
   /* 走りをPVで見る。ボタン類は少したつと消え、さわると出る */
   let calm = 0; const wake = () => { body.remove('calm'); clearTimeout(calm); if (body.contains('film')) calm = setTimeout(() => body.add('calm'), 2600); };
   $('#bFilm').addEventListener('click', () => { if (!AD.playFilm()) return; $('#fin').hidden = true; film.hidden = false; $('#notes').replaceChildren(); body.add('film'); wake(); });
@@ -212,7 +225,7 @@ body.saving header{display:none}
     try {
       const blob = await AD.save.make({ sound: b.dataset.sound, view: sv.v, small: matchMedia('(pointer:coarse)').matches, onProgress: k => { const n = Math.floor(k * 100); if (n === pc) return; pc = n; sv.fill.style.width = n + '%'; sv.p.textContent = `${n}%　${t('keep')}`; } });
       $('#fin').hidden = true; if (!blob) return shut();
-      file = new File([blob], 'akebono-highway-pv.mp4', { type: 'video/mp4' }); step('done', `MP4・${(blob.size / 1048576).toFixed(0)}MB`);
+      file = new File([blob], AD.stage.id === 'bay' ? 'wangan-sunrise-pv.mp4' : 'akebono-highway-pv.mp4', { type: 'video/mp4' }); step('done', `MP4・${(blob.size / 1048576).toFixed(0)}MB`);
     } catch (err) { console.warn('PVを書き出せませんでした', err); $('#fin').hidden = true; step('bad', t('badSave')); }
   });
   const shut = () => { file = null; sv.scr.hidden = true; body.remove('saving'); $('#fin').hidden = false; };
@@ -225,6 +238,7 @@ body.saving header{display:none}
   });
   { const m = CG.ls.get('akebono-drive:music', 'song'); if (m === 'inst') AD.audio.mode = AD.audio.cur = m; else if (m === 'off') { AD.audio.mode = m; AD.audio.muted = true; } }
   AD.setLang(AD.lang); dial(!!+CG.ls.get('akebono-drive:dial', 0));
+  if (AD.stages[new URLSearchParams(location.search).get('stage')]) AD.useStage(new URLSearchParams(location.search).get('stage')); names();
   AD.boot($('#cv')).then(() => { btn.disabled = false; ready = true; labels(); })
     .catch(e => { console.error(e); msg.hidden = false; labels(); btn.hidden = true; });
   const orient = () => { AD.paused = document.body.classList.contains('touch') && innerHeight > innerWidth; };

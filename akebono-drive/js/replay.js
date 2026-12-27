@@ -55,9 +55,8 @@
   const incar = (lens, side) => ({ lens: [lens, lens], incar: true, init(s) { s.side = side ? open(s) : 0; } });
   /* 横の窓：左が遮音壁でふさがる所なら右、両方だめなら前を見る */
   const open = s => { const a = heroU(s.a), b = heroU(s.b); return [-1, 1].find(k => !AD.w.snd.some(([g, x, y]) => g === k && b > x && a < y)) || 0; };
-  const GANTRY = [250, 350, 690, 1190, 1390];   // 門型の標識と跨道橋
   /* 道の上に固定したカメラ。門型の標識が前をふさぐときは、標識をくぐった先に置く */
-  const above = (back, lat, up, l0, l1, lens) => ({ lens, init(s) { const h = heroU(s.a); let u = h - back; for (const g of GANTRY) if (u > g - 150 && u < g + 5 && g + 6 - h < 70) u = g + 6; s.u = u; s.h = h; s.m = h < 1640; },
+  const above = (back, lat, up, l0, l1, lens) => ({ lens, init(s) { const h = heroU(s.a); let u = h - back; for (const g of AD.stage.gantry) if (u > g - 150 && u < g + 5 && g + 6 - h < 70) u = g + 6; s.u = u; s.h = h; s.m = h < T.RS - 60; },
     cam(s, e) { const f = s.m ? main : (u, l, y) => road(u, mid(u) + l - T.MID, y); return [f(s.u, lat, up), mix(f(s.h + l0[0], l0[1], l0[2]), f(s.h + l1[0], l1[1], l1[2]), e), 0]; } });
 
   const SHOTS = [

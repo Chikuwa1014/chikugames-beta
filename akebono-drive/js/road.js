@@ -4,7 +4,7 @@
    道のり u は PV と同じ数え方で、1700 までは本線、そこから先は本線（s=u）かランプ（s=u-1700）。 */
 (function () {
   const AD = window.AD = window.AD || {};
-  AD.VERSION = 'β0.7.0';
+  AD.VERSION = 'β0.9.0';
   const T = AD.T = {
     U0: -110,                    // 走り出し。ふつうに走ると PV と同じころに分岐・ランプへ着く
     RS: 1700,                    // ランプの始まり
@@ -30,12 +30,12 @@
     for (let i = 0; i < m; i++) { H[i + 1] = H[i] + ks[i]; const g = (H[i] + H[i + 1]) / 2; X[i + 1] = X[i] + Math.sin(g); Z[i + 1] = Z[i] + Math.cos(g); }
     return { X, Z, H, n: m };
   }
-  const P = {}, S0 = { main: -1500, ramp: 0, rampB: 0 };
-  P.main = path(-124.6, -1490.8, 0, [[200, 0], [250, 1500], [500, 0], [250, -1500], [300, 0], [2300, 0], [500, 2500], [500, -2500], [3000, 0]]);
-  const raw = (n, s) => { const p = P[n], q = Math.max(0, Math.min(p.n - .001, s - S0[n])), i = Math.floor(q), f = q - i; return [p.X[i] + (p.X[i + 1] - p.X[i]) * f, p.Z[i] + (p.Z[i + 1] - p.Z[i]) * f, p.H[i] + (p.H[i + 1] - p.H[i]) * f]; };
-  { const [x, z, h] = raw('main', T.RS); P.ramp = path(x + Math.cos(h) * T.RC, z - Math.sin(h) * T.RC, h, [[230, 0], [110, -560], [120, 0], [262, 235], [130, 0], [300, -380], [2600, 0]]); }
-  P.rampB = path(212.6, 1514.4, -8 * Math.PI / 180, [[600, 0], [300, -330], [900, 0]]);
-  AD.height = (n, s) => n === 'main' ? 0 : n === 'ramp' ? 8.6 * smooth(270, 620, s) : 15.5 - 1.5 * smooth(950, 1450, s);
+  const P = {}, S0 = { main: -1500, ramp: 0, rampB: 0 }, PV = {};
+  PV.main = path(-124.6, -1490.8, 0, [[200, 0], [250, 1500], [500, 0], [250, -1500], [300, 0], [2300, 0], [500, 2500], [500, -2500], [3000, 0]]);
+  const raw = (n, s) => { const p = P[n] || PV[n], q = Math.max(0, Math.min(p.n - .001, s - S0[n])), i = Math.floor(q), f = q - i; return [p.X[i] + (p.X[i + 1] - p.X[i]) * f, p.Z[i] + (p.Z[i + 1] - p.Z[i]) * f, p.H[i] + (p.H[i + 1] - p.H[i]) * f]; };
+  { const [x, z, h] = raw('main', T.RS); PV.ramp = path(x + Math.cos(h) * T.RC, z - Math.sin(h) * T.RC, h, [[230, 0], [110, -560], [120, 0], [262, 235], [130, 0], [300, -380], [2600, 0]]); }
+  PV.rampB = path(212.6, 1514.4, -8 * Math.PI / 180, [[600, 0], [300, -330], [900, 0]]);
+  AD.height = (n, s) => n === 'main' ? (AD.stage && AD.stage.hill ? AD.stage.hill(s) : 0) : n === 'ramp' ? 8.6 * smooth(270, 620, s) : 15.5 - 1.5 * smooth(950, 1450, s);
   /* 道の上の点 */
   AD.at = function (n, s, lat, out) {
     const r = raw(n, s); out = out || {};
@@ -59,7 +59,7 @@
     if (r === 'ramp' && u >= T.RS) {
       AD.at('ramp', u - T.RS, d + K, out);
       out.p = Math.atan((AD.height('ramp', u - T.RS + 2) - AD.height('ramp', u - T.RS - 2)) / 4);
-    } else { AD.at('main', u, T.MID + d, out); out.p = 0; }
+    } else { AD.at('main', u, T.MID + d, out); out.p = Math.atan((AD.height('main', u + 2) - AD.height('main', u - 2)) / 4); }
     return out;
   };
   /* ランプへ行く車の、車線のまん中のずれ（ほかの車とカメラが使う。遊ぶ人の車は自分で寄る） */
@@ -72,4 +72,21 @@
   };
   AD.main = (s, lat, out) => AD.at('main', s, lat, out || pq);
   AD.PATHS = P;
+  /* ---------- 面 ----------
+     分岐でえらんだ道の先が、次の面になる（next：道 → 面の名前）。面ごとに道の形と数値を入れかえる。
+     分岐のない面は、分岐の数値を道の先へどけておく（ランプへ行く計算が起きない）。景色は world.js と、その面のファイルで作る。 */
+  const FAR = 1e5, FORK = ['RS', 'T0', 'T1', 'M0', 'M1', 'NOSE', 'LOCK'], fork = Object.fromEntries(FORK.map(k => [k, T[k]])), none = Object.fromEntries(FORK.map(k => [k, FAR]));
+  AD.stages = {
+    akebono: { id: 'akebono', title: ['AKEBONO HIGHWAY', 'アケボノハイウェイ'], next: { main: 'bay' }, paths: () => PV, fork, over: 350, gantry: [250, 350, 690, 1190, 1390], signs: 'assets/signs.jpg', snd: [[1, -160, 350], [-1, 640, 1050], [1, 1000, 1300]], glare: [645, 1050], speed: [60, 500, 900, 2650],
+      music: { song: 'assets/akebono_highway.mp3', inst: 'assets/akebono_highway_inst.mp3' }, aac: { song: 'assets/akebono_highway.aac', inst: 'assets/akebono_highway_inst.aac' } },
+    /* 湾岸：港にそって走り、大きな橋で海へ出て、海から昇る朝日へ向かう */
+    bay: { id: 'bay', title: ['WANGAN SUNRISE', '湾岸サンライズ'], next: {}, fork: none, over: FAR, gantry: [250, 690], signs: 'assets/signs_bay.jpg', snd: [[-1, 300, 560]], glare: [305, 560], speed: [60, 600, 1010, 3150], sea: 1,
+      music: { song: 'assets/wangan_sunrise.mp3', inst: 'assets/wangan_sunrise_inst.mp3' }, aac: { song: 'assets/wangan_sunrise.aac', inst: 'assets/wangan_sunrise_inst.aac' },
+      paths: () => AD.stages.bay.P || (AD.stages.bay.P = { main: path(0, -1500, 0, [[900, 0], [350, 1400], [250, 0], [500, -1400], [200, 0], [300, 1500], [180, 0], [186, -2000], [1720, 0], [400, 1600], [400, -1600], [3000, 0]]) }),
+      hill: s => 17 * smooth(1080, 1780, s) - 17 * smooth(2220, 3000, s) }
+  };
+  AD.useStage = function (id) {
+    const S = AD.stage = AD.stages[id]; for (const k in P) delete P[k]; Object.assign(P, S.paths()); Object.assign(T, S.fork); return S;
+  };
+  AD.useStage('akebono');
 })();

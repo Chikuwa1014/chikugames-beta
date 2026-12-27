@@ -4,7 +4,6 @@
 (function () {
   const AD = window.AD, FPS = 24, LEN = 120, RATIO = 2.39, FINE = 1.5, PRIME = 1024;   // FINE：この倍率で大きく描いてから縮める（輪郭がなめらかになる）、PRIME：AAC の頭にある無音のサンプル数
   const S = AD.save = { busy: false };
-  const AAC = { song: 'assets/akebono_highway.aac', inst: 'assets/akebono_highway_inst.aac' };
 
   /* ---------- MP4 の箱 ---------- */
   const u8 = (...a) => a, u16 = (...a) => a.flatMap(v => [v >> 8 & 255, v & 255]), u32 = (...a) => a.flatMap(v => [v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255]), str = s => [...s].map(c => c.charCodeAt(0)), zero = n => new Array(n).fill(0);
@@ -64,12 +63,12 @@
     [...s].forEach((k, i) => { c.fillText(k, p, y); p += w[i]; });
   }
   function compose(c, src, w, h, t) {
-    const vh = src.height * w / src.width, top = (h - vh) / 2, f = AD.replay.fade(t); c.globalAlpha = 1; c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+    const vh = src.height * w / src.width, top = (h - vh) / 2, f = AD.replay.fade(t), [T1, T2] = AD.stage.title; c.globalAlpha = 1; c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
     if (t < AD.replay.END) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(src, 0, top, w, vh); }
     if (f.black > 0) { c.globalAlpha = f.black; c.fillRect(0, 0, w, h); }
     c.fillStyle = '#edebe6'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = w * .012;
-    if (f.open > 0) { c.globalAlpha = f.open; text(c, 'AKEBONO HIGHWAY', w / 2, h * .5 - w * .016, w * .03, .32); text(c, 'アケボノハイウェイ', w / 2, h * .5 + w * .022, w * .018, .55); }
-    if (f.close > 0) { c.globalAlpha = f.close; text(c, 'AKEBONO HIGHWAY', w / 2, h * .5 + w * .12, w * .03, .32); }
+    if (f.open > 0) { c.globalAlpha = f.open; text(c, T1, w / 2, h * .5 - w * .016, w * .03, .32); text(c, T2, w / 2, h * .5 + w * .022, w * .018, .55); }
+    if (f.close > 0) { c.globalAlpha = f.close; text(c, T1, w / 2, h * .5 + w * .12, w * .03, .32); }
     c.shadowColor = 'transparent'; c.shadowBlur = 0;
   }
 
@@ -91,7 +90,7 @@
     try {
       let w = small ? 1280 : 1920, h = w * 9 / 16; if (!S.can()) throw new Error('VideoEncoder がありません');
       let conf = await config(w, h); if (!conf && !small) { w = 1280; h = 720; conf = await config(w, h); } if (!conf) throw new Error('使える動画の形がありません');
-      let audio = null; if (AAC[sound]) { const r = await fetch(AAC[sound]); if (!r.ok) throw new Error('曲を読みこめません'); audio = S.adts(new Uint8Array(await r.arrayBuffer()), len); }
+      let audio = null; const aac = AD.stage.aac[sound]; if (aac) { const r = await fetch(aac); if (!r.ok) throw new Error('曲を読みこめません'); audio = S.adts(new Uint8Array(await r.arrayBuffer()), len); }
       try { lock = await navigator.wakeLock.request('screen'); } catch (_) { }
       if (S.stop) return null;
       const out = { w, h, codec: conf.codec, list: [] }; let err = null;
