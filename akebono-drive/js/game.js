@@ -5,7 +5,7 @@
   const PAINT = [[.48, .49, .50], [.62, .62, .60], [.030, .032, .036], [.16, .17, .18], [.10, .018, .016], [.035, .055, .10], [.30, .29, .26]];
   const G = AD.game = { u: T.U0, d: 1.75, v: 0, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, npc: [], opp: [], r: 'main', state: 'title', inv: 0, shake: 0, view: 0 };
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
-  let scene, engine, cam, pipe, mir, hero, wheels, incar, heroM, incarM, pools = {}, lows = {}, audio;
+  let scene, engine, cam, pipe, blur, mir, hero, wheels, incar, heroM, incarM, pools = {}, lows = {}, audio;
   const eye = AD.eye = new V3(), hp = new V3(), hd = new V3(), look = new V3();
 
   /* ---------- 曲 ---------- */
@@ -60,13 +60,14 @@
   const same = (a, b) => a.r === b.r || (a.u < T.NOSE && b.u < T.NOSE);
   /* 曲の盛り上がりに合わせて車を増やす（PVの小節の変わり目：17.9 / 35.6 / 53.4 / 80 / 97.8 秒） */
   const gap = t => t < 10 ? 3.2 : t < 35.6 ? 2.3 : t < 53.4 ? 1.8 : t < 80 ? 1.55 : 1.9;
-  /* ほかの車は 1km 先で出す（遠くてまだ見えない）。前は 375m 先で出していたので、出会う時刻が同じになるよう先の秒の間隔を使う */
-  const AHEAD = 1000, LEAD = (AHEAD - 375) / 9;
+  /* ほかの車は 1.5km 先で出す（遠くてまだ見えない）。前は 375m 先で出していたので、出会う時刻が同じになるよう先の秒の間隔を使う。
+     追いぬいた車も 700m 後ろまで残す。見返しの動かないカメラや空撮には、自分の車よりずっと後ろの車も映るため */
+  const BEHIND = 700, OPP = { n: 34, gap: 70 }, AHEAD = 1500, LEAD = (AHEAD - 375) / 9;
 
   function reset() {
     Object.assign(G, { r: 'main', told: false, u: T.U0, d: T.LANES[0], v: 24, lat: 0, yaw: 0, t: 0, hits: 0, near: 0, inv: 0, shake: 0, sp: 1.5, npc: [], brake: 0, hold: null, done: false, recOn: true });
-    G.opp = []; for (let i = 0; i < 18; i++) G.opp.push(mk(G.u + i * 70 + rnd(0, 40), i % 2 ? 3.35 : 6.85, i % 2 ? 26 : 22));
-    [130, 190, 265, 330].forEach(a => spawn(a)); for (let x = 375; x < AHEAD; x += 9 * gap((x - 375) / 9) * rnd(.75, 1.25)) spawn(x);
+    G.opp = []; for (let i = 0; i < OPP.n; i++) G.opp.push(mk(G.u - BEHIND + i * OPP.gap + rnd(0, 40), i % 2 ? 3.35 : 6.85, i % 2 ? 26 : 22));
+    [-620, -540, -450, -370, -290, -210, -130, 130, 190, 265, 330].forEach(a => spawn(a)); for (let x = 375; x < AHEAD; x += 9 * gap((x - 375) / 9) * rnd(.75, 1.25)) spawn(x);
   }
   AD.begin = function () { reset(); R.clear(); G.state = 'drive'; A.start(); AD.stream(G.u, true); };
   /* 走りの見返し。終わるか、とじると結果の画面へもどる */
@@ -112,7 +113,8 @@
   const base = () => -T.K * AD.smooth(-4.6, -7.6, G.d);
   function startLeave() {   // PVの最後：カメラが止まり、車が朝もやの中へ走り去る
     G.state = 'leave'; G.view = 0; const b = base(), c = AD.course(G.u - 7, b + (G.d - b) * .3 - .8, {}, G.r); G.hold = { x: c.x, y: c.y + 1.75, z: c.z, u: G.u };
-    G.npc = G.npc.filter(o => o.u < G.u + 900 && o.u > G.u); AD.onLeave && AD.onLeave();
+    // 後ろの車は、止まったカメラを通りぬけてしまうので映さない
+    for (const o of G.npc) o.gone = o.u < G.u; AD.onLeave && AD.onLeave();
   }
   function leave(dt) {
     G.v += (24 - G.v) * Math.min(1, dt * .6); G.lat = (base() + T.LANES[0] - G.d) * .8; G.d += G.lat * dt; G.u += G.v * dt; G.brake = 0; G.inv = 0; G.shake = 0;
@@ -123,14 +125,15 @@
     for (let i = G.npc.length - 1; i >= 0; i--) {
       const o = G.npc[i]; let v = o.v0; o.d = o.l + AD.mid(o.u, o.r);
       for (const p of G.npc) if (p !== o && same(p, o) && Math.abs(p.d - o.d) < 1.4 && p.u > o.u && p.u - o.u < 24 + (KIND[p.k][0] + KIND[o.k][0]) / 2) { if (o.v0 >= 27) p.v0 = Math.max(p.v0, 27); v = Math.min(v, p.v); }   // 押された車は、前の車もせかす
-      if (G.state === 'leave') v = 33;
+      if (G.state === 'leave') v = o.gone ? o.v0 : 33;
+      else if (run && o.u < G.u && same(o, G) && Math.abs(o.d - G.d) < 1.4 && G.u - o.u < 30) v = Math.min(v, G.v);   // 後ろの車は、自分の車に追突しない
       else if (run && o.l > 0) {   // 2車線とも並んでふさがれたら、追い越し車線の車が先へ抜けて道をあける
         const a = o.u - G.u; if (a > 0 && a < 60 && G.npc.some(p => p.l < 0 && p.r === o.r && Math.abs(p.u - o.u) < 26)) v = Math.max(v, 27.5);
       }
       o.v += (v - o.v) * Math.min(1, dt * 1.5); o.u += o.v * dt;
       if (!run) continue;
       const du = o.u - G.u, dd = o.d - G.d, L = (KIND[o.k][0] + 4.7) / 2, w = (KIND[o.k][1] + 1.75) / 2 - .06;
-      if (du < -90 || du > 1250) { G.npc.splice(i, 1); continue; }
+      if (du < -BEHIND || du > AHEAD + 250) { G.npc.splice(i, 1); continue; }
       if (!same(o, G)) continue;
       if (G.inv <= 0 && Math.abs(du) < L && Math.abs(dd) < w) {
         G.hits++; G.inv = 1.7; G.shake = .6; AD.note('hit', 1); o.hit = 1;
@@ -138,10 +141,11 @@
       }
       if (!o.past && du < -L) { o.past = 1; if (!o.hit && Math.abs(dd) < w + 1.1) { G.near++; AD.note('nearNote', 0); } }
     }
-    const base = G.state === 'title' ? -900 : G.u - 190;
-    for (const o of G.opp) { o.u -= o.v * dt; if (o.u < base) { o.u += 1260; o.k = kind(); } }
+    const base = G.state === 'title' ? -900 : G.u - BEHIND, loop = OPP.n * OPP.gap;
+    for (const o of G.opp) { o.u -= o.v * dt; if (o.u < base) { o.u += loop; o.k = kind(); } }
   }
 
+  const near = [], shA = new Array(40).fill(0), shB = new Array(40).fill(0); shA.set = shB.set = function (v, o) { for (let i = 0; i < 4; i++) this[o + i] = v[i]; };
   const CAR = [110, 130];   // 車を軽い形へ切りかえる距離
   /* ---------- 描く位置をそろえる ---------- */
   /* 見返しのカメラが、ほかの車の中に入るか */
@@ -150,8 +154,8 @@
     const title = G.state === 'title', film = G.state === 'film';
     if (film) R.camera(G);
     for (const k in pools) { pools[k].reset(); lows[k].reset(); }
-    const put = (o, x, y, z, h, p, u, d) => { const D = Math.hypot(x - eye.x, z - eye.z), l = lampAt(u, d, o.r); if (D < CAR[1] + 40) pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); if (D > CAR[0] - 40) lows[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); };
-    for (const o of G.npc) { AD.course(o.u, o.d, q, o.r); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h + Math.atan(AD.mid(o.u + .5, o.r) - AD.mid(o.u - .5, o.r)), q.p, o.u, o.d); }
+    const put = (o, x, y, z, h, p, u, d) => { const D = Math.hypot(x - eye.x, z - eye.z), l = lampAt(u, d, o.r); if (D < 130) near.push([D, x, z, Math.sin(h), Math.cos(h), KIND[o.k][1] / 2, KIND[o.k][0] / 2, y]); if (D < CAR[1] + 40) pools[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); if (D > CAR[0] - 40) lows[o.k].add(x, y, z, h, p, o.c[0], o.c[1], o.c[2], l); };
+    for (const o of G.npc) { if (o.gone && !film) continue; AD.course(o.u, o.d, q, o.r); if (film && !R.view.incar && inCar(o, R.view.eye)) continue; put(o, q.x, q.y, q.z, q.h + Math.atan(AD.mid(o.u + .5, o.r) - AD.mid(o.u - .5, o.r)), q.p, o.u, o.d); }
     for (const o of G.opp) { AD.at('main', o.u, o.d, q); put(o, q.x, 0, q.z, q.h + Math.PI, 0, o.u, 0); }
     for (const k in pools) { pools[k].flush(); lows[k].flush(); }
     /* 主役の車 */
@@ -169,6 +173,10 @@
     hp.set(c.x + Math.sin(h) * 2.2, c.y + .66, c.z + Math.cos(h) * 2.2); hd.set(Math.sin(h) * Math.cos(c.p - .03), Math.sin(c.p - .03), Math.cos(h) * Math.cos(c.p - .03)); hd.normalize();
     const tw = inside || title || blink ? 0 : lerp(1.15, 2.6, G.brake) * (1 - AD.smooth(18, 60, Math.hypot(c.x - eye.x, c.z - eye.z))), sx = Math.cos(h), sz = Math.sin(h), bx = c.x - sz * 2.3, bz = c.z - sx * 2.3;
     AD.t0.set(bx - sx * .66, c.y + .74, bz + sz * .66, tw); AD.t1.set(bx + sx * .66, c.y + .74, bz - sz * .66, tw);
+    /* 路面に落ちる、近い車10台の影 */
+    near.sort((a, b) => a[0] - b[0]); if (!inside && !title && !blink) near.unshift([0, c.x, c.z, Math.sin(h), Math.cos(h), .84, 2.3, c.y]);
+    for (let i = 0; i < 10; i++) { const s = near[i]; shA.set(s ? [s[1], s[2], s[3], s[4]] : [0, 0, 0, 0], i * 4); shB.set(s ? [s[5], s[6], s[7], 1] : [0, 0, 0, 0], i * 4); }
+    AD.w.road.material.setArray4('uCarA', shA); AD.w.road.material.setArray4('uCarB', shB); near.length = 0;
     G.hx = c.x; G.hy = c.y; G.hz = c.z; G.hh = h; G.hp = c.p; G.bob = bob;
   }
   /* PVのレンズは横の画角で合わせる（38〜40mm ≒ 50度前後） */
@@ -195,6 +203,7 @@
     cam.position.set(ex + jx, ey + jy, ez); look.set(lx + jx, ly + jy, lz); cam.setTarget(look); fov(f); eye.copyFrom(cam.position);
     cam.minZ = (G.state === 'film' ? R.view.incar : G.view === 1 && G.state === 'drive') ? .12 : .6;   // 外のカメラでは手前を切りつめ、面のちらつき（ナンバープレートなど）を防ぐ
   }
+  const mb = { inv: new B.Matrix(), prev: new B.Matrix(), last: new B.Matrix(), eye: new V3(), vel: new V3(), k: 0 };
   AD.frame = function (dt) {
     G.step(dt); place(dt); camera(dt);
     AD.stream(G.state === 'title' ? -520 : G.state === 'leave' ? G.hold.u : G.u, G.state === 'film' && R.cut, G.state === 'title' ? 380 : G.state === 'film' ? 420 : 90);
@@ -205,6 +214,10 @@
     mir.mirrorPlane = new B.Plane(-n.x, -n.y, -n.z, n.x * r.x + n.y * r.y + n.z * r.z); G.my = r.y;
     pipe.bloomWeight = lerp(.42, .30, AD.smooth(50, 90, lt));
     pipe.imageProcessing.exposure = G.state === 'title' ? 1.55 : lerp(1.55, 1.04, AD.smooth(0, 4, G.t));
+    /* 動きのぶれ：1コマ前のカメラと車の位置から、シャッター（映像は 1/48 秒、運転中は短め）の分だけ流す。場面の切りかわりでは流さない */
+    { const cur = cam.getViewMatrix(true).multiply(cam.getProjectionMatrix(true)), cut = !mb.t || dt < .001 || V3.Distance(eye, mb.eye) > 8 || G.state !== mb.st || (G.state === 'film' && R.cut);
+      cur.invertToRef(mb.inv); mb.prev.copyFrom(cut ? cur : mb.last); mb.vel.set(cut ? 0 : G.hx - mb.x, cut ? 0 : G.hy - mb.y, cut ? 0 : G.hz - mb.z); mb.k = cut ? 0 : Math.min(1.5, (G.state === 'film' ? 1 / 48 : 1 / 90) / dt);
+      mb.last.copyFrom(cur); mb.eye.copyFrom(eye); mb.x = G.hx; mb.y = G.hy; mb.z = G.hz; mb.st = G.state; mb.t = 1; }
     scene.render(); AD.hud && AD.hud(G);
   };
 
@@ -215,13 +228,13 @@
     scene = AD.scene = new B.Scene(engine); scene.clearColor = new B.Color4(0, 0, 0, 1); scene.autoClear = true; scene.skipPointerMovePicking = true;
     cam = AD.cam = new B.FreeCamera('cam', new V3(0, 3, 0), scene); cam.inputs.clear(); cam.minZ = .12; cam.maxZ = 5000; cam.fovMode = B.Camera.FOVMODE_HORIZONTAL_FIXED;
     const tex = (u, w) => { const t = new B.Texture(u, scene, false, true); t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t; };
-    AD.cloudTex = tex('assets/cloud.jpg'); AD.signTex = tex('assets/signs.jpg?v=b070');
+    AD.cloudTex = tex('assets/cloud.jpg'); AD.signTex = tex('assets/signs.jpg?v=b080');
     await Promise.all([AD.loadModels('assets/models.dat'), A.load()]);
     AD.buildWorld();
     const K = (y, z, w) => new B.Vector4(1, y, z, w || 0);
-    for (const k in KIND) { pools[k] = AD.pool(AD.fade(AD.carLights(k, AD.model(k, K(2.6, 6))), -2, -1, CAR[0], CAR[1]), 24); lows[k] = AD.pool(AD.fade(AD.carLights(k, AD.modelLow(k, .3, true, K(2.6, 6))), CAR[0], CAR[1], 780, 900), 40); }
+    for (const k in KIND) { pools[k] = AD.pool(AD.fade(AD.carLights(k, AD.model(k, K(2.6, 6))), -2, -1, CAR[0], CAR[1]), 24); lows[k] = AD.pool(AD.fade(AD.carLights(k, AD.modelLow(k, .3, true, K(2.6, 6))), CAR[0], CAR[1], 1250, 1400), 60); }
     AD.cars = { near: Object.values(pools), low: Object.values(lows) };
-    heroM = K(1.7, 5); const hm = AD.model('hero', heroM); hero = AD.pool(hm, 1); wheels = AD.pool(AD.model('wheel', K(0, 0)), 4); incarM = K(0, 0, 1); incar = AD.pool(AD.model('incar', incarM), 1);
+    heroM = K(1.7, 5); const hm = AD.model('hero', heroM); AD.carLights('hero', hm); hero = AD.pool(hm, 1); wheels = AD.pool(AD.model('wheel', K(0, 0)), 4); incarM = K(0, 0, 1); incar = AD.pool(AD.model('incar', incarM), 1);
     /* 路面への映り込み */
     const caps = engine.getCaps(), hf = caps.textureHalfFloatRender && caps.textureHalfFloatLinearFiltering;
     mir = AD.mir = new B.MirrorTexture('mir', { width: 768, height: 384 }, scene, false, hf ? B.Engine.TEXTURETYPE_HALF_FLOAT : B.Engine.TEXTURETYPE_UNSIGNED_BYTE, B.Texture.BILINEAR_SAMPLINGMODE, true);
@@ -231,18 +244,21 @@
     mir.onBeforeRenderObservable.add(() => AD.mirrorPass(true, G.my + .03)); mir.onAfterRenderObservable.add(() => AD.mirrorPass(false, 0));
     W.road.material.setTexture('uMir', mir); W.road.material.setFloat('uTaps', 7); scene.customRenderTargets.push(mir);
     /* 仕上げ：にじみ・周辺の暗さ・粒子（PVの後処理に合わせる） */
+    blur = AD.blur = new B.PostProcess('adBlur', 'adBlur', ['uInv', 'uPrev', 'uE', 'uVel', 'uS'], null, 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine, false, null, hf ? B.Engine.TEXTURETYPE_HALF_FLOAT : B.Engine.TEXTURETYPE_UNSIGNED_BYTE);
+    blur.samples = 4; blur.taps = hf ? 10 : 0;
+    blur.onApply = e => { e.setMatrix('uInv', mb.inv); e.setMatrix('uPrev', mb.prev); e.setVector3('uE', eye); e.setVector3('uVel', mb.vel); e.setFloat4('uS', mb.k, blur.taps, engine.getRenderWidth() / engine.getRenderHeight(), .045); };
     pipe = AD.pipe = new B.DefaultRenderingPipeline('p', true, scene, [cam]);
     pipe.samples = 4;
     /* FXAA は小さな灯をまだらに消して、かえってちらつかせるので、samples が効かない端末だけで使う */
     { const gl = engine._gl, s = gl.getInternalformatParameter(gl.RENDERBUFFER, hf ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES); if (!s || !s.length || s[0] < 4) pipe.fxaaEnabled = true; }
     pipe.bloomEnabled = true; pipe.bloomThreshold = .55; pipe.bloomScale = .5; pipe.bloomKernel = 72; pipe.bloomWeight = .4;
-    pipe.imageProcessing.contrast = 1.16; const cc = new B.ColorCurves(); cc.globalSaturation = 16; pipe.imageProcessing.colorCurves = cc; pipe.imageProcessing.colorCurvesEnabled = true; pipe.imageProcessing.exposure = 1; pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = .9; pipe.imageProcessing.vignetteStretch = .3; pipe.imageProcessing.vignetteColor = new B.Color4(0, 0, 0, 0);
+    pipe.imageProcessing.contrast = 1.16; const cc = new B.ColorCurves(); cc.globalSaturation = 6; pipe.imageProcessing.colorCurves = cc; pipe.imageProcessing.colorCurvesEnabled = true; pipe.imageProcessing.exposure = 1; pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = .9; pipe.imageProcessing.vignetteStretch = .3; pipe.imageProcessing.vignetteColor = new B.Color4(0, 0, 0, 0);
     pipe.grainEnabled = true; pipe.grain.intensity = 5; pipe.grain.animated = true;
     /* こまかさ。スマホの画面は1点が3画素あるので、2.25 倍までこまかく描く（前は 1.75 倍で、ギザギザが見えた） */
     const base = () => Math.max(1.25, Math.min(window.devicePixelRatio || 1, 2.25)); let lv = 0;
     /* 重い端末で下げる順。輪郭のなめらかさ（samples）は、下げるとギザギザと灯の点滅が目立つので、最後まで残す */
     const LEVEL = [{ scale: 1, taps: 7 }, { scale: 1, taps: 4 }, { scale: .85, taps: 4 }, { scale: .85, taps: 4, far: 1 }, { scale: .7, taps: 4, far: 1 }, { scale: .58, taps: 4, far: 1, plain: 1 }, { scale: .45, taps: 4, far: 1, plain: 1 }];
-    const setScale = () => engine.setHardwareScalingLevel(1 / (base() * LEVEL[lv].scale)), quality = l => { W.road.material.setFloat('uTaps', l.taps); mir.refreshRate = l.far ? 2 : 1; pipe.grainEnabled = !l.plain; }; setScale();
+    const setScale = () => engine.setHardwareScalingLevel(1 / (base() * LEVEL[lv].scale)), quality = l => { W.road.material.setFloat('uTaps', l.taps); mir.refreshRate = l.far ? 2 : 1; pipe.grainEnabled = !l.plain; blur.taps = !hf || l.plain ? 0 : l.taps < 7 ? 6 : 10; }; setScale();
     bind(); AD.toTitle();
     addEventListener('resize', () => { if (AD.save.busy) return; setScale(); engine.resize(); });
     /* 動画の書き出し中だけ、決まった大きさ・いちばんよい画質にする。0 でもとへもどす */

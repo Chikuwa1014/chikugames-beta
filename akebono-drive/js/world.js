@@ -14,7 +14,7 @@
   };
   const ATT = ['position', 'normal', 'acol', 'aaux', 'tint', 'world0', 'world1', 'world2', 'world3'];
   AD.objMat = function (name, lo, sz, k) {
-    const m = AD.mat(name, 'adObj', ATT);
+    const m = AD.mat(name, 'adObj', ATT); m.setFloat('uM', k && k.x > .5 ? 1 : /^(sugi|broad)/.test(name) ? 2 : /^(house|mansion|office|danchi|tower|apart|shop)/.test(name) ? 3 : 0);
     m.setVector3('uLo', lo || B.Vector3.Zero()); m.setVector3('uSz', sz || B.Vector3.One()); m.setFloat('uPack', lo ? 1 : 0);
     m.setVector4('uK', k || new B.Vector4(0, 0, 0, 0)); m.setVector4('uFade', new B.Vector4(-2, -1, 1e6, 2e6)); for (const n of ['uMin', 'uLF', 'uLR']) m.setVector4(n, B.Vector4.Zero()); return m;
   };
@@ -41,7 +41,7 @@
     const vert = (i, full) => { const c = of[i], n = hard || full ? nor(i) : c.n, key = full ? 'f' + i : c.id + ':' + [12, 13, 14, 17].map(j => D.getUint8(i * 20 + j) >> (j === 17 ? 0 : 4)) + (hard ? n.map(v => Math.round(v * 2)) : ''); let o = vs.get(key);
       if (o === undefined) { o = b.p.length / 3; vs.set(key, o); const l = Math.hypot(...n) || 1; b.p.push(...(full ? P(i) : c.p)); b.n.push(...n.map(v => v / l)); b.c.push(by(i, 12), by(i, 13), by(i, 14), by(i, 15)); b.a.push(by(i, 16), by(i, 17), by(i, 18), by(i, 19)); } return o; };
     for (let t = 0; t < it.ni; t += 3) { const q = [src[t], src[t + 1], src[t + 2]], full = D.getUint8(q[0] * 20 + 17) > 0; if (!full) { const e = q.map(i => of[i].id); if (e[0] === e[1] || e[1] === e[2] || e[0] === e[2]) continue; const key = e.sort((x, y) => x - y).join(); if (seen.has(key)) continue; seen.add(key); } b.i.push(...q.map(i => vert(i, full))); }
-    const m = b.mesh(name + 'Low'); if (k) m.material.setVector4('uK', k); return m;
+    const m = b.mesh(name + 'Low'); if (k) { m.material.setVector4('uK', k); m.material.setFloat('uM', 1); } return m;
   };
   /* 遠く用の木。もとのモデルの高さごとの太さと色をはかって、杉は段のある円すい、広葉樹はでこぼこの丸い形に組む */
   AD.treeLow = function (name, cone) {
@@ -232,7 +232,7 @@
     }
     for (let s = 20; s < 3900; s += 40) { const q = AD.at('ramp', s, -T.RH, {}), rb = AD.PATHS.rampB; let ok = true; for (let k = 300; k < rb.n; k += 6) if (Math.hypot(rb.X[k] - q.x, rb.Z[k] - q.z) < 10) ok = false; if (ok) add('ramp', s, -T.RH - .5, 0, T.RS + s); }
     W.lamps.sort((a, b) => a[0] - b[0]);
-    W.lampBody = AD.pool(AD.fade(LB.mesh('lampBody'), -2, -1, 1650, 1850), 420); W.lampHead = AD.pool(AD.fade(LH.mesh('lampHead'), -2, -1, 1650, 1850), 420);
+    W.lampBody = AD.pool(AD.fade(LB.mesh('lampBody'), -2, -1, 2150, 2350), 620); W.lampHead = AD.pool(AD.fade(LH.mesh('lampHead'), -2, -1, 2150, 2350), 620);
     W.lampHead.mesh.material.setVector4('uMin', new B.Vector4(2.43, 10.02, 0, 1)); W.lampBody.mesh.material.setVector4('uMin', new B.Vector4(0, 5, 0, 2));
 
     /* 標識：門型 2 か所と速度標識。街灯（40m おき）と同じ所に立てない。柱は壁の外がわ */
@@ -314,19 +314,19 @@
     for (const [u, x, z] of [[500, 170, 700], [900, 230, 1000], [1300, 290, 1300], [2400, -130, 2300], [2900, -160, 2900], [3400, 260, 3300]]) { const p = AD.at('main', u, x > 0 ? 150 : -190, {}); put('pylon', u, p.x, p.z, p.h, 1, [1, 1, 1]); }
     W.city = [];
     /* 遠くの物ほど軽い形にする。[軽い形のこまかさ（木は形の種類）, 角を残すか, 切りかえる距離, 見える距離] */
-    const LOD = { house0: [2, 1, 330, 1800], house1: [2, 1, 330, 1800], house2: [2, 1, 330, 1800], house3: [2, 1, 330, 1800], sugi0: ['cone', 0, 170, 1700], sugi1: ['cone', 0, 170, 1700], broad: ['ball', 0, 170, 1700], pole: [0, 0, 0, 1500] };
+    const LOD = { house0: [2, 1, 330, 2300], house1: [2, 1, 330, 2300], house2: [2, 1, 330, 2300], house3: [2, 1, 330, 2300], sugi0: ['cone', 0, 170, 2200], sugi1: ['cone', 0, 170, 2200], broad: ['ball', 0, 170, 2200], pole: [0, 0, 0, 2000] };
     /* 1つ分の行列と色を先に作っておき、走っている間は写すだけにする */
     const one = AD.pool({ thinInstanceSetBuffer() { }, setEnabled() { } }, 1);
     /* 跨道橋の通る所は空ける（置いたあとで抜く。先によけると乱数がずれて、街がぜんぶ変わる） */
     { const o = AD.at('main', T.OVER, 0, {}), off = (x, z, r) => Math.abs(z - o.z) > 5 + r || Math.abs(x - o.x) > 180; for (const n in items) { const r = W.js[n] ? Math.max(W.js[n].sz[0], W.js[n].sz[2]) * .5 : 2; items[n] = items[n].filter(i => off(i[1], i[3], n === 'pylon' ? 3 : r * i[5])); } W.dots = W.dots.filter(d => off(d[1], d[3], 1)); }
     for (const n in items) {
       const L = items[n].sort((a, b) => a[0] - b[0]).map(i => { one.reset(); one.add(i[1], i[2], i[3], i[4], 0, i[6][0], i[6][1], i[6][2], i[7], i[5]); return Object.assign(i, { m: one.mx.slice(), t: one.tn.slice() }); });
-      const [cell, hard, mid, far] = LOD[n] || [0, 0, 0, 2300], add = (m, r0, r1) => { const p = AD.pool(m, 256); W.city.push({ n, list: L, pool: p, r0, r1 }); };
+      const [cell, hard, mid, far] = LOD[n] || [0, 0, 0, 2800], add = (m, r0, r1) => { const p = AD.pool(m, 256); W.city.push({ n, list: L, pool: p, r0, r1 }); };
       if (mid) { add(AD.fade(AD.model(n), -2, -1, mid, mid * 1.15), 0, mid * 1.15); add(AD.fade(cell > 0 ? AD.modelLow(n, cell, hard) : AD.treeLow(n, cell === 'cone'), mid, mid * 1.15, far * .87, far), mid, far); }
       else add(AD.fade(AD.model(n), -2, -1, far * .87, far), 0, far);
     }
     W.dots.sort((a, b) => a[0] - b[0]);
-    const db = new Builder(); db.box(-.36, .36, -.25, .25, -.36, .36, [.8, .8, .8], 0, 6); W.dotPool = AD.pool(AD.fade(db.mesh('dots'), -2, -1, 1700, 1950), 2500); W.dotPool.mesh.material.setVector4('uMin', new B.Vector4(0, 0, 0, 1));
+    const db = new Builder(); db.box(-.36, .36, -.25, .25, -.36, .36, [.8, .8, .8], 0, 6); W.dotPool = AD.pool(AD.fade(db.mesh('dots'), 90, 160, 2200, 2450), 2500); W.dotPool.mesh.material.setVector4('uMin', new B.Vector4(0, 0, 0, 1));
   }
   /* 重い端末用：街の見える距離を k 倍にちぢめる（消えぎわのなめらかさは同じ） */
   AD.shorten = k => { for (const c of W.city) { const mat = c.pool.mesh.material, near = c.r0 === 0 && c.r1 < 500; if (near) continue; c.r1 *= k; mat.setVector4('uFade', c.r0 ? new B.Vector4(c.r0, c.r0 * 1.15, c.r1 * .85, c.r1) : new B.Vector4(-2, -1, c.r1 * .85, c.r1)); } };
@@ -341,8 +341,8 @@
       for (const i of c.list) { if (i[0] < a) continue; if (i[0] > end) break; const x = i[1] - lx, z = i[3] - lz, d = x * x + z * z; if (d < r0 * r0 || d > r1 * r1) continue; p.copy(i); }
       p.flush();
     }
-    W.dotPool.reset(); for (const d of W.dots) { if (d[0] < a) continue; if (d[0] > u + 2500) break; if (Math.hypot(d[1] - lx, d[3] - lz) < 2000) W.dotPool.add(d[1], d[2], d[3], 0, 0, d[4], 0, 0, d[4], 1); } W.dotPool.flush();
-    W.lampBody.reset(); W.lampHead.reset(); for (const l of W.lamps) { if (l[0] < u - Math.max(60, Math.min(back || 0, 300))) continue; if (l[0] > u + 2400) break; if (Math.hypot(l[1] - lx, l[3] - lz) > 1900) continue; W.lampBody.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); W.lampHead.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); } W.lampBody.flush(); W.lampHead.flush();
+    W.dotPool.reset(); for (const d of W.dots) { if (d[0] < a) continue; if (d[0] > u + 3000) break; if (Math.hypot(d[1] - lx, d[3] - lz) < 2500) W.dotPool.add(d[1], d[2], d[3], 0, 0, d[4], 0, 0, d[4], 1); } W.dotPool.flush();
+    W.lampBody.reset(); W.lampHead.reset(); for (const l of W.lamps) { if (l[0] < u - Math.max(60, Math.min(back || 0, 300))) continue; if (l[0] > u + 2900) break; if (Math.hypot(l[1] - lx, l[3] - lz) > 2400) continue; W.lampBody.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); W.lampHead.add(l[1], l[2], l[3], l[4], 0, .25, 0, 0, 0); } W.lampBody.flush(); W.lampHead.flush();
   };
   AD.buildWorld = function () {
     const sc = AD.scene;
