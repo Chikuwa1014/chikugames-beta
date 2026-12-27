@@ -49,9 +49,12 @@
   /* 候補の中から、カットの間ずっと車が見える場所をえらぶ */
   const pick = (s, list, pos) => list.find(x => [0, .33, .66, 1].every(k => { const t = lerp(s.a, s.b, k); return !blocked(pos(x, t), road(heroU(t), heroD(t), 1)); })) || list[0];
   const chase = (back, side, up, lens, ahead) => ({ lens, cam(s, e, t) {
-    const u = heroU(t), d = heroD(t), b = lerp(...back, e), sd = lerp(...side, e) * s.sg; const p = road(u - b, inRoad(u - b, d + sd), up);
+    const u = heroU(t), d = heroD(t), b = lerp(...back, e) * s.kb, sd = lerp(...side, e) * s.sg + s.kd; const p = road(u - b, inRoad(u - b, d + sd), up);
     return [p, ahead ? road(u + ahead * .5, d, .8) : road(u + 3, d, .95), .012];
-  }, init(s) { s.sg = side[0] > 2 && heroD((s.a + s.b) / 2) - mid(heroU((s.a + s.b) / 2)) > .6 ? -1 : 1; } });
+  }, init(s) { s.sg = side[0] > 2 && heroD((s.a + s.b) / 2) - mid(heroU((s.a + s.b) / 2)) > .6 ? -1 : 1;
+    /* カメラがほかの車の中に入ると、その車を消すしかない。入らない引きと横の位置をえらぶ */
+    const hit = (kb, kd) => { for (let k = 0; k <= 12; k++) { const t = lerp(s.a, s.b, k / 12), e = k / 12, u = heroU(t) - lerp(...back, e) * kb, d = inRoad(u, heroD(t) + lerp(...side, e) * s.sg + kd); for (const [o, p] of R.snaps[at(t)].npc) if (Math.abs(p[0] - u) < (o.k === 'trailer' ? 10 : o.k === 'truck' ? 6.5 : 4.6) && Math.abs(p[1] - d) < 1.9) return true; } return false; };
+    [s.kb, s.kd] = [[1, 0], [.82, 0], [1.2, 0], [1, 1.6], [1, -1.6], [.66, 0], [.82, 1.6], [.82, -1.6], [1.5, 0], [.66, 1.8], [.66, -1.8]].find(q => !hit(...q)) || [1, 0]; } });
   const incar = (lens, side) => ({ lens: [lens, lens], incar: true, init(s) { s.side = side ? open(s) : 0; } });
   /* 横の窓：左が遮音壁でふさがる所なら右、両方だめなら前を見る */
   const open = s => { const a = heroU(s.a), b = heroU(s.b); return [-1, 1].find(k => !AD.w.snd.some(([g, x, y]) => g === k && b > x && a < y)) || 0; };

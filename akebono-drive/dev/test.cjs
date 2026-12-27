@@ -85,7 +85,26 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
       console.log(name, JSON.stringify(res)); ok('急に現れる物がない（' + name + '）', res.n > 1e5 && res.worst < .12);
     }
     const car = await pg.evaluate(() => { AD.begin(); AD.audio.stop(); const G = AD.game; let min = 1e9; const seen = new Set(G.npc); for (let i = 0; i < 2600; i++) { G.inv = 9; G.step(1 / 30); for (const o of G.npc) if (!seen.has(o)) { seen.add(o); min = Math.min(min, o.u - G.u); } } return min; });
-    ok('ほかの車は見えない遠さで出す', car > 940, car.toFixed(0) + 'm');
+    ok('ほかの車は見えない遠さで出す', car > 1440, car.toFixed(0) + 'm');
+    /* 見返しで、画面に映っている車が急に消えたり現れたりしないか（1.4km より近い車。カットの変わり目は除く） */
+    for (const way of ['main', 'ramp']) {
+      const v = await pg.evaluate(way => {
+        const G = AD.game, B = BABYLON, R = AD.replay, rs = AD.scene.render, mr = Math.random; let sd = 5; Math.random = () => (sd = sd * 16807 % 2147483647) / 2147483647; AD.scene.render = () => { };
+        AD.begin(); AD.audio.stop(); let lane = 0;
+        while (!G.done) { G.inv = 9; const w = way === 'ramp' ? -AD.T.K * AD.smooth(1470, 1660, G.u) : 0; if (G.npc.find(o => o.u > G.u && o.u - G.u < 50 && Math.abs(o.d - G.d) < 1.6)) lane = 1 - lane; G.d += ((lane ? 1.75 : -1.75) + w - G.d) * .06; G.step(1 / 30); }
+        const ev = []; let prev = new Map(), pc = -1, n = 0; AD.playFilm(true); AD.audio.stop();
+        for (let t = 0; t < 118; t += 1 / 24) {
+          G.t = t - 1 / 24; AD.frame(1 / 24); const cut = R.shot.i, m = AD.cam.getViewMatrix(true).multiply(AD.cam.getProjectionMatrix(true)), e = AD.cam.position, now = new Map(), drawn = new Set(), key = (x, z) => Math.fround(x).toFixed(1) + ',' + Math.fround(z).toFixed(1);
+          for (const s of AD.cars.near.concat(AD.cars.low)) for (let i = 0; i < s.n; i++) drawn.add(key(s.mx[i * 16 + 12], s.mx[i * 16 + 14]));
+          const put = (o, q, y) => { const p = B.Vector3.TransformCoordinates(new B.Vector3(q.x, y + .7, q.z), m); now.set(o, { vis: p.z > 0 && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < .95, D: Math.hypot(q.x - e.x, q.z - e.z), on: drawn.has(key(q.x, q.z)), x: q.x, z: q.z }); };
+          for (const o of G.npc) { const q = AD.course(o.u, o.d, {}, o.r); put(o, q, q.y); } for (const o of G.opp) put(o, AD.at('main', o.u, o.d, {}), 0);
+          if (cut === pc) { for (const [o, a] of prev) { const b = now.get(o); if (!a.vis || a.D > 1400) continue; n++; if (!b || Math.hypot(a.x - b.x, a.z - b.z) > 30 || (a.on && !b.on && !R.view.incar)) ev.push([cut + 1, t.toFixed(1), a.D | 0].join(':')); } for (const [o, b] of now) if (!prev.has(o) && b.vis && b.D < 1400) ev.push([cut + 1, t.toFixed(1), '+' + (b.D | 0)].join(':')); }
+          prev = now; pc = cut;
+        }
+        Math.random = mr; AD.scene.render = rs; AD.endFilm(); return { n, ev };
+      }, way);
+      ok('見返しで車が急に消えない・現れない（' + way + '）', v.n > 5000 && !v.ev.length, JSON.stringify(v).slice(0, 300));
+    }
   };
   const sp = async () => {
     const pg = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });

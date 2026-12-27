@@ -79,7 +79,7 @@ float head(vec3 p,vec3 n){   // 自分の前照灯（すれ違い用。下向き
   /* ---- 空 ---- */
   S.adSkyVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 uEye; varying vec3 vD;
 void main(){ vD=position; vec4 p=viewProjection*vec4(position*60.+uEye,1.); gl_Position=p.xyww; }`;
-  S.adSkyFragmentShader = COMMON + `varying vec3 vD; void main(){ gl_FragColor=vec4(sky(normalize(vD),1.),1.); }`;
+  S.adSkyFragmentShader = COMMON + `varying vec3 vD; void main(){ gl_FragColor=vec4(sky(normalize(vD),1.),3000.); }`;
   /* ---- 物（車・建物・壁・街灯・木） ---- */
   S.adObjVertexShader = `
 precision highp float;
@@ -103,6 +103,8 @@ void main(){
   float D=distance(finalWorld[3].xz,uEye.xz); vD=vec2(smoothstep(uFade.x,uFade.y,D),smoothstep(uFade.z,uFade.w,D)); }`;
   S.adObjFragmentShader = COMMON + `
 varying float vG; varying vec3 vP,vN,vL,vF; varying vec4 vC,vA,vT; varying vec2 vD;   // vD：出はじめ・消えおわりの度合い（uFade の距離で、点々にして混ぜる）
+uniform float uM;   // 0 コンクリートなど, 1 車, 2 木, 3 建物
+uniform vec4 uLR;
 uniform vec4 uK;   // x=1 車（vT.a は街灯の当たり方）, y=尾灯の強さ, z=前照灯の強さ, w=1 車内
 void main(){
   if(uC.y>.5&&vP.y<uC.x) discard;
@@ -110,6 +112,28 @@ void main(){
   vec3 V=normalize(uEye-vP), N=dot(vN,vN)>1e-5?normalize(vN):vec3(0.,1.,0.); if(dot(N,V)<0.&&uK.x<.5) N=-N;
   float kind=floor(vA.y*255.+.5), gloss=vA.x;
   vec3 al=vC.rgb*mix(vec3(1.),vT.rgb,step(.5,vC.a));
+  /* 表面のこまかさ。のっぺりした面が作り物に見えるので、雨だれ・しみ・ざらつきを足す。遠くでは消す（ちらつき防止） */
+  float eD=distance(vP,uEye), ao=1.; bool det=uC.y<.5&&uK.w<.5;
+  if(det&&uM>1.5&&uM<2.5){
+    // 木：葉のすき間を抜いて、三角の板に見えないようにする。幹に近い所と下は暗い
+    float nr=smoothstep(150.,60.,eD), leaf=step(vC.r*1.02,vC.g);
+    float a=vn(vL.xy*5.2+vL.z*3.1), b=vn(vL.zy*11.+vL.x*7.);
+    if(leaf>.5&&a*.55+b*.45<.40*nr) discard;
+    // 遠くの軽い形の木も、輪かくをぎざぎざの葉むらにする
+    float fr2=smoothstep(140.,190.,eD)*smoothstep(800.,350.,eD), c2=vn(vL.xy*1.5+vL.z*1.1)*.55+vn(vL.zy*3.1+vL.x*2.)*.45;
+    if(leaf>.5&&c2<.42*fr2) discard;
+    al*=mix(1.,.5+c2,fr2)*mix(1.,.55+.95*b,nr)*(.75+.5*vn(vL.xz*.9+vL.y*.7));
+    ao=mix(.45,1.,smoothstep(.2,1.9,length(vL.xz))); }
+  else if(det&&uM<1.5&&uM>.5){
+    // 車：下まわりの泥はねと、床下の暗がり
+    float g=vn(vL.zy*vec2(3.,9.))*.6+vn(vL.xz*7.)*.4, lo=smoothstep(.62,.18,vL.y)*step(kind,.5);
+    al=mix(al,vec3(.055,.052,.048),lo*(.25+.55*g)); gloss*=1.-lo*.6; ao=mix(.30,1.,smoothstep(.10,.55,vL.y+max(N.y,0.))); }
+  else if(det&&kind<.5){
+    vec3 q=uM>2.5?vL:vP; float h=abs(N.z)>abs(N.x)?q.x:q.z, nr=smoothstep(110.,30.,eD), md=smoothstep(420.,160.,eD);
+    vec2 w=abs(N.y)>.7?q.xz:vec2(h,q.y);
+    float blot=vn(w*vec2(.33,.75))*.6+vn(w*1.7)*.4, run=vn(vec2(h*3.4,q.y*.22+7.))*(1.-abs(N.y)), grain=vn(w*23.);
+    al*=1.+md*((blot-.5)*.55-smoothstep(.52,.86,run)*.42)+nr*(grain-.5)*.34;
+    if(uM<.5&&gloss<.2&&abs(N.y)<.7){ float j=abs(fract(vP.z/10.)-.5)*10.; al*=mix(1.,.55,smoothstep(.05,.02,5.-j)*md); } }
   float up=.5+.5*N.y;
   vec3 sd=sunDir();
   vec3 lit=uAmb*(.35+.95*up)*1.5+vec3(1.,.62,.36)*uA.w*.55*max(dot(N,sd)*.8+.2,0.);
@@ -117,19 +141,28 @@ void main(){
   lit+=vec3(1.,.80,.55)*uB.x*lv*(.15+.85*max(N.y,0.));
   lit+=vec3(1.,.93,.80)*head(vP,N);
   if(uK.w>.5) lit=uAmb*1.9*(.55+.75*max(dot(N,normalize(vec3(0.,.55,.8))),0.))+vec3(1.,.62,.36)*uA.w*.10+vec3(1.,.8,.55)*uB.x*lv*.10*(.3+max(N.y,0.));
+  lit*=ao;
+  if(uM>2.5&&(kind>2.5&&kind<4.5)) al*=.45+1.1*fract(vA.z*17.3+.31);   // 窓ごとに、カーテンや中の暗さがちがう
   vec3 c=al*lit;
   float metal=uK.x>.5?vA.w:0.;
   vec3 R=reflect(-V,N); float fr=pow(1.-max(dot(N,V),0.),4.);
   if(uC.y<.5&&gloss>.25&&uK.w<.5){
     vec3 rs=R.y>0.?skyBase(R):mix(uFog,uAmb,.75)*.5;
-    float k=gloss*gloss*mix(.03,.42,fr)*(uK.x>.5?mix(.55,1.,smoothstep(.1,.6,N.y)):1.)+metal*.35;
+    // 車の塗装とガラスには、空だけでなく、両わきの壁と暗い路面が映る（映り込みの境目が、つやに見える）
+    if(uK.x>.5){ float wv=(vn(vL.zx*2.3)-.5)*.02; rs=mix(uAmb*.16,uAmb*.42,smoothstep(-.10,-.02,R.y+wv)); rs=mix(rs,skyBase(vec3(R.x,max(R.y,0.),R.z))*1.12,smoothstep(.07,.15,R.y+wv)); }
+    float k=gloss*gloss*mix(uK.x>.5?.055:.03,uK.x>.5?.62:.42,fr)*(uK.x>.5?mix(.55,1.,smoothstep(.1,.6,N.y)):1.)+metal*.35;
     c=mix(c,rs*(metal>.5?al*1.4:vec3(1.)),clamp(k,0.,.9));
     // 街灯が車体を流れる光
     if(uK.x>.5) c+=vec3(1.,.82,.58)*uB.x*lv*gloss*pow(max(R.y,0.),14.)*.5;
   }
+  // 建物の窓：明かりのない窓にも空が映る
+  if(uM>2.5&&det&&kind>2.5&&kind<4.5) c=mix(c,skyBase(vec3(R.x,abs(R.y)+.05,R.z)),.10+.5*fr);
   vec3 em=vec3(0.);
   float rn=fract(vA.z+vT.a*7.31+(uK.x>.5?0.:floor(vP.x*.013)*.37));
-  if(kind>.5&&kind<1.5) em=vec3(1.,.030,.018)*uK.y*vG*step(dot(vF,uEye-vP),0.);
+  if(kind>.5&&kind<1.5) { em=vec3(1.,.030,.018)*uK.y*vG*step(dot(vF,uEye-vP),0.);
+    // 尾灯：電球の所が明るく、まわりは赤いレンズのきざみ
+    if(det&&uLR.z>0.){ vec2 b=(abs(vL.xy)-uLR.xy)/uLR.zw; float hot=exp(-dot(b*vec2(1.5,1.1),b*vec2(1.5,1.1))*1.6), nr=smoothstep(45.,14.,eD); vec2 g=abs(fract(vL.xy*vec2(34.,40.))-.5);
+      em*=mix(1.,.34+1.15*hot,smoothstep(120.,30.,eD))*mix(1.,.72+.56*smoothstep(.12,.42,max(g.x,g.y)),nr); em+=vec3(.9,.26,.10)*hot*hot*uK.y*.10*step(dot(vF,uEye-vP),0.); } }
   else if(kind<2.5&&kind>1.5) em=vec3(1.,.94,.82)*uK.z*vG*step(0.,dot(vF,uEye-vP));
   else if(kind<3.5&&kind>2.5){ float on=step(rn,uB.y); em=mix(vec3(1.,.66,.32),vec3(.78,.88,1.),step(.72,fract(rn*53.)))*on*(.25+.75*fract(rn*91.))*1.15; }
   else if(kind<4.5&&kind>3.5){ float on=step(rn,uB.y*1.5); em=vec3(.80,.92,1.)*on*(.3+.6*fract(rn*31.))*1.1; }
@@ -141,7 +174,7 @@ void main(){
   if(uC.y>.5&&kind<6.5&&(kind<2.5||kind>5.5)) em*=kind<1.5?2.6:1.5;
   c+=em;
   if(uK.w<.5) c=fogIt(c,vP);
-  gl_FragColor=vec4(c,1.); }`;
+  gl_FragColor=vec4(c,uC.y>.5?1.:(uK.x+uK.w>.5?-eD:eD)); }`;   // 透明度には目からの距離を入れる（動きのぶれに使う。車はマイナス）
   /* ---- 標識（絵） ---- */
   S.adSignVertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; uniform mat4 world,viewProjection; varying vec3 vP; varying vec2 vU;
 void main(){ vec4 w=world*vec4(position,1.); vP=w.xyz; vU=uv; gl_Position=viewProjection*w; }`;
@@ -149,13 +182,13 @@ void main(){ vec4 w=world*vec4(position,1.); vP=w.xyz; vU=uv; gl_Position=viewPr
 void main(){ if(uC.y>.5&&vP.y<uC.x) discard; vec2 px=vec2(vU.x,1.-vU.y)*2048.; if(px.y>899.&&px.y<1157.&&px.x<521.&&distance(px,vec2(px.x<260.?128.:392.,1028.))>127.) discard;   // 丸い速度標識
   vec3 a=pow(texture2D(uSign,vU).rgb,vec3(2.2)); vec2 ux=dFdx(vU),uy=dFdy(vU); vec3 T3=dFdx(vP)*uy.y-dFdy(vP)*ux.y, B3=dFdy(vP)*ux.x-dFdx(vP)*uy.x; float dt=ux.x*uy.y-ux.y*uy.x; bool back=dot(cross(T3,B3),uEye-vP)>0.;   // 裏から見たら、字ではなく板の裏
   if(back) a=vec3(.16,.17,.17); vec3 c=a*(uAmb*1.6+vec3(1.,.95,.85)*(.55*uB.x+head(vP,normalize(uEye-vP))*.5)); if(!back&&px.y>1229.&&px.y<1487.&&px.x<1025.) c+=a*2.6;   // 電光の情報板は自分で光る
-  gl_FragColor=vec4(fogIt(c,vP),1.); }`;
+  gl_FragColor=vec4(fogIt(c,vP),uC.y>.5?1.:distance(vP,uEye)); }`;
   /* ---- 濡れた路面 ---- */
   S.adRoadVertexShader = `precision highp float; attribute vec3 position; attribute vec4 aaux; uniform mat4 viewProjection; varying vec3 vP; varying vec4 vA; varying vec4 vS;
 void main(){ vP=position; vA=aaux; gl_Position=viewProjection*vec4(position,1.); vS=gl_Position; }`;
   S.adRoadFragmentShader = COMMON + `
 varying vec3 vP; varying vec4 vA; varying vec4 vS;   // vA：道のり, 横, 白線の塗り, 街灯の並び（0 なし 1 両がわ 2 左だけ）
-uniform sampler2D uMir; uniform float uTaps;
+uniform sampler2D uMir; uniform float uTaps; uniform vec4 uCarA[10],uCarB[10];   // 近い車（x, z, 向きの sin・cos／半分の幅, 半分の長さ, 高さ, あるか）
 void main(){
   vec3 V=uEye-vP; float D=length(V); V/=D;
   float s=vA.x, lat=vA.y, paint=vA.z;
@@ -165,17 +198,24 @@ void main(){
   vec3 al=vec3(.036,.037,.040)*(.70+.5*gr+.4*mid)*(.8+.4*big);
   // 継ぎ目
   float j=abs(fract(s/50.)-.5)*50.; al*=mix(.45,1.,smoothstep(.05,.10,abs(j-24.9)+(1.-far)*.1));
+  // タイヤの通る所は、すりへって少し明るく、水がうすい。路肩には砂がたまる
+  float trk=exp(-pow((abs(abs(lat)-1.75)-.78)/.24,2.))*step(abs(lat),3.6);
+  al*=1.+.22*trk*(.6+.8*mid); al=mix(al,vec3(.05,.046,.038),smoothstep(3.7,4.6,abs(lat))*(.25+.5*mid)*.6);
+  if(D<60.) al*=.82+.36*vn(vec2(s*31.,lat*31.));
   if(paint>.5) al=vec3(.56,.55,.52)*(.55+.45*vn(vec2(s*5.,lat*22.)))*(.75+.35*mid);
   float lp=0.;
   if(vA.w>.5){ float a=(fract(s/40.+.5)-.5)*40., b=(fract(s/40.)-.5)*40.; float l=lat;
     lp=exp(-a*a/70.-pow(l+9.2,2.)/34.); if(vA.w<1.5) lp+=exp(-b*b/70.-pow(l-9.2,2.)/34.); else lp=exp(-a*a/80.-pow(l+3.2,2.)/30.); }
   vec3 N=vec3(0.,1.,0.);
   vec3 lit=uAmb*1.35+vec3(1.,.80,.55)*uB.x*lp*2.4+vec3(1.,.62,.36)*uA.w*.16+vec3(1.,.93,.80)*head(vP,N)*2.2;
-  vec3 c=al*lit;
+  // 車の下の影（曇り空の光でも、床下とタイヤのまわりは暗い）
+  float sh=1.; if(D<130.) for(int i=0;i<10;i++){ vec4 A=uCarA[i],Q=uCarB[i]; if(Q.w<.5||abs(Q.z-vP.y)>1.5) continue; vec2 e=vP.xz-A.xy; vec2 l=abs(vec2(A.w*e.x-A.z*e.y,A.z*e.x+A.w*e.y))-Q.xy;
+    float o=length(max(l+.25,0.)); sh*=1.-.86*exp(-o*o*3.2); }
+  vec3 c=al*lit*sh;
   // 水の膜：低い所ほどよく映る。遠くを浅く見るほど映る
   float pud=smoothstep(.28,.72,big*.6+mid*.4);
   float cs=clamp(V.y,0.,1.);
-  float F=mix(.13,.82,pow(1.-cs,3.6))*mix(.66,1.,pud)*uB.z*(paint>.5?.86:1.);
+  float F=mix(.13,.82,pow(1.-cs,3.6))*mix(.66,1.,pud)*uB.z*(paint>.5?.86:1.)*(1.-.22*trk);
   vec2 n=(vec2(vn(vec2(s*2.3,lat*5.)),vn(vec2(s*2.3+40.,lat*5.)))-.5)*mix(.035,.012,pud);
   vec3 R=normalize(vec3(-V.x+n.x*1.6,V.y+.012,-V.z));
   vec3 rf=vec3(0.);
@@ -195,17 +235,29 @@ void main(){
     float side=length(cross(normalize(vec3(Rv.x,0.,Rv.z)),normalize(vec3(l.x,0.,l.z)))), ver=Rv.y-l.y;
     float toward=step(0.,dot(l.xz,-V.xz));
     rf+=vec3(1.,.035,.022)*L.w*toward*exp(-side*side*260.-ver*ver*42.)*(.75+.5*pud); }
-  c=c*(1.-F*.7)+rf*F;
-  gl_FragColor=vec4(fogIt(c,vP),1.); }`;
+  c=c*(1.-F*.7)+rf*F*mix(.62,1.,sh);
+  gl_FragColor=vec4(fogIt(c,vP),D); }`;
   /* ---- 地面（畑・空き地） ---- */
   S.adGndVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 uEye; varying vec3 vP;
 void main(){ vP=vec3(position.x+uEye.x,-5.,position.z+uEye.z); gl_Position=viewProjection*vec4(vP,1.); }`;
   S.adGndFragmentShader = COMMON + `varying vec3 vP;
 void main(){ vec2 c0=floor(vP.xz/24.); float k=h21(c0); vec3 a=mix(vec3(.055,.058,.032),vec3(.10,.085,.055),k); a=mix(a,vec3(.10,.10,.10),step(.72,k)); a*=.6+.8*vn(vP.xz*.35);
   vec2 g=abs(fract(vP.xz/vec2(48.,72.))-.5)*vec2(48.,72.); float rd=min(24.-g.x,36.-g.y); a=mix(vec3(.05,.05,.052),a,smoothstep(2.4,2.8,rd));
-  gl_FragColor=vec4(fogIt(a*uAmb*1.7,vP),1.); }`;
+  // 近くは、草むらと畑のうね
+  float D=distance(vP,uEye), nr=smoothstep(160.,40.,D); a*=mix(1.,(.55+.9*vn(vP.xz*2.6))*(.75+.5*vn(vP.xz*9.)),nr); a*=1.-.30*nr*step(k,.5)*step(2.8,rd)*smoothstep(.25,.75,.5+.5*sin((k<.25?vP.x:vP.z)*5.2));
+  gl_FragColor=vec4(fogIt(a*uAmb*1.7,vP),distance(vP,uEye)); }`;
+  /* ---- 動きのぶれ。カメラのシャッターが開いている間に、景色が流れる分だけのばす。車は自分の車と同じ速さで動くものとして計算する ---- */
+  S.adBlurFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform mat4 uInv,uPrev; uniform vec3 uE,uVel; uniform vec4 uS;   // uS：シャッターの割合, こまかさ, 縦横比, 長さの上限
+vec2 vel(float a){ vec4 f=uInv*vec4(vUV*2.-1.,1.,1.); vec3 P=uE+normalize(f.xyz/f.w-uE)*abs(a); if(a<0.) P-=uVel;
+  vec4 q=uPrev*vec4(P,1.); if(q.w<.05) return vec2(0.); return (vUV-(q.xy/q.w*.5+.5))*uS.x; }
+void main(){ vec4 c=texture2D(textureSampler,vUV); if(uS.y<.5){ gl_FragColor=vec4(c.rgb,1.); return; }
+  vec2 v=vel(c.a); float l=length(v*vec2(1.,1./uS.z)); v*=min(1.,uS.w/max(l,1e-5));
+  if(l<.0006){ gl_FragColor=vec4(c.rgb,1.); return; }
+  float j=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))-.5; vec3 s=c.rgb; float w=1.;
+  for(float i=0.;i<12.;i+=1.){ if(i>=uS.y) break; vec4 t=texture2D(textureSampler,clamp(vUV+v*((i+.5+j)/uS.y-.5),.001,.999)); float k=(t.a<0.)==(c.a<0.)?1.:0.; s+=min(t.rgb,vec3(12.))*k; w+=k; }
+  gl_FragColor=vec4(s/w,1.); }`;
 
-  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps', 'uFade', 'uMin', 'uPx', 'uLF', 'uLR', 'uSea'];
+  const UN = ['viewProjection', 'world', 'uTop', 'uMid', 'uHor', 'uCl', 'uFog', 'uAmb', 'uEye', 'uHeadP', 'uHeadD', 'uA', 'uB', 'uC', 'uK', 'uT0', 'uT1', 'uLo', 'uSz', 'uPack', 'uTaps', 'uFade', 'uMin', 'uPx', 'uLF', 'uLR', 'uM', 'uCarA', 'uCarB', 'uSea'];
   const mats = AD.mats = [];
   AD.mat = function (name, shader, attrs, samplers) {
     const m = new B.ShaderMaterial(name, AD.scene, { vertex: shader, fragment: shader }, { attributes: attrs, uniforms: UN, samplers: ['uCloudT'].concat(samplers || []) });

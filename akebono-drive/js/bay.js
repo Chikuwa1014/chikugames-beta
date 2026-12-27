@@ -30,14 +30,14 @@ void main(){ vec3 V=uEye-vP; float D=length(V); V/=D; float t=uC.z;
   // 対岸の街の灯が、水面に縦にのびる
   if(f.x>.05){ float k=(${(1500).toFixed(1)}-vP.x)/max(f.x,.05); if(k>0.){ float z=vP.z+f.y*k, q=z/26., a=h11(floor(q)), l=smoothstep(.5,.12,abs(fract(q)-.5+n.x*.35))*step(.45,a)*smoothstep(-900.,-300.,z)*smoothstep(2900.,2200.,z);
     c+=mix(vec3(1.,.62,.28),vec3(.8,.9,1.),step(.8,a))*l*uB.x*(.05+.42*exp(-k/420.))*(.6+.8*vn(vP.xz*vec2(.12,.5)))*.55; } }
-  gl_FragColor=vec4(fogIt(c,vP),1.); }`;
+  gl_FragColor=vec4(fogIt(c,vP),distance(vP,uEye)); }`;
   S.adPortVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; varying vec3 vP; void main(){ vP=position; gl_Position=viewProjection*vec4(position,1.); }`;
   S.adPortFragmentShader = head + `varying vec3 vP;
 void main(){ vec2 g=floor(vP.xz/vec2(60.,84.)); float k=h21(g); vec3 a=mix(vec3(.085,.084,.080),vec3(.050,.051,.054),step(.45,k)); a=mix(a,vec3(.045,.055,.028),step(.86,k)); a*=.72+.5*vn(vP.xz*.30)+.25*vn(vP.xz*.035);
   vec2 e=abs(fract(vP.xz/vec2(60.,84.))-.5)*vec2(60.,84.); float rd=min(30.-e.x,42.-e.y); a=mix(vec3(.042,.042,.045),a,smoothstep(3.6,4.,rd));
   // 構内の照明だまり
   float pl=exp(-pow(length((fract(vP.xz/48.)-.5)*48.),2.)/90.)*step(.35,h21(floor(vP.xz/48.)+3.));
-  gl_FragColor=vec4(fogIt(a*(uAmb*1.7+vec3(1.,.74,.44)*uB.x*pl*.9),vP),1.); }`;
+  gl_FragColor=vec4(fogIt(a*(uAmb*1.7+vec3(1.,.74,.44)*uB.x*pl*.9),vP),distance(vP,uEye)); }`;
   /* 岸の線。道の右をしばらく平行に行き、1330 あたりで道の下をくぐって左へ去る */
   const right = u => u < 560 ? 112 : u < 720 ? 112 - 74 * sm(560, 720, u) : 38, coast = () => { const L = []; for (let u = -1480; u <= 1290; u += 20) L.push(G(u, right(u), -5)); for (const [u, l] of [[1318, 24], [1336, -20], [1352, -120], [1420, -360], [1500, -800], [1640, -1500], [1900, -2600], [2200, -4200]]) L.push(G(u, l, -5)); return L; };
 
