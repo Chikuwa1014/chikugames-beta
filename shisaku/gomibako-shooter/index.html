@@ -21,6 +21,10 @@ header{position:fixed;left:0;right:0;top:0;height:calc(38px + env(safe-area-inse
 header a{color:var(--sub);text-decoration:none;font-size:13px}
 header .ttl{margin-left:auto;font-family:var(--jp);font-size:11px;letter-spacing:.04em;color:#fff;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .snd{border:0;background:transparent;color:var(--sub);font-size:18px;padding:4px 6px;cursor:pointer}
+.gd{border:0;flex:none;margin:0;padding:6px 10px;min-height:30px;font:700 11px system-ui,sans-serif;color:var(--sub);background:#2d2550;border-radius:4px 10px 4px 10px;cursor:pointer}
+.gd[aria-pressed=true]{background:var(--yel);color:#1c1030}
+.gd:focus-visible{outline:2px solid #fff}
+header a{flex:none}
 .stage{position:fixed;inset:calc(38px + env(safe-area-inset-top)) 0 0 0}
 .view{position:relative}
 .view canvas{position:absolute;inset:0;display:block;touch-action:none}
@@ -92,7 +96,7 @@ details{text-align:left;margin-top:14px;font-size:13px;color:var(--sub)}
 </style>
 </head>
 <body>
-<header><a href="../../">← ちくわゲームズ</a><button class="snd" id="sndBtn" aria-label="音">🔊</button><span class="ttl">スタイリッシュゴミ箱シューター</span></header>
+<header><a href="../../">← ちくわゲームズ</a><button class="snd" id="sndBtn" aria-label="音">🔊</button><button class="gd" id="gdBtn" aria-pressed="true">ガイド ON</button><span class="ttl">スタイリッシュゴミ箱シューター</span></header>
 <div class="stage" id="stage"><div class="view" id="view"><canvas id="gl"></canvas><canvas id="cv"></canvas></div></div>
 
 <div class="modal" id="mLoad"><h1 class="logo" style="width:auto"><span class="a">STYLISH</span><span class="b">ゴミ箱シューター</span></h1><div class="lb"><i id="lBar"></i></div><div id="lTxt">街を組み立てています…</div></div>
@@ -112,6 +116,7 @@ details{text-align:left;margin-top:14px;font-size:13px;color:var(--sub)}
     <h2>あそびかた</h2>
     <ul class="rule">
       <li><b>左右にドラッグ</b>（← →・A D キー）で動いて、ゴミ箱の前へ。ゴミは自動で投げます。</li>
+      <li>点線の<b>ガイド</b>は、いま投げたら通る道すじ。黄色い線は当たります。上の「ガイド」ボタンか G キーで ON・OFF。</li>
       <li>数字の付いたゴミ箱は、その回数だけ当てると倒せます。ど真ん中なら <b>SWISH</b>、壁で跳ね返すと <b>BANK</b>。</li>
       <li>落ちてくるアイテムで <b>連射・数・速さ・威力</b> が上がります（Lv20 で MAX）。</li>
       <li><b>タップ・上フリック</b>（↑・W・スペース）でジャンプ、空中でもう一度で技。キッカー・レール・ボックスにも乗れます。</li>
@@ -121,6 +126,7 @@ details{text-align:left;margin-top:14px;font-size:13px;color:var(--sub)}
     <div class="hint" style="text-align:left">STAGE：全 100 ステージ（10 ごとにボス）。街は 10 種類<br>FREE：時間が切れるまで。800m ごとに街が変わります<br>DAILY：ゴミ箱の出方が、その日はみんな同じ。何度でも挑戦できます<br>プレイ中の R キーで、すぐにやり直せます</div>
     <details><summary>セーブの引っ越し・更新履歴</summary>
       <div id="move"></div>
+      <p>β2.1.0（2026-12-27）弾道のガイド線を追加（壁の跳ね返りまで表示。上のボタンか G キーで ON・OFF）。道の端へ寄ったとき、ちくわくんが画面の外へ切れていたのを直した。</p>
       <p>β2.0.0（2026-12-26）見た目を全部作り直し。ちくわくん・ゴミ箱・投げるゴミ・アイテム・障害物・街 10 種類の立体モデル、空と天気、ぬれた道の映りこみ、影、カメラ、文字と画面の配置。横長の画面いっぱいに表示。画質の切りかえを追加。遊びの決まり（硬さ・時間・点・強化）は 1.1.0 のままです。</p>
       <p>1.1.0（2026-12-02）ボスステージを易しく（ふつうのゴミ箱を見送っても時間がへらない・ボスの体力を下げた・ステージに応じて強化 Lv を持って始まる）。きせかえ 8 種類（クリアなどで解放）。デイリーチャレンジ（毎日、ゴミ箱の出方が同じ）を追加。</p>
       <p>1.0.0（2026-11-09）号口で公開。</p>
@@ -166,7 +172,7 @@ details{text-align:left;margin-top:14px;font-size:13px;color:var(--sub)}
 <!-- three.js は common/lib/three/<版数>/ に置いたもの。自分の js は ?v= を付けて、古い版が残らないようにする（版を上げたら全部そろえて変える） -->
 <script type="importmap">{ "imports": {
   "three": "../../common/lib/three/0.170.0/three.module.min.js", "three/addons/": "../../common/lib/three/0.170.0/addons/",
-  "./js/game.js": "./js/game.js?v=2.0.0", "./js/view.js": "./js/view.js?v=2.0.0", "./js/gl.js": "./js/gl.js?v=2.0.0", "./js/assets.js": "./js/assets.js?v=2.0.0", "./js/themes.js": "./js/themes.js?v=2.0.0", "./js/world.js": "./js/world.js?v=2.0.0", "./js/hero.js": "./js/hero.js?v=2.0.0", "./js/fx.js": "./js/fx.js?v=2.0.0", "./js/things.js": "./js/things.js?v=2.0.0"
+  "./js/game.js": "./js/game.js?v=2.1.0", "./js/view.js": "./js/view.js?v=2.1.0", "./js/gl.js": "./js/gl.js?v=2.1.0", "./js/assets.js": "./js/assets.js?v=2.1.0", "./js/themes.js": "./js/themes.js?v=2.1.0", "./js/world.js": "./js/world.js?v=2.1.0", "./js/hero.js": "./js/hero.js?v=2.1.0", "./js/fx.js": "./js/fx.js?v=2.1.0", "./js/things.js": "./js/things.js?v=2.1.0"
 } }</script>
 <script type="module">import './js/game.js';</script>
 </body>

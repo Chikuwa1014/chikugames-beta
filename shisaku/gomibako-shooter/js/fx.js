@@ -1,6 +1,6 @@
 /* 光の粒・けむり・衝撃の輪・ゴミの尾・飛び散るゴミ */
 import * as THREE from 'three';
-import { BEND, glowTex, canvasTex, flatPlane } from './gl.js';
+import { BEND, TIME, glowTex, canvasTex, flatPlane } from './gl.js';
 import { M } from './assets.js';
 
 const TRASH = ['t_paper', 't_can', 't_pet', 't_banana', 't_milk', 't_cup'];
@@ -39,6 +39,19 @@ export function makeFx(root) {
   const TB = 70, TN = 9, tg = new THREE.BufferGeometry(), tp = new Float32Array(TB * TN * 2 * 3), tc = new Float32Array(TB * TN * 2 * 3); { const ix = []; for (let b = 0; b < TB; b++) for (let k = 0; k < TN - 1; k++) { const a = (b * TN + k) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } tg.setIndex(ix); }
   tg.setAttribute('position', new THREE.BufferAttribute(tp, 3).setUsage(THREE.DynamicDrawUsage)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3).setUsage(THREE.DynamicDrawUsage));
   const trails = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })); trails.frustumCulled = false; trails.renderOrder = 7; root.add(trails);
+  /* ---- 弾道のガイド線（点線が前へ流れる。明るい街でも見えるように、暗いふちを付ける） ---- */
+  const GL = 6, GN = 64, gg = new THREE.BufferGeometry(), gp = new Float32Array(GL * GN * 6), gu = new Float32Array(GL * GN * 6); { const ix = []; for (let b = 0; b < GL; b++) for (let k = 0; k < GN - 1; k++) { const a = (b * GN + k) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } gg.setIndex(ix); }
+  gg.setAttribute('position', new THREE.BufferAttribute(gp, 3).setUsage(THREE.DynamicDrawUsage)); gg.setAttribute('gu', new THREE.BufferAttribute(gu, 3).setUsage(THREE.DynamicDrawUsage));   // gu：横の位置（−1〜1）・長さ・当たるなら 1
+  const guide = new THREE.Mesh(gg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uBend: BEND, time: TIME, col: { value: new THREE.Color('#4fe6ff') }, hit: { value: new THREE.Color('#ffe14a') } }, vertexShader: `#include <common>
+    attribute vec3 gu; varying vec3 vG; varying float vZ; void main() { vG = gu; vec4 m = modelViewMatrix * vec4(position, 1.0); vZ = -m.z; m.xyz = bendV(m.xyz); gl_Position = projectionMatrix * m; }`, fragmentShader: `uniform float time; uniform vec3 col, hit; varying vec3 vG; varying float vZ;
+    void main() { float x = abs(vG.x), d = fract(vG.y * 0.62 - time * 1.6), on = smoothstep(0.0, 0.08, d) * smoothstep(0.7, 0.62, d), core = smoothstep(0.62, 0.42, x);
+      gl_FragColor = vec4(mix(vec3(0.02, 0.01, 0.06), mix(col, hit, vG.z) * 1.5, core), on * smoothstep(1.0, 0.86, x) * mix(0.7, 1.0, core) * mix(0.8, 1.0, vG.z) * smoothstep(0.0, 1.6, vG.y) * smoothstep(62.0, 46.0, vZ)); }` })); guide.frustumCulled = false; guide.renderOrder = 6; guide.visible = false; root.add(guide);
+  /** paths：[{ p: [[x, 高さ, z], …], hit }]。null で消す */
+  function setGuide(paths) {
+    guide.visible = !!paths; if (!paths) return; const n = Math.min(GL, paths.length);
+    for (let i = 0; i < n; i++) { const { p, hit } = paths[i]; let len = 0; for (let k = 0; k < GN; k++) { const q = p[Math.min(k, p.length - 1)]; if (k && k < p.length) len += Math.hypot(q[0] - p[k - 1][0], q[2] - p[k - 1][2]); const j = (i * GN + k) * 6, w = 0.1 + Math.max(0, -q[2]) * 0.005; gp.set([q[0] - w, q[1], q[2], q[0] + w, q[1], q[2]], j); gu.set([-1, len, hit ? 1 : 0, 1, len, hit ? 1 : 0], j); } }
+    gg.setDrawRange(0, n * (GN - 1) * 6); gg.attributes.position.needsUpdate = gg.attributes.gu.needsUpdate = true;
+  }
   /* ---- ゴミ（投げる分と飛び散る分をまとめて描く） ---- */
   const im = {}, cnt = {}, MAXT = 90, mt = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
   for (const k of TRASH) { const m = new THREE.InstancedMesh(M[k].geo, M[k].mat, MAXT); m.frustumCulled = false; m.castShadow = true; m.count = 0; im[k] = m; cnt[k] = 0; root.add(m); }
@@ -50,7 +63,7 @@ export function makeFx(root) {
   const throwObj = (o, v, w, life = 1.3, done) => deb.push({ o, v, w, life, done, s: o.scale.x });
 
   return {
-    P, spark, puff, ring, scatter, throwObj, put,
+    P, guide, setGuide, spark, puff, ring, scatter, throwObj, put,
     clear() { P.length = K.length = bits.length = 0; deb.forEach(d => root.remove(d.o)); deb.length = 0; },
     /** 動かす。dz：道の流れ */
     update(dt, rdt, dz) {

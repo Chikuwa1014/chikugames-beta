@@ -44,6 +44,7 @@ export async function createView(canvas, tick) {
   const LOOK = { title: [1.15, 1.35, -5.9, 0.05, 0.86, 0, 40], skin: [0.5, 1.7, -5.9, 0, 0.3, 0, 40] };
   /** 1 コマ分の見た目を進める。dz：道の流れ（立体の長さ） */
   function step(G, dt, rdt, dz, R, bon) {
+    fx.setGuide(bon.guide);
     TIME.value += rdt; S.scroll += dz; const playing = S.mode === 'play', fever = G.rank >= 6 || G.bonus > 0, hue = (G.rt * (G.bonus > 0 ? 1.2 : 0.33)) % 1;
     rc.set(R.c); if (fever) hs.setHSL(hue, 1, 0.55); const col = fever ? hs : rc; neon.set(THEMES[Math.max(0, S.theme)].neon); if (fever) neon.setHSL((hue + 0.5) % 1, 1, 0.6);
     const sp = dt > 0 ? dz / dt : 0; S.fast += (Math.min(1, Math.max(0, (sp - 7) / 15)) - S.fast) * Math.min(1, rdt * 4);
@@ -66,8 +67,8 @@ export async function createView(canvas, tick) {
     /* カメラ：速いほど視野が広がり、決めると一瞬よる。始めは上から降りてくる */
     const c = S.cam, up = S.h / H; let f;
     if (playing) {
-      S.swoop = Math.max(0, S.swoop - rdt * 0.95); const w = S.swoop * S.swoop * (3 - 2 * S.swoop), cx = x * 0.42, sh = G.shake * 0.02;
-      c.p.set(cx + Math.sin(G.rt * 0.7) * 0.15 + w * 4.5, 5.7 + G.ph * 0.4 + w * 5, 7.1 - G.punch * 0.7 - S.fast * 0.5 - w * 9); c.l.set(cx * 0.75 + w * 0.6, 0.3 + G.ph * 0.25, -13 + w * 12.5); f = 56 + S.fast * 15 + G.punch * 5;
+      S.swoop = Math.max(0, S.swoop - rdt * 0.95); const w = S.swoop * S.swoop * (3 - 2 * S.swoop), cx = x * 0.83, sh = G.shake * 0.02;
+      c.p.set(cx + Math.sin(G.rt * 0.7) * 0.15 + w * 4.5, 5.7 + G.ph * 0.4 + w * 5, 7.1 - G.punch * 0.7 - S.fast * 0.5 - w * 9); c.l.set(cx * 0.8 + w * 0.6, 0.3 + G.ph * 0.25, -13 + w * 12.5); f = 56 + S.fast * 15 + G.punch * 5;
       camera.position.set(c.p.x + (Math.random() - 0.5) * sh, c.p.y + (Math.random() - 0.5) * sh, c.p.z); camera.lookAt(c.l); camera.rotateZ(-(G.lean || 0) * 0.035 + Math.sin(G.rt * 0.5) * 0.008 - BEND.value.x * 22 + w * 0.25);
     } else {
       const L = LOOK[S.mode] || LOOK.title, k = S.cut ? 1 : Math.min(1, rdt * 5), wide = Math.min(1, Math.max(0, S.w / W - 1)), t = G.rt * 0.35;
@@ -79,10 +80,10 @@ export async function createView(canvas, tick) {
   /** 出てくる物を 1 回だけ全部描いておく（遊びの途中で、はじめて出た物のせいで止まらないように） */
   function warm() {
     const C = ['n', 'big', 'gold', 'boss'].map((kind, i) => ({ kind, x: 100 + i * 50, y: 200, r: 16, hit: i ? 0 : 0.15, vxNow: 0 })), I = ['rate', 'bonus'].map(kind => ({ kind, x: 180, y: 300 })), O = ['kicker', 'rail', 'box', 'puddle', 'bike', 'cone'].map((type, i) => ({ type, x: 180, y: 300, w: 50, len: 60, vx: 0 }));
-    C.forEach(things.makeCanMesh); I.forEach(i => things.makeItemMesh(i, '#ffffff')); O.forEach(things.makeObjMesh); burst(180, 300, 1, '#fff', 4, 4); fx.puff(0, 1, -5); fx.ring(0, 1, -5, '#fff'); fx.scatter(0, 1, -5, 12); things.syncCans(C, 0.016, 0); fx.sync([], rc); setMode('play'); camera.position.set(0, 6, 8); camera.lookAt(0, 1, -12); camera.updateMatrixWorld(); render();
+    C.forEach(things.makeCanMesh); I.forEach(i => things.makeItemMesh(i, '#ffffff')); O.forEach(things.makeObjMesh); burst(180, 300, 1, '#fff', 4, 4); fx.puff(0, 1, -5); fx.ring(0, 1, -5, '#fff'); fx.scatter(0, 1, -5, 12); things.syncCans(C, 0.016, 0); fx.sync([], rc); fx.setGuide([{ p: [[0, 1, 0], [0, 1, -9]], hit: 0 }]); setMode('play'); camera.position.set(0, 6, 8); camera.lookAt(0, 1, -12); camera.updateMatrixWorld(); render();
     C.forEach(c => things.dropCanMesh(c)); I.forEach(things.dropItemMesh); O.forEach(things.dropObjMesh); fx.clear(); S.swoop = 0;
   }
   const dust = () => ({ snow: '#ffffff', sand: '#e0a870', rain: '#a8c0e8' })[THEMES[Math.max(0, S.theme)].wx] || '#b8b0cc';
-  const render = () => gl.render([...world.hide, ...things.puds, ...world.noRefl], world.sun, world.wet);
+  const render = () => gl.render([...world.hide, ...things.puds, ...world.noRefl, fx.guide], world.sun, world.wet);
   return { gl, S, Q, QLV, M, world, fx, hero, things, camera, fit, scr, spark, burst, ring, smoke, dust, makeBallMesh, setTheme, setMode, setQuality, warm, autoQ, step, render, canR, canTop, loadCity, clear: () => fx.clear(), ...things };
 }

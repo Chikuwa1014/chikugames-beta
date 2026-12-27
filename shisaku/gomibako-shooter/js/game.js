@@ -2,11 +2,11 @@
 import { createView } from './view.js';
 import { THEMES } from './themes.js';
 
-const VERSION = 'β2.0.0';
+const VERSION = 'β2.1.0';
 const KEY = 'gomibako-shooter-v1';
 const $ = id => document.getElementById(id);
 CG.init({ game: 'gomibako-shooter', title: 'スタイリッシュゴミ箱シューター', version: VERSION });
-const SAVE = Object.assign({ best: 0, bestRank: -1, plays: 0, sound: true, stages: {}, skin: 'classic', seen: ['classic'], daily: {}, dailyDays: 0, dStreak: 0, dLast: '', q: 'auto' }, CG.ls.getJSON(KEY, {}) || {});   // best・bestRank は FREE の記録。stages[n] = { s: 星, b: 点 }
+const SAVE = Object.assign({ best: 0, bestRank: -1, plays: 0, sound: true, stages: {}, skin: 'classic', seen: ['classic'], daily: {}, dailyDays: 0, dStreak: 0, dLast: '', q: 'auto', guide: true }, CG.ls.getJSON(KEY, {}) || {});   // best・bestRank は FREE の記録。stages[n] = { s: 星, b: 点 }
 const persist = () => CG.ls.setJSON(KEY, SAVE);
 try { CG.move.mount(document.getElementById('move'), { keys: [KEY] }); } catch (e) {}
 
@@ -188,6 +188,7 @@ const sndBtn = document.getElementById('sndBtn');
 const showSnd = () => sndBtn.textContent = SAVE.sound ? '🔊' : '🔇';
 sndBtn.onclick = () => { SAVE.sound = !SAVE.sound; persist(); showSnd(); ac(); if (master) master.gain.value = SAVE.sound ? 0.55 : 0; };
 showSnd();
+$('gdBtn').onclick = e => { toggleGuide(); e.currentTarget.blur(); };   // スペースキーで押し直してしまわないように、すぐ外す
 
 
 /* ---- 状態 ---- */
@@ -601,6 +602,25 @@ function update(rdt) {
 function ballH(b) { const s = Math.min(1, b.t / 0.45); return 1.5 + 0.25 * s + Math.sin(s * Math.PI) * 1.25; }
 
 
+/** 弾道のガイド：いま投げたら通る道すじを、autoFire と同じ角度・速さ・跳ね返りで先に計算する。動くゴミ箱は、届くころの位置で見る */
+function guidePaths() {
+  if (!SAVE.guide || G.mode !== 'play') return null;
+  const n = shotCount(), v = ballV(), br = ballR(), dt = 0.01, lo = WALL + br, hi = W - WALL - br, cs = G.cans.filter(c => !c.dead), out = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.09; let x = G.px, y = OY, vx = Math.cos(a) * v, vy = Math.sin(a) * v, t = 0, hit = null, k = 0; const p = [[wx(x), ballH({ t: 0 }), wz(y)]];
+    while (!hit && t < 1.6 && y > SPAWN_Y - 40) {
+      t += dt; x += vx * dt; y += vy * dt; let turn = false; if (x < lo) { x = 2 * lo - x; vx = Math.abs(vx); turn = true; } else if (x > hi) { x = 2 * hi - x; vx = -Math.abs(vx); turn = true; }
+      for (const c of cs) { let cx = c.x + c.vxNow * t; if (c.kind === 'boss') cx = W / 2 + Math.sin(c.ph + t * (1.1 + G.bossN * 0.15)) * 105; else { const l = WALL + c.r + 4, r = W - l; if (cx < l) cx = 2 * l - cx; else if (cx > r) cx = 2 * r - cx; } let cy = c.y + canSpeed(c) * t; if (c.kind === 'boss' && G.gm === 'stage') cy = Math.min(cy, PY - 240); if (Math.hypot(x - cx, y - cy) < c.r + br * 0.6) { hit = c; break; } }
+      if (++k % 3 === 0 || turn || hit) p.push([wx(x), ballH({ t }), wz(y)]);
+    }
+    out.push({ p, hit });
+  }
+  return out;
+}
+/** ガイド線の ON・OFF（上のボタンか G キー） */
+function showGuide() { const b = $('gdBtn'); b.setAttribute('aria-pressed', !!SAVE.guide); b.textContent = 'ガイド ' + (SAVE.guide ? 'ON' : 'OFF'); }
+function toggleGuide() { SAVE.guide = !SAVE.guide; persist(); showGuide(); }
+
 /** 技・グラインドの向き（見た目だけに使う） */
 function poses(rdt) {
   G.spinA += (G.spinT - G.spinA) * Math.min(1, rdt * 14);
@@ -651,6 +671,8 @@ function drawHud() {
   if (G.bonus > 0) { const c = `hsl(${(G.rt * 400) % 360},100%,68%)`; label('BONUS ' + G.bonus.toFixed(1), W / 2, 150, 24, c, { al: 'center', c2: '#ffffff', split: 1.5 }); bar(W / 2 - 62, 158, 122, 5, G.bonus / G.bonusMax, c); }
   /* アイテムの名前 */
   for (const it of G.items) { const I = ITEMS[it.kind], s = scr(it.x, it.y, 2.05); label(it.kind === 'multi' ? '数' : I.t, s.x, s.y, 12, I.c, { al: 'center', skew: 0 }); }
+  /* ガイド：いま投げたら当たるゴミ箱に、ねらいの印 */
+  if (G.guide) for (const c of new Set(G.guide.map(q => q.hit).filter(Boolean))) { const s = scr(c.x, c.y, canTop(c) * 0.55), e = scr(c.x + c.r * 1.35, c.y, canTop(c) * 0.55), r = Math.max(9, Math.abs(e.x - s.x)) * (1 + 0.05 * Math.sin(G.rt * 9)), q = r * 0.42; ctx.lineCap = 'round'; for (const [w, k] of [[5, 'rgba(8,4,20,.75)'], [2.4, '#ffe14a']]) { ctx.lineWidth = w; ctx.strokeStyle = k; ctx.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.moveTo(s.x + sx * r, s.y + sy * (r - q)); ctx.lineTo(s.x + sx * r, s.y + sy * r); ctx.lineTo(s.x + sx * (r - q), s.y + sy * r); } ctx.stroke(); } }
   /* ゴミ箱の硬さ：残りの数の札。ボスは体力の棒 */
   for (const c of G.cans) {
     const s = scr(c.x, c.y, canTop(c) + (c.kind === 'boss' ? 2.9 : 0.62)), d = Math.max(0.62, Math.min(1.25, 0.6 + (c.y - SPAWN_Y) / 900));
@@ -689,7 +711,7 @@ function drawUi() {
 /* ---- ループ ---- */
 let last = performance.now();
 /** 1 コマ進めて描く（nodraw：進めるだけ。確認用） */
-function frame(rdt, nodraw) { update(rdt); poses(rdt); V.step(G, G.dt, rdt, G.dz, RANKS[G.rank], { ballH }); if (!nodraw) { V.render(); drawUi(); } }
+function frame(rdt, nodraw) { update(rdt); poses(rdt); G.guide = guidePaths(); V.step(G, G.dt, rdt, G.dz, RANKS[G.rank], { ballH, guide: G.guide }); if (!nodraw) { V.render(); drawUi(); } }
 const QKEY = 'gomibako-shooter-q';   // 自動で決まった画質（端末ごと。引っ越しには入れない）
 function fit() {
   const r = stage.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2); view.style.width = r.width + 'px'; view.style.height = r.height + 'px';
@@ -734,6 +756,7 @@ document.addEventListener('keydown', e => {
   if (!V || G.loading) return;
   const kd = keyDir(e.key); if (kd) { KEYS[kd] = true; e.preventDefault(); return; }
   if (G.mode === 'play' && (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) trickInput(); return; }
+  if ((e.key === 'g' || e.key === 'G') && !e.repeat) { toggleGuide(); return; }
   if ((e.key === 'r' || e.key === 'R') && (G.mode === 'play' || G.mode === 'over')) { start(); }
   else if ((e.key === ' ' || e.key === 'Enter') && G.mode === 'over' && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); overMain(); }
 });
@@ -904,8 +927,8 @@ $('qBtn').onclick = async () => { const L = ['auto', '2', '1', '0']; SAVE.q = L[
     $('lTxt').innerHTML = gl ? 'この端末（ブラウザ）では立体の表示（WebGL2）が使えないため、遊べません。<br>別のブラウザか端末でお試しください。' : '読み込みに失敗しました。通信を確かめて、<a href="" style="color:#22e6ff">もう一度</a>お試しください。'; return;
   }
   const uq = new URLSearchParams(location.search).get('q'); if (uq !== null && /^[012]$/.test(uq)) SAVE.q = uq;   // ?q=0〜2 で画質を決めて開く（確認用）
-  fit(); await V.setQuality(wantQ()); fit(); showQ(); await applyTheme(0); V.warm(); await fonts; showTitle(); window.GOMI = TEST; last = performance.now(); requestAnimationFrame(loop); $('mLoad').classList.add('out'); setTimeout(() => { $('mLoad').hidden = true; $('mLoad').classList.remove('out'); $('lTxt').textContent = ''; }, 450);
+  fit(); await V.setQuality(wantQ()); fit(); showQ(); showGuide(); await applyTheme(0); V.warm(); await fonts; showTitle(); window.GOMI = TEST; last = performance.now(); requestAnimationFrame(loop); $('mLoad').classList.add('out'); setTimeout(() => { $('mLoad').hidden = true; $('mLoad').classList.remove('out'); $('lTxt').textContent = ''; }, 450);
 })();
 
 /* テスト用 */
-const TEST = { get V() { return V; }, frame, update, applySkin, SKINS, showSkins, dailyKey, G, start, startMode, stageInfo, applyTheme, spawnObj, spawnBoss, mk, trickInput, showStages, showTitle, THEMES, autoFire, dropItem, getItem, addStyle, scr, canTop, RANKS, ITEMS, W, H, PX, PY, endGame, stageClear, get camera() { return V.camera; }, SAVE };
+const TEST = { guidePaths, get V() { return V; }, frame, update, applySkin, SKINS, showSkins, dailyKey, G, start, startMode, stageInfo, applyTheme, spawnObj, spawnBoss, mk, trickInput, showStages, showTitle, THEMES, autoFire, dropItem, getItem, addStyle, scr, canTop, RANKS, ITEMS, W, H, PX, PY, endGame, stageClear, get camera() { return V.camera; }, SAVE };

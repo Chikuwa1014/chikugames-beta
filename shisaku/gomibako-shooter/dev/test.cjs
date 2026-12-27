@@ -1,8 +1,8 @@
 // 遊びのテスト。リポジトリ直下で python3 -m http.server 8770 を起動してから
-//   node shisaku/gomibako-shooter/dev/test.cjs [組の番号 1〜4。なしで全部] [絵の保存先]
+//   node shisaku/gomibako-shooter/dev/test.cjs [組の番号 1〜5。なしで全部] [絵の保存先]
 // 画面の描画を止めて、コマ（1/60 秒）を手で進めるので、GPU の無い所でも短い時間で終わる
 const { chromium } = require('playwright');
-const which = process.argv[2] ? [+process.argv[2]] : [1, 2, 3, 4], out = process.argv[3] || '/tmp', URL_ = (process.env.BASE || 'http://localhost:8770') + '/shisaku/gomibako-shooter/?q=0';
+const which = process.argv[2] ? [+process.argv[2]] : [1, 2, 3, 4, 5], out = process.argv[3] || '/tmp', URL_ = (process.env.BASE || 'http://localhost:8770') + '/shisaku/gomibako-shooter/?q=0';
 let bad = 0; const ok = (n, v, x = '') => { console.log(v ? 'ok ' : 'NG ', n, x); if (!v) bad++; };
 const PARTS = {
   async 1(pg, ev, run) {   // 操作・ギミック・ボーナス・結果・やり直し
@@ -34,6 +34,10 @@ const PARTS = {
   },
   async 4(pg, ev, run) {   // 長く遊んでも物がたまらない・10 の街をぜんぶ通る
     const r = await ev(async () => { const M = GOMI, G = M.G, L = [], cnt = () => { let n = 0; M.V.gl.scene.traverse(() => n++); return n; }; for (let i = 0; i < 10; i++) { await M.startMode('stage', i * 10 + 5); for (let k = 0; k < 60 * 12; k++) { G.time = 30; G.dist = 100; const t = G.items[0] || G.cans.filter(c => c.y > -100 && c.y < M.PY - 60).sort((a, b) => b.y - a.y)[0]; if (t) G.px += Math.max(-8, Math.min(8, t.x - G.px)); if (k % 97 === 0) M.trickInput(); M.frame(1 / 60, 1); } M.frame(1 / 60); L.push([cnt(), M.V.gl.renderer.info.memory.geometries, M.V.gl.renderer.info.memory.textures, G.hits, G.rank]); } return L; }); console.log(JSON.stringify(r)); ok('物がたまらない', Math.max(...r.map(x => x[0])) < 420 && r[9][1] < 260); ok('10 の街で当たる', r.every(x => x[3] > 5));
+  },
+  async 5(pg, ev, run) {   // ガイド線：予想したゴミ箱に、ほんとうに当たる・ON/OFF
+    const r = await ev(async () => { const M = GOMI, G = M.G; await M.startMode('free'); let n = 0, same = 0, bank = 0; for (let i = 0; i < 60; i++) { G.cans.forEach(c => c.dead = true); G.objAcc = G.spawnAcc = -1e9; G.time = 40; G.fireT = 1e9; G.el = 5; G.up = { rate: 0, multi: i % 21, speed: i % 21, power: 0 }; G.balls.forEach(b => b.done = true); M.frame(1 / 60, 1); G.slow = 0; const k = i % 4; M.mk(60 + (i * 37) % 240, { y: 60 + (i * 53) % 250, r: [16, 22, 11, 16][k], kind: ['n', 'big', 'gold', 'n'][k], vx: [0, 30, 160, -80][k], hp: 9, max: 9 }); const c = G.cans[G.cans.length - 1]; G.px = 40 + (i * 71) % 280; M.frame(1 / 60, 1); const g = M.guidePaths(), want = g.some(q => q.hit === c); if (want && g.some(q => q.hit && q.p.some((a, j) => j > 1 && (a[0] - q.p[j - 1][0]) * (q.p[1][0] - q.p[0][0]) < -1e-6))) bank++; M.autoFire(); const h0 = G.hits; for (let f = 0; f < 110; f++) M.frame(1 / 60, 1); n++; if ((G.hits > h0) === want) same++; } return [n, same, bank]; }); ok('ガイドの予想と結果が合う', r[1] >= r[0] - 2, r);
+    ok('はじめは ON', await ev(() => !!GOMI.G.guide)); await pg.click('#gdBtn'); await run(0.05); ok('ボタンで OFF・保存', await ev(() => !GOMI.G.guide && JSON.parse(localStorage.getItem('gomibako-shooter-v1')).guide === false)); await pg.keyboard.press('g'); await run(0.05); ok('G キーで ON', await ev(() => !!GOMI.G.guide && GOMI.G.mode === 'play'));
   },
 };
 (async () => {
