@@ -80,6 +80,9 @@ def pose_eval(pose):
                 H = Mp @ (h1 + pose.tr.get(b1, Vector()))
                 K, A2 = ik2(H, tgt, l1, l2, pose.pole.get(lk, pole))
                 absd[b1] = between(t1 - h1, K - H); absd[b2] = between(t2 - t1, A2 - K); absd[b3] = Rf
+        if n[:3] == 'toe':
+            lk = 'h' + n[3]
+            if lk in pose.ik: absd[n] = rx(max(pose.ik[lk][1], 0) * .8)
         if n in absd: R = Mp.to_3x3().inverted() @ absd[n]
         else: R = pose.rel.get(n, Quaternion()).to_matrix()
         extra = pose.tr.get(n, Vector())

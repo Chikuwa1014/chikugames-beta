@@ -5,7 +5,7 @@ import sys, os, pickle, math, zlib
 import numpy as np
 from PIL import Image, ImageFilter
 
-EX, EZ, ER = .0365, .300, .0205                       # 目の位置（cfg.py の EYE_*。頭は 6mm 上がっている）
+EX, EZ, ER = .0335, .3045, .0190                      # 目の位置（cfg.py の EYE_*。頭は 6mm 上がっている）
 
 def dummy(p): Image.new('RGB', (2, 2), (255, 255, 255)).save(p); return p
 def c3(h): h = h.lstrip('#'); return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
@@ -89,7 +89,7 @@ def paint(name, m, R, seed):
     ph = (y + .42 * z) / .058 + n1 * .20; wd = (.56 + .10 * n2) * (1 - dn ** 1.7) - .02
     b = bands(ph, wd, aa); b2 = bands(ph + .5, .20 * sm(dn, .25, .5) * (1 - sm(dn, .75, .95)), aa)            # 大きい縞のあいだに、脇腹の短い縞
     st = np.where(body, np.maximum(b, b2) * (1 - lt), st)
-    if s.get('spine'): st = np.where(body, np.maximum(st, (1 - sm(ax, .007, .010)) * (z > .22)), st)
+    if s.get('spine'): st = np.where(body, np.maximum(st, (1 - sm(ax, .007, .010)) * (z > .22) * (Nn[:, 2] > .2)), st)
     up = sm(z, .110, .135); lg = bands(z / .036 + n1 * .30 + (ax - .045) * 4, .46 + .12 * n2 - .25 * sm(-Nn[:, 1], .3, .9), .05); th = bands(ph + .1, .50 * (1 - sm(-z, -.17, -.115)), aa)
     st = np.where(hind, np.where(z > .125, th, lg * sm(z, .040, .050)), st); st = np.where(fore, lg * sm(z, .040, .050) * (1 - sm(z, .150, .175)), st)
     st = np.where(tail, np.maximum(bands(t * .98 + n1 * .12, .50, .05), sm(t, 7.55, 7.7)), st)
@@ -101,7 +101,7 @@ def paint(name, m, R, seed):
     ck = np.zeros(len(P), np.float32)
     for z0, k, y0, y1, w in ((.303, .30, -.168, -.108, .0042), (.283, .16, -.172, -.112, .0044), (.264, .02, -.165, -.118, .0036)):       # ほお：目じりから後ろへ
         u = np.clip((y - y0) / (y1 - y0), 0, 1); hw = w * np.sin(math.pi * np.clip(u * .9 + .06, 0, 1)) * (1 + .2 * n2); ck = np.maximum(ck, (1 - sm(np.abs(z - (z0 + k * (y - y0) + n1 * .0015)), hw - .0008, hw + .0008)) * (y > y0) * (y < y1))
-    ck *= ax > .046; bk = bands((y + .25 * z) / .036 + n1 * .2, .45, .05) * (y > -.128) * (z > .30)
+    ck *= ax > .046; bk = bands((y + .25 * z) / .036 + n1 * .2, .45, .05) * (y > -.128) * (z > .335)
     st = np.where(head, np.maximum(np.maximum(fh, ck), bk * (ax > .012)), st)
     put(st * s['amt'], C['stripe']); put(tail * sm(t, 7.55, 7.7), C['tip'])
     # ---- 白い所・ぶち ----
@@ -131,16 +131,17 @@ def paint(name, m, R, seed):
     if wh == 'sabi':                                                                     # さび：黒の地に、細かい茶のまだら
         k = sm(noise3(P * np.array([34, 30, 34]), seed + 3) + .55 * n2, .10, .16); put(k * (body | leg | tail | head) * .92, C['stripe']); put(head * (y < -.125) * sm(x + n2 * .002, .004, .006) * (z > .285) * (z < .345) * .85, C['stripe'])
     # ---- 目のふち・鼻・口・耳・ひげ・足の指 ----
-    ln = c3('#3a2522'); put(fr * (1 - sm(dE, 1.015, 1.06)), ln if name not in ('white',) else c3('#7a5850'))
+    ln = c3('#3a2522'); put(fr * (1 - sm(dE, .98, 1.07)) * sm(dE, .80, .98) * .16, ln if name not in ('white',) else c3('#7a5850'))
     put(fr * (1 - sm(np.abs(z - (EZ + .004 + (ax - EX - ER) * .55)), .0008, .0020)) * (ax > EX + ER * .9) * (ax < EX + ER * 1.55) * .8, ln)                # 目じり
+    put((pt == 'jaw') * (Nn[:, 2] > .35), c3('#a34f55'))                                       # 口の中
     def cc(nm): return cl == nm
     put(cc('nose') * 1., C['nose']); put(cc('nose') * sm(z, .2795, .284) * .35, np.ones(3)); put(cc('mline') * 1., ln * .7 + C['nose'] * .3); put(cc('whisker') * 1., c3('#fffdf6') if name != 'white' else c3('#d9d2c6'))
     if wh == 'calico': put(cc('ear_out') * (x < 0), PC); put(cc('ear_out') * (x > 0), C['ear'])
     else: put(cc('ear_out') * 1., C['ear'])
     put(cc('ear_out') * sm(z, .405, .425) * .6 * (s['amt'] > 0), C['tip']); put(cc('ear_in') * 1., C['inn']); put(cc('ear_in') * (1 - sm(z, .355, .395)) * .45, C['inn'] * .72); put(cc('ear_fur') * 1., C['light'] * .5 + .5)
-    for sx, k in ((-1, .043), (1, .043), (-1, .050), (1, .050)):
-        isf = fore if k == .043 else hind; yf = -.098 if k == .043 else .118
-        for d in (-.0108, .0108): put(isf * (np.sign(x) == sx) * (1 - sm(np.abs(ax - k - d), .0008, .0017)) * (y < yf) * (z < .036) * .62, col * .45)
+    for sx, k in ((-1, .034), (1, .034), (-1, .041), (1, .041)):
+        isf = fore if k == .034 else hind; yf = -.103 if k == .034 else .128
+        for d in (-.0072, .0072): put(isf * (np.sign(x) == sx) * (1 - sm(np.abs(ax - k - d), .0005, .0013)) * (y < yf) * (z < .036) * .62, col * .45)
         put(isf * (np.sign(x) == sx) * (1 - sm(np.abs(z - .037 - n2 * .001), .0004, .0016)) * (y < yf + .012) * .22, col * .5)
     dots = ((pt == 'muzzle') & (y < -.206)) * 1.                                                                   # ひげの根もとの点
     for a, b in ((.0165, .268), (.021, .2725), (.0225, .2655), (.0165, .2755)): put(dots * (1 - sm(np.hypot(ax - a, z - b), .0006, .0012)) * .5, col * .5)

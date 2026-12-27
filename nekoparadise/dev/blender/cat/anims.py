@@ -15,7 +15,8 @@ def cs(t, T, ph=0.0): return math.cos(2 * PI * t / T + ph)
 
 FA = {'fL': Vector((FRONT_X, F_PTS[3][0], F_PTS[3][1])), 'fR': Vector((-FRONT_X, F_PTS[3][0], F_PTS[3][1])),
       'hL': Vector((HIND_X, H_PTS[3][0], H_PTS[3][1])), 'hR': Vector((-HIND_X, H_PTS[3][0], H_PTS[3][1]))}
-GROUND_ANKLE = 0.0285
+GROUND_ANKLE = F_PTS[3][1]; HOCK = H_PTS[3][1]     # 前足の手首・後ろ足のかかとの、立っているときの高さ
+FLAT = -58; HEEL = 0.0165                            # 座る・伏せるとき：後ろ足のうらを、かかとまで床に付ける
 
 def stand():
     p = Pose()
@@ -38,7 +39,7 @@ def tail_wave(p, t, T, amp, ph=0.0, lag=0.55, bias=0.0):
 
 def tail_flat(p, k=1.0):
     """v3：しっぽの休めの形は「根もとから上に立ち、先が前へ丸まる」。座る・伏せる・走る・空中では、これを後ろへ寝かせる（v2 までの休めの形に近づける）"""
-    for b, a in (('tail1', -40), ('tail2', -55), ('tail3', -23), ('tail4', -35)): p.rot(b, x=a * k)
+    for b, a in (('tail1', -27), ('tail2', -55), ('tail3', -28), ('tail4', -58)): p.rot(b, x=a * k)
     return p
 
 def eyes(p, open_=1.0, side='LR'):
@@ -66,7 +67,7 @@ SK = None; TORSO = None; TAILM = None
 def setup(M):
     global SK, TORSO, TAILM
     SK = Skinner(M.V, weights_matrix(M)); W = SK.W
-    legb = [IDX[n] for n in BONE_NAMES if n.startswith(('upper', 'lower', 'paw', 'thigh', 'shin', 'foot'))]
+    legb = [IDX[n] for n in BONE_NAMES if n.startswith(('upper', 'lower', 'paw', 'thigh', 'shin', 'foot', 'toe'))]
     TORSO = W[:, legb].sum(1) < 0.5
     TAILM = W[:, [IDX['tail%d' % i] for i in range(1, 5)]].sum(1) > 0.5
     TORSO &= ~TAILM
@@ -115,7 +116,7 @@ def idle(t):
 GAIT_X = {'fL': FRONT_X, 'fR': -FRONT_X, 'hL': HIND_X, 'hR': -HIND_X}
 def gait_foot(k, c, S, beta, lift, pf, ph):
     """c: 周期 0..1。足先（足首）の目標。前方が -Y。"""
-    x = GAIT_X[k]; y0 = FA[k].y; z0 = GROUND_ANKLE
+    x = GAIT_X[k]; y0 = FA[k].y; z0 = FA[k].z
     cc = (c + ph) % 1.0
     if cc < beta:
         u = cc / beta; y = y0 - S / 2 + S * u; z = z0; pitch = lerp(-4, 2, u)
@@ -216,16 +217,16 @@ def land(t):
 # ------------------------------------------------------------------ 座り系
 def base_sit():
     p = Pose()
-    p.root(r=(-34, 0, 0), pivot=(0, 0.17, 0.19))
-    p.rot('spine1', x=2); p.rot('spine2', x=4); p.rot('spine3', x=8); p.rot('head', x=20)
-    tail_flat(p)
+    p.root(r=(-36, 0, 0), pivot=(0, 0.17, 0.19))
+    p.rot('spine1', x=0); p.rot('spine2', x=0); p.rot('spine3', x=2); p.rot('head', x=24)
+    tail_flat(p); p.rot('tail1', x=32)
     tail_side(p, 'tail1', 50); tail_side(p, 'tail2', 55); tail_side(p, 'tail3', 40); tail_side(p, 'tail4', 25)
     settle(p)
     # 前脚：肩の真下（やや前）、後脚：足を前へ折りたたむ
     for k in ('fL', 'fR'):
-        h = hip_world(p, k); p.foot(k, (h.x * .92, h.y - 0.012, GROUND_ANKLE), 0)
+        h = hip_world(p, k); p.foot(k, (h.x * .86, h.y + 0.016, GROUND_ANKLE), 0)
     for k, s in (('hL', 1), ('hR', -1)):
-        h = hip_world(p, k); p.foot(k, (s * 0.080, h.y - 0.075, GROUND_ANKLE), 0); p.pole[k] = Vector((s * .6, -.5, .8))
+        h = hip_world(p, k); p.foot(k, (s * 0.062, h.y - 0.020, HEEL), FLAT); p.pole[k] = Vector((s * .6, -.5, .8))
     tail_ground(p)
     return p
 
@@ -250,9 +251,9 @@ def loaf(t):
     for b, a in (('tail1', 60), ('tail2', 55), ('tail3', 45), ('tail4', 35)): tail_side(p, b, a + 3 * math.sin(w - .5))
     settle(p)
     for k in ('fL', 'fR'):
-        h = hip_world(p, k); p.foot(k, (h.x * 0.8, h.y - 0.045, GROUND_ANKLE), 0); p.pole[k] = Vector((h.x * 4, 0.3, 1.0))
+        h = hip_world(p, k); p.foot(k, (h.x * 0.7, h.y - 0.018, .020), 0); p.pole[k] = Vector((h.x * 4, 0.3, 1.0))
     for k in ('hL', 'hR'):
-        h = hip_world(p, k); p.foot(k, (h.x * 0.9, h.y - 0.05, GROUND_ANKLE), 0); p.pole[k] = Vector((h.x * 4, -0.3, 1.0))
+        h = hip_world(p, k); p.foot(k, (h.x * 1.1, h.y - 0.010, HEEL), FLAT); p.pole[k] = Vector((h.x * 4, -0.3, 1.0))
     tail_ground(p)
     sq = 0.42 + 0.0 * br
     eyes(p, 1 - 0.58 * sm(0, 0.01, t) - 0.38 * tri(t, 2.4, 2.5, 2.58, 2.7))
@@ -268,9 +269,9 @@ def sleep(t):
     for b, a in (('tail1', 55), ('tail2', 60), ('tail3', 50), ('tail4', 35)): tail_side(p, b, a + 1.5 * math.sin(w - .5))
     settle(p)
     for k in ('fL', 'fR'):
-        h = hip_world(p, k); p.foot(k, (h.x * 0.8, h.y - 0.04, GROUND_ANKLE), 0); p.pole[k] = Vector((h.x * 4, 0.3, 1.0))
+        h = hip_world(p, k); p.foot(k, (h.x * 0.7, h.y - 0.018, .020), 0); p.pole[k] = Vector((h.x * 4, 0.3, 1.0))
     for k in ('hL', 'hR'):
-        h = hip_world(p, k); p.foot(k, (h.x * 0.9, h.y - 0.05, GROUND_ANKLE), 0); p.pole[k] = Vector((h.x * 4, -0.3, 1.0))
+        h = hip_world(p, k); p.foot(k, (h.x * 1.1, h.y - 0.010, HEEL), FLAT); p.pole[k] = Vector((h.x * 4, -0.3, 1.0))
     tail_ground(p)
     eyes(p, 0.06); p.rot('earL', x=-10, y=-6); p.rot('earR', x=-10, y=6)
     return p
@@ -309,7 +310,7 @@ def stretch(t):
     for k in ('hL', 'hR'):
         v, pt = p.ik[k]; p.ik[k] = (v + Vector((0, 0.035 * a, 0)), 0)
     for i, b in enumerate(('tail1', 'tail2', 'tail3', 'tail4')): p.rot(b, x=-(8, 12, 12, 6)[i] * a)
-    p.rot('jaw', x=34 * tri(t, 0.55, 0.8, 1.2, 1.4)); eyes(p, 1 - 0.75 * tri(t, 0.5, 0.75, 1.3, 1.5))
+    p.rot('jaw', x=24 * tri(t, 0.55, 0.8, 1.2, 1.4)); eyes(p, 1 - 0.75 * tri(t, 0.5, 0.75, 1.3, 1.5))
     p.rot('earL', x=14 * a); p.rot('earR', x=14 * a)
     return p
 
@@ -359,10 +360,10 @@ def paw(t):
 # ------------------------------------------------------------------ Meow
 def meow(t):
     p = base(); a = tri(t, 0.08, 0.28, 0.72, 0.92)
-    j = tri(t, 0.12, 0.22, 0.7, 0.85) * (28 + 5 * math.sin(2 * PI * t / 0.14))
+    j = tri(t, 0.12, 0.22, 0.7, 0.85) * (20 + 4 * math.sin(2 * PI * t / 0.14))
     p.rot('jaw', x=j); p.rot('head', x=-13 * a); p.rot('spine3', x=-3 * a); p.rot('spine2', x=-2 * a)
     p.move('head', y=-0.008 * a, z=0.004 * a)
-    eyes(p, 1 - 0.45 * a)
+    eyes(p, 1 - 0.22 * a)
     p.rot('earL', x=14 * a); p.rot('earR', x=14 * a)
     for i, bn in enumerate(('tail1', 'tail2', 'tail3', 'tail4')): p.rot(bn, x=-(4, 8, 10, 8)[i] * a)
     tail_side(p, 'tail3', 10 * a * math.sin(2 * PI * t / 0.5))
