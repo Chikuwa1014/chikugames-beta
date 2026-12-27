@@ -8,7 +8,7 @@
       this.ch = HR.CHARS[char]; this.id = char; const s = 6; this.p = C.pos(s, 0); this.v = [0, 0, -7]; this.n = [0, 1, 0]; C.normal(this.p[0], this.p[2], this.n);
       this.mode = 'ground'; this.head = 0; this.yaw = 0; this.flip = 0; this.wy = 0; this.wf = 0; this.t = 0; this.charge = 0; this.held = false; this.ev = []; this.lean = 0; this.tuck = 0;
       this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0; this.gauge = 0; this.zoneT = 0; this.used = {}; this.best = null; this.maxAir = 0; this.maxV = 0; this.crashes = 0; this.perfects = 0; this.tricks = []; this.maxCombo = 0; this.dist = 0;
-      this.boost = 1; this.boosting = false; this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.gt = null; this.gtLock = false; this.heldTj = false; this.chain = new Set(); this.sum.ground = 0; this.done = false; this.seen = new Set();
+      this.boost = 1; this.boosting = false; this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.gt = null; this.edge = 0; this.gtLock = false; this.heldTj = false; this.chain = new Set(); this.sum.ground = 0; this.done = false; this.seen = new Set();
     }
     get s() { return -this.p[2]; } get u() { return this.p[0] - C.cx(this.s); } get speed() { return Math.hypot(...this.v); }
     get isSwitch() { return Math.cos(this.yaw) < 0; }
@@ -35,7 +35,7 @@
       // 重力を面にそわせる
       const gn = -T.g * n[1]; v[0] += -gn * n[0] * dt; v[1] += (-T.g - gn * n[1]) * dt; v[2] += -gn * n[2] * dt;
       const sx = clamp(I.x, -1, 1), turn = sx * T.turn * ch.turn / (1 + sp / T.turnV) * (I.jump ? .8 : 1) * (this.gt ? .6 : 1) * dt, c = Math.cos(turn), q = Math.sin(turn), vx = v[0]; v[0] = vx * c - v[2] * q; v[2] = vx * q + v[2] * c;
-      this.lean += (sx - this.lean) * Math.min(1, dt * 8);
+      this.lean += (sx - this.lean) * Math.min(1, dt * 8); this.edge += ((this.gt ? 0 : sx) - this.edge) * Math.min(1, dt / T.edgeT);
       // 壁ぎわの押し返し（森へ入りすぎない）・まん中へ戻す助け
       const u = this.u, w = C.w(this.s), over = Math.abs(u) - w - (C.pipe(this.s) > .3 ? 2 : 5); if (over > 0) v[0] -= Math.sign(u) * Math.min(14, over * 3.2 + 3) * dt;
       // 抵抗
@@ -59,8 +59,8 @@
     }
     takeoff(I, auto, pipe) {
       if (auto && this.charge > .12) { this.v[1] += (T.pop + T.popMax * this.charge) * this.ch.pop * auto; this.emit('pop', { k: this.charge }); }
-      this.charge = 0; const gl = this.gt && this.gt.press, gw = this.gt ? this.wy : 0; this.endGround(true); this.mode = 'air'; this.wy = gw; this.wf = 0; this.flip = 0; this.rail = null;
-      this.air = { t: 0, v0: this.speed, y0: this.nearest(this.yaw, PI), lead: gl, sw: this.isSwitch, h0: this.p[1], top: 0, grabs: {}, order: [], cur: null, gt: 0, pipe: !!pipe, wait: I.jump ? .16 : 0, real: false, big: this.s > HR.FEAT.find(f => f.big).s - 1.5 && this.s < HR.FEAT.find(f => f.big).s + 12, nearMiss: 0 };
+      this.charge = 0; const gl = this.gt && this.gt.press, gw = this.gt ? this.wy : 0; this.endGround(true); this.mode = 'air'; const ed = Math.abs(this.edge) > T.edgeOn && !gl && !pipe ? this.edge : 0; this.edge = 0; this.wy = gw - ed * T.edgePre; this.wf = 0; this.flip = 0; this.rail = null;
+      this.air = { t: 0, v0: this.speed, y0: this.nearest(this.yaw, PI), lead: gl, edge: ed, toe: ed ? (ed > 0) === ((Math.cos(this.yaw) > 0) !== this.ch.goofy) : null, sw: this.isSwitch, h0: this.p[1], top: 0, grabs: {}, order: [], cur: null, gt: 0, pipe: !!pipe, wait: I.jump ? .16 : 0, real: false, big: this.s > HR.FEAT.find(f => f.big).s - 1.5 && this.s < HR.FEAT.find(f => f.big).s + 12, nearMiss: 0 };
       this.air.dir = this.head; this.emit('air', { pipe, big: this.air.big });
     }
     /** 着地までの秒（だいたい） */
@@ -68,14 +68,14 @@
     fly(dt, I) {
       const a = this.air, p = this.p, v = this.v, ch = this.ch, zone = this.zoneT > 0 ? T.zoneSpin : 1; a.t += dt;
       v[1] -= T.g * dt; { const h = Math.hypot(v[0], v[2]), k = Math.max(0, 1 - T.dragAir * h * dt); v[0] *= k; v[2] *= k; } p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt; const gy = C.H(p[0], p[2]); a.top = Math.max(a.top, p[1] - gy);
-      if (!a.real && a.t > .28 && a.top > .7) { a.real = true; this.emit('realair', { big: a.big }); }
+      if (!a.real && a.t > .28 && a.top > .7) { a.real = true; this.emit('realair', { big: a.big, edge: a.edge, toe: a.toe }); }
       const ttl = this.ttl(), acc = (w, t, m) => w + clamp(t - w, -m * dt, m * dt);
       // つかむ
       let g = null; if (a.wait > 0) a.wait -= dt; else if (I.gid) g = HR.GRABS.find(q => q.id === I.gid); else if (I.grab || I.jump) { const d = I.grab || [0, 0], X = Math.abs(d[0]) < .38 ? 0 : Math.sign(d[0]), Y = Math.abs(d[1]) < .38 ? 0 : Math.sign(d[1]); g = HR.GRABS.find(q => q.dir[0] === X && q.dir[1] === Y); }
       if (g && a.t > .1) { if (a.cur !== g) { a.cur = g; if (!(g.id in a.grabs)) { a.grabs[g.id] = 0; a.order.push(g); this.emit('grab', { g }); } } a.grabs[g.id] += dt; a.gt = 0; } else { if (a.cur) a.rel = a.t; a.cur = null; }
       // 回る。入力をはなすと、いちばん近い「まっすぐ」へ自分でそろう
-      const sp = T.spin * ch.spin * zone * (a.cur ? 1.08 : 1), fl = T.flip * ch.flip * zone * (a.cur ? 1.08 : 1);
-      if (Math.abs(I.x) > .3) this.wy = acc(this.wy, -I.x * sp, T.spinAcc); else { const e = this.nearest(this.yaw + this.wy * .16, PI) - this.yaw, k = ttl < .5 ? 13 : 9; this.wy = acc(this.wy, clamp(e * k, -sp, sp), 60); }
+      const way = a.edge && Math.abs(I.x) > .3 ? (Math.sign(I.x) === Math.sign(a.edge) ? 1 + T.edgeEasy * Math.abs(a.edge) : 1 - T.edgeHard * Math.abs(a.edge)) : 1, sp = T.spin * ch.spin * zone * (a.cur ? 1.08 : 1) * way, fl = T.flip * ch.flip * zone * (a.cur ? 1.08 : 1);
+      if (Math.abs(I.x) > .3) this.wy = acc(this.wy, -I.x * sp, T.spinAcc * way); else { const e = this.nearest(this.yaw + this.wy * .16, PI) - this.yaw, k = ttl < .5 ? 13 : 9; this.wy = acc(this.wy, clamp(e * k, -sp, sp), 60); }
       if (Math.abs(I.y) > .45) this.wf = acc(this.wf, -I.y * fl, T.flipAcc); else { const e = this.nearest(this.flip + this.wf * .24, 2 * PI) - this.flip, k = ttl < .5 ? 11 : 6; this.wf = acc(this.wf, clamp(e * k, -fl * 1.1, fl * 1.1), 40); }
       this.yaw += this.wy * dt; this.flip += this.wf * dt;
       if (a.pipe) { const u = this.u; if (Math.abs(u) > 8.3) v[0] -= Math.sign(u) * 6 * dt; }
@@ -103,7 +103,7 @@
         else if (nf === 1 && deg === 540 && a.pipe) w.push('マックツイスト');
         else if (nf === 1 && deg === 540 && fl > 0) w.push((a.sw ? 'スイッチ' : '') + (fs ? 'FS' : 'BS') + 'ロデオ540');
         else { const pre = a.sw ? (fs ? 'キャブ' : 'スイッチBS') : fs ? 'FS' : 'BS'; w.push(pre + (nf ? cork[Math.min(4, nf)] : '') + deg); }
-        pt += HR.SPIN[Math.min(half, HR.SPIN.length - 1)] + HR.FLIP[Math.min(nf, 4)]; if (nf && half) pt *= 1.15; if (a.sw) pt *= 1.2;
+        pt += HR.SPIN[Math.min(half, HR.SPIN.length - 1)] + HR.FLIP[Math.min(nf, 4)]; if (nf && half) pt *= 1.15; if (a.sw) pt *= 1.2; if (a.edge && half) { a.hard = Math.sign(-dy) !== Math.sign(a.edge); if (a.hard) pt *= T.edgePt; }
       }
       if (a.lead && (half || nf)) { w[0] = (a.lead === 'nose' ? 'ノーリー' : 'オーリー') + w[0]; pt *= a.lead === 'nose' ? 1.25 : 1.1; }
       let gp = 0; a.order.forEach((g, i) => { const h = a.grabs[g.id]; if (h < .12) return; const sig = this.zoneT > 0 && g.id === 'indy'; gp += (g.pt + g.sec * Math.min(h, 2.5)) * (h > .8 ? 1.25 : 1) * this.ch.grab * (sig ? 2.5 : 1); w.push(sig ? this.ch.sig : g.name); });
