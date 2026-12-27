@@ -1,4 +1,5 @@
-"""猫のメッシュ（ローポリ）を数値で作る（v3）。
+"""猫のメッシュ（ローポリ）を数値で作る。
+v7（β0.4.1）：胴・首・頭・脚は、丸い形をなめらかにつないだ 1 つの面から取り出し（surface）、左右対称のまま三角形をへらす（lowpoly）。しっぽ・あごは筒（tube）、耳・目・ひげは板。
 v3：輪を並べた筒（tube）に「輪ごとに半周ずらす・角度と半径と位置を少しずらす」を足し、輪と輪の間を角度順に三角形でつないで
 不規則な三角分割にする（小さめの三角形がたくさんある「ファセット」感）。縞・部位の色は、面の重心の位置で決める（縞が面に沿ってギザギザになる）。
 面ごとに 8 段階の明るさ（±4%）をばらつかせる（パレットのマス = 明るさ段 * 32 + 部位）。"""
@@ -103,187 +104,163 @@ def tube(M, st, segs, vref, cellf, wf, sub=2, jit=(0.15, 0.018, 0.11), calm=None
                 tri(ai[ia % na], bi[(ib + 1) % nb], bi[ib % nb]); ib += 1
     return rings
 
-def _ang(fc, cen):
-    """上からの角度 0..180"""
-    return math.degrees(math.atan2(abs(fc[0] - cen[0]), fc[2] - cen[2]))
+def _ell(P, c, r, rx=0.0):
+    """だ円体までのおおよその距離。rx = X 軸まわりの傾き（度）"""
+    q = P - np.array(c, np.float32); r = np.array(r, np.float32)
+    if rx:
+        a = math.radians(rx); ca, sa = math.cos(a), math.sin(a); q = np.stack([q[..., 0], q[..., 1] * ca + q[..., 2] * sa, -q[..., 1] * sa + q[..., 2] * ca], -1)
+    k0 = np.linalg.norm(q / r, axis=-1); k1 = np.linalg.norm(q / (r * r), axis=-1); return k0 * (k0 - 1) / np.maximum(k1, 1e-6)
+def _cone(P, a, b, ra, rb):
+    """太さの変わる丸い棒"""
+    a = np.array(a, np.float32); b = np.array(b, np.float32); d = b - a; t = np.clip(((P - a) @ d) / (d @ d), 0, 1)
+    return np.linalg.norm(P - a - t[..., None] * d, axis=-1) - (ra + (rb - ra) * t)
+def _smin(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h)
+def _join(L, k):
+    d = L[0]
+    for e in L[1:]: d = _smin(d, e, k)
+    return d
 
-def stripe_body(y, z, period=0.072, frac=0.50, k=0.55, off=0.0):
-    """背中から脇腹へ下りる斜めの縞（下の端が前へ寄る）。縞なら True"""
-    return (((y - k * z) / period + off) % 1.0) < frac
+# ---------- 体の形（v7：本物の猫の体つき。胸が深く、腹が上がり、肩とももの筋肉から細い脚へ。後ろ脚はかかとが浮く）----------
+def f_torso(P):
+    return _join([_ell(P, (0, -.060, .204), (.056, .088, .067), -6), _ell(P, (0, -.108, .212), (.043, .044, .056), 0), _ell(P, (0, .045, .212), (.051, .105, .053), 4),
+                  _ell(P, (0, .135, .212), (.052, .072, .055), 14), _cone(P, (0, .175, .216), (0, .222, .206), .036, .021)], .030)
+def f_neck(P): return _join([_cone(P, (0, -.075, .232), (0, -.128, .292), .049, .046), _cone(P, (0, -.108, .215), (0, -.140, .272), .040, .036)], .02)
+def f_head(P):
+    X = np.abs(P[..., :1]); Q = np.concatenate([X, P[..., 1:]], -1)
+    d = _join([_ell(P, (0, -.146, .317), (.071, .062, .053)), _ell(Q, (.036, -.156, .298), (.041, .043, .036))], .022)
+    d = _smin(d, _cone(P, (0, -.172, .323), (0, -.212, .290), .026, .0130), .016)                      # ひたいから鼻すじ
+    d = _smin(d, _ell(P, (0, -.194, .280), (.034, .030, .022)), .014)                                 # 口もとの土台
+    d = _smin(d, _ell(Q, (.0128, -.2125, .2740), (.0165, .0175, .0135)), .006)                         # ひげの生える、ふくらみ
+    return d
+def f_leg(P, s, hind):
+    J = H_PTS if hind else F_PTS; Q = P.copy(); Q[..., 0] = Q[..., 0] * s; x = HIND_X if hind else FRONT_X; p = lambda i, dx=0: (x + dx, J[i][0], J[i][1])
+    if hind:
+        L = [_ell(Q, (x - .004, .128, .180), (.031, .056, .062), -22), _cone(Q, p(0, -.004), p(1, .001), .040, .0265), _cone(Q, p(1, .001), p(3), .0245, .0128), _cone(Q, p(3), p(4), .0135, .0135)]
+    else:
+        L = [_ell(Q, (x - .001, -.082, .200), (.024, .040, .052), 16), _cone(Q, p(0), p(1), .029, .0205), _cone(Q, p(1), p(2), .0205, .0150), _cone(Q, p(2), p(3), .0150, .0148)]
+    d = _join(L, .014); y, z = J[5]
+    return _smin(d, _join([_ell(Q, (x, y + .010, .0150), (.0205, .0265, .0150)), _ell(Q, (x + .0075, y - .004, .0118), (.0095, .0150, .0118)), _ell(Q, (x - .0075, y - .004, .0118), (.0095, .0150, .0118))], .004), .010)
+PARTS = [('body', f_torso), ('neck', f_neck), ('head', f_head)] + [(('H' if h else 'F') + ('L' if s > 0 else 'R'), (lambda P, s=s, h=h: f_leg(P, s, h))) for h in (False, True) for s in (1, -1)]
+def fields(P): return np.stack([f(P) for _, f in PARTS], -1)
+def fuse(D):
+    d = _smin(D[..., 0], D[..., 1], .034); d = _smin(d, D[..., 2], .014)
+    F = np.minimum(D[..., 3], D[..., 4]); H = np.minimum(D[..., 5], D[..., 6]); return _smin(_smin(d, F, .018), H, .020)
+def skin_sdf(P): return fuse(fields(P))
 
-# ---------- 部品 ----------
-_BODY0 = [  # x, y, z, rx, rz   前(胸)→後(お尻)（v3 の値。v4 で _scale_body が太くして後ろを少し伸ばす）
- (0, -0.140, 0.210, 0.0000, 0.0000), (0, -0.128, 0.209, 0.0411, 0.0499), (0, -0.108, 0.207, 0.0555, 0.0666), (0, -0.075, 0.203, 0.0599, 0.0718),
- (0, -0.030, 0.198, 0.0577, 0.0697), (0, 0.020, 0.194, 0.0555, 0.0655), (0, 0.0665, 0.192, 0.0577, 0.0655), (0, 0.113, 0.192, 0.0622, 0.0697),
- (0, 0.155, 0.190, 0.0599, 0.0676), (0, 0.185, 0.188, 0.0488, 0.0541), (0, 0.203, 0.186, 0.0289, 0.0333), (0, 0.209, 0.186, 0.0000, 0.0000)]
-def _scale_body(st):
-    out = []
-    for x, y, z, rx, rz in st:
-        y2 = y if y < 0.06 else 0.06 + (y - 0.06) * BODY_REAR
-        out.append((x, y2, z, rx * BODY_W * (1.05 if 0 < y < 0.15 else 1.0), rz * BODY_H))
+def surface(h=.0036):
+    """体の面を格子で取り出す（surface nets）。返す：頂点と四角の面"""
+    lo = np.array([-(math.ceil(.10 / h) + .5) * h, -.255, -.012]); n = np.array([2 * math.ceil(.10 / h) + 2, int(.54 / h), int(.42 / h)])
+    G = np.stack(np.meshgrid(*[lo[i] + h * np.arange(n[i]) for i in range(3)], indexing='ij'), -1).astype(np.float32); D = skin_sdf(G); In = D < 0
+    c = [In[a:n[0] - 1 + a, b:n[1] - 1 + b, e:n[2] - 1 + e] for a in (0, 1) for b in (0, 1) for e in (0, 1)]; cnt = sum(k.astype(int) for k in c); act = (cnt > 0) & (cnt < 8)
+    idx = -np.ones(act.shape, int); idx[act] = np.arange(act.sum()); V = lo + h * (np.argwhere(act) + .5); F = []
+    for ax in range(3):
+        a, b = In[tuple(slice(0, -1) if k == ax else slice(None) for k in range(3))], In[tuple(slice(1, None) if k == ax else slice(None) for k in range(3))]
+        E = np.argwhere(a != b); u, v = [(1, 2), (2, 0), (0, 1)][ax]; eu = np.eye(3, dtype=int)[u]; ev = np.eye(3, dtype=int)[v]
+        q = np.stack([idx[tuple((E - o).T)] for o in (eu + ev, ev, 0 * eu, eu)], 1); ins = a[tuple(E.T)]; q[~ins] = q[~ins][:, ::-1]; F.append(q)
+    return project(V, 4), np.concatenate(F)
+def project(V, it=2, lim=.004):
+    V = np.array(V, np.float32); e = 5e-4
+    for _ in range(it):
+        d = skin_sdf(V); g = np.stack([skin_sdf(V + np.eye(3, dtype=np.float32)[k] * e) - skin_sdf(V - np.eye(3, dtype=np.float32)[k] * e) for k in range(3)], -1) / (2 * e)
+        V = V - np.clip(d / np.maximum((g * g).sum(-1), .2), -lim, lim)[:, None] * g
+    return V
+
+TRIS = int(__import__('os').environ.get('TRIS', '1700'))
+def lowpoly():
+    """体の面を、左右対称のまま少ない三角形へへらす。顔と足先は細かく残す"""
+    import bpy
+    V, Q = surface(); me = bpy.data.meshes.new('skin'); me.from_pydata(V.tolist(), [], Q.tolist()); me.update(); ob = bpy.data.objects.new('skin', me); bpy.context.scene.collection.objects.link(ob)
+    t = ob.modifiers.new('t', 'TRIANGULATE'); g = ob.vertex_groups.new(name='k')
+    keep = np.maximum.reduce([np.where((V[:, 1] < -.150) & (V[:, 2] > .245),   .34, 0), np.where(V[:, 2] < .034, .36, 0), np.where(V[:, 2] < .11, .22, 0)])
+    for i, k in enumerate(keep): g.add([i], float(1 - k), 'REPLACE')
+    d = ob.modifiers.new('d', 'DECIMATE'); d.ratio = TRIS / (2 * len(Q)); d.use_symmetry = True; d.symmetry_axis = 'X'; d.vertex_group = 'k'; d.vertex_group_factor = 1.0; d.use_collapse_triangulate = True
+    o = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); W = np.array([v.co for v in o.vertices]); T = [tuple(p.vertices) for p in o.polygons]; ob.to_mesh_clear(); bpy.data.objects.remove(ob); bpy.data.meshes.remove(me)
+    W = project(W, 2, .002); W[:, 2] = np.maximum(W[:, 2], 0); return W, T
+
+def seg_t(p, a, b): a = np.array(a); d = np.array(b) - a; return float((np.array(p) - a) @ d / (d @ d))
+def leg_w(p, sd, hind):
+    """脚の骨の重み：関節の前後でなめらかに入れかえる"""
+    J = H_PTS if hind else F_PTS; nm = ('thigh', 'shin', 'foot') if hind else ('upper_f', 'lower_f', 'paw_f'); q = (p[1], p[2])
+    def at(i, w):                                             # 関節 i の「先のほう」にどれだけ入っているか
+        a, b, c = [np.array(J[k]) for k in ({1: (0, 1, 3), 3: (1, 3, 4)}[i])]; n = _norm(b - a) + _norm(c - b); return smooth(float((np.array(q) - b) @ _norm(n)), -w, w)
+    k = at(1, .020); f = at(3, .011); w = {nm[0]: 1 - k, nm[1]: k * (1 - f), nm[2]: k * f}
+    if hind: g = smooth(H_PTS[4][0] - p[1] + (H_PTS[4][1] - p[2]) * .6, -.008, .008) * k * f; w['toe'] = g; w['foot'] -= g
+    return {n + sd: v for n, v in w.items() if v > 1e-3}
+def body_w(y):
+    s1 = smooth(y, .055, .125); s3 = 1 - smooth(y, -.080, -.010); return {'spine1': s1, 'spine2': max(0., 1 - s1 - s3), 'spine3': s3}
+def skin_w(V):
+    D = fields(np.array(V, np.float32)); D = D - D.min(1, keepdims=True); S = np.exp(-D / np.array([.0075, .0075, .006, .006, .006, .0075, .0075])); S /= S.sum(1, keepdims=True); out = []
+    for p, s in zip(V, S):
+        w = {}
+        for (nm, _), k in zip(PARTS, s):
+            if nm[0] in 'FH' and len(nm) == 2: k = k * (1 - smooth(p[2], .200, .238)) + 1e-6                 # 背中まで脚に引っぱられないように
+            if k < .02: continue
+            if nm == 'body': b = body_w(p[1])
+            elif nm == 'neck': t = smooth(seg_t(p, (0, -.085, .225), (0, -.135, .300)), .05, .85); b = {'spine3': 1 - t, 'head': t}
+            elif nm == 'head': b = {'head': 1.}
+            else: b = leg_w(p, nm[1], nm[0] == 'H')
+            for n, v in b.items(): w[n] = w.get(n, 0) + v * k
+        w = dict(sorted(((n, v) for n, v in w.items() if v > .01), key=lambda q: -q[1])[:4]); tot = sum(w.values()); out.append({n: v / tot for n, v in w.items()})
     return out
-BODY_W = 1.20; BODY_H = 1.20; BODY_REAR = 1.10
-BODY_ST = _scale_body(_BODY0)
-NECK_ST = [(0, -0.080, 0.222, 0.0635, 0.0635), (0, -0.092, 0.248, 0.0610, 0.0620), (0, -0.106, 0.282, 0.0580, 0.0590), (0, -0.115, 0.300, 0.0560, 0.0560)]
-HEAD_ST = [  # 後→前(鼻)。v4：幅は胸の約 1.15 倍、頬が張り、鼻先は短く丸い
- (0, -0.100, 0.308, 0.0000, 0.0000), (0, -0.108, 0.310, 0.0500, 0.0480), (0, -0.124, 0.310, 0.0745, 0.0640), (0, -0.145, 0.307, 0.0835, 0.0670),
- (0, -0.165, 0.302, 0.0825, 0.0660), (0, -0.185, 0.295, 0.0720, 0.0590), (0, -0.203, 0.287, 0.0520, 0.0460), (0, -0.218, 0.279, 0.0340, 0.0320),
- (0, -0.227, 0.274, 0.0180, 0.0190), (0, -0.2305, 0.272, 0.0000, 0.0000)]
-EAR_TILT = 16; EAR_FACE = 16; EAR_LEAN = 0.18
-EYE_FLOAT = 0.0018; EYE_BULGE = 0.0016; EYE_GAP_BACK = 0.0012
-DENS = float(__import__('os').environ.get('DENS', '1.0'))
-def S(n): return max(1, int(round(n * DENS)))
+
+EYE_FLOAT = .0007; EYE_BULGE = .0030
 
 def build():
     M = Mesh()
-    # ---- 胴 ----
-    def wbody(par, p):
-        y = p[1]
-        s1 = smooth(y, 0.065, 0.12); s3 = 1 - smooth(y, -0.075, -0.015)
-        return {'spine1': s1, 'spine2': max(0.0, 1 - s1 - s3), 'spine3': s3}
-    def cbody(fc, par, cen):
-        y = fc[1]; ang = _ang(fc, cen) + 9 * math.sin(y * 55 + fc[0] * 20)
-        if y < -0.121: return 'chest'
-        if y > 0.206: return 'rump'
-        if ang > 120: return 'belly' if y > -0.07 else 'chest'
-        if y < -0.075 and ang > 100: return 'chest'
-        st = stripe_body(y, fc[2])
-        if ang < 62: return 'back_s' if st else 'back'
-        return 'side_s' if st else 'side'
-    M.part = 'body'
-    tube(M, BODY_ST, 11, (0, 0, 1), cbody, wbody, sub=[1] * 11, jit=(.22, .022, .16))
-    # ---- 首 ----
-    def wneck(par, p):
-        t = smooth(par, 0.3, 2.0); return {'spine3': 1 - t, 'head': t} if t > 0 else {'spine3': 1.0}
-    def cneck(fc, par, cen):
-        if fc[1] < cen[1] - 0.012 and fc[2] < cen[2] + 0.02: return 'chest'
-        return 'back_s' if stripe_body(fc[1], fc[2]) else 'back'
-    M.part = 'neck'
-    tube(M, NECK_ST, 9, (0, -1, 0), cneck, wneck, sub=1)
-    # ---- 頭 ----
-    def chead(fc, par, cen):
-        x = abs(fc[0]); y = fc[1]; dz = fc[2] - cen[2]; ang = _ang(fc, cen)
-        if y > -0.114: return 'head_top'
-        if y < -0.204: return 'muzzle' if dz < 0.008 else 'blaze'
-        if ang > 125: return 'chin' if y < -0.15 else 'face'
-        if y < -0.178 and dz < -0.003: return 'muzzle'
-        if ang < 58:
-            if y < -0.172: return 'blaze' if x < 0.017 else 'head_top'
-            xt = (x + 0.3 * (y + 0.12)) / 1.35
-            if xt < 0.0045 or 0.0115 < xt < 0.0175 or 0.0245 < xt < 0.0305: return 'head_s'
-            return 'head_top'
-        if x > 0.045 and -0.175 < y < -0.118 and ((fc[2] / 0.016) % 1.0) < 0.42: return 'head_s'
-        return 'face'
-    f0 = len(M.F); hv0 = len(M.V)
-    M.part = 'head'
-    tube(M, HEAD_ST, 12, (0, 0, 1), chead, lambda par, p: {'head': 1.0}, sub=1, jit=(.16, .014, .10))
-    hv1 = len(M.V)
-    # ---- マズル（ふくらんだ口もと。左右 1 つずつ）----
-    M.part = 'muzzle'
-    for s in (1, -1):
-        cx = s * 0.0135
-        PL = [(cx, -0.198, 0.266, 0.007, 0.006), (cx, -0.207, 0.266, 0.0155, 0.0135), (cx, -0.217, 0.2655, 0.0165, 0.0145), (cx, -0.2265, 0.265, 0.0115, 0.0105), (cx, -0.2295, 0.2648, 0, 0)]
-        tube(M, PL, 7, (0, 0, 1), lambda fc, par, cen: 'muzzle', lambda par, p: {'head': 1.0}, sub=1, jit=(0.25, 0.03, 0.0))
-    M.grp['head'] = (f0, len(M.F))
-    # ---- あご ----
-    JST = [(0, -0.110, 0.2500, 0, 0), (0, -0.122, 0.2480, 0.034, 0.0135), (0, -0.160, 0.2440, 0.042, 0.0145), (0, -0.200, 0.2420, 0.028, 0.0125), (0, -0.222, 0.2440, 0, 0)]
+    # ---- 胴・首・頭・脚（ひと続きの面）----
+    V, T = lowpoly(); W = skin_w(V)
+    for p, w in zip(V, W): M.vert(p, w)
+    D = fields(np.array([np.mean([V[i] for i in t], 0) for t in T], np.float32)); names = [n for n, _ in PARTS]; f0 = len(M.F)
+    for t, d in zip(T, D): M.part = names[int(np.argmin(d))]; M.face(t, 'back')
+    HF = [k for k in range(f0, len(M.F)) if M.FP[k] == 'head']
+    # ---- あご（鳴くとき・あくびで開く）----
     M.part = 'jaw'
-    tube(M, JST, 6, (0, 0, 1), lambda fc, par, cen: 'chin', lambda par, p: {'jaw': 1.0}, sub=1, jit=(0.25, 0.03, 0.1))
-    # ---- 脚 ----
-    leg0 = len(M.V)
-    def leg(P, x, rad, hind):
-        M.part = ('H' if hind else 'F') + ('L' if x > 0 else 'R')
-        names = ('thigh', 'shin', 'foot') if hind else ('upper_f', 'lower_f', 'paw_f'); sd = 'L' if x > 0 else 'R'
-        st = [(x, y, z, r[0], r[1]) for (y, z), r in zip(P, rad)]
-        st.append((x, P[5][0] - 0.0125, P[5][1] - 0.0045, 0, 0))
-        top = (x * 0.80, P[0][0] + (0.004 if hind else 0.0), P[0][1] + 0.030, rad[0][0] * 0.85, rad[0][1] * 0.85)     # 付け根は胴の中へ少し入れる（肩・もものつなぎ目を目立たせない）
-        st.insert(0, top)
-        WT = {0: (1, 0, 0), 1: (1, 0, 0), 2: (.5, .5, 0), 3: (0, 1, 0), 4: (0, .5, .5), 5: (0, 0, 1), 6: (0, 0, 1), 7: (0, 0, 1)}
-        def wleg(par, p):
-            pp = min(max(par, 0), 7); i = int(min(pp, 6.999)); f = pp - i
-            a = WT[i]; b = WT[min(i + 1, 7)]; w = [a[k] * (1 - f) + b[k] * f for k in range(3)]
-            return {names[k] + sd: w[k] for k in range(3) if w[k] > 1e-4}
-        def cleg(fc, par, cen):
-            z = fc[2]
-            if z < 0.0355:
-                if par > 5.1 and 30 < _ang(fc, cen) < 62 and z > 0.012: return 'toe'
-                return 'hindpaw' if hind else 'forepaw'
-            st_ = stripe_body(fc[1], fc[2])
-            if hind:
-                if z > 0.118: return 'thigh_s' if st_ else 'thigh'
-                return 'thigh_s' if ((z / 0.046) % 1.0) < 0.45 else 'hindleg'
-            if z > 0.125: return 'foreleg'
-            return 'foreleg_s' if ((z / 0.046) % 1.0) < 0.45 else 'foreleg'
-        def mod(par, ad):      # 足先の指の切れ目（上側の ±36 度に溝）。足先の輪は 10 分割でずらさない
-            g = smooth(par, 4.9, 5.7) * (1 - 0.25 * smooth(par, 6.4, 7.0))
-            if g <= 0: return 1.0
-            aa = ad if ad <= 180 else ad - 360
-            if abs(aa) > 110: return 1.0
-            return 1 - 0.10 * g * math.exp(-((abs(aa) - 45) / 11.0) ** 2)
-        tube(M, st, 8, (0, -1, 0), cleg, wleg, sub=[1, 1, 1, 1, 1, 1, 1], calm=lambda par: 1.0 if par >= 4.0 else 0.0, mod=mod)
-    FR = [(0.034, 0.036), (0.028, 0.031), (0.024, 0.025), (0.026, 0.0265), (0.0325, 0.0245), (0.0320, 0.0205)]
-    HR = [(0.046, 0.066), (0.039, 0.051), (0.034, 0.039), (0.027, 0.028), (0.0325, 0.0245), (0.0320, 0.0205)]
-    for s in (1, -1):
-        leg(F_PTS, s * FRONT_X, FR, False)
-        leg(H_PTS, s * HIND_X, HR, True)
-    leg1 = len(M.V)
-    # ---- しっぽ（根もとから上に立ち、先が前へ丸まる）----
+    JST = [(0, -.128, .2620, 0, 0), (0, -.142, .2610, .026, .0120), (0, -.162, .2580, .0265, .0110), (0, -.186, .2570, .0235, .0100), (0, -.206, .2590, .0150, .0085), (0, -.2165, .2620, 0, 0)]
+    tube(M, JST, 8, (0, 0, 1), lambda fc, par, cen: 'chin', lambda par, p: {'jaw': 1.0}, sub=1, jit=(0, 0, 0))
+    # ---- しっぽ ----
     M.part = 'tail'
-    TDX = [0, 0, 0, 0, 0.002, 0.008, 0.018, 0.032, 0.046]     # 先のほうは少し猫の左へ振る（横・斜めから見てフックがはっきり見える）
-    tst = [(TDX[i], y, z, r, r) for i, ((y, z), r) in enumerate(zip(TAIL_P, TAIL_R))] + [(TDX[-1] + 0.006, TAIL_P[-1][0] - 0.016, TAIL_P[-1][1] - 0.016, 0, 0)]
+    TDX = [0, 0, 0, 0, 0.002, 0.007, 0.015, 0.026, 0.038]
+    tst = [(TDX[i], y, z + .006, r, r) for i, ((y, z), r) in enumerate(zip(TAIL_P, TAIL_R))] + [(TDX[-1] + .008, TAIL_P[-1][0] - .020, TAIL_P[-1][1] - .010, 0, 0)]
     TW = {0: (1, 0, 0, 0), 1: (1, 0, 0, 0), 2: (.5, .5, 0, 0), 3: (0, 1, 0, 0), 4: (0, .5, .5, 0), 5: (0, 0, 1, 0), 6: (0, 0, .5, .5), 7: (0, 0, 0, 1), 8: (0, 0, 0, 1), 9: (0, 0, 0, 1)}
     def wtail(par, p):
         pp = min(max(par, 0), 9); i = int(min(pp, 8.999)); f = pp - i
         a = TW[i]; b = TW[min(i + 1, 9)]; k = [a[q] * (1 - f) + b[q] * f for q in range(4)]
-        return {'tail%d' % (q + 1): k[q] for q in range(4) if k[q] > 1e-4}
-    def ctail(fc, par, cen):
-        if par >= 7.7: return 'tail_tip'
-        if par < 1.3: return 'tail_base'
-        return 'tail_s' if ((par * 0.95) % 1.0) < 0.5 else 'tail_mid'
-    tube(M, tst, 7, (0, 0, 1), ctail, wtail, sub=[1, 1, 1, 1, 1, 1, 1, 1, 1], jit=(.2, .02, .10))
-    # ---- 耳（v5：厚みのある三角錐。外側は丸み・内側はくぼんだピンク・根元に白い飾り毛。底は頭に埋める）----
+        w = {'tail%d' % (q + 1): k[q] for q in range(4) if k[q] > 1e-4}
+        if pp < .6: w = {n: v * (.4 + pp) for n, v in w.items()}; w['spine1'] = .6 - pp
+        return w
+    tube(M, tst, 7, (0, 0, 1), lambda fc, par, cen: 'tail_mid', wtail, sub=[1, 1, 1, 1, 1, 1, 1, 1, 2], jit=(.10, .012, .05))
+    # ---- 耳（v7：前と外へ口をあけた、丸みのある三角の筒。横から見ても耳の幅がある）----
     M.part = 'ear'
     for sd, s in (('L', 1), ('R', -1)):
-        bx, by, bz = s * 0.050, -0.121, 0.343; tilt = math.radians(EAR_TILT); ca, sa = math.cos(tilt), math.sin(tilt)
-        w = 0.0355; h = 0.073; yf, yb = -0.0095, 0.0095          # 底の厚み（前後）= 1.7cm
-        th = math.radians(EAR_FACE); ct, st_ = math.cos(th), math.sin(th)      # 前の面を少し外向きに
-        def P3(u, v, y):
-            y = y - EAR_LEAN * max(v, 0)                             # 先を少し前へ倒す
-            return np.array([bx + s * (v * sa + u * ct - y * st_), by + u * st_ + y * ct, bz + v * ca - u * 0.34])
-        def wear(p):
-            t = smooth(p[2], bz + 0.004, bz + 0.030)
-            return {'ear' + sd: t, 'head': 1 - t} if t < 0.999 else {'ear' + sd: 1.0}
-        def V(u, v, y):
-            p = P3(u, v, y); return M.vert(p, wear(p))
-        fl = (lambda t: t if s > 0 else t[::-1])
-        vb = -0.012
-        ec = P3(0, 0.03, 0.0)
-        def ef(t, cell, front):
-            pa, pb, pc = [np.array(M.V[i]) for i in t]; n = np.cross(pb - pa, pc - pa); cc = (pa + pb + pc) / 3
-            ok = (n[1] < 0) if front else (n @ (cc - ec) > 0)
-            M.face(t if ok else (t[0], t[2], t[1]), cell)
-        FL = V(-w, vb, yf); FR = V(w, vb, yf); BR = V(w * 0.92, vb, yb); BL = V(-w * 0.92, vb, yb)
-        T = V(0, h, 0.0015)
-        # 外側（後ろ・横）：丸みを持たせるふくらみの頂点を各面に 1 つ
-        Rb = V(0, 0.017, yb * 0.7 + 0.0065)
-        SLb = V(-w * 0.62 - 0.0045, 0.017, 0.0008); SRb = V(w * 0.62 + 0.0045, 0.017, 0.0008)
-        for t in ((BL, BR, Rb), (BR, T, Rb), (T, BL, Rb)): ef(t, 'ear_out', False)
-        for t in ((FL, BL, SLb), (BL, T, SLb), (T, FL, SLb)): ef(t, 'ear_out', False)
-        for t in ((BR, FR, SRb), (FR, T, SRb), (T, BR, SRb)): ef(t, 'ear_out', False)
-        # 内側（前）：縁は地の色、内側へくぼませたピンク
-        r = 0.0095; dep = 0.0070
-        iL = V(-w + r * 1.25, vb + 0.011, yf + dep); iR = V(w - r * 1.25, vb + 0.011, yf + dep); iT = V(0.0, h - r * 2.3, yf + dep + 0.0045)
-        outer = [FL, FR, T]; inner = [iL, iR, iT]
-        for k in range(3):
-            a_, b_ = outer[k], outer[(k + 1) % 3]; c_, d_ = inner[(k + 1) % 3], inner[k]
-            for t in ((a_, b_, c_), (a_, c_, d_)): ef(t, 'ear_out', True)
-        ef((iL, iR, iT), 'ear_in', True)
-        g = lambda u, v: V(u, v, yf + dep - 0.0015)
-        for t in ((g(-0.019, -0.003), g(-0.003, -0.002), g(-0.011, 0.018)), (g(0.003, -0.002), g(0.019, -0.003), g(0.011, 0.018)), (g(-0.007, 0.004), g(0.007, 0.004), g(0.0, 0.024))):
-            ef(t, 'ear_fur', True)
+        up = _norm(np.array([s * .30, -.10, 1.0])); fw = _norm(np.array([s * .62, -1.0, 0.0])); fw = _norm(fw - up * (fw @ up)); rt = np.cross(up, fw) * s     # fw = 耳の口の向き、rt = 頭の外がわ
+        if rt[0] * s < 0: rt = -rt
+        O = np.array([s * .0430, -.1330, .3480]); H = .072; A = [-112, -70, -25, 25, 70, 112]
+        def ring(v, inn):
+            w = .0330 * (1 - v) ** .80; dp = .0230 * (1 - v) ** .9; c = O + up * (H * v) - fw * (.004 * math.sin(math.pi * v)); th = .0030 if inn else 0
+            return [c + rt * (max(w - th, .0004) * math.sin(math.radians(a))) - fw * (max(dp - th, .0004) * (math.cos(math.radians(a)) - .15)) for a in A]
+        def wear(p): t = smooth((p - O) @ up, .012, .034); return {'ear' + sd: t, 'head': 1 - t} if t < .999 else {'ear' + sd: 1.}
+        def tri(t, cell, ref, sg):
+            a, b, c = [np.array(M.V[i]) for i in t]; n = np.cross(b - a, c - a); M.face(t if (n @ ((a + b + c) / 3 - ref)) * sg > 0 else (t[0], t[2], t[1]), cell)
+        LV = (0, .30, .62); R = {}
+        for inn in (0, 1):
+            R[inn] = [[M.vert(p, wear(p)) for p in ring(v if not inn else .10 + v * .92, inn)] for v in LV]; tip = O + up * (H if not inn else H * .90); R[inn].append(M.vert(tip, wear(tip)))
+        for inn in (0, 1):
+            cell = 'ear_in' if inn else 'ear_out'; sg = -1 if inn else 1
+            for l in range(3):
+                a = R[inn][l]; b = R[inn][l + 1]; ref = O + up * (H * .5 * (l + .5) / 1.5) + fw * .004
+                for k in range(5):
+                    if l == 2: tri((a[k], a[k + 1], b), cell, ref, sg)
+                    elif k % 2: tri((a[k], a[k + 1], b[k + 1]), cell, ref, sg); tri((a[k], b[k + 1], b[k]), cell, ref, sg)
+                    else: tri((a[k], a[k + 1], b[k]), cell, ref, sg); tri((a[k + 1], b[k + 1], b[k]), cell, ref, sg)
+        for e in (0, 5):                                                      # ふち
+            for l in range(3):
+                q = lambda n, l: R[n][l] if l == 3 else R[n][l][e]; a, b, c, d = q(0, l), q(0, l + 1), q(1, l + 1), q(1, l); ref = np.array(M.V[a]) - fw
+                tri((a, b, c), 'ear_out', ref, 1); tri((a, c, d), 'ear_out', ref, 1)
+        for u, h, l in ((-.018, .030, .010), (-.009, .040, .012), (.001, .030, .010)):          # 耳の口もとの白い毛
+            b = O + rt * u + up * .008 + fw * .001; g = [b - rt * l * .6, b + rt * l * .6, b + up * h + rt * .010 - fw * .003]; tri([M.vert(p, wear(p)) for p in g], 'ear_fur', b - fw, 1)
     # ---- 顔の前面（目・鼻・口の線を置くための、前から見た表面の高さ）----
     M.part = 'face'
-    hf = M.F[M.grp['head'][0]:M.grp['head'][1]]
+    hf = [M.F[k] for k in HF]
     TRH = [None]
     def mkTR(): TRH[0] = np.array([[M.V[k] for k in f[0]] for f in hf])      # (n, 3, 3)
     mkTR()
@@ -299,52 +276,28 @@ def build():
                 y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])
                 if best is None or y < best: best = y
         return best
-    # ---- 目（v5：目の形の小さなメッシュ。頭の面から 2〜3mm 前に浮かせ、まわりの頭の頂点を引っこめたくぼみに収める）----
-    EYE_N = 14; AX, AZ = 1.10, 0.97; TILT = 0.06
-    def eye_pt(ex, ez, er, a, s):
-        return (ex + er * AX * math.sin(a), ez + er * AZ * math.cos(a) + er * TILT * math.sin(a) * s)
-    EYE_INFO = []
+    # ---- 目（頭の丸みにそった、ゆるいふくらみ。目じりが少し上がる）----
+    EYE_N = 14; AX, AZ = 1.14, 0.98; TILT = 0.20
+    def shp(a): x = math.sin(a); z = math.cos(a); return x, z * (1 - .10 * abs(x) ** 3)
     for s in (1, -1):
-        ex, ez, er = s * EYE_X, EYE_Z, EYE_R
-        smp = []
-        for gx in np.linspace(-1.35, 1.35, 15):
-            for gz in np.linspace(-1.35, 1.35, 15):
-                if (gx / (AX * 1.3)) ** 2 + (gz / (AZ * 1.3)) ** 2 > 1: continue
-                x, z = ex + er * gx, ez + er * gz; y = front_y(x, z)
-                if y is not None: smp.append((x - ex, z - ez, y))
-        smp = np.array(smp); A = np.c_[np.ones(len(smp)), smp[:, 0], smp[:, 1]]
-        co_, *_ = np.linalg.lstsq(A, smp[:, 2], rcond=None)          # 面の平均の平面 y = a + b x + c z
-        # くぼみ：目のまわりの頭の頂点を、平面より後ろ（+Y）へ引っこめる
-        for i in range(hv0, hv1):
-            x, y, z = M.V[i]
-            if y > -0.14: continue
-            d = math.hypot((x - ex) / (er * AX * 2.0), (z - ez) / (er * AZ * 2.0))
-            if d >= 1: continue
-            wgt = smooth(1 - d, 0.0, 0.55); py = co_[0] + co_[1] * (x - ex) + co_[2] * (z - ez)
-            tgt = py + EYE_GAP_BACK
-            if y < tgt: M.V[i] = (x, y + wgt * (tgt - y), z)
-        EYE_INFO.append((s, ex, ez, er, co_))
-    mkTR()
-    for s, ex, ez, er, co_ in EYE_INFO:
-        eb = 'eyeL' if s > 0 else 'eyeR'
-        pl = lambda x, z: co_[0] + co_[1] * (x - ex) + co_[2] * (z - ez)
-        c = M.vert((ex, pl(ex, ez) - EYE_FLOAT - EYE_BULGE, ez), {eb: 1}); ring = []
-        for k in range(EYE_N):
-            a = 2 * math.pi * k / EYE_N; x, z = eye_pt(ex, ez, er, a, s)
-            ring.append(M.vert((x, pl(x, z) - EYE_FLOAT, z), {eb: 1}))
-        for k in range(EYE_N):
-            k2 = (k + 1) % EYE_N; uvs = []
-            for vi in (c, ring[k2], ring[k]):
-                p = M.V[vi]; lu = (p[0] - ex) / (er * AX) * .5 + .5; lv = (p[2] - ez - er * TILT * s * ((p[0] - ex) / (er * AX))) / (er * AZ) * .5 + .5
-                uvs.append(((lu * .5 + (0.5 if s < 0 else 0.0)), lv))     # 目の画像は左右 2 枚並び（左半分 = 猫の左目 eyeL、右半分 = 右目 eyeR）
-            M.face((c, ring[k2], ring[k]), None, 1, uvs)
+        ex, ez, er = s * EYE_X, EYE_Z + .006, EYE_R; eb = 'eyeL' if s > 0 else 'eyeR'; vs = []; uv = []
+        def pt(r, a):
+            u, v = shp(a); u *= r; v *= r; x = ex + er * AX * u; z = ez + er * AZ * v + er * TILT * u * s
+            vs.append(M.vert((x, front_y(x, z) - EYE_FLOAT - EYE_BULGE * (1 - r * r), z), {eb: 1})); uv.append(((u * .5 + .5) * .5 + (.5 if s < 0 else 0.), v * .5 + .5)); return len(vs) - 1
+        c = pt(0, 0); A = [pt(.58, 2 * math.pi * k / 7) for k in range(7)]; Bq = [pt(1, 2 * math.pi * k / EYE_N) for k in range(EYE_N)]; T3 = []
+        for k in range(7):
+            k2 = (k + 1) % 7; T3 += [(c, A[k2], A[k]), (A[k], Bq[2 * k + 1], Bq[2 * k]), (A[k], A[k2], Bq[2 * k + 1]), (A[k2], Bq[(2 * k + 2) % 14], Bq[2 * k + 1])]
+        for t in T3:
+            a, b, d = [np.array(M.V[vs[i]]) for i in t]
+            if np.cross(b - a, d - a)[1] > 0: t = (t[0], t[2], t[1])
+            M.face(tuple(vs[i] for i in t), None, 1, [uv[i] for i in t])
     # ---- 鼻 ----
-    nz = 0.2745; nyy = front_y(0.0, nz)
+    nz = 0.2815; nyy = front_y(0.0, nz)
     n0 = M.vert((-0.0080, nyy + .0006, nz + .0050), {'head': 1}); n1 = M.vert((0.0080, nyy + .0006, nz + .0050), {'head': 1})
     n2 = M.vert((0, nyy + .0004, nz - .0058), {'head': 1}); n3 = M.vert((0, nyy - .0056, nz + .0012), {'head': 1})
     for f in ((n0, n3, n1), (n1, n3, n2), (n2, n3, n0), (n0, n1, n2)): M.face(f, 'nose')
     # ---- 口の線（ω）：表面にそわせた細い帯 ----
-    half = [(0.0, 0.2625), (0.0040, 0.2598), (0.0090, 0.2594), (0.0132, 0.2610), (0.0158, 0.2640)]
+    half = [(0.0, 0.2690), (0.0040, 0.2664), (0.0088, 0.2656), (0.0135, 0.2668), (0.0175, 0.2695)]
     def strip(line, wd=0.0007):
         ids = []
         for k, (x, z) in enumerate(line):
@@ -357,15 +310,12 @@ def build():
                 pa, pb, pc = [np.array(M.V[i]) for i in t]
                 M.face(t if np.cross(pb - pa, pc - pa)[1] < 0 else t[::-1], 'mline')
     strip([(-x, z) for x, z in half[:0:-1]] + half)
-    strip([(0.0, 0.2700), (0.0, 0.2625)])
+    strip([(0.0, 0.2765), (0.0, 0.2690)])
     # ---- ひげ（細く長い三角 1 枚。両面）----
     for s in (1, -1):
         for k, (dz, dyv, dzt) in enumerate(((0.005, -0.01, 0.014), (0.0, 0.015, -0.002), (-0.005, 0.04, -0.020))):
-            b = np.array([s * 0.0205, -0.2105, 0.2685 + dz]); L = 0.078 - 0.003 * k
+            b = np.array([s * 0.0235, -0.2170, 0.2745 + dz]); L = 0.078 - 0.003 * k
             tip = b + np.array([s * L * 0.95, 0.012 + dyv * 0.6, dzt * 0.8])
             a = M.vert(b + np.array([0, 0, 0.0009]), {'head': 1}); c = M.vert(b - np.array([0, 0, 0.0009]), {'head': 1}); t = M.vert(tip, {'head': 1})
             M.face((a, c, t) if s > 0 else (c, a, t), 'whisker')
-    # 足の裏は床（z=0）より下に出ない
-    M.V = [(x, y, max(z, 0.0) if leg0 <= i < leg1 else z - SH) for i, (x, y, z) in enumerate(M.V)]     # 脚以外は SH だけ上げる
     return M
-

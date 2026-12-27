@@ -32,8 +32,8 @@
   }
   function place(k) {
     const s = F.size(k.d.age), b = k.b; k.s = s;
-    k.cat.root.position.set(b.x, b.y, b.z); k.cat.root.rotation.y = b.yaw; k.cat.root.scaling.setAll(s); k.cat.head(1 + 0.38 * (1 - s) / (1 - KID));   // 子猫は頭が大きい
-    k.blob.position.set(b.x, b.y + 0.014, b.z); k.blob.rotation.y = b.yaw; k.blob.scaling.set(s, s * 1.3, s); k.blob.setEnabled(b.grounded && !k.far);
+    k.cat.root.position.set(b.x, b.y, b.z); k.cat.root.rotation.y = b.yaw; k.cat.root.scaling.setAll(s); k.cat.head(1 + 0.52 * (1 - s) / (1 - KID));   // 子猫は頭が大きい
+    k.blob.position.set(b.x, b.y + 0.006 + 0.008 * s, b.z); k.blob.rotation.y = b.yaw; k.blob.scaling.set(s, s * 1.3, s); k.blob.setEnabled(b.grounded && !k.far);
   }
   function remove(k) { k.cat.dispose(); k.blob.dispose(); F.kids.splice(F.kids.indexOf(k), 1); }
 

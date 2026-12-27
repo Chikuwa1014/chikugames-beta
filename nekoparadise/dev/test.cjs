@@ -29,7 +29,7 @@ const ok = (name, cond, detail) => { results.push({ name, ok: !!cond }); console
     const ctx = await br.newContext({ viewport: { width: 1280, height: 720 } });
     const pg = await ctx.newPage(); watch(pg);
     await pg.goto(URL); await ready(pg);
-    ok('PC：タイトルに題名と「はじめる」と版数が出る', await pg.evaluate(() => /ローポリ猫パラダイス/.test(document.querySelector('h1').textContent) && !!document.querySelector('.go') && document.querySelector('#ver').textContent === 'β0.4.0'), await pg.evaluate(() => document.querySelector('.go').textContent));
+    ok('PC：タイトルに題名と「はじめる」と版数が出る', await pg.evaluate(() => /ローポリ猫パラダイス/.test(document.querySelector('h1').textContent) && !!document.querySelector('.go') && document.querySelector('#ver').textContent === 'β0.4.1'), await pg.evaluate(() => document.querySelector('.go').textContent));
     ok('PC：タイトルに PC の操作説明が出て、スマホの説明は出ない', await pg.evaluate(() => { const a = document.querySelector('.pc-only'), b = document.querySelector('.touch-only'); return a.offsetParent !== null && getComputedStyle(b).display === 'none'; }));
     ok('戻るリンク「← ちくわゲームズ」', await pg.evaluate(() => { const a = document.querySelector('header a'); return a && a.textContent.indexOf('ちくわゲームズ') >= 0 && a.getAttribute('href') === '../'; }));
     await pg.screenshot({ path: OUT + 'pc-title.png' });
@@ -55,7 +55,7 @@ const ok = (name, cond, detail) => { results.push({ name, ok: !!cond }); console
     await pg.keyboard.down('KeyW');
     await pg.waitForFunction(() => NP.game.p.z > -3.12, null, { timeout: 8000 });   // 木箱の壁に当たって止まるまで歩く
     await pg.keyboard.press('Space');
-    await pg.waitForFunction(() => NP.game.p.z > -2.6, null, { timeout: 8000 }).catch(() => { }); await pg.keyboard.up('KeyW');   // 木箱の上に来たら手をはなす（描画の速さに左右されない）
+    await pg.waitForFunction(() => NP.game.p.z > -2.6 && (window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w', bubbles: true })), true), null, { timeout: 8000 }).catch(() => { }); await pg.keyboard.up('KeyW');   // 木箱の上に来たコマで手をはなす（描画がおそい環境でも通りすぎない）
     await pg.waitForTimeout(1200);
     b = await P(pg);
     ok('PC：歩いてジャンプで木箱の上に乗れる（y が 0.6 になる）', b.y > 0.55 && b.y < 0.65 && b.g, 'y=' + b.y.toFixed(2) + ' x=' + b.x.toFixed(2) + ' z=' + b.z.toFixed(2));

@@ -31,7 +31,7 @@ class Fixer:
                 p.rt = p.rt + Vector((0, 0, -(mz - 0.0015)))
             mz, tz, V = self.minz(p)
             if mz < -0.0020:                        # v2：脚を縮めたので Run で前脚のひじが床にめりこむ → 根もとを上げる（±0.5cm 以内）
-                p.rt = p.rt + Vector((0, 0, -mz - 0.0005))
+                p.rt = p.rt + Vector((0, 0, min(-mz - 0.0005, .006 if name in ('loaf', 'sleep', 'sit', 'groom') else 1)))      # 座る・伏せる：たたんだ脚は少し床にかくれてよい（体を浮かせない）
         anims.tail_adjust(p, droop=False)
         mz, tz, V = self.minz(p); info = dict(minz=mz, tailz=tz)
         return p, info

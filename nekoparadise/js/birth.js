@@ -90,7 +90,7 @@
       if (v > 1.0 && v < 2.3 && t < F) {
         const q = sm(v, 1.0, 1.25) * (1 - sm(v, 1.9, 2.25)); lump.setEnabled(q > 0.01); lump.position.copyFrom(base); lump.position.x += Math.sin(v * 21) * 0.012 * q; lump.rotation.set(Math.sin(v * 17) * 0.10, N.yaw + Math.sin(v * 13) * 0.25, Math.cos(v * 19) * 0.12); lump.scaling.set(q * (1 + Math.sin(v * 15) * 0.07), q * (1 + Math.cos(v * 18) * 0.12), q);
       }
-      pose(k.cat, base, xs[i] * -0.9 + Math.sin(i * 2.1) * 0.25, Math.max(0.001, t >= F ? 0.46 : s)); k.cat.head(1.36);
+      pose(k.cat, base, xs[i] * -0.9 + Math.sin(i * 2.1) * 0.25, Math.max(0.001, t >= F ? 0.46 : s)); k.cat.head(1.48);
       k.cat.play(v < 2.25 ? 'Loaf' : v < 3.25 ? 'Meow' : i % 2 ? 'Loaf' : 'Sit', 1);
       if (v > 2.05 && i > S.seen) { S.seen = i; NP.family.hearts(base.x, base.y + 0.28, base.z); NP.family.hearts(base.x, base.y + 0.34, base.z); }
     });
