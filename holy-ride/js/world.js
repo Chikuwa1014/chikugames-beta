@@ -109,9 +109,11 @@
   }
   let flora = [];
   function plant(mesh, cap) { const M = new Float32Array(cap * 16); mesh.thinInstanceSetBuffer('matrix', M, 16, false); mesh.alwaysSelectAsActiveMesh = true; mesh.doNotSyncBoundingInfo = true; mesh.freezeWorldMatrix(); mesh.setEnabled(true); return { mesh, M, cap, n: 0 }; }
+  let lastS = 0;
   function replant(s, far, nearD) {
+    lastS = s; W.far = far;
     for (const f of flora) f.n = 0; const put = (f, m) => { if (f.n < f.cap) f.M.set(m, f.n++ * 16); };
-    for (const q of tiles) { if (!q.trees) continue; if (q.s - s < -40 || q.s - s > far) continue; for (const o of q.trees) { const d = o.s - s; if (d < -16 || d > far || (d > (mob ? 130 : 260) && o.odd && o.outer)) continue; put(!o.outer && d < nearD ? o.hi : o.lo, o.m); } }
+    for (const q of tiles) { if (!q.trees) continue; if (q.s - s < -40 || q.s - s > far) continue; for (const o of q.trees) { const d = o.s - s; if (o.gone || d < -16 || d > far || (d > (mob ? 130 : 260) && o.odd && o.outer)) continue; put(!o.outer && d < nearD ? o.hi : o.lo, o.m); } }
     for (const f of flora) { f.mesh.setEnabled(f.n > 0); f.mesh.thinInstanceCount = f.n; f.mesh.thinInstanceBufferUpdated('matrix'); }
   }
 
@@ -244,6 +246,19 @@
     let L0 = null; for (const l of W.lamps) { const on = l.bad ? (Math.sin(t * 23 + l.s) + Math.sin(t * 7.3) > .3 ? 1 : .12) : 1; l.g.material.alpha = .8 * on; const d = l.s - s; if (d > -22 && d < 62 && (!L0 || Math.abs(d - 12) < Math.abs(L0.d - 12))) L0 = { l, d, on }; } if (L0) { W.pt.position.set(...L0.l.p); W.pt.diffuse.set(1, .82, .58); W.pt.range = 46; W.pt.intensity = .85 * L0.on * sm((62 - L0.d) / 20) * sm((L0.d + 22) / 14); } else if (s < 60) { const p = C.pos(0, 0); W.pt.position.set(p[0] + .4, p[1] + 3.4, 2.6); W.pt.diffuse.set(.95, .85, .55); W.pt.range = 15; W.pt.intensity = .9; } else W.pt.intensity = 0;
     if (lotOn && s > L - 420) for (const f of W.fans) { const q = Math.sin(t * 6.5 + f.ph), h = .5 + .5 * Math.sin(t * 1.3 + f.ph * 2); f.m.getTarget(0).influence = Math.max(0, q) * (1 - h * .5); f.m.getTarget(1).influence = Math.max(0, -q) * .7; f.n.position.y = f.y + Math.max(0, Math.sin(t * 6.5 + f.ph + 1)) * .05 * h; }
   };
-  W.smash = o => { const m = W.men.find(q => q.o === o); if (m) { m.n.getChildMeshes().forEach(x => { x.setEnabled(false); const p = props.find(q => q.m === x); if (p) p.gone = true; }); } };
-  W.reset = () => { props.forEach(p => p.gone = false); cur = -99; };
+  // 折れて飛ぶ木：近くの木の形を写した物を使い回す（1 種類に 2 本まで）。切りかぶも使い回す
+  const logs = new Map(), stumps = []; let stI = 0, flying = [];
+  function fell(o, v, sd) {
+    o.gone = true; replant(lastS, W.far || 520, mob ? 48 : 85); if (!o.hi) return; let L = logs.get(o.hi); if (!L) logs.set(o.hi, L = []); let f = L.find(f => f.t > 9); if (!f && L.length < 2) { const m = o.hi.mesh.clone('fell', null, true); m.makeGeometryUnique(); m.thinInstanceSetBuffer('matrix', null); m.unfreezeWorldMatrix(); m.doNotSyncBoundingInfo = false; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; f = { m, t: 99 }; m.rotationQuaternion = new B.Quaternion(); L.push(f); } if (!f) f = L.reduce((a, b) => a.t > b.t ? a : b);
+    // 行く手をふさがないように、横へはね飛ばす
+    f.t = 0; f.o = o; f.m.setEnabled(true); f.m.scaling.setAll(o.sc); f.m.position.set(o.x, o.y + .5, o.z); f.v = new V3(v.x * .4 + sd * (8 + Math.random() * 5), 5.5 + Math.random() * 3, v.z * .42); const ax = new V3(f.v.z, 0, -f.v.x).normalize(); f.ax = ax; f.w = 2.2 + Math.random() * 1.6; f.yaw = B.Quaternion.RotationAxis(V3.Up(), o.r); f.a = 0; if (!flying.includes(f)) flying.push(f);
+    if (!stMat) stMat = [stdMat('stA', [.20, .13, .09]), stdMat('stB', [.82, .62, .40])]; let st = stumps[stI % 10]; if (!st) { st = new B.TransformNode('stump', sc); const a = B.MeshBuilder.CreateCylinder('st', { height: .8, diameterTop: .30, diameterBottom: .46, tessellation: 9 }, sc), b = B.MeshBuilder.CreateCylinder('st', { height: .02, diameter: .28, tessellation: 9 }, sc); a.material = stMat[0]; b.material = stMat[1]; b.position.y = .41; a.parent = b.parent = st; stumps.push(st); } stI++; st.position.set(o.x, o.y + .25, o.z); st.scaling.setAll(o.sc); st.rotation.set(.14, o.r, .12);
+  }
+  let stMat = null;
+  /** 炎で森へつっこんだとき：カメラと人のあいだの木も吹き飛ばす（画面が葉でふさがらないように） */
+  W.clear = (a, b, on) => { let n = 0; const s0 = -Math.max(a.z, b.z) - 3, s1 = -Math.min(a.z, b.z) + 2, dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1; for (let k = Math.floor(s0 / 10); k <= Math.floor(s1 / 10); k++) for (const o of C.treeBy[k] || []) { if (o.gone) continue; const t = clamp(((o.x - a.x) * dx + (o.z - a.z) * dz) / l, 0, 1); if (Math.hypot(o.x - a.x - dx * t, o.z - a.z - dz * t) < (t < .6 ? 1.6 + 2.7 * o.sc : 1.2 + 1.9 * o.sc) && Math.min(a.y, b.y) < o.y + 7.5 * o.sc) { o.gone = true; n++; on(o); } } if (n) replant(lastS, W.far, mob ? 48 : 85); };
+  /** 飛んでいる木を進める。落ちたら on(場所) を呼び、雪にしずむ */
+  W.fellStep = (dt, on) => { if (!flying.length) return; for (const f of flying) { f.t += dt; const p = f.m.position; if (f.t < 4) { f.v.y -= 11 * dt; p.addInPlaceFromFloats(f.v.x * dt, f.v.y * dt, f.v.z * dt); f.a += f.w * dt; const g = C.H(p.x, p.z) + .3; if (p.y < g && f.v.y < 0) { p.y = g; if (!f.hit) { f.hit = 1; on(p); } f.v.scaleInPlace(Math.exp(-dt * 5)); f.v.y = 0; f.w += (1.4 - f.a > 0 ? .5 : -f.w) * Math.min(1, dt * 6); } B.Quaternion.RotationAxisToRef(f.ax, f.a, f.m.rotationQuaternion); f.m.rotationQuaternion.multiplyInPlace(f.yaw); } else { p.y -= dt * 3; if (f.t > 6) { f.t = 99; f.hit = 0; f.m.setEnabled(false); } } } flying = flying.filter(f => f.t < 9); };
+  W.smash = (o, v, sd) => { if (o.k !== 'man') return v && fell(o, v, sd); const m = W.men.find(q => q.o === o); if (m) { m.n.getChildMeshes().forEach(x => { x.setEnabled(false); const p = props.find(q => q.m === x); if (p) p.gone = true; }); } };
+  W.reset = () => { flying.forEach(f => { f.t = 99; f.hit = 0; f.m.setEnabled(false); }); flying = []; stumps.forEach(s => s.position.y = -9999); for (const o of C.trees) o.gone = false; props.forEach(p => p.gone = false); cur = -99; };
 })();
