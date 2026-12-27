@@ -11,7 +11,7 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     const pg = await (await br.newContext({ locale: 'ja-JP', ...opt })).newPage();
     pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (/error|warning/.test(m.type()) && !/GPU stall|501/.test(m.text())) errs.push(m.text().slice(0, 300)); });
     await pg.addInitScript(() => { let v; Object.defineProperty(window, 'AD', { get() { return v; }, set(x) { v = x; x.stopLoop = true; } }); });
-    await pg.goto(URL); await pg.waitForFunction(w => document.querySelector('#start').textContent === w, opt.locale === 'en-US' ? 'Drive' : '走る', { timeout: 90000 }); return pg;
+    await pg.goto(URL + (opt.stage ? '?stage=' + opt.stage : '')); await pg.waitForFunction(w => document.querySelector('#start').textContent === w, opt.locale === 'en-US' ? 'Drive' : '走る', { timeout: 90000 }); return pg;
   };
   const pc = async () => {
     const pg = await open({ viewport: { width: 1280, height: 720 } });
@@ -65,17 +65,34 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     await pg.evaluate(() => { for (let i = 0; i < 100; i++) AD.game.step(.045); for (let i = 0; i < 3; i++) AD.frame(.03); }); await pg.waitForTimeout(200); await pg.screenshot({ path: OUT + 'leave2.png' });
     await pg.evaluate(() => { for (let i = 0; i < 90; i++) AD.game.step(.05); for (let i = 0; i < 2; i++) AD.frame(.03); }); await pg.waitForTimeout(2600); await pg.screenshot({ path: OUT + 'fin.png' });
   };
+  /* 面の移り変わり：1つ目の面を直進 → 結果に「湾岸へ進む」→ 湾岸を走りきる → PV → 1つ目の面へもどる */
+  const bay = async () => {
+    const pg = await open({ viewport: { width: 844, height: 390 }, hasTouch: true }), until = d => pg.evaluate(d => { AD.audio.stop(); const G = AD.game; let n = 0, k = 0; while (!G.done && n++ < 5000) { G.inv = 9; if (d !== null && G.u > 1450) G.d += Math.max(-.12, Math.min(.12, d - G.d)); if (AD.stage.id === 'bay') { const q = AD.course(G.u, G.d, {}, G.r); k = Math.max(k, Math.abs(q.p)); } G.step(1 / 30); } return { t: G.t, u: G.u, r: G.r, slope: k, ok: G.done && [G.u, G.d, G.v].every(Number.isFinite) }; }, d);
+    const vis = q => pg.evaluate(q => !document.querySelector(q).hidden, q);
+    ok('はじめは面の切りかえを出さない', !await vis('#bStage'));
+    await pg.click('#start'); let r = await until(-13); ok('ランプへ行くと、次の面は出ず、行き方を伝える', r.ok && r.r === 'ramp' && !await vis('#bNext') && await vis('#finN'), JSON.stringify(r));
+    await pg.click('#again'); r = await until(0); ok('直進すると「湾岸へ進む」が出る', r.ok && r.r === 'main' && await vis('#bNext') && !await vis('#finN'), JSON.stringify(r));
+    ok('スマホの大きさで、結果のボタンが画面に収まる', await pg.evaluate(() => [...document.querySelectorAll('#fin button')].every(b => { const r = b.getBoundingClientRect(); return b.hidden || (r.top > 0 && r.bottom < innerHeight && r.left > 0 && r.right < innerWidth); }))); await pg.waitForTimeout(2600); await pg.screenshot({ path: OUT + 'next.png' });
+    await pg.click('#bNext'); await pg.waitForFunction(() => AD.stage.id === 'bay' && AD.game.state === 'drive', null, { timeout: 60000 }); await pg.waitForTimeout(700);
+    const a = await pg.evaluate(() => ({ src: AD.audio.el.src === AD.audio.urls.bay.song, p: AD.audio.el.paused, d: AD.audio.el.duration })); ok('湾岸の曲が鳴る', a.src && !a.p && Math.abs(a.d - 120) < .3, JSON.stringify(a));
+    r = await until(null); ok('湾岸を走りきる', r.ok && r.r === 'main' && r.t > 115 && r.slope > .02 && r.slope < .06 && !await vis('#bNext') && !await vis('#finN') && /WANGAN/.test(await pg.textContent('#fin h2')), JSON.stringify(r));
+    const f = await pg.evaluate(() => { document.querySelector('#bFilm').click(); AD.audio.stop(); const G = AD.game, cuts = new Set(); let bad = 0, wet = 0; for (let t = 0; t < 118; t += .25) { G.t = t; G.step(0); const v = AD.replay.camera(G); cuts.add(AD.replay.shot.i); if (!v.incar) { if (![...v.eye, ...v.look, v.fov].every(Number.isFinite)) bad++; if (v.eye[1] < -7) wet++; } } AD.endFilm(); return { cuts: cuts.size, bad, wet }; }); ok('湾岸のPV：16カット、カメラが海にもぐらない', f.cuts === 16 && !f.bad && !f.wet, JSON.stringify(f));
+    ok('橋の塔とケーブルが、走る所と重ならない', await pg.evaluate(() => { const p = AD.w.tower.getVerticesData('position'); let m = 99; for (let i = 0; i < p.length; i += 3) { if (p[i + 1] < 10 || p[i + 1] > 30) continue; for (const u of [1750, 2250]) { const q = AD.at('main', u, 0, {}); if (Math.abs(p[i + 2] - q.z) < 12 && p[i + 1] > q.y - .2 && p[i + 1] < q.y + 8) m = Math.min(m, Math.abs((p[i] - q.x) * Math.cos(q.h) - (p[i + 2] - q.z) * Math.sin(q.h))); } } return m > 12.5; }));
+    await pg.reload(); await pg.waitForFunction(() => document.querySelector('#start').textContent === '走る', null, { timeout: 90000 }); ok('着いたあとは、題の画面で面をえらべる', await vis('#bStage') && await pg.textContent('#bStage') === '面：曙');
+    const cnt = () => pg.evaluate(() => [AD.scene.meshes.length, AD.mats.length, AD.scene.materials.length].join()), c0 = await cnt(), flip = async id => { await pg.click('#bStage'); await pg.waitForFunction(i => AD.stage.id === i && !document.querySelector('#start').disabled, id, { timeout: 60000 }); };
+    await flip('bay'); await flip('akebono'); ok('面を行き来しても、前の面の物が残らない', await cnt() === c0, c0 + ' → ' + await cnt()); ok('1つ目の面にもどって走れる', await pg.evaluate(() => { document.querySelector('#start').click(); AD.audio.stop(); AD.frame(.02); return AD.game.state === 'drive' && !!AD.PATHS.ramp && AD.T.RS === 1700; }));
+  };
   /* 急に現れる物がないか：1コマごとに、画面に入っている物の濃さ（0〜1）の変化を見る */
-  const pop = async () => {
-    const pg = await open({ viewport: { width: 480, height: 216 } });
-    for (const [name, r, d, film] of [['本線', 'main', 0], ['ランプ', 'ramp', -11.25], ['見返し', 'ramp', -11.25, 1]]) {
+  const popbay = () => pop('bay'), pop = async stage => {
+    const pg = await open({ viewport: { width: 480, height: 216 }, stage });
+    for (const [name, r, d, film] of stage ? [['湾岸', 'main', 0], ['湾岸の見返し', 'main', 0, 1]] : [['本線', 'main', 0], ['ランプ', 'ramp', -11.25], ['見返し', 'ramp', -11.25, 1]]) {
       const res = await pg.evaluate(([r, d, film]) => {
         document.querySelector('#start').click(); AD.audio.stop(); const G = AD.game, sm = AD.smooth, W = AD.w, V = BABYLON.Matrix, _ = 0; let worst = 0, n = 0, name = '';
         const render = AD.scene.render; AD.scene.render = () => { };   // 絵は描かず、置き方だけを見る
         const pools = () => W.city.map(c => c.pool).concat(W.lampBody, W.dotPool, AD.cars.near, AD.cars.low);
         const look = () => { const m = new Map(), e = AD.eye, cam = AD.cam, f = { x: Math.sin(cam.rotation.y), z: Math.cos(cam.rotation.y) }, h = Math.cos(cam.fov / 2 + .03); for (const p of pools()) { const u = p.mesh.material._vectors4.uFade, base = p.mesh.name.replace('Low', '');
           for (let i = 0; i < p.n; i++) { const x = p.mx[i * 16 + 12], z = p.mx[i * 16 + 14], X = x - e.x, Z = z - e.z, D = Math.hypot(X, Z); const a = sm(u.x, u.y, D) * (1 - sm(u.z, u.w, D)); const key = /sedan|hatch|van|truck|trailer/.test(base) ? null : base + x.toFixed(1) + ',' + z.toFixed(1); if (key) { const o = m.get(key) || { a: 0 }; o.a += a; o.see = X * f.x + Z * f.z > D * h && D > 3; m.set(key, o); } } } return m; };
-        if (film) { for (let i = 0; i < 4000 && G.t < 117; i++) { G.npc.length = 0; if (G.u > 1450) G.d = Math.max(-13, G.d - .1); G.step(1 / 30); } document.querySelector('#bFilm').click(); AD.audio.stop(); }
+        if (film) { for (let i = 0; i < 4000 && G.t < 117; i++) { G.npc.length = 0; if (r === 'ramp' && G.u > 1450) G.d = Math.max(-13, G.d - .1); G.step(1 / 30); } document.querySelector('#bFilm').click(); AD.audio.stop(); }
         for (const u0 of film ? [6, 20, 38, 58, 75, 84, 95, 101] : [250, 900, 1500, 2100, 2500, 2950]) {
           let prev = null; if (film) G.t = u0; else { G.t = 60; G.u = u0; G.r = u0 > 1900 ? r : 'main'; G.d = u0 > 1900 ? d : 0; } AD.frame(.001);
           for (let k = 0; k < 110; k++) { if (!film) { G.t = 60; G.npc.length = 0; G.v = 30; G.inv = 9; } AD.frame(1 / 30); if (film && AD.replay.cut) { prev = null; continue; } const cur = look(); if (prev) { for (const [key, o] of cur) if (o.see) { const q = prev.get(key), j = Math.abs(o.a - (q ? q.a : 0)); if (j > worst) { worst = j; name = key + (q ? '' : ' 新'); } n++; } for (const [key, q] of prev) if (q.see && !cur.has(key) && q.a > worst) { worst = q.a; name = key + ' 消'; } } prev = cur; }
@@ -87,7 +104,7 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     const car = await pg.evaluate(() => { AD.begin(); AD.audio.stop(); const G = AD.game; let min = 1e9; const seen = new Set(G.npc); for (let i = 0; i < 2600; i++) { G.inv = 9; G.step(1 / 30); for (const o of G.npc) if (!seen.has(o)) { seen.add(o); min = Math.min(min, o.u - G.u); } } return min; });
     ok('ほかの車は見えない遠さで出す', car > 1440, car.toFixed(0) + 'm');
     /* 見返しで、画面に映っている車が急に消えたり現れたりしないか（1.4km より近い車。カットの変わり目は除く） */
-    for (const way of ['main', 'ramp']) {
+    for (const way of stage ? ['main'] : ['main', 'ramp']) {
       const v = await pg.evaluate(way => {
         const G = AD.game, B = BABYLON, R = AD.replay, rs = AD.scene.render, mr = Math.random; let sd = 5; Math.random = () => (sd = sd * 16807 % 2147483647) / 2147483647; AD.scene.render = () => { };
         AD.begin(); AD.audio.stop(); let lane = 0;
@@ -97,7 +114,7 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
           G.t = t - 1 / 24; AD.frame(1 / 24); const cut = R.shot.i, m = AD.cam.getViewMatrix(true).multiply(AD.cam.getProjectionMatrix(true)), e = AD.cam.position, now = new Map(), drawn = new Set(), key = (x, z) => Math.fround(x).toFixed(1) + ',' + Math.fround(z).toFixed(1);
           for (const s of AD.cars.near.concat(AD.cars.low)) for (let i = 0; i < s.n; i++) drawn.add(key(s.mx[i * 16 + 12], s.mx[i * 16 + 14]));
           const put = (o, q, y) => { const p = B.Vector3.TransformCoordinates(new B.Vector3(q.x, y + .7, q.z), m); now.set(o, { vis: p.z > 0 && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < .95, D: Math.hypot(q.x - e.x, q.z - e.z), on: drawn.has(key(q.x, q.z)), x: q.x, z: q.z }); };
-          for (const o of G.npc) { const q = AD.course(o.u, o.d, {}, o.r); put(o, q, q.y); } for (const o of G.opp) put(o, AD.at('main', o.u, o.d, {}), 0);
+          for (const o of G.npc) { const q = AD.course(o.u, o.d, {}, o.r); put(o, q, q.y); } for (const o of G.opp) { const q = AD.at('main', o.u, o.d, {}); put(o, q, q.y); }
           if (cut === pc) { for (const [o, a] of prev) { const b = now.get(o); if (!a.vis || a.D > 1400) continue; n++; if (!b || Math.hypot(a.x - b.x, a.z - b.z) > 30 || (a.on && !b.on && !R.view.incar)) ev.push([cut + 1, t.toFixed(1), a.D | 0].join(':')); } for (const [o, b] of now) if (!prev.has(o) && b.vis && b.D < 1400) ev.push([cut + 1, t.toFixed(1), '+' + (b.D | 0)].join(':')); }
           prev = now; pc = cut;
         }
@@ -154,6 +171,6 @@ let bad = 0; const errs = [], ok = (n, c, d) => { if (!c) bad++; console.log((c 
     });
     ok('街灯がちらつかない', r.n > 10 && r.avg < 2, JSON.stringify(r));
   };
-  const all = { pc, sp, en, pop, save, flick }, only = process.env.ONLY; await Promise.all(Object.keys(all).filter(k => !only || only.split(',').includes(k)).map(k => all[k]()));
+  const all = { pc, sp, en, bay, pop, popbay, save, flick }, only = process.env.ONLY; await Promise.all(Object.keys(all).filter(k => !only || only.split(',').includes(k)).map(k => all[k]()));
   ok('エラーなし', !errs.length, errs.join(' | ')); await br.close(); process.exit(bad ? 1 : 0);
 })();

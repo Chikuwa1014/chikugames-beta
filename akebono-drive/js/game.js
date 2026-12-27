@@ -194,7 +194,7 @@
     }
     else if (G.view === 1 && G.state === 'drive') { [ex, ey, ez] = loc(.30, 1.16 + G.bob * .4, -.12); [lx, ly, lz] = loc(.16, 1.0, 20); const p = AD.course(G.u + 26, bs + (G.d - bs) * .6, q2, G.r); lx = lerp(lx, p.x, .35); lz = lerp(lz, p.z, .35); f = 62; }
     else {
-      G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, bs + (G.d - bs) * .82 + .25, q2, G.r); ex = p.x; ey = p.y + 1.66; ez = p.z;
+      G.lt = 0; const back = 12.2 + (G.v - T.CRUISE) * .10, p = AD.course(G.u - back, bs + (G.d - bs) * .82 + .25, q2, G.r); ex = p.x; ey = p.y + 1.66 + (AD.stage.open ? .75 * AD.smooth(AD.stage.open - 60, AD.stage.open + 160, G.u) : 0); ez = p.z;   // 海の上では、海が見えるように少し高くする
       const p2 = AD.course(G.u + 24, bs + (G.d - bs) * .72, q2, G.r); lx = p2.x; ly = p2.y + .62; lz = p2.z; f = 54 + (G.v - T.CRUISE) * .55;
       if (G.state === 'title' || G.t < 4.5) {   // PVの冒頭の俯瞰から、車の後ろへ下りる
         const k = G.state === 'title' ? 0 : AD.smooth(0, 4.5, G.t), i = Math.min(1, (G.idle || 0) / 60), a = AD.at('main', -540 + i * 16, 62, {}), l = AD.at('main', -130 + i * 30, -8, {});

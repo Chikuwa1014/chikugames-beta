@@ -174,10 +174,10 @@
 
     /* 壁・盛り土・橋 */
     const N = T.NOSE, H = T.WALL, b = new Builder();
-    const wall = (base, sg) => [[base, 0], [base + sg * .10, .28], [base + sg * .14, H], [base + sg * .36, H], [base + sg * .40, -.1]];
+    const wall = (base, sg, h) => [[base, 0], [base + sg * .10, .28], [base + sg * .14, h || H], [base + sg * .36, h || H], [base + sg * .40, -.1]], OH = s => ST.open ? H - .62 * AD.smooth(ST.open, ST.open + 25, s) : H;   // open：ここから先は壁を低くして、上は手すり（海が見えるように）
     const cw = (k, s) => { const v = (.82 + .18 * Math.sin(s * .37) + .08 * Math.sin(s * 1.9)) * (k === 1 ? .82 : 1); return CONC.map(x => x * v); };
-    const Lw = s => s <= T.RS ? wall(ML(s), -1) : s > N ? wall(-T.EDGE, -1) : null;
-    b.sweep('main', -900, UEND, 5, Lw, cw, .1); b.sweep('main', -900, UEND, 5, () => wall(T.EDGE, 1), cw, .1);
+    const Lw = s => s <= T.RS ? wall(ML(s), -1, OH(s)) : s > N ? wall(-T.EDGE, -1) : null;
+    b.sweep('main', -900, UEND, 5, Lw, cw, .1); b.sweep('main', -900, UEND, 5, s => wall(T.EDGE, 1, OH(s)), cw, .1);
     b.sweep('main', -900, UEND, 5, () => [[-T.MEDIAN, 0], [-.3, .3], [-.16, .92], [.16, .92], [.3, .3], [T.MEDIAN, 0]], cw, .1);
     if (FORK) { b.sweep('ramp', 0, 3900, 4, () => wall(-T.RH, -1), cw, .1); b.sweep('ramp', N - T.RS, 3900, 4, () => wall(T.RH, 1), cw, .1);
     b.sweep('rampB', -20, 1700, 8, () => wall(-T.RH, -1), cw, .1); b.sweep('rampB', -20, 1700, 8, () => wall(T.RH, 1), cw, .1); }
@@ -190,9 +190,9 @@
     b.sweep('main', -900, UEND, 10, s => { const l = s <= T.RS ? ML(s) : -T.EDGE; return s > T.RS && s < N + 200 ? null : [[l - .4, -.05], [l - 8, T.GROUND]]; }, GRASS); b.sweep('main', -900, UEND, 10, () => [[T.EDGE + .4, -.05], [T.EDGE + 8, T.GROUND]], GRASS);
     b.sweep('ramp', 0, 400, 5, s => { const y = AD.height('ramp', s); return [[-T.RH - .4, -.05], [-T.RH - 7.5, T.GROUND - y]]; }, GRASS);
     b.sweep('ramp', N - T.RS, 400, 5, s => { const y = AD.height('ramp', s); return [[T.RH + .4, -.05], [T.RH + 7.5, T.GROUND - y]]; }, GRASS);
+    }
     /* 桁と橋脚 */
     const deck = (road, s0, s1, step) => b.sweep(road, s0, s1, step, () => [[-T.RH - .4, -.05], [-T.RH - .4, -.45], [-2.6, -.8], [-2.2, -2.1], [2.2, -2.1], [2.6, -.8], [T.RH + .4, -.45], [T.RH + .4, -.05]], CONC2);
-    }
     if (FORK) deck('ramp', 396, 3900, 6); if (FORK) deck('rampB', -20, 1700, 10);
     const pier = (road, s) => { const q = AD.at(road, s, 0, {}), y = q.y - 2.1, c = Math.cos(q.h), t = Math.sin(q.h);
       const P = (l, yy, d) => [q.x + c * l + t * d, yy, q.z - t * l + c * d];

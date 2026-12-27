@@ -3,13 +3,13 @@
    道のり u の区切り：〜1250 港と海ぞい、1250〜 水の上、BR0〜BR1 斜張橋、その先は海の上の高架で朝日へ向かう。 */
 (function () {
   const AD = window.AD, T = AD.T, W = AD.w, B = BABYLON, ST = AD.stages.bay, S = B.Effect.ShadersStore;
-  const SEA = -8, END = 5600, WATER = 1250, BR0 = 1480, BR1 = 2520, TOW = [1750, 2250], TOP = 92, CAB = 12.95;
+  const SEA = -8, END = 5600, WATER = 1250, BR0 = 1480, BR1 = 2520, TOW = [1750, 2250], TOP = 92, CAB = 12.95, ISL = [700, 960, 1350, 2560];   // ISL：沖の島（街）の x と z のはんい
   const CONC = [.20, .19, .175], CONC2 = [.15, .145, .135], STEEL = [.30, .32, .33], WHITE = [.42, .43, .43], sm = AD.smooth;
   const P = (u, l, y) => { const q = AD.at('main', u, l, {}); return [q.x, q.y + (y || 0), q.z]; }, G = (u, l, y) => { const q = AD.at('main', u, l, {}); return [q.x, y, q.z]; };
 
   /* 空の色は1つ目の面と同じ。海の上は見通しがよいので、もやだけ薄くし、日の出を曲の最後のサビ（80秒）に合わせる */
   ST.sun = [72, 94];
-  ST.look = AD.LOOK.map(k => ({ ...k, t: k.t > 60 ? k.t - 4.5 : k.t, fd: k.fd * .66, mist: k.mist * .4 }));
+  ST.look = AD.LOOK.map(k => ({ ...k, t: k.t > 60 ? k.t - 4.5 : k.t, fd: k.fd * (k.t > 70 ? .5 : .62), mist: k.mist * (k.t > 70 ? .12 : .35) }));
 
   /* ---------- 海と港の地面 ---------- */
   S.adSeaVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 uEye; varying vec3 vP;
@@ -22,14 +22,14 @@ void main(){ vec3 V=uEye-vP; float D=length(V); V/=D; float t=uC.z;
   vec3 N=normalize(vec3(n.x*.16,1.,n.y*.16)); float cs=max(dot(N,V),0.), F=.03+.97*pow(1.-cs,5.); F=mix(F,.62,smoothstep(300.,2200.,D)*.6);
   vec3 R=reflect(-V,N); R.y=abs(R.y)+.02; R=normalize(R);
   vec3 deep=uAmb*vec3(.10,.16,.20)*1.2;
-  vec3 c=mix(deep,sky(normalize(vec3(R.x,R.y+.03,R.z)),0.)*.35+skyBase(R)*.60,F);
+  vec3 c=mix(deep,sky(normalize(vec3(R.x,R.y+.03,R.z)),0.)*.30+skyBase(R)*.45,F)*mix(vec3(1.),vec3(.56,.62,.70),uA.w);
   // 朝日の道：波で細かくちぎれて、太陽の真下へのびる
   vec3 sd=sunDir(); vec2 f=normalize(-V.xz), s=normalize(sd.xz); float side=f.x*s.y-f.y*s.x, w=.030+.10*exp(-D/160.);
   float gl=exp(-side*side/(w*w))*step(0.,dot(f,s)), sp=mix(.55,smoothstep(.42,.80,vn(vP.xz*vec2(.55,.24)+vec2(t*.9,-t*.6))),exp(-D/900.));
-  c+=vec3(1.45,.86,.46)*uA.w*smoothstep(-.004,.03,uB.w)*gl*sp*(.30+.75*smoothstep(60.,900.,D));
-  // 対岸の街の灯が、水面に縦にのびる
-  if(f.x>.05){ float k=(${(1500).toFixed(1)}-vP.x)/max(f.x,.05); if(k>0.){ float z=vP.z+f.y*k, q=z/26., a=h11(floor(q)), l=smoothstep(.5,.12,abs(fract(q)-.5+n.x*.35))*step(.45,a)*smoothstep(-900.,-300.,z)*smoothstep(2900.,2200.,z);
-    c+=mix(vec3(1.,.62,.28),vec3(.8,.9,1.),step(.8,a))*l*uB.x*(.05+.42*exp(-k/420.))*(.6+.8*vn(vP.xz*vec2(.12,.5)))*.55; } }
+  c+=vec3(2.5,1.36,.52)*uA.w*smoothstep(-.004,.03,uB.w)*gl*sp*(.30+.75*smoothstep(60.,900.,D));
+  // 沖の島の街の灯が、水面に縦にのびる
+  for(int i=0;i<2;i++){ float g=i==0?f.x:f.y, k=((i==0?${ISL[0].toFixed(1)}:${ISL[2].toFixed(1)})-(i==0?vP.x:vP.z))/max(g,.02); if(g>.02&&k>0.){ float z=i==0?vP.z+f.y*k:vP.x+f.x*k, q=z/17., a=h11(floor(q)+float(i)*50.), l=smoothstep(.5,.12,abs(fract(q)-.5+n.x*.35))*step(.35,a)*(i==0?step(${ISL[2].toFixed(1)},z)*step(z,${ISL[3].toFixed(1)}):step(${ISL[0].toFixed(1)},z)*step(z,${ISL[1].toFixed(1)}));
+    c+=mix(vec3(1.,.62,.28),vec3(.8,.9,1.),step(.8,a))*l*uB.x*(.02+.45*exp(-k/420.))*smoothstep(.16,.04,V.y)*(.6+.8*vn(vP.xz*vec2(.12,.5)))*.55; } }
   gl_FragColor=vec4(fogIt(c,vP),distance(vP,uEye)); }`;
   S.adPortVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; varying vec3 vP; void main(){ vP=position; gl_Position=viewProjection*vec4(position,1.); }`;
   S.adPortFragmentShader = head + `varying vec3 vP;
@@ -44,14 +44,14 @@ void main(){ vec2 g=floor(vP.xz/vec2(60.,84.)); float k=h21(g); vec3 a=mix(vec3(
   ST.build = function () {
     const sc = AD.scene, sea = B.MeshBuilder.CreateGround('sea', { width: 9600, height: 9600, subdivisions: 32 }, sc); sea.material = AD.mat('seaM', 'adSea', ['position']); sea.alwaysSelectAsActiveMesh = true; sea.isPickable = false;
     const C = coast(), pos = [], idx = []; C.forEach((c, i) => { const o = pos.length / 3; pos.push(...c, -4600, -5, c[2]); if (i) idx.push(o - 2, o - 1, o + 1, o - 2, o + 1, o); });
-    /* 対岸 */
-    { const o = pos.length / 3; pos.push(1500, -5, -1600, 4200, -5, -1600, 4200, -5, 2700, 1500, -5, 2500); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+    /* 沖の島 */
+    const [X0, X1, Z0, Z1] = ISL; { const o = pos.length / 3; pos.push(X0, -5, Z0, X1, -5, Z0, X1, -5, Z1, X0, -5, Z1); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
     const land = new B.Mesh('port', sc), vd = new B.VertexData(); vd.positions = pos; vd.indices = idx; vd.applyToMesh(land); land.material = AD.mat('portM', 'adPort', ['position']); land.alwaysSelectAsActiveMesh = true; land.isPickable = false;
 
     const b = new AD.Builder();
     /* 岸壁 */
     for (let i = 1; i < C.length; i++) { const p = C[i - 1], q = C[i]; b.quad([[p[0], -4.7, p[2]], [q[0], -4.7, q[2]], [q[0], SEA - 1, q[2]], [p[0], SEA - 1, p[2]]], CONC2, .1); b.quad([[p[0], -4.7, p[2]], [q[0], -4.7, q[2]], [q[0] - .8, -4.7, q[2]], [p[0] - .8, -4.7, p[2]]], [.34, .27, .08], .1); }
-    b.quad([[1500, -4.7, -1600], [1500, -4.7, 2500], [1500, SEA - 1, 2500], [1500, SEA - 1, -1600]], CONC2);
+    for (const [a, z, c, d] of [[X0, Z0, X0, Z1], [X0, Z0, X1, Z0], [X0, Z1, X1, Z1]]) b.quad([[a, -4.7, z], [c, -4.7, d], [c, SEA - 1, d], [a, SEA - 1, z]], CONC2);
     /* 陸の上は盛り土、岸の手前からは高架 */
     for (const g of [-1, 1]) b.sweep('main', -900, 1080, 10, () => [[g * (T.EDGE + .4), -.05], [g * (T.EDGE + 8), T.GROUND]], [.055, .062, .030]);
     const HW = 13.5; b.sweep('main', 1080, BR0, 8, () => [[-11.5, -.05], [-11.5, -.5], [-7.2, -.8], [-6.4, -2.4], [6.4, -2.4], [7.2, -.8], [11.5, -.5], [11.5, -.05]], CONC2);
@@ -62,6 +62,8 @@ void main(){ vec2 g=floor(vP.xz/vec2(60.,84.)); float k=h21(g); vec3 a=mix(vec3(
       if (deep) { col(6.2, 6.2, 2.6, lo, SEA + 1.6, CONC); b.quad([p(-6.2, SEA + 1.6, -2.6), p(6.2, SEA + 1.6, -2.6), p(6.2, SEA + 1.6, 2.6), p(-6.2, SEA + 1.6, 2.6)], CONC); }
       col(3.2, 3.2, 1.2, lo, y - 1.8); col(3.2, 6.4, 1.2, y - 1.8, y - .4); col(6.4, 6.4, 1.2, y - .4, y); };
     for (let u = 1100; u < BR0; u += 45) pier(u, u > 1310); for (let u = BR1; u < END; u += 50) pier(u, true);
+    /* 海の上の手すり（低い壁の上に、横棒3本と柱） */
+    for (const g of [-1, 1]) { for (const y of [.62, .86, 1.12]) b.sweep('main', ST.open + 20, END, 10, () => [[g * 11.34 - .04, y], [g * 11.34, y + .04], [g * 11.34 + .04, y], [g * 11.34, y - .04]], STEEL, .6); for (let u = ST.open + 20; u < END; u += 4) { const q = P(u, g * 11.34); b.box(q[0] - .045, q[0] + .045, q[1] + .36, q[1] + 1.14, q[2] - .045, q[2] + .045, STEEL, .5); } }
     W.sea = sea; AD.single(b.mesh('bayConc'));
 
     /* ---------- 斜張橋 ---------- */
@@ -153,7 +155,7 @@ void main(){ vec2 g=floor(vP.xz/vec2(60.,84.)); float k=h21(g); vec3 a=mix(vec3(
     /* 海ぞいの道の灯 */
     for (let u = 600; u < 1290; u += 26) { const q = AD.at('main', u, right(u) - 3, {}); light(u, q.x, GY + 4.2, q.z, .2); }
     /* 左：倉庫・工場・タンク。奥に街 */
-    const plants = [[-430, -120], [-150, -205], [330, -150], [640, -110], [830, -215], [1130, -165]], wheel = [980, -330];
+    const plants = [[-430, -120], [-150, -205], [330, -150], [640, -110], [720, -300], [1130, -165]], wheel = [905, -190];
     for (const [u, l] of plants) { const o = on('plant', u, l, rr(-.2, .2)); if (!o) continue;
       for (const [x, z, r, h] of [[-26, -8, 3.6, 44], [-18, 6, 2.9, 34], [-9, -10, 4.2, 27], [2, 8, 3.3, 52], [11, -6, 2.7, 38], [27, 4, 5.4, 20]]) for (let y = 7.8; y < h + 1; y += 8) for (const a of [.6, 2.7, 4.8]) { const [p, q] = loc(o, x + Math.cos(a + y) * r, z + Math.sin(a + y) * r); light(u, p, GY + y, q, rnd() < .6 ? .3 : .95); }
       for (let x = -32; x <= 32; x += 9) for (const y of [6.5, 18.5]) { const [p, q] = loc(o, x, -18.4); light(u, p, GY + y, q, .5); } for (const [x, z, h] of [[-32, 14, 74], [30, -14, 62]]) { const [p, q] = loc(o, x, z); red.push([p, GY + h + .6, q]); } }
@@ -161,12 +163,12 @@ void main(){ vec2 g=floor(vP.xz/vec2(60.,84.)); float k=h21(g); vec3 a=mix(vec3(
     { const [u, l] = wheel, o = on('wheel0', u, l, 0); if (o) for (let i = 0; i < 48; i += 2) { const [p, q] = loc(o, 3.2, Math.sin(i / 48 * 6.2832) * 50); light(u, p, GY + 60 + Math.cos(i / 48 * 6.2832) * 50, q, 1); } }
     const far = (u, l) => plants.some(p => Math.abs(p[0] - u) < 62 && Math.abs(p[1] - l) < 46) || Math.hypot(wheel[0] - u, wheel[1] - l) < 74 || (u > 1230 + l * -.15);
     for (let u = -900; u < 1420; u += 30) for (let l = -46; l > -900; l -= 30) { if (far(u, l) || (l > -140 && ((u > -350 && u < -275) || (u > 40 && u < 150) || (u > 450 && u < 525) || (u > 940 && u < 1050)))) continue; const r = rnd(), t = Math.floor(rnd() * 4) * Math.PI / 2;
-      const n = l > -250 ? (r < .26 ? pick(['factory', 'factory', 'shop', 'apart1']) : r < .32 ? 'boxes1' : 0) : r < .10 ? pick(['mansion0', 'mansion1', 'office0', 'office1', 'danchi']) : r < .125 ? 'tower' : r < .24 ? pick(['apart0', 'apart1', 'shop']) : r < .36 ? 'house' + Math.floor(rnd() * 4) : 0;
+      const n = l > -250 ? (r < .26 ? pick(['factory', 'factory', 'shop', 'apart1']) : r < .32 ? 'boxes1' : 0) : r < .075 ? pick(['mansion0', 'mansion1', 'office0', 'office1', 'danchi']) : r < .085 ? 'tower' : r < .24 ? pick(['apart0', 'apart1', 'shop']) : r < .36 ? 'house' + Math.floor(rnd() * 4) : 0;
       if (n) on(n, u + rr(-5, 5), l + rr(-5, 5), t, 1, /boxes/.test(n) ? W1 : pick(HCOL)); if (rnd() < .22) { const q = AD.at('main', u, l + 14, {}); light(u, q.x, GY + rr(5, 9), q.z, rnd()); } }
     /* 道のすぐ左の並木 */
     for (let u = -880; u < 1080; u += 13) if (rnd() < .7) { const q = AD.at('main', u, -29 + rr(-2, 2), {}); put('broad', u, q.x, q.z, rr(0, 6), rr(.55, .85), [rr(.7, 1.2), rr(.8, 1.2), rr(.7, 1)]); }
-    /* 対岸の街 */
-    for (let z = -1100; z < 2350; z += 34) for (let k = 0; k < 4; k++) { const r = rnd(), x = 1530 + k * 70 + rr(-14, 14); if (r < .62) { const n = r < .10 ? 'tower' : r < .40 ? pick(['mansion0', 'mansion1', 'office0', 'office1']) : pick(['danchi', 'apart0', 'factory']); put(n, z, x, z + rr(-9, 9), Math.floor(rnd() * 4) * Math.PI / 2, 1, pick(HCOL)); } if (k === 0) for (let j = 0; j < 2; j++) light(z, x - 22, GY + rr(3, 12), z + rr(-15, 15), rnd()); }
+    /* 沖の島の街 */
+    for (let z = ISL[2] + 24; z < ISL[3] - 20; z += 36) for (let x = ISL[0] + 26; x < ISL[1] - 20; x += 42) { const r = rnd(), e = x < ISL[0] + 40 || z < ISL[2] + 40, X = x + rr(-8, 8), Z = z + rr(-8, 8), u = z + 60; if (r < .72) put(r < .10 ? 'tower' : r < .46 ? pick(['mansion0', 'mansion1', 'office0', 'office1']) : pick(['danchi', 'apart0', 'office1']), u, X, Z, Math.floor(rnd() * 4) * Math.PI / 2, 1, pick(HCOL)); if (e || rnd() < .25) for (let j = 0; j < 2; j++) light(u, (x < ISL[0] + 40 ? ISL[0] + 4 : X + 17), GY + rr(4, 9), (z < ISL[2] + 40 ? ISL[2] + 4 : Z + 17) + j * 15, rnd()); }
     /* 船 */
     for (const [u, l, h] of [[330, 270, .1], [1120, 420, 2.9], [1960, -420, 1.2], [2750, 520, -1.0], [3500, 300, 2.5]]) { const o = on('ship', u, l, h, 1, W1, SEA); if (o) { for (const [x, y, z] of [[0, 41, -77], [0, 19, 78], [-11, 30, -62], [11, 30, -62], [-12, 11, -30], [12, 11, -30], [-12, 11, 20], [12, 11, 20]]) { const [p, q] = loc(o, x, z); light(u, p, SEA + y, q, y > 35 ? 1 : .6); } } }
     D.sort((a, b) => a[0] - b[0]); W.lampDots('bayRed', red, 5, .55);

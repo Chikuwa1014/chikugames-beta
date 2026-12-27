@@ -80,9 +80,9 @@
     akebono: { id: 'akebono', title: ['AKEBONO HIGHWAY', 'アケボノハイウェイ'], next: { main: 'bay' }, paths: () => PV, fork, over: 350, gantry: [250, 350, 690, 1190, 1390], signs: 'assets/signs.jpg', snd: [[1, -160, 350], [-1, 640, 1050], [1, 1000, 1300]], glare: [645, 1050], speed: [60, 500, 900, 2650],
       music: { song: 'assets/akebono_highway.mp3', inst: 'assets/akebono_highway_inst.mp3' }, aac: { song: 'assets/akebono_highway.aac', inst: 'assets/akebono_highway_inst.aac' } },
     /* 湾岸：港にそって走り、大きな橋で海へ出て、海から昇る朝日へ向かう */
-    bay: { id: 'bay', title: ['WANGAN SUNRISE', '湾岸サンライズ'], next: {}, fork: none, over: FAR, gantry: [250, 690], signs: 'assets/signs_bay.jpg', snd: [[-1, 300, 560]], glare: [305, 560], speed: [60, 600, 1010, 3150], sea: 1,
+    bay: { id: 'bay', title: ['WANGAN SUNRISE', '湾岸サンライズ'], next: {}, fork: none, over: FAR, gantry: [250, 690], signs: 'assets/signs_bay.jpg', snd: [[-1, 300, 560]], glare: [305, 560], speed: [60, 600, 1010, 3150], sea: 1, open: 1490,
       music: { song: 'assets/wangan_sunrise.mp3', inst: 'assets/wangan_sunrise_inst.mp3' }, aac: { song: 'assets/wangan_sunrise.aac', inst: 'assets/wangan_sunrise_inst.aac' },
-      paths: () => AD.stages.bay.P || (AD.stages.bay.P = { main: path(0, -1500, 0, [[900, 0], [350, 1400], [250, 0], [500, -1400], [200, 0], [300, 1500], [180, 0], [186, -2000], [1720, 0], [400, 1600], [400, -1600], [3000, 0]]) }),
+      paths: () => AD.stages.bay.P || (AD.stages.bay.P = { main: path(0, -1500, 0, [[900, 0], [350, 1400], [250, 0], [500, -1400], [200, 0], [300, 1500], [180, 0], [186, 6000], [1720, 0], [400, -1600], [400, 1600], [3000, 0]]) }),
       hill: s => 17 * smooth(1080, 1780, s) - 17 * smooth(2220, 3000, s) }
   };
   AD.useStage = function (id) {

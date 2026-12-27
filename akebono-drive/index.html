@@ -174,10 +174,10 @@ body.saving header{display:none}
   const begin = () => { $('#title').hidden = $('#fin').hidden = true; $('#hud').hidden = $('#dial').hidden = false; body.add('playing'); if (document.activeElement) document.activeElement.blur(); AD.begin(); };
   btn.addEventListener('click', begin); $('#again').addEventListener('click', begin);
   /* 面。1つ目の面で分岐を直進して走りきると「湾岸」がひらき、題の画面からもえらべる。?stage=bay でも開ける */
-  const SEEN = 'akebono-drive:bay', names = () => { const [a, b] = AD.stage.title; film.querySelector('.o span').textContent = fc.textContent = $('#fin h2 span').textContent = a; film.querySelector('.o small').textContent = $('#fin h2 small').textContent = b; };
+  const SEEN = 'akebono-drive:bay', names = () => { const [a, b] = AD.stage.title; film.querySelector('.o span').textContent = fc.textContent = $('#fin h2 span').textContent = a; film.querySelector('.o small').textContent = b; $('#fin h2 small').textContent = t('end') || b; };
   const go = async (id, run) => {   // 作り直す間、ボタンに「よみこみ中」を出す
     const b = run ? $('#bNext') : btn; ready = false; b.disabled = btn.disabled = $('#bStage').disabled = true; b.textContent = t('loading'); await new Promise(r => setTimeout(r, 60));
-    try { await AD.setStage(id); } finally { ready = true; b.disabled = btn.disabled = $('#bStage').disabled = false; b.textContent = t(run ? 'next' : 'start'); names(); labels(); } if (run) begin();
+    try { await AD.setStage(id); } finally { ready = true; b.disabled = btn.disabled = $('#bStage').disabled = false; b.textContent = t(run ? 'next' : 'start'); labels(); } if (run) begin();
   };
   $('#bNext').addEventListener('click', () => go(result.next, true));
   $('#bStage').addEventListener('click', () => go(AD.stage.id === 'bay' ? 'akebono' : 'bay'));
@@ -191,6 +191,7 @@ body.saving header{display:none}
   $('#bLang').addEventListener('click', e => { AD.setLang(AD.lang === 'ja' ? 'en' : 'ja', true); labels(); e.currentTarget.blur(); });
   /* そのときの状態で変わる文字 */
   function labels() {
+    names();
     $('#bMute').textContent = t(AD.audio.mode);
     $('#bDial').textContent = t(body.contains('dial') ? 'digits' : 'gauge'); $('#bView').textContent = t(AD.game.view ? 'outside' : 'inside');
     $('#bStage').textContent = t('stage')[AD.stage.id]; $('#bStage').hidden = !ready || !(CG.ls.get(SEEN, 0) || AD.stage.id === 'bay');
@@ -238,7 +239,7 @@ body.saving header{display:none}
   });
   { const m = CG.ls.get('akebono-drive:music', 'song'); if (m === 'inst') AD.audio.mode = AD.audio.cur = m; else if (m === 'off') { AD.audio.mode = m; AD.audio.muted = true; } }
   AD.setLang(AD.lang); dial(!!+CG.ls.get('akebono-drive:dial', 0));
-  if (AD.stages[new URLSearchParams(location.search).get('stage')]) AD.useStage(new URLSearchParams(location.search).get('stage')); names();
+  if (AD.stages[new URLSearchParams(location.search).get('stage')]) AD.useStage(new URLSearchParams(location.search).get('stage')); labels();
   AD.boot($('#cv')).then(() => { btn.disabled = false; ready = true; labels(); })
     .catch(e => { console.error(e); msg.hidden = false; labels(); btn.hidden = true; });
   const orient = () => { AD.paused = document.body.classList.contains('touch') && innerHeight > innerWidth; };
