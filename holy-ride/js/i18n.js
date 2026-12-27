@@ -59,8 +59,8 @@
   const grabs = () => { const A = { '0,0': '押すだけ', '0,-1': '↑', '0,1': '↓', '-1,0': '←', '1,0': '→', '-1,1': '↙', '1,1': '↘', '-1,-1': '↖', '1,-1': '↗' }, T = matchMedia('(pointer:coarse)').matches; D.getElementById('gt').innerHTML = ['japan', 'nose', 'rocket', 'mute', 'indy', 'melon', 'stale', 'tail', 'method'].map(i => { const g = HR.GRABS.find(q => q.id === i); return `<span>${T ? HR.t(A[g.dir]) : g.key.replace('Key', '').replace('Comma', HR.L('，', ','))}<br>${HR.t(g.name)}</span>`; }).join(''); };
   HR.onLang = [];
   HR.setLang = (l, save) => { HR.lang = l === 'en' ? 'en' : 'ja'; if (save) try { localStorage.setItem(KEY, HR.lang); } catch (e) { /* 保存できなくても遊べる */ }
-    D.documentElement.lang = HR.lang; D.title = HR.L(HR.TITLE, 'SILENT DOWNHILL'); const hb = D.getElementById('hb'); if (first) { jaHelp = hb.innerHTML; first = false; } hb.innerHTML = HR.L(jaHelp, HELP); grabs(); walk(D.body);
-    D.querySelector('h1 small').textContent = HR.L('SILENT DOWNHILL', 'サイレント・ダウンヒル'); D.querySelectorAll('.lang').forEach(e => { e.textContent = HR.L('English', '日本語'); e.lang = HR.L('en', 'ja'); }); HR.onLang.forEach(f => f()); };
+    D.documentElement.lang = HR.lang; D.title = HR.L(HR.TITLE, 'SILENT DOWNHILL') + ' -HOLY RIDE-'; const hb = D.getElementById('hb'); if (first) { jaHelp = hb.innerHTML; first = false; } hb.innerHTML = HR.L(jaHelp, HELP); grabs(); walk(D.body);
+    D.querySelectorAll('.lang').forEach(e => { e.textContent = HR.L('English', '日本語'); e.lang = HR.L('en', 'ja'); }); HR.onLang.forEach(f => f()); };
   /** 後から足される文字（セーブの引っ越しの知らせなど）も置きかえる */
   HR.watch = el => new MutationObserver(q => { if (HR.lang === 'en') q.forEach(m => m.type === 'childList' ? m.addedNodes.forEach(walk) : text(m.target)); }).observe(el, { childList: true, subtree: true, characterData: true });
   HR.firstLang = () => { const q = new URLSearchParams(location.search).get('lang'); if (q === 'ja' || q === 'en') return q; let s = null; try { s = localStorage.getItem(KEY); } catch (e) { /* 読めなければ端末のことば */ } return s || (/^ja/i.test(navigator.language || 'ja') ? 'ja' : 'en'); };
