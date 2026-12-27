@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0a1a">
+<title>スタイリッシュゴミ箱シューター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Dela+Gothic+One&display=swap">
+<style>
+:root{--bg:#0b0a1a;--ink:#f6f3ff;--sub:#b4add6;--pink:#ff2e88;--cyan:#22e6ff;--yel:#ffe14a;--num:Anton,Impact,"Arial Black",sans-serif;--jp:"Dela Gothic One","Hiragino Sans","Noto Sans JP",sans-serif;--cg-accent:#ff2e88}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;touch-action:pan-x pan-y}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;height:100dvh;overflow:hidden;-webkit-touch-callout:none}
+button,.modal{-webkit-user-select:none;user-select:none;touch-action:pan-x pan-y}
+.mbox,.mbox *{touch-action:pan-y}
+input,textarea,select{font-size:16px!important}
+[hidden]{display:none!important}
+header{position:fixed;left:0;right:0;top:0;height:calc(38px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 12px 0;display:flex;align-items:center;gap:8px;z-index:8;background:#0b0a1a}
+header a{color:var(--sub);text-decoration:none;font-size:13px}
+header .ttl{margin-left:auto;font-family:var(--jp);font-size:11px;letter-spacing:.04em;color:#fff;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snd{border:0;background:transparent;color:var(--sub);font-size:18px;padding:4px 6px;cursor:pointer}
+.gd{border:0;flex:none;margin:0;padding:6px 10px;min-height:30px;font:700 11px system-ui,sans-serif;color:var(--sub);background:#2d2550;border-radius:4px 10px 4px 10px;cursor:pointer}
+.gd[aria-pressed=true]{background:var(--yel);color:#1c1030}
+.gd:focus-visible{outline:2px solid #fff}
+header a{flex:none}
+.stage{position:fixed;inset:calc(38px + env(safe-area-inset-top)) 0 0 0}
+.view{position:relative}
+.view canvas{position:absolute;inset:0;display:block;touch-action:none}
+.modal{position:fixed;inset:calc(38px + env(safe-area-inset-top)) 0 0 0;background:rgba(8,5,20,.62);display:flex;align-items:center;justify-content:center;padding:14px;z-index:5;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.mbox{background:rgba(18,13,36,.9);border-radius:6px 26px 6px 26px;padding:20px 18px;max-width:400px;width:100%;max-height:100%;overflow:auto;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+/* ななめに切った札のボタン */
+.btn{--a:#ff2e88;--b:#ff7a3a;position:relative;border:0;padding:13px 24px;font-family:var(--jp);font-size:16px;letter-spacing:.03em;color:#fff;background:linear-gradient(100deg,var(--a),var(--b));clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);cursor:pointer;transition:transform .12s,filter .12s}
+.btn:hover{filter:brightness(1.12)}
+.btn:active{transform:scale(.96)}
+.btn:focus-visible,.sb:focus-visible,.sk:focus-visible{outline:3px solid var(--yel);outline-offset:-4px}
+.btn.sub{--a:#3a3066;--b:#4a3d80;font-size:13px;padding:11px 18px}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+/* タイトル：上にロゴ、下にモードの札。まん中はちくわくんを見せる */
+#mTitle{background:linear-gradient(180deg,rgba(8,5,20,.55) 0,rgba(8,5,20,0) 30%,rgba(8,5,20,0) 52%,rgba(8,5,20,.8) 82%);backdrop-filter:none;-webkit-backdrop-filter:none;flex-direction:column;justify-content:space-between;padding:12px 14px calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+#mTitle>*{pointer-events:auto}
+.logo{margin:0;width:100%;max-width:440px;transform:skewX(-9deg) rotate(-3deg);text-align:left;line-height:.9;padding-left:14px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
+.logo .a{display:block;font-family:var(--num);font-weight:400;font-size:clamp(58px,19vw,92px);letter-spacing:.005em;color:#fff;text-shadow:3px 3px 0 var(--pink),-2px -1px 0 var(--cyan)}
+.logo .b{display:inline-block;margin-top:7px;font-family:var(--jp);font-weight:400;font-size:clamp(20px,6.4vw,30px);color:#160a22;background:var(--yel);padding:5px 14px 6px 12px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,8px 100%)}
+.menu{width:100%;max-width:440px;display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+.mode{grid-column:span 2;text-align:left;padding:11px 8px 10px 17px;font-size:20px;font-family:var(--num);letter-spacing:.02em;font-weight:400;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);line-height:1.05}
+.mode small{display:block;margin-top:5px;font:700 10px/1.25 system-ui,sans-serif;letter-spacing:0;color:rgba(255,255,255,.92);white-space:nowrap}
+.mode small b{font:400 12px var(--num)}.mode small i{font:400 12px var(--num);color:var(--yel)}
+#stageBtn{grid-column:1/-1;font-size:34px;padding:12px 16px 12px 26px;display:flex;align-items:center;justify-content:space-between}
+#stageBtn small{margin:0 14px 0 0;font-size:12px}#stageBtn small b{font-size:17px}
+#freeBtn{--a:#2a6bff;--b:#1fc8e8;grid-column:span 3}#dailyBtn{--a:#ff9a1e;--b:#ffd83a;color:#2a1400;grid-column:span 3}#dailyBtn small{color:#4a2600}
+.menu .sub{grid-column:span 2;padding:10px 4px;font-size:12px}
+h2{margin:0;font-family:var(--jp);font-weight:400;font-size:24px;letter-spacing:.02em}
+.mbox p{margin:8px 0;font-size:14px;line-height:1.7}
+.rule{text-align:left;font-size:13.5px;line-height:1.7;color:#ddd6f6;margin:12px 0 0;padding:0;list-style:none}
+.rule li{padding:9px 0;border-top:1px solid rgba(255,255,255,.1)}
+.rule b{color:var(--yel)}
+.grade{font-family:var(--num);font-size:112px;line-height:1.05;margin:10px 0 6px;transform:skewX(-9deg);text-shadow:4px 4px 0 rgba(0,0,0,.45);animation:slam .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes slam{from{transform:skewX(-9deg) scale(2.4);opacity:0}}
+#oHead{font-family:var(--num);font-size:30px;transform:skewX(-9deg)}
+#oRankName{font-family:var(--jp);font-size:12px;color:var(--sub)}
+.mbox .score{font-family:var(--num);font-size:46px;margin:2px 0;line-height:1.1;transform:skewX(-9deg)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;text-align:left;font-size:13px;color:#cfc8ea;margin:10px 0}
+.stats div{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.09)}
+.stats b{float:right;color:#fff;font:400 15px var(--num)}
+.new{color:var(--yel);font-family:var(--jp);animation:pop .6s ease-in-out infinite alternate}
+@keyframes pop{to{transform:scale(1.06)}}
+details{text-align:left;margin-top:14px;font-size:13px;color:var(--sub)}
+.hint{font-size:12px;color:var(--sub);margin-top:10px;line-height:1.6}
+.prog{font-size:13px;color:#cfc8ea}.prog b{color:var(--yel);font:400 16px var(--num)}
+.sgrp{margin:16px 0 6px;text-align:left;font-family:var(--jp);font-size:12px;color:#e4dcff}
+.sgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.sb{border:0;padding:8px 0 5px;background:#2d2550;color:#fff;font:400 18px/1.1 var(--num);cursor:pointer;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.sb small{display:block;font:9px system-ui,sans-serif;color:var(--yel);min-height:11px;margin-top:2px}
+.sb.boss{background:linear-gradient(160deg,#a01c34,#4a0c1c)}
+.sb.clear{background:#4a3d86}.sb.boss.clear{background:linear-gradient(160deg,#c83a50,#6a1c30)}
+.sb.next{background:linear-gradient(100deg,#ff2e88,#ff7a3a)}
+.sb:disabled{opacity:.3;cursor:default}
+.stars{font-size:32px;letter-spacing:.1em;color:var(--yel);margin:4px 0}.stars i{font-style:normal;color:#463c6e}
+#mSkin{align-items:flex-end;background:linear-gradient(180deg,rgba(8,5,20,0) 45%,rgba(8,5,20,.6));backdrop-filter:none;-webkit-backdrop-filter:none;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+#mSkin .mbox{padding:14px 14px 12px;max-height:52%}
+.skgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.sk{border:0;padding:8px 2px 7px;background:#2d2550;color:#fff;font-family:var(--jp);font-size:11px;line-height:1.35;cursor:pointer;border-radius:4px 14px 4px 14px;min-height:62px}
+.sk:before{content:"";display:block;width:26px;height:16px;margin:0 auto 4px;border-radius:5px;background:linear-gradient(90deg,var(--d) 58%,var(--c) 58%)}
+.sk small{display:block;font:700 9px system-ui,sans-serif;color:var(--sub);margin-top:2px}
+.sk.on{background:var(--yel);color:#1c1030}.sk.on small{color:#5a4200}
+.sk:disabled{opacity:.5;cursor:default}
+#mLoad{z-index:9;inset:0;background:#0b0a1a;flex-direction:column;gap:18px;transition:opacity .4s;backdrop-filter:none}
+#mLoad.out{opacity:0;pointer-events:none}
+.lb{width:min(260px,70vw);height:8px;background:#2d2550;transform:skewX(-20deg);overflow:hidden}.lb i{display:block;height:100%;width:6%;background:linear-gradient(90deg,var(--cyan),var(--pink));transition:width .3s}
+#lTxt{font-size:13px;color:var(--sub);text-align:center;line-height:1.8;min-height:1.8em}
+@media (min-width:760px){#mTitle{align-items:flex-start;padding:26px 40px 34px;background:linear-gradient(90deg,rgba(8,5,20,.72) 0,rgba(8,5,20,.35) 34%,rgba(8,5,20,0) 56%)}#mSkin{align-items:center;justify-content:flex-start;padding-left:40px;background:none}#mSkin .mbox{max-height:90%}}
+@media (max-height:560px){.logo .a{font-size:50px}.logo .b{font-size:18px}}
+@media (prefers-reduced-motion:reduce){.new,.grade{animation:none}}
+</style>
+</head>
+<body>
+<header><a href="../../">← ちくわゲームズ</a><button class="snd" id="sndBtn" aria-label="音">🔊</button><button class="gd" id="gdBtn" aria-pressed="true">ガイド ON</button><span class="ttl">スタイリッシュゴミ箱シューター</span></header>
+<div class="stage" id="stage"><div class="view" id="view"><canvas id="gl"></canvas><canvas id="cv"></canvas></div></div>
+
+<div class="modal" id="mLoad"><h1 class="logo" style="width:auto"><span class="a">STYLISH</span><span class="b">ゴミ箱シューター</span></h1><div class="lb"><i id="lBar"></i></div><div id="lTxt">街を組み立てています…</div></div>
+
+<div class="modal" id="mTitle" hidden>
+  <h1 class="logo"><span class="a">STYLISH</span><span class="b">ゴミ箱シューター</span></h1>
+  <div class="menu">
+    <button class="btn mode" id="stageBtn">STAGE<small id="tStage"></small></button>
+    <button class="btn mode" id="freeBtn">FREE<small id="tFree"></small></button>
+    <button class="btn mode" id="dailyBtn">DAILY<small id="tDaily"></small></button>
+    <button class="btn sub" id="skinBtn">きせかえ</button><button class="btn sub" id="helpBtn">あそびかた</button><button class="btn sub" id="qBtn">画質：自動</button>
+  </div>
+</div>
+
+<div class="modal" id="mHelp" hidden>
+  <div class="mbox">
+    <h2>あそびかた</h2>
+    <ul class="rule">
+      <li><b>左右にドラッグ</b>（← →・A D キー）で動いて、ゴミ箱の前へ。ゴミは自動で投げます。</li>
+      <li>点線の<b>ガイド</b>は、いま投げたら通る道すじ。黄色い線は当たります。上の「ガイド」ボタンか G キーで ON・OFF。</li>
+      <li>数字の付いたゴミ箱は、その回数だけ当てると倒せます。ど真ん中なら <b>SWISH</b>、壁で跳ね返すと <b>BANK</b>。</li>
+      <li>落ちてくるアイテムで <b>連射・数・速さ・威力</b> が上がります（Lv20 で MAX）。</li>
+      <li><b>タップ・上フリック</b>（↑・W・スペース）でジャンプ、空中でもう一度で技。キッカー・レール・ボックスにも乗れます。</li>
+      <li>水たまり・コーン・自転車にぶつかると速度ダウン。技の途中なら弾き飛ばして点になります。</li>
+      <li>ゴミ箱を見送ると時間がへります。かっこよく決めるほどランクが上がります（D → SSS）。ボスを倒すと <b>ボーナス</b>。</li>
+    </ul>
+    <div class="hint" style="text-align:left">STAGE：全 100 ステージ（10 ごとにボス）。街は 10 種類<br>FREE：時間が切れるまで。800m ごとに街が変わります<br>DAILY：ゴミ箱の出方が、その日はみんな同じ。何度でも挑戦できます<br>プレイ中の R キーで、すぐにやり直せます</div>
+    <details><summary>セーブの引っ越し・更新履歴</summary>
+      <div id="move"></div>
+      <p>β2.1.0（2026-12-27）弾道のガイド線を追加（壁の跳ね返りまで表示。上のボタンか G キーで ON・OFF）。道の端へ寄ったとき、ちくわくんが画面の外へ切れていたのを直した。</p>
+      <p>β2.0.0（2026-12-26）見た目を全部作り直し。ちくわくん・ゴミ箱・投げるゴミ・アイテム・障害物・街 10 種類の立体モデル、空と天気、ぬれた道の映りこみ、影、カメラ、文字と画面の配置。横長の画面いっぱいに表示。画質の切りかえを追加。遊びの決まり（硬さ・時間・点・強化）は 1.1.0 のままです。</p>
+      <p>1.1.0（2026-12-02）ボスステージを易しく（ふつうのゴミ箱を見送っても時間がへらない・ボスの体力を下げた・ステージに応じて強化 Lv を持って始まる）。きせかえ 8 種類（クリアなどで解放）。デイリーチャレンジ（毎日、ゴミ箱の出方が同じ）を追加。</p>
+      <p>1.0.0（2026-11-09）号口で公開。</p>
+    </details>
+    <div class="row"><button class="btn sub" id="hBack">もどる</button></div>
+  </div>
+</div>
+
+<div class="modal" id="mOver" hidden>
+  <div class="mbox">
+    <h2 id="oHead">FINISH!</h2>
+    <div class="grade" id="oGrade">S</div>
+    <div id="oRankName"></div>
+    <p class="score" id="oScore">0</p>
+    <p id="oNew"></p>
+    <div class="stats" id="oStats"></div>
+    <div class="row" id="oRow"></div>
+    <div class="hint" id="oHint"></div>
+  </div>
+</div>
+
+<div class="modal" id="mSkin" hidden>
+  <div class="mbox">
+    <h2 style="font-size:19px">きせかえ <span class="prog" id="kProg"></span></h2>
+    <div class="skgrid" id="kList"></div>
+    <div class="row" style="margin-top:10px"><button class="btn sub" id="kBack">もどる</button></div>
+  </div>
+</div>
+
+<div class="modal" id="mStage" hidden>
+  <div class="mbox">
+    <h2>ステージをえらぶ</h2>
+    <p class="prog" id="sProg"></p>
+    <div id="sList"></div>
+    <div class="row"><button class="btn sub" id="sBack">もどる</button></div>
+  </div>
+</div>
+
+<script src="../../common/v1/core.js"></script>
+<script src="../../common/v1/share.js"></script>
+<script src="../../common/v1/save.js"></script>
+<script src="../../common/v1/move.js"></script>
+<!-- three.js は common/lib/three/<版数>/ に置いたもの。自分の js は ?v= を付けて、古い版が残らないようにする（版を上げたら全部そろえて変える） -->
+<script type="importmap">{ "imports": {
+  "three": "../../common/lib/three/0.170.0/three.module.min.js", "three/addons/": "../../common/lib/three/0.170.0/addons/",
+  "./js/game.js": "./js/game.js?v=2.1.0", "./js/view.js": "./js/view.js?v=2.1.0", "./js/gl.js": "./js/gl.js?v=2.1.0", "./js/assets.js": "./js/assets.js?v=2.1.0", "./js/themes.js": "./js/themes.js?v=2.1.0", "./js/world.js": "./js/world.js?v=2.1.0", "./js/hero.js": "./js/hero.js?v=2.1.0", "./js/fx.js": "./js/fx.js?v=2.1.0", "./js/things.js": "./js/things.js?v=2.1.0"
+} }</script>
+<script type="module">import './js/game.js';</script>
+</body>
+</html>
