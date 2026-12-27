@@ -25,7 +25,7 @@
 - `nekoparadise-duet/`：ローポリ猫パラダイス（デュエット版）（`β0.1.2`。開発に公開。3D猫さんぽ。Babylon.js。仕様と引き継ぎは `CLAUDE.md`）
 - `shakkin-duet/`：残債（仮）〜雑居ビルとドヤの三十日〜（デュエット版）（`β0.1.0`。開発に公開。借金返済のローグライク。仕様と引き継ぎは `CLAUDE.md`）
 - `nekoparadise/`：ローポリ猫パラダイス（`β0.4.0`。開発に公開。3Dアクション。Babylon.js。仕様と引き継ぎは `CLAUDE.md`）
-- `holy-ride/`：サイレント・ダウンヒル（`β0.6.0`。開発に公開。3Dスノーボード。Babylon.js。仕様と引き継ぎは `CLAUDE.md`）
+- `holy-ride/`：サイレント・ダウンヒル（`β0.6.1`。開発に公開。3Dスノーボード。Babylon.js。仕様と引き継ぎは `CLAUDE.md`）
 - `common/v1/`：共通部品（本番と同じ中身）
 - `common/lib/`：外部ライブラリ（Babylon.js・three.js など。`common/lib/README.md`）
 - `worker/index.js`：マルチの仲介（本番と同じ `MultiRoom`）
