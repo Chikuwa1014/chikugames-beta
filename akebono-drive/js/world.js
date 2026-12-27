@@ -128,7 +128,7 @@
   const single = m => { const p = AD.pool(m, 1); p.add(0, 0, 0, 0, 0, 1, 1, 1, 0); p.flush(); return m; };
 
   const CONC = [.20, .19, .175], CONC2 = [.15, .145, .135], STEEL = [.30, .32, .33], GRASS = [.055, .062, .030];
-  const UEND = 5600;
+  const UEND = 5600; T.OVER = 350;   // OVER：跨道橋の道のり
 
   function roads() {
     /* 舗装。頂点に道のりと横の位置を持たせ、白線も同じ材質で描く */
@@ -154,10 +154,17 @@
     const EL = -8.6;
     line('main', -900, T.T0, c(EL), .10, 1); line('main', T.NOSE + 6, UEND, c(EL), .10, 1); line('main', T.T0, 1720, c(EL), .15, 1, 4, 8);  // 分岐の太い破線
     line('main', T.T0, T.RS, u => AD.mainLeft(u) + 1.5, .10, 1);
-    line('main', 1720, T.NOSE - 14, c(EL), .15, 1);
+    /* 分岐の先の導流帯（しま模様）。左はランプの白線、右は本線の白線 */
+    const GL = u => { const k = AD.smooth(1722, 1800, u); return EL + (AD.rampLat(u) + 3.75 - EL) * k; }, G1 = T.NOSE - 8;
+    line('main', 1720, G1, c(EL), .15, 1); line('main', 1720, G1, GL, .15, 1);
+    const poly = (road, P, lamp) => { const o = pos.length / 3; for (const [s, l] of P) { AD.at(road, s, l, q); pos.push(q.x, q.y + .012, q.z); aux.push(s, l, 1, lamp); } for (let k = 2; k < P.length; k++) idx.push(o, o + k - 1, o + k); };
+    for (let u = 1735; u < G1 - 2; u += 3) { const l0 = GL(u) + .15, l1 = EL - .15, d = l1 - l0; if (d > .3) poly('main', [[u, l1], [u + 1, l1], [Math.min(G1, u + 1 + d), l0], [Math.min(G1, u + d), l0]], 1); }
+    /* 路面の矢印（長さ 5m） */
+    const arrow = (road, s, l, turn, lamp) => { const m = turn ? -.55 : 0; poly(road, [[s, l - .09], [s, l + .09], [s + 3, l + .09 + m * .5], [s + 3, l - .09 + m * .5]], lamp); poly(road, [[s + 2.9, l - .09 + m * .5], [s + 2.9, l + .09 + m * .5], [s + 3.6, l + .09 + m], [s + 3.6, l - .09 + m]], lamp); poly(road, [[s + 3.3, l - .42 + m * 1.1], [s + 3.3, l + .42 + m * .9], [s + 5.2, l + m * 1.6]], lamp); };
+    for (const s of [1500, 1600]) { for (const l of T.LANES) { arrow('main', s, T.MID + l, 0, 1); arrow('main', s, T.RC + l, 1, 1); } }
     line('main', -900, UEND, c(-5.1), .075, 1, 8, 20); line('main', -900, UEND, c(-1.6), .10, 1); line('main', -900, UEND, c(1.6), .10, 1); line('main', -900, UEND, c(5.1), .075, 1, 8, 20); line('main', -900, UEND, c(8.6), .10, 1);
     line('main', 1452, T.RS, c(T.RC), .075, 1, 8, 20); line('ramp', 0, 3900, c(0), .075, 2, 8, 20);
-    line('ramp', 0, 3900, c(-3.75), .10, 2); line('ramp', T.NOSE - T.RS - 10, 3900, c(3.75), .10, 2);
+    line('ramp', 0, 3900, c(-3.75), .10, 2); line('ramp', T.NOSE - T.RS - 8, 3900, c(3.75), .10, 2);
     const m = new B.Mesh('road', AD.scene), e = AD.engine;
     m.setVerticesBuffer(new B.VertexBuffer(e, new Float32Array(pos), 'position', false, false, 3)); m.setVerticesBuffer(new B.VertexBuffer(e, new Float32Array(aux), 'aaux', false, false, 4));
     m.setIndices(new Uint32Array(idx), pos.length / 3); m.alwaysSelectAsActiveMesh = true; m.isPickable = false;
@@ -196,6 +203,16 @@
     /* 分かれ目：オレンジのポールの列と、先端の黄色いドラム */
     { const cl = u => (-T.EDGE + AD.rampLat(u) + T.RH) / 2; for (let u = T.LOCK + 24; u < N - 5; u += 4) { const p = AD.at('main', u, cl(u), {}); for (const [y0, y1, c, w] of [[0, .06, [.03, .03, .03], .16], [.06, .42, [.75, .16, .03], .05], [.42, .54, [.85, .85, .8], .052], [.54, .80, [.75, .16, .03], .05]]) b.box(p.x - w, p.x + w, y0, y1, p.z - w, p.z + w, c, .3); }
       const p = AD.at('main', N - 2, cl(N - 2), {}); for (let i = 0; i < 4; i++) b.tube([[p.x, i * .28, p.z], [p.x, i * .28 + .28, p.z]], [.42, .42], i % 2 ? [.03, .03, .03] : [.75, .50, .03], .3, 12); }
+    /* 跨道橋（本線の上を横切る橋）。両がわは橋脚の上をゆるく下りて地面へ */
+    { const S = T.OVER, W2 = 4, yt = l => { const a = Math.abs(l); return a < 24 ? 6.95 : 6.95 + (T.GROUND + .2 - 6.95) * Math.min(1, (a - 24) / 150); }, th = l => Math.abs(l) < 24 ? 1.3 : .8;
+      const P = (l, d, y) => { const p = AD.at('main', S, l, {}), t = Math.sin(p.h), c = Math.cos(p.h); return [p.x + t * d, y, p.z + c * d]; }, LL = []; for (let l = -174; l <= 174; l += l < -24 || l >= 24 ? 10 : 4) LL.push(l);
+      for (let i = 0; i < LL.length - 1; i++) { const a = LL[i], e = LL[i + 1], sec = (l, k) => { const y = yt(l), u = y - th(l); return [[-W2, u], [-W2, y + .95], [-W2 + .25, y + .95], [-W2 + .25, y], [W2 - .25, y], [W2 - .25, y + .95], [W2, y + .95], [W2, u], [-W2, u]].map(([d, h]) => P(l, d, h)); }, A = sec(a), E = sec(e); for (let k = 0; k < 8; k++) b.quad([A[k], A[k + 1], E[k + 1], E[k]], k === 3 ? [.045, .045, .05] : k === 7 ? CONC2 : CONC.map(v => v * (.9 + .1 * Math.sin(i * 2.3))), .1); }
+      /* 本線の上だけ、物が落ちないように高い柵 */
+      for (const d of [-W2 + .12, W2 - .12]) { for (const y of [8.35, 8.75, 9.15, 9.5]) b.tube([P(-16, d, y), P(16, d, y)], [.025, .025], STEEL, .4, 4); for (let l = -16; l <= 16; l += 2) b.tube([P(l, d, 7.85), P(l, d, 9.52)], [.04, .04], STEEL, .4, 4); }
+      for (const l of [-15.5, 15.5, -44, 44, -74, 74, -104, 104]) { const y = yt(l) - .8; for (const d of [-2.2, 2.2]) b.tube([P(l, d, T.GROUND), P(l, d, y)], [.5, .5], CONC2, .1, 10); const n = AD.at('main', S, l, {}); b.box(n.x - .6, n.x + .6, y - .9, y, n.z - 3.4, n.z + 3.4, CONC2, .1); } }
+    /* 防眩板：対向車の灯をさえぎる、中央分離帯の細い板。遮音壁のある区間に付ける */
+    for (let s = 645; s < 1050; s++) { const p = AD.at('main', s, 0, {}), x = Math.cos(p.h) * .11, z = -Math.sin(p.h) * .11; b.quad([[p.x - x, .98, p.z - z], [p.x + x, .98, p.z + z], [p.x + x, 1.52, p.z + z], [p.x - x, 1.52, p.z - z]], [.07, .16, .11], .2); }
+    b.sweep('main', 645, 1049, 5, () => [[-.03, .92], [-.03, .99], [.03, .99], [.03, .92]], STEEL, .4);
     /* 遮音壁（PVの右側） */
     const snd = (sg, s0, s1) => { const l = sg * (T.EDGE + .25);
       b.sweep('main', s0, s1, 5, () => [[l, H], [l, 3.0]], (k, s) => [.11, .115, .115], .2); b.sweep('main', s0, s1, 5, () => [[l - .04 * sg, 2.0], [l - .04 * sg, 2.9]], [.05, .06, .062], .7);
@@ -220,22 +237,47 @@
 
     /* 標識：門型 2 か所と速度標識。街灯（40m おき）と同じ所に立てない。柱は壁の外がわ */
     const g = new Builder(), sg = new Builder(); const sp = [], su = [], si = [];
-    const panel = (road, s, x0, x1, y0, y1, uv, dz) => { const o = sp.length / 3, u = [uv[0] / 1024, 1 - uv[1] / 1024, uv[2] / 1024, 1 - uv[3] / 1024];
+    const panel = (road, s, x0, x1, y0, y1, uv, dz) => { const o = sp.length / 3, u = uv.map((v, i) => i % 2 ? 1 - v / 2048 : v / 2048);
       for (const [x, y, a, c] of [[x0, y0, 0, 3], [x1, y0, 2, 3], [x1, y1, 2, 1], [x0, y1, 0, 1]]) { const q = AD.at(road, s - (dz || 0), x, {}); sp.push(q.x, q.y + y, q.z); su.push(u[a], u[c]); } si.push(o, o + 1, o + 2, o, o + 2, o + 3); };
     const gantry = (s, x0, x1) => { for (const x of [x0, x1]) { const q = AD.at('main', s, x, {}); g.tube([[q.x, -.1, q.z], [q.x, 9.2, q.z]], [.24, .2], STEEL, .4, 8); }
       const a = AD.at('main', s, x0, {}), c = AD.at('main', s, x1, {}); for (const y of [6.4, 7.5]) for (const d of [-.33, .33]) g.tube([[a.x, y, a.z + d], [c.x, y, c.z + d]], [.085, .085], STEEL, .4, 6);
       const n = Math.round((x1 - x0) / 1.1); for (let i = 0; i < n; i++) { const p = k => AD.at('main', s, x0 + (x1 - x0) * k / n, {}), u = p(i), v = p(i + 1); g.tube([[u.x, i % 2 ? 7.5 : 6.4, u.z - .33], [v.x, i % 2 ? 6.4 : 7.5, v.z - .33]], [.04, .04], STEEL, .4, 4); } };
-    gantry(950, -12.0, -.02); panel('main', 950, -10.1, -2.5, 5.55, 8.75, [0, 0, 1024, 431], .6);
-    gantry(1390, -17.1, -.02); panel('main', 1390, -14.6, -9.0, 5.55, 8.85, [0, 436, 512, 738], .6); panel('main', 1390, -7.8, -1.2, 5.55, 8.65, [516, 436, 1024, 676], .6);
+    /* 分岐の案内：1km 手前・500m 手前・分かれる所（ここまで門型）・分岐の先端 */
+    gantry(690, -12.0, -.02); panel('main', 690, -10.1, -2.5, 5.55, 8.75, [0, 0, 1024, 431], .6);
+    gantry(1190, -12.0, -.02); panel('main', 1190, -10.1, -2.5, 5.55, 8.75, [1024, 0, 2048, 431], .6);
+    gantry(1390, -17.1, -.02); panel('main', 1390, -14.6, -9.0, 5.55, 8.85, [0, 440, 768, 893], .6); panel('main', 1390, -7.8, -1.2, 5.55, 8.65, [776, 440, 1544, 801], .6);
+    { const s = T.NOSE + 6, l = -T.EDGE - .7, q = AD.at('main', s, l, {}); g.tube([[q.x, -.1, q.z], [q.x, 8, q.z]], [.24, .2], STEEL, .4, 8); for (const y of [6.1, 7.3]) g.tube([[q.x - 4.6, y, q.z], [q.x + 4.6, y, q.z]], [.08, .08], STEEL, .4, 6);
+      panel('main', s, l - 4.7, l - .3, 5.6, 7.8, [1552, 440, 2032, 680], .3); panel('main', s, l + .3, l + 4.7, 5.6, 7.8, [1552, 690, 2032, 930], .3); }
+    /* 電光の情報板 */
+    gantry(250, -12.0, -.02); panel('main', 250, -9.6, -1.6, 5.6, 7.6, [0, 1230, 1024, 1486], .62);
+    /* 分岐の先の、行き先までの距離（路肩の2本柱） */
+    for (const [road, s, l, uv] of [['main', 2250, -T.EDGE - 2.6, [528, 900, 1008, 1220]], ['ramp', 550, -T.RH - 2.4, [1016, 900, 1496, 1220]]]) { panel(road, s, l - 1.8, l + 1.8, 2.3, 4.7, uv, .1); for (const k of [-1.2, 1.2]) { const q = AD.at(road, s, l + k, {}); g.tube([[q.x, q.y - 4.5, q.z], [q.x, q.y + 4.6, q.z]], [.08, .08], STEEL, .5, 6); } if (road === 'ramp') for (const y of [-.3, -.1]) { const a = AD.at(road, s, -T.RH, {}), e = AD.at(road, s, l - 1.4, {}); g.tube([[a.x, a.y + y, a.z], [e.x, e.y + y, e.z]], [.12, .12], STEEL, .4, 6); } }
+    /* 左の壁に付ける小さな標識。k は遮音壁の内がわへ出す分 */
+    const inSnd = s => SND.some(([k, a, b]) => k < 0 && s >= a - 1 && s <= b + 1), edge = (road, s) => road === 'ramp' ? -T.RH - .27 : AD.mainLeft(s) - (inSnd(s) ? .02 : .27);
+    const post = (road, s, w, h, y, uv) => { const l = edge(road, s); panel(road, s, l - w / 2, l + w / 2, y, y + h, uv, .1); const q = AD.at(road, s, l, {}); g.tube([[q.x, q.y + .5, q.z], [q.x, q.y + y + h * .9, q.z]], [.04, .04], STEEL, .5, 5); };
+    /* 非常駐車帯と非常電話 */
+    post('main', T.BAY - 10, 1.0, 1.0, 1.9, [1752, 940, 1992, 1180]);
+    for (const [road, s] of [['main', T.BAY + 35], ['main', T.BAY + 1035], ['ramp', 755], ['main', T.BAY + 2035]]) { post(road, s, .8, .8, 2.35, [1504, 940, 1744, 1180]); const q = AD.at(road, s, edge(road, s), {}); g.box(q.x - .22, q.x + .22, q.y + 1.05, q.y + 1.85, q.z - .2, q.z + .2, [.05, .30, .16], .4); }
+    /* 車間確認 */
+    [0, 1, 2].forEach(i => post('main', 530 + i * 50 + (i === 1 ? 2 : 0), .95, .95, 1.6, [1032 + i * 208, 1230, 1232 + i * 208, 1430]));
+    /* キロポスト：100m ごと。1km ごとは緑地 */
+    for (const [road, a, b] of [['main', -870, UEND - 100], ['ramp', 330, 3800]]) for (let s = a; s < b; s += 100) {
+      if (road === 'main' && s > T.RS && s < T.NOSE + 40) continue;
+      const n = 430 + Math.round((s + (road === 'ramp' ? T.RS : 0) - 30) / 100), t = (n / 10).toFixed(1), v = n % 10 ? 1500 : 1604, big = n % 10 ? 1 : 1.35, w = .17 * big, l = edge(road, s) - .05;
+      [...t].forEach((ch, i) => { const k = '0123456789.'.indexOf(ch); panel(road, s, l + (i - t.length / 2) * w, l + (i + 1 - t.length / 2) * w, 1.12, 1.12 + .255 * big, [k * 64 + 1, v + 1, k * 64 + 63, v + 95], .1); }); const q = AD.at(road, s, l, {}); g.tube([[q.x, q.y + .7, q.z], [q.x, q.y + 1.3, q.z]], [.03, .03], STEEL, .5, 4); }
+    panel('main', T.OVER, -7.4, -3.4, 6.0, 6.7, [0, 1710, 512, 1800], 4.03);
     W.sign = null;
     /* 速度標識。遮音壁（高さ 3m）がある所は、壁に埋まらないよう壁の上に出す */
     W.speedSigns = [60, 500, 900, 2650].map(s => { const l = -T.EDGE - .27, over = SND.some(([k, a, b]) => k < 0 && s >= a - 1 && s <= b + 1), y = over ? 3.25 : 2.4;
-      panel('main', s, l - .55, l + .55, y, y + 1.1, [2, 744, 254, 996], .1); const q = AD.at('main', s, l, {}); g.tube([[q.x, 0, q.z], [q.x, y + .9, q.z]], [.045, .045], STEEL, .5, 5); return { s, y, wall: over ? 3.05 : T.WALL }; });
+      panel('main', s, l - .55, l + .55, y, y + 1.1, [0, 900, 256, 1156], .1); const q = AD.at('main', s, l, {}); g.tube([[q.x, 0, q.z], [q.x, y + .9, q.z]], [.045, .045], STEEL, .5, 5); return { s, y, wall: over ? 3.05 : T.WALL }; });
+    post('ramp', 160, 1.1, 1.1, 2.0, [264, 900, 520, 1156]);
     single(g.mesh('gantry')); W.gantry = AD.scene.getMeshByName('gantry');
     const vd = new B.VertexData(); vd.positions = sp; vd.uvs = su; vd.indices = si; const sm = new B.Mesh('signs', AD.scene); vd.applyToMesh(sm); sm.alwaysSelectAsActiveMesh = true;
     sm.material = AD.mat('signM', 'adSign', ['position', 'uv'], ['uSign']); sm.material.setTexture('uSign', AD.signTex); W.signs = sm;
-    /* 視線誘導標（壁の上の反射板） */
-    const dl = new Builder(); for (let u = -880; u < 3400; u += 40) for (const s of [-1, 1]) { const c = u < T.RS ? null : 1; const q = c ? AD.at('ramp', u - T.RS, s * (T.RH + .25), {}) : AD.at('main', u, s < 0 ? AD.mainLeft(u) - .25 : -.0, {}); dl.box(q.x - .05, q.x + .05, q.y + 1.0, q.y + 1.12, q.z - .02, q.z + .02, s < 0 ? [.9, .9, .85] : [.9, .5, .1], .3, 0); }
+    /* 視線誘導標：50m ごとの丸い反射板。左は白、中央分離帯がわは橙。前照灯が当たると光る */
+    const dl = new Builder(), disc = (road, s, l, y, col) => { const p = AD.at(road, s, l, {}), c = Math.cos(p.h), t = Math.sin(p.h), P = (x, h) => [p.x + c * x - t * .06, p.y + y + h, p.z - t * x - c * .06], R = .06, O = k => P(R * Math.cos((k + .5) * Math.PI / 4), R * Math.sin((k + .5) * Math.PI / 4)); for (const k of [0, 2, 4]) dl.quad([O(0), O(k + 1), O(k + 2), O(k + 3)], col, .3, 9); dl.box(p.x - .02, p.x + .02, p.y + .9, p.y + y, p.z - .02, p.z + .02, STEEL, .3); };
+    for (let s = -895; s < UEND - 50; s += 50) { if (s < T.RS || s > T.NOSE + 20) disc('main', s, AD.mainLeft(s) - .22, 1.13, [.9, .9, .85]); disc('main', s, -.02, 1.05, [.95, .42, .06]); }
+    for (let s = 5; s < 3850; s += 50) { disc('ramp', s, -T.RH - .22, 1.13, [.9, .9, .85]); if (s > T.NOSE - T.RS + 20) disc('ramp', s, T.RH + .22, 1.13, [.95, .42, .06]); }
     single(dl.mesh('delin'));
   }
 
@@ -275,6 +317,8 @@
     const LOD = { house0: [2, 1, 330, 1800], house1: [2, 1, 330, 1800], house2: [2, 1, 330, 1800], house3: [2, 1, 330, 1800], sugi0: ['cone', 0, 170, 1700], sugi1: ['cone', 0, 170, 1700], broad: ['ball', 0, 170, 1700], pole: [0, 0, 0, 1500] };
     /* 1つ分の行列と色を先に作っておき、走っている間は写すだけにする */
     const one = AD.pool({ thinInstanceSetBuffer() { }, setEnabled() { } }, 1);
+    /* 跨道橋の通る所は空ける（置いたあとで抜く。先によけると乱数がずれて、街がぜんぶ変わる） */
+    { const o = AD.at('main', T.OVER, 0, {}), off = (x, z, r) => Math.abs(z - o.z) > 5 + r || Math.abs(x - o.x) > 180; for (const n in items) { const r = W.js[n] ? Math.max(W.js[n].sz[0], W.js[n].sz[2]) * .5 : 2; items[n] = items[n].filter(i => off(i[1], i[3], n === 'pylon' ? 3 : r * i[5])); } W.dots = W.dots.filter(d => off(d[1], d[3], 1)); }
     for (const n in items) {
       const L = items[n].sort((a, b) => a[0] - b[0]).map(i => { one.reset(); one.add(i[1], i[2], i[3], i[4], 0, i[6][0], i[6][1], i[6][2], i[7], i[5]); return Object.assign(i, { m: one.mx.slice(), t: one.tn.slice() }); });
       const [cell, hard, mid, far] = LOD[n] || [0, 0, 0, 2300], add = (m, r0, r1) => { const p = AD.pool(m, 256); W.city.push({ n, list: L, pool: p, r0, r1 }); };

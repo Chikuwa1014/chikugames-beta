@@ -4,7 +4,7 @@
    道のり u は PV と同じ数え方で、1700 までは本線、そこから先は本線（s=u）かランプ（s=u-1700）。 */
 (function () {
   const AD = window.AD = window.AD || {};
-  AD.VERSION = 'β0.6.1';
+  AD.VERSION = 'β0.7.0';
   const T = AD.T = {
     U0: -110,                    // 走り出し。ふつうに走ると PV と同じころに分岐・ランプへ着く
     RS: 1700,                    // ランプの始まり
@@ -46,7 +46,9 @@
   AD.rampLat = u => u < T.RS ? T.RC : raw('ramp', u - T.RS)[0] - m0[0];
   let nose = 1700; while (AD.rampLat(nose) + T.RH > -T.EDGE - .9) nose++;
   T.NOSE = nose;
-  AD.mainLeft = u => u < T.RS ? -T.EDGE + (T.RC - T.RH + T.EDGE) * smooth(T.T0, T.T1, u) : u < nose ? Math.min(-T.EDGE, AD.rampLat(u) + T.RH) : -T.EDGE;
+  /* 非常駐車帯：路肩を 3m 広げる。20m でひろがり、30m つづき、20m でもどる */
+  T.BAY = 420; const bay = u => 3 * Math.max(0, Math.min(1, (u - T.BAY) / 20, (T.BAY + 70 - u) / 20));
+  AD.mainLeft = u => u < T.T0 ? -T.EDGE - bay(u) : u < T.RS ? -T.EDGE + (T.RC - T.RH + T.EDGE) * smooth(T.T0, T.T1, u) : u < nose ? Math.min(-T.EDGE, AD.rampLat(u) + T.RH) : -T.EDGE;
   /* 横位置 d は、本線の自分の側のまん中（MID）から右へのずれ。ランプでも同じ数え方で続け、ランプのまん中は d=-K になる。
      1700〜分かれ目（NOSE）は本線とランプがとなりどうしの1枚の道なので、d を変えずにどちらへも移れる。道 r は 'main' か 'ramp' */
   const K = T.K = T.MID - T.RC, pq = {};
@@ -65,7 +67,7 @@
   /* 走れる横の幅（車の中心）。見えている壁・中央分離帯・分かれ目のポールと同じ所 */
   AD.limits = (u, r) => {
     const w = smooth(T.LOCK, T.LOCK + 30, u), ramp = r === 'ramp';
-    const lo = u < T.T0 || (!ramp && u >= T.LOCK + 30) ? -4.95 : u < T.RS ? AD.mainLeft(u) + 1.05 - T.MID : ramp || u < T.LOCK ? -4.1 - K : T.SPLIT + (-4.95 - T.SPLIT) * w;
+    const lo = !ramp && u >= T.LOCK + 30 ? -4.95 : u < T.RS ? AD.mainLeft(u) + 1.05 - T.MID : ramp || u < T.LOCK ? -4.1 - K : T.SPLIT + (-4.95 - T.SPLIT) * w;
     return [lo, ramp && u >= T.LOCK ? T.SPLIT + (4.1 - K - T.SPLIT) * w : 3.45];
   };
   AD.main = (s, lat, out) => AD.at('main', s, lat, out || pq);

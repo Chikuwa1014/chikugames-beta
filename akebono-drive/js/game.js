@@ -215,7 +215,7 @@
     scene = AD.scene = new B.Scene(engine); scene.clearColor = new B.Color4(0, 0, 0, 1); scene.autoClear = true; scene.skipPointerMovePicking = true;
     cam = AD.cam = new B.FreeCamera('cam', new V3(0, 3, 0), scene); cam.inputs.clear(); cam.minZ = .12; cam.maxZ = 5000; cam.fovMode = B.Camera.FOVMODE_HORIZONTAL_FIXED;
     const tex = (u, w) => { const t = new B.Texture(u, scene, false, true); t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t; };
-    AD.cloudTex = tex('assets/cloud.jpg'); AD.signTex = tex('assets/signs.jpg');
+    AD.cloudTex = tex('assets/cloud.jpg'); AD.signTex = tex('assets/signs.jpg?v=b070');
     await Promise.all([AD.loadModels('assets/models.dat'), A.load()]);
     AD.buildWorld();
     const K = (y, z, w) => new B.Vector4(1, y, z, w || 0);

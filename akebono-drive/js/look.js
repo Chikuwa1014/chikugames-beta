@@ -132,6 +132,7 @@ void main(){
   else if(kind<5.5&&kind>4.5) em=vec3(1.,.05,.03)*3.*(.5+.5*sin(uC.z*2.1))*step(.04,uB.y);
   else if(kind<6.5&&kind>5.5) em=mix(vec3(1.,.60,.26),vec3(1.,.86,.66),vT.r)*uB.x*5.*vG;
   else if(kind<7.5&&kind>6.5) em=vec3(.72,.86,.80)*.42*smoothstep(.02,.2,uB.y);
+  else if(kind>8.5) { float D=distance(vP,uEye); em=al*1.7*uC.w*smoothstep(170.,35.,D)*smoothstep(8.,30.,D); }   // 反射板：前照灯の光を返す
   else if(kind>7.5) em=al*1.1*smoothstep(0.,.5,uB.x+.12);
   if(uC.y>.5&&kind<6.5&&(kind<2.5||kind>5.5)) em*=kind<1.5?2.6:1.5;
   c+=em;
@@ -141,7 +142,10 @@ void main(){
   S.adSignVertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; uniform mat4 world,viewProjection; varying vec3 vP; varying vec2 vU;
 void main(){ vec4 w=world*vec4(position,1.); vP=w.xyz; vU=uv; gl_Position=viewProjection*w; }`;
   S.adSignFragmentShader = COMMON + `varying vec3 vP; varying vec2 vU; uniform sampler2D uSign;
-void main(){ if(uC.y>.5&&vP.y<uC.x) discard; if(vU.x<.25&&vU.y<.274&&distance(vU*vec2(1024.),vec2(128.,154.))>127.) discard; vec3 a=pow(texture2D(uSign,vU).rgb,vec3(2.2)); vec3 c=a*(uAmb*1.6+vec3(1.,.95,.85)*(.55*uB.x+head(vP,normalize(uEye-vP))*.5)); gl_FragColor=vec4(fogIt(c,vP),1.); }`;
+void main(){ if(uC.y>.5&&vP.y<uC.x) discard; vec2 px=vec2(vU.x,1.-vU.y)*2048.; if(px.y>899.&&px.y<1157.&&px.x<521.&&distance(px,vec2(px.x<260.?128.:392.,1028.))>127.) discard;   // 丸い速度標識
+  vec3 a=pow(texture2D(uSign,vU).rgb,vec3(2.2)); vec2 ux=dFdx(vU),uy=dFdy(vU); vec3 T3=dFdx(vP)*uy.y-dFdy(vP)*ux.y, B3=dFdy(vP)*ux.x-dFdx(vP)*uy.x; float dt=ux.x*uy.y-ux.y*uy.x; bool back=dot(cross(T3,B3),uEye-vP)>0.;   // 裏から見たら、字ではなく板の裏
+  if(back) a=vec3(.16,.17,.17); vec3 c=a*(uAmb*1.6+vec3(1.,.95,.85)*(.55*uB.x+head(vP,normalize(uEye-vP))*.5)); if(!back&&px.y>1229.&&px.y<1487.&&px.x<1025.) c+=a*2.6;   // 電光の情報板は自分で光る
+  gl_FragColor=vec4(fogIt(c,vP),1.); }`;
   /* ---- 濡れた路面 ---- */
   S.adRoadVertexShader = `precision highp float; attribute vec3 position; attribute vec4 aaux; uniform mat4 viewProjection; varying vec3 vP; varying vec4 vA; varying vec4 vS;
 void main(){ vP=position; vA=aaux; gl_Position=viewProjection*vec4(position,1.); vS=gl_Position; }`;
@@ -157,7 +161,7 @@ void main(){
   vec3 al=vec3(.036,.037,.040)*(.70+.5*gr+.4*mid)*(.8+.4*big);
   // 継ぎ目
   float j=abs(fract(s/50.)-.5)*50.; al*=mix(.45,1.,smoothstep(.05,.10,abs(j-24.9)+(1.-far)*.1));
-  if(paint>.5) al=vec3(.40,.39,.36)*(.55+.45*vn(vec2(s*5.,lat*22.)))*(.75+.35*mid);
+  if(paint>.5) al=vec3(.56,.55,.52)*(.55+.45*vn(vec2(s*5.,lat*22.)))*(.75+.35*mid);
   float lp=0.;
   if(vA.w>.5){ float a=(fract(s/40.+.5)-.5)*40., b=(fract(s/40.)-.5)*40.; float l=lat;
     lp=exp(-a*a/70.-pow(l+9.2,2.)/34.); if(vA.w<1.5) lp+=exp(-b*b/70.-pow(l-9.2,2.)/34.); else lp=exp(-a*a/80.-pow(l+3.2,2.)/30.); }
@@ -167,7 +171,7 @@ void main(){
   // 水の膜：低い所ほどよく映る。遠くを浅く見るほど映る
   float pud=smoothstep(.28,.72,big*.6+mid*.4);
   float cs=clamp(V.y,0.,1.);
-  float F=mix(.13,.82,pow(1.-cs,3.6))*mix(.66,1.,pud)*uB.z*(paint>.5?.55:1.);
+  float F=mix(.13,.82,pow(1.-cs,3.6))*mix(.66,1.,pud)*uB.z*(paint>.5?.86:1.);
   vec2 n=(vec2(vn(vec2(s*2.3,lat*5.)),vn(vec2(s*2.3+40.,lat*5.)))-.5)*mix(.035,.012,pud);
   vec3 R=normalize(vec3(-V.x+n.x*1.6,V.y+.012,-V.z));
   vec3 rf=vec3(0.);

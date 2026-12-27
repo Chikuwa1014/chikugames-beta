@@ -27,7 +27,7 @@ header{position:fixed;left:0;right:0;top:0;z-index:12;display:flex;align-items:c
   padding:calc(6px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 6px max(14px,env(safe-area-inset-left,0px))}
 header a,header button{pointer-events:auto;color:var(--ink);text-decoration:none;font-size:12px;letter-spacing:.06em;background:rgba(10,12,18,.42);border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:36px;cursor:pointer}
 header .sp{flex:1}
-#hud{position:fixed;z-index:5;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6);background:rgba(10,12,18,.34);border-radius:99px;padding:2px 22px 5px;left:50%;transform:translateX(-50%);top:calc(max(var(--bar),env(safe-area-inset-top,0px) + 42px) + 10px);display:flex;gap:26px;align-items:baseline;font-size:12px;letter-spacing:.08em;white-space:nowrap}
+#hud{position:fixed;z-index:5;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6);background:rgba(10,12,18,.34);border-radius:99px;padding:2px 22px 5px;left:50%;transform:translateX(-50%);bottom:calc(max(var(--bar),env(safe-area-inset-bottom,0px)) + 8px);display:flex;gap:26px;align-items:baseline;font-size:12px;letter-spacing:.08em;white-space:nowrap}
 #hud b{font-weight:300;font-size:24px;letter-spacing:.04em;font-variant-numeric:tabular-nums;margin-right:4px}
 #hud .v b{font-size:34px}
 body.dial #hud{display:none}body:not(.dial) #dial{display:none}
@@ -92,7 +92,7 @@ body.saving header{display:none}
 #rotate .ph{width:54px;height:92px;border:3px solid var(--ink);border-radius:12px;animation:rot 2.4s ease-in-out infinite}
 @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){body.touch #rotate{display:flex}}
-@media (max-height:480px){.scr{gap:11px}.how{line-height:1.7}.go{padding:9px 40px;min-height:44px}#hud{top:calc(max(var(--bar),env(safe-area-inset-top,0px) + 42px) + 6px)}}
+@media (max-height:480px){.scr{gap:11px}.how{line-height:1.7}.go{padding:9px 40px;min-height:44px}#hud{gap:14px;padding:0 16px 3px;font-size:11px}#hud b{font-size:19px}#hud .v b{font-size:27px}}
 @media (prefers-reduced-motion:reduce){.ph{animation:none}}
 </style>
 </head>
@@ -148,14 +148,14 @@ body.saving header{display:none}
 
 <script src="../common/v1/core.js"></script>
 <script src="../common/lib/babylon/7.54.3/babylon.js"></script>
-<script src="js/road.js?v=b061"></script>
-<script src="js/i18n.js?v=b061"></script>
-<script src="js/meter.js?v=b061"></script>
-<script src="js/replay.js?v=b061"></script>
-<script src="js/save.js?v=b061"></script>
-<script src="js/look.js?v=b061"></script>
-<script src="js/world.js?v=b061"></script>
-<script src="js/game.js?v=b061"></script>
+<script src="js/road.js?v=b070"></script>
+<script src="js/i18n.js?v=b070"></script>
+<script src="js/meter.js?v=b070"></script>
+<script src="js/replay.js?v=b070"></script>
+<script src="js/save.js?v=b070"></script>
+<script src="js/look.js?v=b070"></script>
+<script src="js/world.js?v=b070"></script>
+<script src="js/game.js?v=b070"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), AD = window.AD;
