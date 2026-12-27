@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1428">
+<meta name="robots" content="noindex">
+<title>サイレント・ダウンヒル カラオケ</title>
+<style>
+:root{--red:#ff4b3a;--line:rgba(223,240,255,.2);--dim:#a9bbd6;--cg-accent:#e2382c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#0b1428}html{-webkit-text-size-adjust:100%}
+body{color:#fff;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none;background:linear-gradient(#0a1226,#1a2b52);isolation:isolate;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body:before,body:after{content:"";position:fixed;inset:0;z-index:-1;opacity:0;transition:opacity 2.5s}body:before{background:linear-gradient(#1c1c2c,#5a2a35)}body:after{background:linear-gradient(#26345f,#8a5563 70%,#c97f5e)}body.s3:before,body.s4:after{opacity:1}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ffd35a;outline-offset:2px}
+header{display:flex;align-items:baseline;gap:14px;padding:12px 18px 0;flex:none}header a{color:var(--dim);font-size:13px;text-decoration:none;padding:8px 0;white-space:nowrap}h1{margin:0 0 0 auto;font-size:14px;font-weight:700;white-space:nowrap}
+main{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;justify-content:center;gap:clamp(8px,3vh,30px);padding:6px 20px;text-align:center}
+.ln{font-weight:900;line-height:1.95;transition:opacity .25s,font-size .25s;white-space:nowrap;font-feature-settings:"palt"}.ln:empty{visibility:hidden}.ln:empty:before{content:"　"}
+#l0{font-size:var(--f0)}#l1,#l2{font-size:var(--f1);color:#dbe7f7}#l1{opacity:.75}#l2{opacity:.4}
+.ln ruby{ruby-position:over;ruby-align:center}.ln rt{font-size:.42em;font-weight:700;letter-spacing:0;line-height:1.1}
+.w{display:inline-block;background:linear-gradient(90deg,var(--red) 50%,#fff 50%) no-repeat;background-size:200% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}#l0 .w{filter:drop-shadow(0 2px 6px rgba(4,10,24,.55))}
+#l1 .w,#l2 .w{background:none;-webkit-text-fill-color:currentColor;color:inherit}.sp{display:inline-block;width:.5em}
+#cue{position:absolute;left:0;right:0;top:6px;height:30px;display:flex;justify-content:center;align-items:center;gap:10px;font-size:14px;color:var(--dim)}#cue i{width:12px;height:12px;border-radius:50%;background:#ffd35a;transition:opacity .15s}#cue i.x{opacity:.15}
+footer{flex:none;padding:4px 18px 14px;width:min(860px,100%);margin:0 auto}
+#bar{position:relative;height:44px;touch-action:none;cursor:pointer}#bar u,#bar i{position:absolute;left:0;top:20px;height:4px;border-radius:2px}#bar u{right:0;background:var(--line)}#bar i{width:0;background:var(--red)}#bar b{position:absolute;top:13px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#fff}#bar s{position:absolute;top:16px;width:2px;height:12px;background:#dff0ff;opacity:.7}
+.secs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.secs button{min-height:44px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:700;padding:0 2px;white-space:nowrap}.secs button.on{border-color:#ffd35a;color:#ffd35a}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px 18px;align-items:center;margin-top:12px}#play{grid-row:span 2;width:88px;height:88px;border-radius:50%;background:#e2382c;display:grid;place-items:center}#play svg{width:38px;height:38px;fill:#fff}
+.ctl label{display:flex;flex-direction:column;font-size:12px;color:var(--dim);min-width:0}.ctl input{width:100%;height:28px;margin:0;accent-color:#e2382c}
+.st{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}.st span{margin-right:auto;white-space:nowrap}.st output{min-width:2.6em;text-align:center;font-size:16px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}.st button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);font-size:20px;line-height:1}.st button:disabled{opacity:.3}
+#msg{height:18px;font-size:12px;color:#ffd35a;text-align:center}#ver{font-size:11px;color:var(--dim)}
+@media (min-width:700px){.ctl{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto}.ctl .st{width:200px}.ctl .st:last-child{grid-column:4}}
+@media (max-width:480px){.ctl{grid-template-columns:auto minmax(0,1fr);gap:4px 16px}#play{width:84px;height:84px}.ctl .st{grid-column:1/3}.ctl .st span{font-size:13px}.ctl .st output{min-width:4em}.secs button{font-size:12px}}
+@media (max-height:430px){header{padding-top:4px}main{gap:0}.ln{line-height:1.75}footer{padding-bottom:4px;display:grid;grid-template-columns:1fr 1fr;gap:0 18px;width:100%}#bar{height:36px}#bar u,#bar i{top:16px}#bar b{top:9px}#bar s{top:12px}.secs button{min-height:40px}.ctl{grid-column:1/3;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto;margin-top:4px}#play{width:52px;height:52px;grid-row:auto}#play svg{width:24px;height:24px}.ctl .st,.ctl .st:last-child{width:auto;grid-column:auto}.st button{width:40px;height:40px}#msg{grid-column:1/3;height:14px}#cue{top:0;height:20px}}
+</style>
+</head>
+<body>
+<header><a href="../">← ちくわゲームズ</a><h1>サイレント・ダウンヒル <span id="ver"></span></h1></header>
+<main><div id="cue"></div><div class="ln" id="l0"></div><div class="ln" id="l1"></div><div class="ln" id="l2"></div></main>
+<footer><div id="bar" role="slider" tabindex="0" aria-label="曲の位置" aria-valuemin="0"><u></u><i></i><b></b></div><div class="secs" id="secs"></div>
+<div class="ctl"><button id="play" aria-label="歌う"><svg viewBox="0 0 24 24"><path id="ico" d="M7 4l14 8-14 8z"/></svg></button>
+<label>お手本の歌<input type="range" id="guide" min="0" max="100"></label><label>伴奏<input type="range" id="inst" min="0" max="100"></label>
+<div class="st"><span>キー</span><button data-k="-1" aria-label="キーを下げる">−</button><output id="key">0</output><button data-k="1" aria-label="キーを上げる">＋</button></div>
+<div class="st"><span>速さ</span><button data-s="-1" aria-label="遅くする">−</button><output id="spd">100%</output><button data-s="1" aria-label="速くする">＋</button></div></div><div id="msg" role="status"></div></footer>
+<script src="../common/v1/core.js"></script>
+<script src="js/player.js?v=0.1.0"></script>
+<script src="js/main.js?v=0.1.0"></script>
+</body>
+</html>

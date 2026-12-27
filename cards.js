@@ -327,4 +327,19 @@ add({
   }
 });
 
+add({
+  order: 116,
+  kicker: 'カラオケ', title: 'サイレント・ダウンヒル カラオケ', sub: '歌詞の色を追いかけて歌おう',
+  desc: '「サイレント・ダウンヒル」の歌を歌えるカラオケ。歌った所まで歌詞の色が変わる。お手本の歌の大きさ・キー・速さを変えられる。',
+  tags: ['音楽', 'ひとりで遊ぶ', 'みんなで遊ぶ'], version: 'β0.1.0', updated: '2026-12-27',
+  /* 開発に公開：トップではぼかして「開発中」と出し、リンクは貼らない */
+  dev: true,
+  /* 160×90 のサムネイル。t は秒 */
+  draw(c, t) {
+    const g = c.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, '#0A1226'); g.addColorStop(1, '#8A5563'); c.fillStyle = g; c.fillRect(0, 0, 160, 90);
+    const k = (t * .3) % 1.25, w = 122 * Math.min(1, k); c.font = '900 17px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('飛んで 回って', 80, 40, 122); c.save(); c.beginPath(); c.rect(19, 20, w, 40); c.clip(); c.fillStyle = '#FF4B3A'; c.fillText('飛んで 回って', 80, 40, 122); c.restore();
+    c.globalAlpha = .5; c.font = '700 11px sans-serif'; c.fillStyle = '#fff'; c.fillText('空を掴んで', 80, 64); c.globalAlpha = 1;
+  }
+});
+
 })();
