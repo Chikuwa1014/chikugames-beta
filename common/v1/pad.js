@@ -22,6 +22,11 @@
  *   CG.pad.nav(root, p, { back: 戻るときにクリックする要素 })
  *   root の中の見えているボタンを、十字キー・左スティックでえらび、a で押す（クリックする）。b で back をクリック。
  *   選んでいるボタンには CSS クラス cg-pad-focus が付く。
+ *   opts.range：true にすると、音量などのつまみ（input[type=range]）も選べる。左右で動かす。
+ *
+ * コントローラーが 2 つ以上見えるときは、最後にボタンを押したものを使う（2026-12-28。つなぎ直したあとに
+ * 前の接続が「つながったまま」で残ると、そちらを読み続けて操作がきかなくなることがあるため）。
+ *   p.index  使っているものの番号（-1＝なし）。CG.pad.raw() でそのままの Gamepad を返す。
  */
 (function () {
     const CG = window.CG || (window.CG = {});
@@ -32,7 +37,7 @@
     let prev = {};
     const listeners = [];
     const state = {
-        connected: false, id: '', standard: false, brand: '',
+        connected: false, index: -1, id: '', standard: false, brand: '',
         lx: 0, ly: 0, rx: 0, ry: 0, down: {}, pressed: {}, released: {}, any: false
     };
 
@@ -54,10 +59,34 @@
         return [x * k, y * k];
     }
 
-    /** つながっているコントローラーから、使うものを 1 つ選ぶ（標準配置のものを先に） */
+    const pads = () => {
+        try { return navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(g => g && g.connected) : []; }
+        catch (e) { return []; }   // 権限で使えないページ
+    };
+    const isOn = b => !!b && (b.pressed || b.value > 0.5);
+    let cur = -1, seen = {};   // 使っている番号と、前のフレームに押していたボタン（番号 → 文字の並び）
+
+    /**
+     * 使うものを 1 つ選ぶ。はじめは標準配置のものを先に。
+     * ほかのコントローラーで新しくボタンが押され、いまのものが何も押していなければ、そちらに替える。
+     */
     function pick() {
-        const list = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(g => g && g.connected) : [];
-        return list.find(g => g.mapping === 'standard') || list[0] || null;
+        const list = pads(), now = {};
+        let g = list.find(q => q.index === cur) || null, other = null;
+        for (const q of list) {
+            const k = now[q.index] = q.buttons.map(b => isOn(b) ? '1' : '0').join(''), was = seen[q.index] || '';
+            if (q !== g && [...k].some((c, i) => c === '1' && was[i] !== '1'))
+                other = other || q;
+        }
+        if (!g)
+            g = other || list.find(q => q.mapping === 'standard') || list[0] || null;
+        else if (other && !now[g.index].includes('1')) {
+            g = other;
+            prev = {};
+        }
+        seen = now;
+        cur = g ? g.index : -1;
+        return g;
     }
 
     /** 毎フレーム呼ぶ。state を作り直して返す（同じ入れ物を使い回す） */
@@ -67,14 +96,14 @@
         let any = false;
         if (g) {
             NAMES.forEach((n, i) => {
-                const b = g.buttons[i];
-                const on = !!b && (b.pressed || b.value > 0.5);
+                const on = isOn(g.buttons[i]);
                 down[n] = on;
                 if (on && !prev[n]) { pressed[n] = true; any = true; }
                 if (!on && prev[n]) released[n] = true;
             });
             const l = stick(g.axes[0] || 0, g.axes[1] || 0, DEAD), r = stick(g.axes[2] || 0, g.axes[3] || 0, DEAD);
-            if (!state.connected || state.id !== g.id) {
+            if (!state.connected || state.id !== g.id || state.index !== g.index) {
+                state.index = g.index;
                 state.id = g.id; state.standard = g.mapping === 'standard'; state.brand = brandOf(g.id);
                 listeners.forEach(f => { try { f(true, state); } catch (e) { /* 通知先の失敗で止めない */ } });
             }
@@ -84,7 +113,7 @@
         else {
             if (state.connected)
                 listeners.forEach(f => { try { f(false, state); } catch (e) { /* 同上 */ } });
-            state.connected = false; state.id = ''; state.lx = state.ly = state.rx = state.ry = 0;
+            state.connected = false; state.index = -1; state.id = ''; state.lx = state.ly = state.rx = state.ry = 0;
         }
         prev = down;
         state.down = down; state.pressed = pressed; state.released = released; state.any = any;
@@ -107,7 +136,7 @@
         document.head.append(s);
     }
 
-    let focused = null, rep = 0, lastDir = '';
+    let focused = null, focusKey = '', rep = 0, lastDir = '';
 
     function clearFocus() {
         if (focused)
@@ -115,10 +144,23 @@
         focused = null;
     }
 
-    /** root の中の、いま見えていて押せるもの */
-    function targets(root) {
-        return Array.from(root.querySelectorAll('button, summary, [data-k]')).filter(el => {
-            if (el.disabled || el.hidden || el.closest('[hidden]'))
+    function setFocus(el) {
+        clearFocus();
+        focused = el;
+        focusKey = keyOf(el);
+        el.classList.add('cg-pad-focus');
+    }
+
+    /** 中身を作り直しても同じボタンだと分かる目印（id か data-*）。無ければ空 */
+    function keyOf(el) {
+        const d = Object.entries(el.dataset || {});
+        return el.id ? '#' + el.id : d.length ? JSON.stringify(d) : '';
+    }
+
+    /** root の中の、いま見えていて押せるもの。SVG の図形は click() が無いので入れない（A を押すとエラーで止まる） */
+    function targets(root, range) {
+        return Array.from(root.querySelectorAll('button, summary, [data-k]' + (range ? ', input[type=range]' : ''))).filter(el => {
+            if (typeof el.click !== 'function' || el.disabled || el.hidden || el.closest('[hidden]'))
                 return false;
             const r = el.getBoundingClientRect();
             return r.width > 2 && r.height > 2;
@@ -170,19 +212,23 @@
     function nav(root, p, dt, opts) {
         if (!root) { clearFocus(); lastDir = ''; return null; }
         addCss();
-        const list = targets(root);
+        const list = targets(root, opts && opts.range);
         if (!list.length) { clearFocus(); return null; }
         if (!focused || !list.includes(focused)) {
-            clearFocus();
-            focused = (opts && opts.first && list.find(e => e.matches(opts.first))) || list[0];
-            focused.classList.add('cg-pad-focus');
+            // 押したあとに一覧が作り直されたときは、同じボタンを選んだままにする
+            const same = focused && focusKey && list.find(e => keyOf(e) === focusKey);
+            setFocus(same || (opts && opts.first && list.find(e => e.matches(opts.first))) || list[0]);
         }
         const d = dirOf(p, dt || 0.016);
-        if (d) {
+        if (d && focused.type === 'range' && (d === 'left' || d === 'right')) {
+            const w = (focused.max || 100) - (focused.min || 0);
+            focused.value = +focused.value + (d === 'left' ? -1 : 1) * w / 20;
+            focused.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        else if (d) {
             const n = nextIn(list, focused, d);
             if (n) {
-                focused.classList.remove('cg-pad-focus');
-                focused = n; focused.classList.add('cg-pad-focus');
+                setFocus(n);
                 try { focused.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 古いブラウザ */ }
             }
         }
@@ -198,5 +244,5 @@
         return null;
     }
 
-    CG.pad = { NAMES, update, onChange, nav, clearFocus, get state() { return state; } };
+    CG.pad = { NAMES, update, onChange, nav, clearFocus, raw: () => pads().find(g => g.index === cur) || null, all: pads, get state() { return state; } };
 })();
