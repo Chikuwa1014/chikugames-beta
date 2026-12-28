@@ -75,7 +75,15 @@
       for (const k of N) { const n = this.n[k]; n.computeWorldMatrix(true); const m = n.getWorldMatrix().multiply(inv), q = new Q(), p = new V3(); m.decompose(undefined, q, p); this.q0[k] = q; this.p0[k] = p; this.par[k] = n.parent && N.includes(n.parent.name) ? n.parent.name : null; n.rotationQuaternion = n.rotationQuaternion || Q.Identity(); }
       const par = this.n.pelvis.parent; par.computeWorldMatrix(true); const m = par.getWorldMatrix().multiply(inv), q = new Q(); m.decompose(undefined, q); this.parQ = q; this.parI = B.Matrix.Invert(m);
       this.len = (a, b) => V3.Distance(this.p0[a], this.p0[b]); this.cur = null; this.soft = 1; this.vel = {}; this.front = 1; this.blend = {}; this.t = 0; this.tip = {}; for (const k of 'LR') this.tip[k] = this.p0['hand' + k].subtract(this.p0['farm' + k]).normalize();
-      this.scale = this.p0.pelvis.y / .88;
+      this.scale = this.p0.pelvis.y / .88; this.boots();
+    }
+    /** ブーツの筒を、すねといっしょに動かす。GLB では足の骨だけに付いているので、足首より上を少しずつすねの骨へ移す（足首で曲がる） */
+    boots() {
+      for (const m of this.root.getChildMeshes()) {
+        if (!/boots/.test(m.name) || !m.skeleton || !m.getTotalVertices()) continue; const J = m.getVerticesData('matricesIndices'), W = m.getVerticesData('matricesWeights'), P = m.getVerticesData('position'), nm = m.skeleton.bones.map(b => b.name.replace(/^Clone of /, '')); if (!J || !W) continue; const j2 = Float32Array.from(J), w2 = Float32Array.from(W);
+        for (let v = 0; v < P.length / 3; v++) { let a = 0; for (let i = 1; i < 4; i++) if (W[v * 4 + i] > W[v * 4 + a]) a = i; const n = nm[J[v * 4 + a]] || '', s = nm.indexOf('shin' + n.slice(-1)); if (n.slice(0, 4) !== 'foot' || s < 0) continue; const y0 = this.p0[n].y, k = ss((P[v * 3 + 1] - y0 + .015) / .10); j2.set([J[v * 4 + a], s, 0, 0], v * 4); w2.set([1 - k, k, 0, 0], v * 4); }
+        m.setVerticesData('matricesIndices', j2); m.setVerticesData('matricesWeights', w2);
+      }
     }
     /** 目標の数値へばねのように近づける。w＝{姿勢の名前: 重み}、front＝+1 なら左足（+X）が前 */
     set(w, front, dt, add, k = 14) {
