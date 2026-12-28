@@ -9,7 +9,7 @@
       this.mode = 'ground'; this.head = 0; this.yaw = 0; this.flip = 0; this.wy = 0; this.wf = 0; this.t = 0; this.charge = 0; this.held = false; this.ev = []; this.lean = 0; this.tuck = 0;
       this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0; this.gauge = 0; this.zoneT = 0; this.used = {}; this.best = null; this.maxAir = 0; this.maxV = 0; this.crashes = 0; this.perfects = 0; this.tricks = []; this.maxCombo = 0; this.dist = 0;
       this.boost = 1; this.boosting = false; this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.gt = null; this.rt = null; this.cue = null; this.safeT = 0; this.bigs = 0; this.edge = 0; this.gtLock = false; this.heldTj = false; this.chain = new Set(); this.sum.ground = 0; this.done = false; this.seen = new Set();
-      this.ki = C.L === Infinity ? 1 : null; this.fire = 0; this.fires = 0; this.out = false;   // 闘気（フリーライドだけ）。ki＝暖ののこり、fire＝炎ののこり秒
+      this.ki = C.L === Infinity ? 1 : null; this.fire = 0; this.fires = 0; this.out = false; this.vio = false;   // 闘気（フリーライドだけ）。ki＝暖ののこり、fire＝炎ののこり秒
     }
     get s() { return -this.p[2]; } get u() { return this.p[0] - C.cx(this.s); } get speed() { return Math.hypot(...this.v); }
     get isSwitch() { return Math.cos(this.yaw) < 0; }
@@ -22,10 +22,13 @@
       this.boosting = this.mode === 'ground' && (I.y < -.4 || I.boost) && this.boost > (this.boosting ? 0 : .12); this.boost = clamp(this.boost + (this.boosting ? -dt / T.boostT : dt / T.boostRe), 0, 1);
       if (this.mode === 'ground') this.ground(dt, I); else if (this.mode === 'air') this.fly(dt, I); else if (this.mode === 'rail') this.slide(dt, I); else this.tumble(dt);
       if (this.ki !== null) this.spirit(dt); if (this.done) return;
+      if (this.ki === null) { if (!this.combo) { if (this.vio) { this.vio = false; this.emit('viooff'); } } else if (!this.vio && this.combo >= T.vio) { this.vio = true; this.emit('vio'); } }
       this.held = I.jump; this.heldTj = !!I.tj; this.near(); this.maxV = Math.max(this.maxV, this.speed);
       if (this.mode === 'ground' && this.combo) { if (!this.rt && (!this.gt || this.gt.t > 3)) this.comboT -= dt; if (this.comboT <= 0) { this.emit('comboend', { n: this.combo }); this.combo = 0; this.mult = 1; this.chain.clear(); } }
       if (this.s > C.L - 95 && this.mode === 'ground') { this.endGround(true); this.yaw = this.nearest(this.yaw, PI); this.done = true; this.emit('finish'); }
     }
+    /** 紫のオーラ：フリーライドは炎のあいだ。ふつうのコースは、コンボが T.vio までつづくか大技を決めると入り、コンボが切れるまで（見た目と演出だけで、速さや点は変わらない） */
+    get purple() { return this.fire > 0 || this.vio; }
     /** 闘気：滑ると減る。ゾーン中と炎のあいだは減らない。炎は空中では消えない。0 になっても、空中の技が決まれば持ち直す */
     spirit(dt) {
       if (this.fire > 0) { if (this.zoneT <= 0) this.fire = Math.max(this.mode === 'air' ? .01 : 0, this.fire - dt); if (this.fire <= 0) this.emit('fireoff'); return; }
@@ -139,7 +142,7 @@
     }
     settle(a, q, vn) {
       this.maxAir = Math.max(this.maxAir, a.real ? a.t : 0); const j = a.real ? this.judge(a) : null; const e = { q, vn: Math.abs(vn), at: a.t, big: a.big, real: a.real, special: !!a.bm };
-      if (j && j.name) this.award(j.name, j.pt, q, e); this.emit('land', e); if (a.bm && q !== 'sketchy' && this.ki !== null) this.ignite();
+      if (j && j.name) this.award(j.name, j.pt, q, e); this.emit('land', e); if (a.bm && q !== 'sketchy') { if (this.ki !== null) this.ignite(); else if (!this.vio) { this.vio = true; this.emit('vio'); } }
     }
     award(name, pt, q, e) {
       const n = this.used[name] = (this.used[name] || 0) + 1, rep = [1, 1, .6, .4, .25][Math.min(n, 4)], qm = q === 'perfect' ? 1.35 : q === 'sketchy' ? .5 : 1; if (!(e && e.ground && this.chain.has(name))) this.combo++; this.chain.add(name); this.mult = Math.min(T.multMax, 1 + (this.combo - 1) * T.multStep); this.comboT = T.combo; this.maxCombo = Math.max(this.maxCombo, this.combo);

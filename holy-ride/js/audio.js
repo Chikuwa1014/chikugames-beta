@@ -1,10 +1,10 @@
 /* 音：効果音・声は Web Audio、BGM は 1 曲を 3 つ（夜・雪崩・夜明け）に分けた物を区間で入れかえる。
    どれも「伴奏」と「歌（_vo）」の 2 本を同じ時刻に鳴らし、歌だけの大きさを A.lyric(0〜1) で動かす */
 (function () {
-  const HR = window.HR, A = HR.audio = { vol: { bgm: .7, lyric: 1, se: .9, voice: 1 } }; let ac = null, buf = {}, out = {}, loops = {}, trk = {}, cur = null, lyr = .2, lp, now = null, vsrc = null;
-  const SE = ['glide', 'carve', 'wind', 'pop', 'land', 'landbig', 'rail', 'railon', 'crash', 'grab', 'whoosh', 'tree', 'avalanche', 'crack', 'roar', 'zone', 'score', 'perfect', 'cheer', 'door'];
+  const HR = window.HR, A = HR.audio = { vol: { bgm: .7, lyric: 1, se: .9, voice: 1 } }; let ac = null, buf = {}, out = {}, loops = {}, trk = {}, cur = null, lyr = .2, lp, dk, now = null, vsrc = null;
+  const SE = ['glide', 'carve', 'wind', 'pop', 'land', 'landbig', 'rail', 'railon', 'crash', 'grab', 'whoosh', 'tree', 'avalanche', 'crack', 'roar', 'zone', 'score', 'perfect', 'cheer', 'door', 'braam', 'rise'];
   const V = '?v=' + encodeURIComponent(HR.VERSION);
-  A.unlock = () => { if (!ac) { const X = window.AudioContext || window.webkitAudioContext; if (!X) return; ac = A.ac = new X(); const mk = d => { const g = ac.createGain(); g.connect(d); return g; }; const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 4; comp.connect(ac.destination); out.se = mk(comp); out.voice = mk(comp); lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000; lp.connect(comp); out.bgm = mk(lp); out.amb = mk(lp); A.apply();
+  A.unlock = () => { if (!ac) { const X = window.AudioContext || window.webkitAudioContext; if (!X) return; ac = A.ac = new X(); const mk = d => { const g = ac.createGain(); g.connect(d); return g; }; const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 4; comp.connect(ac.destination); out.se = mk(comp); out.voice = mk(comp); lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000; dk = ac.createGain(); lp.connect(dk); dk.connect(comp); out.bgm = mk(lp); out.amb = mk(lp); A.apply();
       track('run'); load(); } if (ac.state !== 'running') ac.resume(); };
   const dec = async u => { const r = await fetch(u + V); if (!r.ok) throw 0; const d = await r.arrayBuffer(); return new Promise((ok, ng) => ac.decodeAudioData(d, ok, ng)); };
   const track = n => trk[n] = trk[n] || Promise.all([dec('assets/bgm/' + n + '.mp3'), dec('assets/bgm/' + n + '_vo.mp3').catch(() => null)]).catch(() => { delete trk[n]; return null; });
@@ -44,6 +44,8 @@
   /** 歌の大きさ。0＝伴奏だけ、.2＝うしろで薄く（こもらせる）、1＝前に出る */
   A.lyric = (h, now) => { lyr = h; if (!cur) return; const t = ac.currentTime, up = h > (cur.h || 0), k = now ? .01 : up ? .35 : .18; cur.h = h; cur.v.gain.setTargetAtTime(h <= .001 ? 0 : (.30 + .95 * Math.pow(h, 1.15)) * A.vol.lyric, t, k); cur.f.frequency.setTargetAtTime(1100 * Math.pow(16, HR.clamp(h * 1.15, 0, 1)), t, k); };
   A.muffle = on => { if (lp) lp.frequency.setTargetAtTime(on ? 620 : 20000, ac.currentTime, .12); };
+  /** 曲と風を引っこめる。v：残す大きさ、k：変わる速さ（秒） */
+  A.duck = (v, k = .12) => { if (dk) dk.gain.setTargetAtTime(v, ac.currentTime, k); };
   A.pause = on => { if (!ac) return; if (on) ac.suspend(); else ac.resume(); };
   A.dbg = () => cur && { n: cur.n, vol: cur.v.gain.value, cut: cur.f.frequency.value, src: cur.src.length };
 })();

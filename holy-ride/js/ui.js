@@ -4,6 +4,8 @@
   const pop = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
   U.trick = o => { const d = document.createElement('div'); d.className = 'tk ' + o.q + (o.special ? ' big' : ''); d.innerHTML = `<b>${esc(HR.tn(o.name))}</b><span>+${o.pt.toLocaleString()}</span>${o.q === 'perfect' ? '<em>PERFECT</em>' : o.q === 'sketchy' ? `<em class="s">${HR.L('よろけた', 'SKETCHY')}</em>` : ''}`; const w = $('tricks'); w.prepend(d); while (w.children.length > 2) w.lastChild.remove(); setTimeout(() => d.remove(), 2600); };
   U.live = t => { const e = $('live'); if (e.dataset.t !== t) { e.dataset.t = t; e.textContent = t; } };
+  /** ドゥーンの瞬間の白い光 */
+  U.boom = () => pop($('boom'), 'go');
   U.call = (t, c = '') => { const e = $('call'); e.className = c; e.textContent = t; pop(e, 'go'); };
   /** ゾーンの合図：何をするか。ok＝いま押すとき */
   U.cue = (t, ok) => { const e = $('cue'); if (e.dataset.t !== t) { e.dataset.t = t; e.textContent = t; } e.classList.toggle('on', !!t); e.classList.toggle('ok', !!ok); };

@@ -1,7 +1,7 @@
 /* サイレント・ダウンヒル：調整用の数値・人物・トリック・セリフ。window.HR の下に置く（画面が無くても動く。node のテストでも読む） */
 (function (G) {
   const HR = G.HR = G.HR || {};
-  HR.VERSION = 'β0.10.3';
+  HR.VERSION = 'β0.11.0';
   HR.TITLE = 'サイレント・ダウンヒル';
   HR.KEY = 'holy-ride-v1';
 
@@ -29,6 +29,7 @@
     kiT0: 58, kiFar: 6500, kiAdd: .03, kiPt: 5600, kiMax: .25, kiLow: .28,
     // 闘気（炎）：続く秒、空気の抵抗・空中の重力の倍率、着地で残せる速さの足し、森へ入れる幅の足し m。fireGa＝炎のあいだのゾーンのたまり方
     fire: 14, fireGa: .5, fireDrag: .56, fireG: .78, fireCap: 9, fireMar: 6,
+    vio: 12, hvAir: 2.2, hvCool: 16,                   // 紫のオーラ（ふつうのコース）に入るコンボ。重い演出が出る滞空の秒と、次に出るまでの秒
     crash: 1.5
   };
 
