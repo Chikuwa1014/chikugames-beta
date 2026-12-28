@@ -128,7 +128,7 @@
     P.root.position.set(p[0], p[1], p[2]); P.root.rotationQuaternion.copyFrom(q);
     // 空中では体のまん中を軸に回る
     if (air || o.mode === 'rail') { const cy = o.mode === 'rail' ? 0 : .78; const c = n.scale(cy), rc = new V3(0, cy, 0); rc.rotateByQuaternionToRef(q, rc); P.root.position.addInPlace(c.subtract(rc)); }
-    P.press = damp(P.press || 0, o.mode === 'ground' && o.gt && o.gt.press ? 1 : 0, 12, dt); P.root.position.addInPlace(n.scale(.012 + P.press * .15)); 
+    P.root.position.addInPlace(n.scale(.012)); P.rig.soft = clamp(HR.boardStat(P.dress.cur.b).press, .85, 1.18);   // やわらかい板ほど、よくしなる
     // 姿勢
     const fw = HR.frontFoot(o, yaw, pt(o) !== 0, o.mode === 'air' ? o.ttl() : 9); let w = {}; const sp = o.speed; let add = null; P.land = Math.max(0, P.land - dt);
     if (st === 'title' || st === 'intro' && !cs.go) w.stand = 1; else if (o.done) { if (o.out && sp < 5) w.spent = 1; else if (sp < 3) w.win = 1; else { w.carveH = 1; w.land = .4; } }

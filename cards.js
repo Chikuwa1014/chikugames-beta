@@ -309,7 +309,7 @@ add({
   order: 115,
   href: BETA + '/holy-ride/', kicker: '3Dスノーボード', title: 'サイレント・ダウンヒル', sub: '夜の雪山を、麓のドライブインまで',
   desc: '研究所の非常口を出たら、雪山だった。がたすかちんこうを選び、スノーボードで夜の山を滑り下りる3Dアクション。ジャンプ台・レール・凍った沢で技を決めて得点をかせぎ、雪崩と追っ手をふり切って、夜明けの麓のドライブインをめざそう。',
-  tags: ['3D', 'スポーツ', 'ひとりで遊ぶ'], version: 'β0.10.2', updated: '2026-12-28',
+  tags: ['3D', 'スポーツ', 'ひとりで遊ぶ'], version: 'β0.10.3', updated: '2026-12-28',
   /* 160×90 のサムネイル。t は秒 */
   draw(c, t) {
     const g = c.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, '#0A1330'); g.addColorStop(.6, '#33406E'); g.addColorStop(1, '#D98A62'); c.fillStyle = g; c.fillRect(0, 0, 160, 90);
