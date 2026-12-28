@@ -9,6 +9,7 @@
       this.mode = 'ground'; this.head = 0; this.yaw = 0; this.flip = 0; this.wy = 0; this.wf = 0; this.t = 0; this.charge = 0; this.held = false; this.ev = []; this.lean = 0; this.tuck = 0;
       this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0; this.gauge = 0; this.zoneT = 0; this.used = {}; this.best = null; this.maxAir = 0; this.maxV = 0; this.crashes = 0; this.perfects = 0; this.tricks = []; this.trail = []; this.maxCombo = 0; this.dist = 0;
       this.boost = 1; this.boosting = false; this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.gt = null; this.rt = null; this.cue = null; this.safeT = 0; this.bigs = 0; this.edge = 0; this.gtLock = false; this.heldTj = false; this.chain = new Set(); this.sum.ground = 0; this.done = false; this.seen = new Set();
+      this.easy = false;   // 初心者モード（easy.js）
       this.ki = C.L === Infinity ? 1 : null; this.fire = 0; this.fires = 0; this.out = false; this.vio = false;   // 闘気（フリーライドだけ）。ki＝暖ののこり、fire＝炎ののこり秒
     }
     get s() { return -this.p[2]; } get u() { return this.p[0] - C.cx(this.s); } get speed() { return Math.hypot(...this.v); }
@@ -16,6 +17,7 @@
     emit(t, o) { this.ev.push(Object.assign({ t }, o)); }
     step(dt, I) {
       if (this.done) { this.glide(dt); return; }
+      if (this.easy) I = HR.easy.input(this, I);
       this.t += dt; if (this.railCd > 0) this.railCd -= dt; if (this.safeT > 0) this.safeT -= dt;
       if (I.zone && this.gauge >= 1 && this.zoneT <= 0) { this.zoneT = T.zone; this.gauge = 0; this.emit('zone'); }
       const hold = this.cue || this.air && (this.air.ch || this.air.bm); if (this.zoneT > 0 && !(hold && this.zoneT < .1)) { this.zoneT -= dt; if (this.zoneT <= 0) this.emit('zoneoff'); }
@@ -81,7 +83,7 @@
     }
     takeoff(I, auto, pipe) {
       if (auto && this.charge > .12) { this.v[1] += (T.pop + T.popMax * this.charge) * this.ch.pop * auto; this.emit('pop', { k: this.charge }); }
-      this.charge = 0; const gl = this.gt && this.gt.press, gw = this.gt ? this.wy : 0; this.endGround(true); this.mode = 'air'; const ed = Math.abs(this.edge) > T.edgeOn && !gl && !pipe ? this.edge : 0; this.edge = 0; this.wy = gw - ed * T.edgePre; this.wf = 0; this.flip = 0; this.rail = null; const q = this.cue; this.cue = null;
+      this.charge = 0; const gl = this.gt && this.gt.press, gw = this.gt ? this.wy : 0; this.endGround(true); this.mode = 'air'; const ed = Math.abs(this.edge) > T.edgeOn && !gl && !pipe && !this.easy ? this.edge : 0; this.edge = 0; this.wy = gw - ed * T.edgePre; this.wf = 0; this.flip = 0; this.rail = null; const q = this.cue; this.cue = null;
       this.air = { late: !!(q && I.jump && q.t < .2), t: 0, v0: this.speed, y0: this.nearest(this.yaw, PI), lead: gl, edge: ed, toe: ed ? (ed > 0) === ((Math.cos(this.yaw) > 0) !== this.ch.goofy) : null, sw: this.isSwitch, h0: this.p[1], top: 0, grabs: {}, order: [], cur: null, gt: 0, pipe: !!pipe, wait: I.jump ? .16 : 0, real: false, big: false, cliff: null, nearMiss: 0, g: T.g * (this.fire > 0 ? T.fireG : 1) };
       this.air.dir = this.head; this.emit('air', { pipe });
     }
@@ -115,7 +117,7 @@
     }
     nearest(a, m) { return Math.round(a / m) * m; }
     touch() {
-      const a = this.air, ch = this.ch, ey = Math.abs(this.yaw - this.nearest(this.yaw, PI)) * D, ef = Math.abs(this.flip - this.nearest(this.flip, 2 * PI)) * D, k = ch.tol * (this.zoneT > 0 ? 1.5 : 1);
+      const a = this.air, ch = this.ch, ey = Math.abs(this.yaw - this.nearest(this.yaw, PI)) * D, ef = Math.abs(this.flip - this.nearest(this.flip, 2 * PI)) * D, k = ch.tol * (this.zoneT > 0 ? 1.5 : 1) * (this.easy ? T.ezTol : 1);
       const n = this.n, v = this.v; C.normal(this.p[0], this.p[2], n); const vn = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
       if (a.real && (ey > (T.tolYaw + 24) * k || ef > T.tolFlip * k)) return this.crash('着地失敗');
       const holding = a.cur && a.t > .4, sketchy = a.real && (ey > T.tolYaw * k || ef > T.tolFlip * .7 * k || holding);
