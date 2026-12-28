@@ -40,7 +40,7 @@
   HR.t = s => HR.lang === 'en' ? en(s) ?? s : s;
 
   // 技の名前：前から順に置きかえる
-  const TK = [['リバースターン', 'Reverse Turn'], ['ヒールリバース', 'Heel Reverse'], ['スイッチ', 'Switch '], ['ノーリー', 'Nollie '], ['オーリー', 'Ollie '], [/キャブ180$/, 'Half Cab'], ['キャブ', 'Cab '], [/(FS|BS)/, '$1 '], ['クワッドコーク', 'Quad Cork '], ['トリプルコーク', 'Triple Cork '], ['ダブルコーク', 'Double Cork '], ['コーク', 'Cork '], ['クワッド', 'Quad '], ['トリプル', 'Triple '], ['ダブル', 'Double '], ['フロントフリップ', 'Frontflip'], ['バックフリップ', 'Backflip'], ['マックツイスト', 'McTwist'], ['ロデオ', 'Rodeo '], ['ノーズバター', 'Nose Butter '], ['テールバター', 'Tail Butter '], ['フラットスピン', 'Flat Spin '], ['クリフドロップ', 'Cliff Drop'], ['ストレートエアー', 'Straight Air'], ['エアー', 'Air'], [/^ほか(\d+)$/, '+$1 more']];
+  const TK = [['リバースターン', 'Reverse Turn'], ['ヒールリバース', 'Heel Reverse'], ['スイッチ', 'Switch '], ['ノーリー', 'Nollie '], ['オーリー', 'Ollie '], [/キャブ180$/, 'Half Cab'], ['キャブ', 'Cab '], [/(FS|BS)/, '$1 '], ['クワッドコーク', 'Quad Cork '], ['トリプルコーク', 'Triple Cork '], ['ダブルコーク', 'Double Cork '], ['コークスクリュー', 'Corkscrew '], ['コーク', 'Cork '], ['クワッド', 'Quad '], ['トリプル', 'Triple '], ['ダブル', 'Double '], ['フロントフリップ', 'Frontflip'], ['バックフリップ', 'Backflip'], ['マックツイスト', 'McTwist'], ['ロデオ', 'Rodeo '], ['ノーズバター', 'Nose Butter '], ['テールバター', 'Tail Butter '], ['フラットスピン', 'Flat Spin '], ['クリフドロップ', 'Cliff Drop'], ['ストレートエアー', 'Straight Air'], ['エアー', 'Air'], [/^ほか(\d+)$/, '+$1 more']];
   const GR = new Set([...HR.GRABS.map(g => g.name), ...Object.values(HR.CHARS).map(c => c.sig)]), one = w => w.split('→').map(p => en(p) ?? TK.reduce((s, [a, b]) => s.replace(a, b), p).trim()).join(' to ');
   HR.tn = n => HR.lang !== 'en' ? n : n.split(' ').map((w, i, a) => (i ? GR.has(w) && GR.has(a[i - 1]) ? ' to ' : ' ' : '') + one(w)).join('');
 

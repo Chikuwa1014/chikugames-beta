@@ -132,7 +132,7 @@
     const pr = o === r ? pre.r : pre.b, p = [0, 1, 2].map(i => lerp(pr.p[i], o.p[i], a)), yaw = lerp(pr.yaw, o.yaw, a), flip = lerp(pr.flip, o.flip, a), v = mv(o.v), air = o.mode === 'air' || o.mode === 'down'; let n = o.mode === 'ground' || o.mode === 'down' ? mv(o.n) : up0.clone(); if (o.mode === 'rail') { const d = o.rail.r.d; n = new V3(-d[0] * d[1], 1, -d[2] * d[1]).normalize(); }
     if (o.mode === 'air') { const T = Math.min(o.air.t, 1), gn = C.normal(o.p[0], o.p[2], [0, 0, 0]); const tt = o.ttl(); n = V3.Lerp(P.n || up0, mv(gn), tt < .5 ? 1 - tt / .5 : .25 * T).normalize(); } P.n = P.n ? V3.Lerp(P.n, n, 1 - Math.exp(-dt * 16)).normalize() : n; n = P.n;
     const hd = o.head, d0 = new V3(Math.sin(hd), 0, -Math.cos(hd)), d = d0.subtract(n.scale(V3.Dot(d0, n))).normalize(), rt = V3.Cross(d, n).normalize(); let q = basis(d, n); const y = yaw + pt(o); q = Q.RotationAxis(n, y).multiply(q);
-    let roll = 0; if (o.mode === 'ground') { P.rv = damp(P.rv || 0, o.rt ? 1 : 0, 9, dt); roll = o.lean * clamp(o.speed / 20, .2, 1) * (.62 + P.rv * .30); q = Q.RotationAxis(d, roll).multiply(q); } q = HR.flipQ(q, d, rt, flip, o.wy);
+    let roll = 0; if (o.mode === 'ground') { P.rv = damp(P.rv || 0, o.rt ? 1 : 0, 9, dt); roll = o.lean * clamp(o.speed / 20, .2, 1) * (.62 + P.rv * .30); q = Q.RotationAxis(d, roll).multiply(q); } q = HR.corkQ(q, d, rt, flip, o.wy, HR.corkStep(P.ck = P.ck || { m: 0, s: 1 }, o, o.ch.goofy, flip, dt));
     P.root.position.set(p[0], p[1], p[2]); P.root.rotationQuaternion.copyFrom(q);
     // 空中では体のまん中を軸に回る
     if (air || o.mode === 'rail') { const cy = o.mode === 'rail' ? 0 : .78; const c = n.scale(cy), rc = new V3(0, cy, 0); rc.rotateByQuaternionToRef(q, rc); P.root.position.addInPlace(c.subtract(rc)); }

@@ -56,6 +56,11 @@
   HR.airPose = (o, ttl, fw) => { const w = {}, c = o.air.cur; let add = null; if (c) w[o.zoneT > 0 && c.id === 'indy' ? o.id + 'Sig' : c.id] = 1; else { w.air = 1; if (o.air.t < .22) w.pop = 1.2; if (ttl < .35) w.land = 1.2 * (1 - ttl / .35); if (Math.abs(o.wf) > 1.5) w.tuck = .9; add = { tilt: [0, 0, HR.clamp(o.wy * .07, -.4, .4) * fw] }; } return { w, add }; };
   /** 宙返りの向き。横回転といっしょだと、軸がななめ（コーク）になる */
   HR.flipQ = (q, d, rt, flip, wy) => { if (Math.abs(flip) < 1e-3) return q; const k = HR.clamp(wy * .09, -.5, .5); return Q.RotationAxis(rt.scale(Math.cos(k)).add(d.scale(Math.sin(k))).normalize(), flip).multiply(q); };
+  /** フロントサイドのコークスクリュー：体が一周せず、ななめに倒れて頭が下になり、横へ回りこんで起きてくる（深さ CK、倒れる向きの回りこみ CW）。
+      1 回目の後ろ宙返りだけ。ck：{m：0〜1 の効き, s：回る向き}。flip が 0 と 1 周のところで、ふつうの宙返りとぴったり同じ向きになる */
+  const CK = 2.15, CW = 1.75;
+  HR.corkQ = (q, d, rt, flip, wy, ck) => { const a = HR.flipQ(q, d, rt, flip, wy); if (ck.m < .01 || flip <= 0 || flip >= 2 * Math.PI) return a; const u = flip / (2 * Math.PI), t = CK * Math.pow(Math.sin(Math.PI * u), 1.25), h = rt.clone(); h.rotateByQuaternionToRef(Q.RotationAxis(V3.Up(), ck.s * CW * u), h); return Q.Slerp(a, Q.RotationAxis(h, t).multiply(q), ck.m); };
+  HR.corkStep = (ck, o, goofy, flip, dt) => { const a = o.mode === 'air' && o.air, on = a && !a.bm && !a.pipe && flip < 2 * Math.PI && Math.abs(o.wy) > 1.2 && (o.wy > 0) === ((Math.cos(a.y0) > 0) !== goofy) ? 1 : 0; if (on) ck.s = Math.sign(o.wy); ck.m = Math.abs(flip) < .2 ? on : ck.m + ((a && Math.abs(o.wy) <= 1.2 ? ck.m : on) - ck.m) * (1 - Math.exp(-dt * 7)); return ck; };
   const KEYS = ['pel', 'tilt', 'look', 'f', 'b', 'bd', 'br', 'bn'];
   const BEND = .40, FT = .26;                                // いちばんしならせたときの板の角度（浮いた側）、足の場所
   const ss = x => { x = HR.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
