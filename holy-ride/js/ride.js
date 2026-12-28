@@ -212,6 +212,6 @@
       this.downT -= dt; const p = this.p, v = this.v; const k = Math.exp(-dt * 1.1); v[0] *= k; v[2] = Math.min(v[2] * k, -4.5); v[1] -= T.g * dt; p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt; const h = C.H(p[0], p[2]); if (p[1] < h) { p[1] = h; C.normal(p[0], p[2], this.n); v[1] = Math.max(v[1] * -.25, -2); }
       this.flip += dt * 9 * clamp(this.downT, 0, 1); if (this.downT <= 0 && p[1] <= h + .3) { this.mode = 'ground'; this.yaw = this.nearest(this.yaw, PI); this.flip = 0; p[1] = h; const sp = 9; this.head = 0; v[0] = 0; v[1] = 0; v[2] = -sp; this.emit('up'); }
     }
-    result() { const uniq = Object.keys(this.used).length, vb = uniq * 250, cb = this.crashes === 0 && C.L < 1e9 ? 3000 : 0, total = this.score + vb + cb; let r = HR.RANKS[0]; HR.RANKS.forEach(x => { if (total >= x[0]) r = x; }); return { total, base: this.score, uniq, vb, cb, rank: r[1], rname: r[2], time: this.t }; }
+    result() { const uniq = Object.keys(this.used).length, vb = uniq * 250, cb = this.crashes === 0 && C.L < 1e9 ? 3000 : 0, total = this.score + vb + cb; let r = HR.RANKS[0]; HR.RANKS.forEach(x => { if (total >= x[0]) r = x; }); return { total, base: this.score, uniq, vb, cb, rank: r[1], rname: r[2], ruby: r[3], time: this.t }; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

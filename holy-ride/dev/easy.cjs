@@ -19,5 +19,7 @@ for (let seed = 1; seed <= 12; seed++) {   // フリーライドは地形の種�
   await p.click('#bStart'); await p.waitForTimeout(2100); await T(20); say('はじめの案内', /ひとりでに/.test(await p.textContent('#call'))); await snap('hint'); for (let i = 0; i < 40 && await p.evaluate(() => !(HR.game.r.mode === 'air' && HR.game.r.air.t > .4)); i++) await T(12); await snap('air');
   let st = ''; for (let i = 0; i < 60 && st !== 'result'; i++) st = await T(400); await snap('res'); const v = await save(); say('手をはなしたまま完走', st === 'result'); say('記録が別に残る', v.ez.b.dawn.gatasu > 0 && !v.best.gatasu, JSON.stringify([v.ez.b, v.best])); say('結果に書いてある', /初心者/.test(await p.textContent('#rc')));
   await p.click('#bTitle'); await T(2); const a = await p.textContent('#cb'); await p.click('#bEasy'); say('ベストが切りかわる', a !== await p.textContent('#cb'), a + ' → ' + await p.textContent('#cb'));
+  const old = async best => { await p.evaluate(b => { const k = Object.keys(localStorage).find(k => k.endsWith(HR.KEY)); localStorage.setItem(k, JSON.stringify({ best: { gatasu: b }, bc: {}, free: {}, course: 'dawn', intro: 1, char: 'gatasu', plays: 3 })); }, best); await open(); return p.evaluate(() => !document.querySelector('.cs[data-k=kemono]').disabled); };
+  say('前の基準で開いたコースは開いたまま', await old(30000)); say('前の基準に届いていなければ閉じたまま', !await old(27000));
   await b.close(); s.close(); console.log(ng ? 'NG ' + ng : '全部 OK'); process.exit(ng ? 1 : 0);
 })();
