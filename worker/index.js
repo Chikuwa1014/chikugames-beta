@@ -58,7 +58,7 @@ async function countPlay(request, env, url, game) {
 }
 
 // デバッグログを受け付けるゲーム（フォルダ名）。中身は号口の worker/index.js と同じ。版数の頭の β で号口の報告と見分ける
-const DEBUG_GAMES = ["holy-ride"];
+const DEBUG_GAMES = [];   // サイレント・ダウンヒルは 2026-12-28 に号口へ移った
 // 1件の上限（バイト）と、1日に受け付ける件数の上限（いたずら対策）
 const DEBUG_MAX_BYTES = 300 * 1024;
 const DEBUG_MAX_PER_DAY = 300;
