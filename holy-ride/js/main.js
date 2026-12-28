@@ -119,25 +119,25 @@
 
   // ---------- 描く ----------
   const gh = () => people[pid].gh;
-  const up0 = V3.Up(), qa = new Q(), basis = (d, n) => { const z = V3.Cross(d, n).normalize(), x = V3.Cross(n, z).normalize(); return Q.RotationQuaternionFromAxis(x, n, z); };
+  const up0 = V3.Up(), qa = new Q(), basis = HR.basis;
   function place(o, P, a, dt) {   // 人と板を置く
     const pr = o === r ? pre.r : pre.b, p = [0, 1, 2].map(i => lerp(pr.p[i], o.p[i], a)), yaw = lerp(pr.yaw, o.yaw, a), flip = lerp(pr.flip, o.flip, a), v = mv(o.v), air = o.mode === 'air' || o.mode === 'down'; let n = o.mode === 'ground' || o.mode === 'down' ? mv(o.n) : up0.clone(); if (o.mode === 'rail') { const d = o.rail.r.d; n = new V3(-d[0] * d[1], 1, -d[2] * d[1]).normalize(); }
     if (o.mode === 'air') { const T = Math.min(o.air.t, 1), gn = C.normal(o.p[0], o.p[2], [0, 0, 0]); const tt = o.ttl(); n = V3.Lerp(P.n || up0, mv(gn), tt < .5 ? 1 - tt / .5 : .25 * T).normalize(); } P.n = P.n ? V3.Lerp(P.n, n, 1 - Math.exp(-dt * 16)).normalize() : n; n = P.n;
     const hd = o.head, d0 = new V3(Math.sin(hd), 0, -Math.cos(hd)), d = d0.subtract(n.scale(V3.Dot(d0, n))).normalize(), rt = V3.Cross(d, n).normalize(); let q = basis(d, n); const y = yaw + pt(o); q = Q.RotationAxis(n, y).multiply(q);
-    let roll = 0; if (o.mode === 'ground') { P.rv = damp(P.rv || 0, o.rt ? 1 : 0, 9, dt); roll = o.lean * clamp(o.speed / 20, .2, 1) * (.62 + P.rv * .30); q = Q.RotationAxis(d, roll).multiply(q); } if (Math.abs(flip) > 1e-3) { const cork = clamp(o.wy * .09, -.5, .5), ax = rt.scale(Math.cos(cork)).add(d.scale(Math.sin(cork))).normalize(); q = Q.RotationAxis(ax, flip).multiply(q); }
+    let roll = 0; if (o.mode === 'ground') { P.rv = damp(P.rv || 0, o.rt ? 1 : 0, 9, dt); roll = o.lean * clamp(o.speed / 20, .2, 1) * (.62 + P.rv * .30); q = Q.RotationAxis(d, roll).multiply(q); } q = HR.flipQ(q, d, rt, flip, o.wy);
     P.root.position.set(p[0], p[1], p[2]); P.root.rotationQuaternion.copyFrom(q);
     // 空中では体のまん中を軸に回る
     if (air || o.mode === 'rail') { const cy = o.mode === 'rail' ? 0 : .78; const c = n.scale(cy), rc = new V3(0, cy, 0); rc.rotateByQuaternionToRef(q, rc); P.root.position.addInPlace(c.subtract(rc)); }
     P.press = damp(P.press || 0, o.mode === 'ground' && o.gt && o.gt.press ? 1 : 0, 12, dt); P.root.position.addInPlace(n.scale(.012 + P.press * .15)); 
     // 姿勢
-    const goofy = pt(o) !== 0, fw = Math.cos(yaw) > 0 !== goofy ? 1 : -1, w = {}; const sp = o.speed; let add = null; P.land = Math.max(0, P.land - dt);
+    const fw = HR.frontFoot(o, yaw, pt(o) !== 0, o.mode === 'air' ? o.ttl() : 9); let w = {}; const sp = o.speed; let add = null; P.land = Math.max(0, P.land - dt);
     if (st === 'title' || st === 'intro' && !cs.go) w.stand = 1; else if (o.done) { if (o.out && sp < 5) w.spent = 1; else if (sp < 3) w.win = 1; else { w.carveH = 1; w.land = .4; } }
     else if (o.mode === 'ground' && o.gt) { const k = o.gt.press; w[k === 'nose' ? 'nosep' : k === 'tail' ? 'tailp' : 'air'] = 1; if (!k) { w.land = .8; w.ride = .4; } add = { tilt: [0, 0, clamp(o.wy * .06, -.35, .35) * fw] }; }
     else if (o.mode === 'ground' && o.rt) { w[(roll > 0) === (fw > 0) ? 'revT' : 'revH'] = 1; w.land = P.land * 3; }
     else if (o.mode === 'ground') { const toe = (roll > 0) === (fw > 0), L = clamp(Math.abs(o.lean) * 1.1, 0, 1); w.ride = Math.max(0, 1 - L) + .001; w[toe ? 'carveT' : 'carveH'] = L; w.tuck = (o.tuck * .9 + o.charge * .8) * 1.4; w.land = P.land * 6; const b = Math.sin(t * 9 + (o === r ? 0 : 2)) * .012 * clamp(sp / 15, 0, 1.4); add = { pel: [0, b, 0] }; }
     else if (o.mode === 'rail') { const k = o.rail.cur; w[k === 'nose' ? 'nosep' : k === 'tail' ? 'tailp' : k === '5050' ? 'rail' : 'board'] = 1; add = { tilt: [Math.sin(t * 6) * .05, Math.sin(t * 4.3) * .07, 0] }; }
     else if (o.mode === 'down') { w.down = 1; add = { f: [Math.sin(t * 13) * .3, Math.cos(t * 11) * .3, 0], b: [Math.cos(t * 12) * .3, Math.sin(t * 14) * .3, 0] }; }
-    else { const c = o.air.cur, tt = o.ttl(); if (c) w[o.zoneT > 0 && c.id === 'indy' ? o.id + 'Sig' : c.id] = 1; else { w.air = 1; if (o.air.t < .22) w.pop = 1.2; if (tt < .35) w.land = 1.2 * (1 - tt / .35); if (Math.abs(o.wf) > 1.5) w.tuck = .9; const k = clamp(o.wy * .07, -.4, .4); add = { tilt: [0, 0, k * fw] }; } }
+    else { const q = HR.airPose(o, o.ttl(), fw); w = q.w; add = q.add; }
     P.rig.set(w, fw, dt, add, o.mode === 'air' && o.air && o.air.cur ? 17 : 13); P.root.computeWorldMatrix(true); P.body.computeWorldMatrix(true); P.rig.root.computeWorldMatrix(true);
     const side = V3.Cross(v.lengthSquared() > 1 ? v.normalizeToNew() : d, up0).normalize(); P.cl.step(dt, st === 'run' || st === 'finish' ? v : new V3(Math.sin(t) * .6, 0, -1.6), side); if (P.sf) { P.sf.position.copyFrom(P.rig.bonePos('neck', [0, .035, 0])); const uq = P.rig.D.neck; P.sf.rotationQuaternion = P.root.rotationQuaternion.multiply(uq); }
     return { p: P.root.position, d, n, v };

@@ -5,7 +5,7 @@ import sys, glob, os
 from fontTools import subset
 from fontTools.ttLib import TTFont
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); OUT = R + '/assets/font'
-used = {c for f in [R + '/index.html', *glob.glob(R + '/js/*.js')] for c in open(f, encoding='utf-8').read() if c > ' '}
+used = {c for f in [R + '/index.html', *glob.glob(R + '/js/*.js'), *glob.glob(R + '/tricks/*')] for c in open(f, encoding='utf-8').read() if c > ' '}
 ALL = used | {chr(c) for c in [*range(0x20, 0x7f), *range(0x3041, 0x3097), *range(0x30a1, 0x30ff)]} | set('　、。・「」『』！？…―〜ー×％＋−→←↑↓○●')
 TITLE = {chr(c) for c in range(0x20, 0x7f)} | {chr(c) for c in range(0x30a1, 0x30ff)} | set('夜・')
 JOBS = [('title', TITLE), ('ui500', ALL), ('ui700', ALL), ('ui900', ALL)]
