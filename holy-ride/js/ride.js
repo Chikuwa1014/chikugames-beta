@@ -85,7 +85,12 @@
       if (auto && this.charge > .12) { this.v[1] += (T.pop + T.popMax * this.charge) * this.ch.pop * auto; this.emit('pop', { k: this.charge }); }
       this.charge = 0; const gl = this.gt && this.gt.press, gw = this.gt ? this.wy : 0; this.endGround(true); this.mode = 'air'; const ed = Math.abs(this.edge) > T.edgeOn && !gl && !pipe && !this.easy ? this.edge : 0; this.edge = 0; this.wy = gw - ed * T.edgePre; this.wf = 0; this.flip = 0; this.rail = null; const q = this.cue; this.cue = null;
       this.air = { late: !!(q && I.jump && q.t < .2), t: 0, v0: this.speed, y0: this.nearest(this.yaw, PI), lead: gl, edge: ed, toe: ed ? (ed > 0) === ((Math.cos(this.yaw) > 0) !== this.ch.goofy) : null, sw: this.isSwitch, h0: this.p[1], top: 0, grabs: {}, order: [], cur: null, gt: 0, pipe: !!pipe, wait: I.jump ? .16 : 0, real: false, big: false, cliff: null, nearMiss: 0, g: T.g * (this.fire > 0 ? T.fireG : 1) };
-      this.air.dir = this.head; this.emit('air', { pipe });
+      this.air.lip = !pipe && !this.easy && C.onLip(this.s, this.u); this.air.dir = this.head; this.emit('air', { pipe });
+    }
+    /** ジャンプ台・崖：深く曲がりながら踏み切っても、道の先へ飛ぶ。速さは変えず、飛び出しのあいだに向きだけをそろえる（回転のかかり方は変えない） */
+    straight(dt) {
+      const p = this.p, v = this.v, t = Math.max(.25, this.ttlF()), h = Math.hypot(v[0], v[2]), sL = this.s - v[2] * t, w = C.w(sL) * T.lipW, way = Math.atan2(C.cx(sL) - C.cx(this.s), Math.max(1, sL - this.s)), a = Math.atan2(v[0], -v[2]);
+      const k = way + clamp(a - way, -T.lipDir, T.lipDir), uL = this.u + (Math.tan(k) - Math.tan(way)) * (sL - this.s), to = Math.atan2(C.cx(sL) + clamp(uL, -w, w) - p[0], Math.max(1, sL - this.s)), b = a + (to - a) * Math.min(1, dt * 14); v[0] = Math.sin(b) * h; v[2] = -Math.cos(b) * h;
     }
     /** 着地までの秒（だいたい） */
     ttl() { const [x, y, z] = this.p, v = this.v, g = this.air ? this.air.g : T.g; for (let t = .06; t < 3; t += .06) if (y + v[1] * t - .5 * g * t * t <= C.H(x + v[0] * t, z + v[2] * t)) return t; return 3; }
@@ -96,6 +101,7 @@
       v[1] -= a.g * dt; { const h = Math.hypot(v[0], v[2]), k = Math.max(0, 1 - T.dragAir * h * dt); v[0] *= k; v[2] *= k; } p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt; const gy = C.H(p[0], p[2]); a.top = Math.max(a.top, p[1] - gy);
       if (!a.big && !a.cliff) { const f = C.cliffAt(this.s); if (f && this.s >= f.s) { a.cliff = f; this.emit('cliff', { h: f.h }); } else if (C.big && this.s >= C.big.s && this.s < C.big.s + 12) { a.big = true; this.emit('bigair'); } }   // 飛び立った所ではなく、ふちを越えた所で決める
       if (!a.real && a.t > .28 && a.top > .7) { a.real = true; this.emit('realair', { big: a.big, edge: a.edge, toe: a.toe }); }
+      if (a.lip && a.t < T.lipT) this.straight(dt);
       const ttl = this.ttl(), acc = (w, t, m) => w + clamp(t - w, -m * dt, m * dt);
       // ジャスト（ふちを越えたすぐ後に、はなしたとき）・大技の合図
       if (a.late) { if (a.t > T.justW + .01) { a.late = false; this.emit('miss', { k: 'late' }); } else if (!I.jump) { a.late = false; this.just(); } }

@@ -63,11 +63,14 @@
     return y;
   };
   C.H = (x, z) => C.hs(-z, x - at(CX, clamp(-z, 0, N)));
-  /** 面の向き */
-  C.normal = (x, z, o) => { const e = .22, hx = (C.H(x + e, z) - C.H(x - e, z)) / (2 * e), hz = (C.H(x, z + e) - C.H(x, z - e)) / (2 * e), l = 1 / Math.sqrt(hx * hx + hz * hz + 1); o[0] = -hx * l; o[1] = l; o[2] = -hz * l; return o; };
+  /** 面の向き。ふち（段）をまたぐと、段の側の傾きは使わない（β0.13.0 まで：ふちの 22cm 以内で段を坂とみなし、真横へ飛ばされていた） */
+  const slope = (b, m, f, e) => { const p = (m - b) / e, q = (f - m) / e; return Math.abs(p - q) > 1.4 ? Math.abs(p) < Math.abs(q) ? p : q : (p + q) / 2; };
+  C.normal = (x, z, o) => { const e = .22, m = C.H(x, z), hx = slope(C.H(x - e, z), m, C.H(x + e, z), e), hz = slope(C.H(x, z - e), m, C.H(x, z + e), e), l = 1 / Math.sqrt(hx * hx + hz * hz + 1); o[0] = -hx * l; o[1] = l; o[2] = -hz * l; return o; };
   C.pos = (s, u) => [at(CX, s) + u, C.hs(s, u), -s];
   /** 次のジャンプ台のふちまでの道のり（無ければ大きい数） */
   C.lipAhead = (s, u) => { let d = 1e9; for (let k = Math.floor(s / 20); k <= Math.floor(s / 20) + 1; k++) for (const f of grid[k] || []) if (f.t !== 'roll' && f.s >= s && Math.abs(u - f.u) <= f.w) d = Math.min(d, f.s - s); return d; };
+  /** ジャンプ台の坂の上か、崖のふちにいるか（レール前の小さい台は数えない） */
+  C.onLip = (s, u) => { for (let k = Math.max(0, Math.floor(s / 20) - 1); k <= Math.floor(s / 20) + 1; k++) for (const f of grid[k] || []) if (f.t !== 'roll' && !f.small && s > (f.t === 'kick' ? f.a : f.s - 4) && s < f.s + 3 && Math.abs(u - f.u) <= f.w + 1.5) return true; return false; };
   /** ゾーンの輪郭を出すふち（レール前の小さい台は数えない） */
   C.lipBig = (s, u) => { let d = 1e9; for (let k = Math.floor(s / 20); k <= Math.floor(s / 20) + 2; k++) for (const f of grid[k] || []) if (f.t !== 'roll' && !f.small && f.s >= s && Math.abs(u - f.u) <= f.w + 1.2) d = Math.min(d, f.s - s); return d; };
   /** 抜けたばかりの大きな崖 */
