@@ -1,238 +1,243 @@
-"""サイレント・ダウンヒル：ゴールの「麓のドライブイン」（食堂・看板・自販機コーナー・トラック・駐車場・国道）。
-使い方: /tmp/bl/bvenv/bin/python drivein.py <作業フォルダ> <出力フォルダ assets/models> <看板の字のフォント.ttf> [焼きこみの標本数]
+"""サイレント・ダウンヒル：ゴールの「麓のドライブイン」（食堂・看板・自販機コーナー・トラック・駐車場・国道）。2026-12-28 に、使いこまれた店に見えるように作り直した。
+使い方: /tmp/bl/bvenv/bin/python drivein.py <作業フォルダ> <出力フォルダ assets/models> <看板の字のフォント.ttf> [焼きこみの標本数] [--look]
 座標：X 右、Y 坂を下る向き、Z 上。原点は駐車場の手前のふち（ゲームの s = L-60, u = 0）。食堂の正面は坂の上（-Y）を向く。
 光（夜明けの逆光・空・店の明かり）は Cycles で絵に焼きこむ。ゲームでは光の計算をしない（unlit）。
   lot   … 駐車場の地面 1 枚（絵 2048）
-  house … 建物・車・小物を 1 つにまとめた物（絵 2048）
-  sign  … 看板・自販機の光る面（字の絵をそのまま貼る）"""
-import bpy, bmesh, sys, os, math, random
-from mathutils import Vector, Matrix
-from PIL import Image, ImageDraw, ImageFont
-W, OUT, FONT = sys.argv[1:4]; SAMP = int(sys.argv[4]) if len(sys.argv) > 4 else 48; os.makedirs(W, exist_ok=True); R = random.Random(5)
-bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SAMP; sc.cycles.max_bounces = 4
+  house … 建物と小物（絵 2048）　cars … 車とトラック（絵 2048）
+  sign  … 看板・自販機・張り紙の面（字の絵 ART に、光と影ごと焼く。絵 2048）"""
+import sys; sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
+from bk import *
+W, OUT, FONT = sys.argv[1:4]; SAMP = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 48; os.makedirs(W, exist_ok=True); sc = start(SAMP, 5); PI = math.pi
+for a in [('wall', (.50, .46, .38), .85, 0, .10, .7, 0, .30, .45, .06, .15), ('board', (.17, .10, .065), .8, 0, .14, 2.5, 0, .30, .45, .05), ('roof', (.16, .075, .055), .6, 0, .16, 1.2, 0, .3, .3), ('trim', (.46, .44, .39), .7, 0, .08, 3, 0, .3, .4), ('frame', (.20, .19, .17), .4, 0, .06, 3, .3, .15, .4), ('conc', (.31, .31, .30), .9, 0, .14, 1, 0, .2, .45, .10, .2), ('snow', (.84, .88, .95), .9, 0, .04, 1.5, 0, 0, 0, .02), ('slush', (.40, .40, .41), .8, 0, .22, 2.5, 0, 0, .3, .10, .5), ('steel', (.42, .44, .46), .4, 0, .08, 4, .6, .15, .3), ('galv', (.38, .40, .42), .5, 0, .16, 9, .3, .25, .3), ('rust', (.20, .095, .045), .9, 0, .25, 8, 0, .3), ('dark', (.03, .032, .036), .6, 0, .1), ('tire', (.022, .022, .024), .9, 0, .15, 8, 0, 0, .3), ('chrome', (.62, .63, .65), .22, 0, .05, 5, .8), ('glassd', (.022, .03, .038), .08, 0, 0), ('wood', (.25, .14, .07), .6, 0, .16, 4, 0, .1, .4), ('floor', (.24, .20, .15), .6, 0, .12, 2, 0, 0, .5), ('inw', (.52, .44, .31), .85, 0, .08, 1, 0, .12, .5), ('red', (.36, .045, .03), .5, 0, .12, 4, 0, .15, .3), ('navy', (.035, .07, .16), .4, 0, .08, 3, 0, .1, .35), ('white', (.62, .62, .59), .4, 0, .06, 3, 0, .18, .4), ('cream', (.55, .50, .38), .4, 0, .07, 3, 0, .18, .4), ('green', (.05, .15, .085), .45, 0, .1, 3, 0, .15, .35), ('silver', (.42, .44, .46), .35, 0, .05, 3, .3, .12, .35), ('seat', (.27, .055, .045), .5, 0, .1, 4), ('pole', (.27, .28, .28), .6, 0, .15, 3, 0, .35), ('line', (.50, .50, .48), .9, 0, .3, 5), ('ice', (.62, .74, .86), .15, 0, .05), ('cloth', (.05, .06, .15), .9, 0, .1, 4), ('blue', (.05, .13, .30), .5, 0, .1, 4), ('yel', (.52, .34, .04), .5, 0, .12, 5, 0, .2), ('card', (.36, .26, .15), .9, 0, .12, 6)]: mat(*a)
+mat('lamp', (1, .76, .48), em=11, var=0); mat('tube', (.90, .97, 1), em=9, var=0); mat('mark', (1, .42, .08), em=4, var=0); mat('head', (1, .93, .78), em=5, var=0); mat('curt', (.55, .40, .22), .9, .10, .16, 5)
 
-# ---------- 材質（色むら付き） ----------
-MAT = {}
-def mat(n, c, rough=.8, em=0, var=.12, scale=3., metal=0):
-    m = bpy.data.materials.new(n); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
-    if em: b.inputs['Emission Color'].default_value = (*c, 1); b.inputs['Emission Strength'].default_value = em
-    if var:
-        co = t.nodes.new('ShaderNodeNewGeometry'); no = t.nodes.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = scale; no.inputs['Detail'].default_value = 6; r = t.nodes.new('ShaderNodeMapRange'); r.inputs['From Min'].default_value = .3; r.inputs['From Max'].default_value = .7; r.inputs['To Min'].default_value = 1 - var * 2; r.inputs['To Max'].default_value = 1 + var
-        x = t.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs['Factor'].default_value = 1; x.inputs[6].default_value = (*c, 1); t.links.new(co.outputs['Position'], no.inputs['Vector']); t.links.new(no.outputs['Fac'], r.inputs['Value']); t.links.new(r.outputs['Result'], x.inputs[7]); t.links.new(x.outputs[2], b.inputs['Base Color'])
-    else: b.inputs['Base Color'].default_value = (*c, 1)
-    MAT[n] = m; return m
-for a in [('wall', (.62, .55, .42)), ('wall2', (.30, .16, .09)), ('roof', (.33, .07, .05)), ('trim', (.75, .72, .66)), ('frame', (.10, .10, .11), .4), ('conc', (.42, .42, .42)), ('snow', (.86, .89, .95), .9, 0, .04), ('steel', (.45, .47, .5), .35), ('dark', (.03, .032, .036), .6), ('tire', (.02, .02, .022), .9), ('chrome', (.72, .73, .75), .2), ('glassd', (.03, .05, .07), .1, 0, 0), ('wood', (.36, .20, .10)), ('floor', (.32, .28, .22)), ('warm', (1, .72, .40), .8, 0, .05), ('red', (.55, .04, .03), .4, 0, .06), ('blue', (.04, .14, .38), .4, 0, .06), ('white', (.80, .80, .78), .45, 0, .06), ('green', (.05, .22, .12), .4, 0, .06), ('silver', (.55, .57, .6), .35, 0, .05), ('seat', (.42, .06, .05)), ('pole', (.30, .30, .31)), ('mud', (.20, .16, .13))]: mat(*a)
-mat('lamp', (1, .78, .50), em=14, var=0); mat('tube', (.90, .96, 1), em=9, var=0); mat('mark', (1, .45, .10), em=6, var=0); mat('tail', (1, .05, .02), em=2.5, var=0); mat('noren', (.10, .12, .30), var=.08)
-
-parts = []; signs = []
-def add(o, m, grp=parts):
-    o.data.materials.clear(); o.data.materials.append(MAT[m] if isinstance(m, str) else m); grp.append(o); return o
-def box(x, y, z, sx, sy, sz, m, bev=.02, rz=0, rx=0, ry=0, seg=1, base=True, P=None):
-    """base=True なら z は下の面の高さ。P＝親の行列"""
-    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
-    if bev: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(bev, min(sx, sy, sz) * .45), segments=seg, profile=.6, affect='EDGES')
-    M = Matrix.Translation((x, y, z + (sz / 2 if base else 0))) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Rotation(rx, 4, 'X') @ Matrix.Rotation(ry, 4, 'Y'); bm.transform((P or Matrix()) @ M)
-    me = bpy.data.meshes.new('b'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('b', me); sc.collection.objects.link(o); return add(o, m)
-def cyl(a, b, r, m, n=10, r2=None, P=None):
-    a, b = Vector(a), Vector(b); d = b - a; bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=n, radius1=r, radius2=r if r2 is None else r2, depth=d.length)
-    bm.transform((P or Matrix()) @ Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()); me = bpy.data.meshes.new('c'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('c', me); sc.collection.objects.link(o); return add(o, m)
-def mound(x, y, sx, sy, h, seed, m='snow'):
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -.15], context='VERTS'); from mathutils import noise
-    for v in bm.verts: k = 1 + .30 * noise.noise(v.co * 2.2 + Vector((seed, 0, 0))) + .12 * noise.noise(v.co * 6 + Vector((0, seed, 0))); v.co = Vector((x + v.co.x * sx * k, y + v.co.y * sy * k, max(-.05, v.co.z * h * k)))
-    me = bpy.data.meshes.new('m'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('m', me); sc.collection.objects.link(o)
-    for p in me.polygons: p.use_smooth = True
-    return add(o, m)
-
-# ---------- 看板の字の絵 ----------
-AT = Image.new('RGB', (2048, 2048), (8, 8, 10)); D = ImageDraw.Draw(AT); cur = [0, 0, 0]
-def art(w, h, f):
-    if cur[0] + w > 2048: cur[0] = 0; cur[1] += cur[2] + 4; cur[2] = 0
-    im = Image.new('RGB', (w, h)); f(ImageDraw.Draw(im), w, h, im); x, y = cur[0], cur[1]; assert y + h <= 2048, 'atlas'; AT.paste(im, (x, y)); cur[0] += w + 4; cur[2] = max(cur[2], h); return ((x + 1) / 2048, 1 - (y + h - 1) / 2048, (x + w - 1) / 2048, 1 - (y + 1) / 2048)
-def tx(d, cx, cy, s, size, fill, **k): d.text((cx, cy), s, font=ImageFont.truetype(FONT, size), fill=fill, anchor='mm', **k)
-smat = bpy.data.materials.new('sign'); smat.use_nodes = True
-def panel(uv, x, y, z, w, h, rz=0, P=None, sided=1):
-    """看板の面。rz=0 で -Y（坂の上）を向く。z は下のふち"""
-    M = (P or Matrix()) @ Matrix.Translation((x, y, z)) @ Matrix.Rotation(rz, 4, 'Z'); me = bpy.data.meshes.new('s'); me.from_pydata([M @ Vector(p) for p in ((-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, 0, h), (-w / 2, 0, h))], [], [(0, 1, 2, 3)]); l = me.uv_layers.new(name='UV')
-    for i, q in enumerate(((uv[0], uv[1]), (uv[2], uv[1]), (uv[2], uv[3]), (uv[0], uv[3]))): l.data[i].uv = q
-    o = bpy.data.objects.new('s', me); sc.collection.objects.link(o); return add(o, smat, signs)
-
-def main_sign(d, w, h, im):
-    d.rectangle((0, 0, w, h), fill=(196, 26, 20)); d.rectangle((14, 14, w - 14, h - 14), outline=(255, 226, 150), width=8)
-    for i in range(0, w, 34):
-        for y in (14, h - 14): d.ellipse((i - 6, y - 6, i + 6, y + 6), fill=(255, 244, 190))
-    tx(d, w * .355, h * .5, 'ドライブイン', 142, (255, 250, 235)); tx(d, w * .815, h * .5, 'ふもと', 158, (255, 222, 70))
-U_main = art(1560, 260, main_sign)
+# ---------- 絵：よごれと色あせのある看板 ----------
+AT = Atlas(2048, FONT); T = AT.text; ng = np.random.default_rng(4)
+def cloud(w, h, cell, st=1.):
+    a = ng.random((max(2, int(h / cell / st)) + 2, max(2, int(w / cell)) + 2)); return np.asarray(Image.fromarray((a * 255).astype('uint8')).resize((w, h), Image.BICUBIC)).astype(np.float32) / 255
+def age(im, k=1., bolts=(), seams=0):
+    """色あせ・水のすじ・さび・板の継ぎ目"""
+    w, h = im.size; a = np.asarray(im).astype(np.float32) / 255; g = a.mean(2, keepdims=True); fade = (.10 + .22 * cloud(w, h, 90))[..., None] * k; a = a * (1 - fade) + (g * .55 + .30) * fade; a *= (1 - .24 * k * np.clip(cloud(w, h, 9, 14) - .50, 0, 1) * 2)[..., None]; a *= (1 - .08 * k * cloud(w, h, 4))[..., None]
+    y = np.linspace(0, 1, h)[:, None]; a *= (1 - .30 * k * np.clip(1 - np.minimum(y, 1 - y) * 14, 0, 1) * cloud(w, h, 30))[..., None]; x = np.arange(w)[None]
+    for bx, by in bolts:
+        L = ng.uniform(.25, .7) * h; m = np.exp(-((x - bx) / ng.uniform(2, 5)) ** 2) * np.clip(1 - (np.arange(h)[:, None] - by) / L, 0, 1) * (np.arange(h)[:, None] >= by) * .55 * k; a = a * (1 - m[..., None]) + np.array([.26, .12, .05]) * m[..., None]
+    for i in range(1, seams): c = int(w * i / seams); a[:, c - 1:c + 2] *= .55
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype('uint8'))
 def pole_sign(d, w, h, im):
-    d.rectangle((0, 0, w, h), fill=(250, 240, 215)); d.rectangle((0, 0, w, 150), fill=(200, 28, 20)); tx(d, w / 2, 78, 'ふもと', 110, (255, 250, 235))
-    for i, (c, f) in enumerate((('お', 1), ('食', 1), ('事', 1))): tx(d, w / 2, 236 + i * 132, c, 128, (30, 40, 110))
-    d.rectangle((0, h - 128, w, h), fill=(18, 60, 130)); tx(d, w / 2, h - 64, '24時間', 84, (255, 240, 120))
-U_pole = art(400, 760, pole_sign)
-def arrow(d, w, h, im):
-    d.rectangle((0, 0, w, h), fill=(22, 20, 30)); d.polygon([(10, h * .3), (w * .62, h * .3), (w * .62, 8), (w - 8, h / 2), (w * .62, h - 8), (w * .62, h * .7), (10, h * .7)], fill=(255, 196, 40)); tx(d, w * .36, h * .5, '営業中', 72, (150, 20, 10))
-U_arrow = art(420, 200, arrow)
-U_menu = art(980, 96, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(250, 238, 200)), [tx(d, 98 + i * 196, h / 2, t, 50, (150, 24, 12)) for i, t in enumerate(('うどん', 'カレー', '焼肉定食', 'ラーメン', 'もつ煮'))]))
-U_vsign = art(560, 90, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(255, 214, 40)), tx(d, w / 2, h / 2, '自動販売機コーナー', 56, (20, 30, 90))))
-U_road = art(420, 260, lambda d, w, h, im: (d.rounded_rectangle((0, 0, w - 1, h - 1), 18, fill=(12, 60, 150), outline=(240, 245, 250), width=8), tx(d, w / 2, 90, '横丁方面', 70, (245, 248, 252)), tx(d, w / 2, 186, '24 km', 74, (245, 248, 252))))
+    d.rectangle((0, 0, w, h), fill=(228, 220, 198)); d.rectangle((0, 0, w, 150), fill=(156, 36, 28)); T(d, w / 2, 76, 'ふもと', 104, (238, 230, 212))
+    for i, c in enumerate('お食事'): T(d, w / 2, 232 + i * 124, c, 116, (32, 42, 84))
+    d.rectangle((0, h - 118, w, h), fill=(34, 66, 108)); T(d, w / 2, h - 60, '24時間', 74, (232, 224, 196)); return age(im, 1.1, [(12, 10), (w - 12, 10), (12, 160), (w - 12, 160)])
+U_pole = AT.add(400, 720, pole_sign)
+U_kan = AT.add(170, 620, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(140, 34, 28)), [T(d, w / 2, 90 + i * 112, c, 92, (224, 214, 192)) for i, c in enumerate('手打うどん')], age(im, 1.))[-1])
 def vend(col, title, kind):
     def f(d, w, h, im):
-        d.rectangle((0, 0, w, h), fill=col); d.rectangle((14, 14, w - 14, 104), fill=(252, 250, 240)); tx(d, w / 2, 60, title, 46 if len(title) > 4 else 60, col)
+        d.rectangle((0, 0, w, h), fill=col); d.rectangle((14, 14, w - 14, 98), fill=(224, 220, 206)); T(d, w / 2, 56, title, 42 if len(title) > 4 else 54, tuple(int(c * .7) for c in col))
         if kind == 'can':
+            d.rectangle((14, 112, w - 14, 400), fill=(218, 228, 230))
             for r in range(3):
-                y = 122 + r * 92; d.rectangle((16, y, w - 16, y + 84), fill=(236, 244, 250))
-                for i in range(7): x = 24 + i * (w - 48) / 7; c = [(196, 30, 24), (30, 90, 170), (60, 34, 20), (240, 180, 40), (30, 130, 70), (230, 230, 235), (120, 40, 110)][(i * 3 + r * 2) % 7]; d.rounded_rectangle((x + 3, y + 10, x + 25, y + 62), 5, fill=c); d.rectangle((x + 5, y + 28, x + 23, y + 40), fill=(250, 250, 250)); d.rectangle((x + 4, y + 68, x + 24, y + 77), fill=(200, 40, 40) if r else (50, 90, 200))
+                y = 120 + r * 93; d.rectangle((18, y + 64, w - 18, y + 80), fill=(120, 124, 128))
+                for i in range(8): x = 24 + i * (w - 48) / 8; c = [(140, 34, 28), (38, 76, 128), (58, 38, 26), (196, 156, 60), (44, 100, 66), (196, 196, 196), (92, 46, 84)][(i * 3 + r * 2) % 7]; d.rounded_rectangle((x + 4, y + 8, x + 23, y + 62), 4, fill=c); d.rectangle((x + 6, y + 28, x + 21, y + 40), fill=(206, 204, 196)); d.rectangle((x + 6, y + 68, x + 21, y + 77), fill=(150, 52, 46) if r else (56, 84, 140))
         else:
-            d.rectangle((24, 122, w - 24, 300), fill=(255, 236, 190)); d.ellipse((50, 170, w - 50, 290), fill=(120, 24, 16)); d.ellipse((60, 172, w - 60, 252), fill=(226, 170, 84) if kind != 'burger' else (196, 124, 52)); 
-            for i in range(9): d.arc((70 + i * 9, 184, 130 + i * 9, 244), 20, 200, fill=(250, 240, 210), width=5)
-            tx(d, w / 2, 340, {'udon': '¥300 あつあつ', 'burger': '¥250 ふかふか'}[kind], 34, (255, 245, 200))
-        d.rectangle((24, h - 96, w - 24, h - 30), fill=(20, 20, 24)); d.rectangle((w - 66, h - 170, w - 24, h - 112), fill=(210, 210, 214))
-    return art(280, 540, f)
-U_v = [vend((190, 24, 20), 'うどん・そば', 'udon'), vend((24, 70, 160), 'つめた〜い', 'can'), vend((200, 40, 24), 'あったか〜い', 'can'), vend((230, 130, 20), 'ハンバーガー', 'burger'), vend((245, 245, 240), 'コーヒー', 'can')]
+            d.rectangle((24, 116, w - 24, 300), fill=(206, 188, 150)); d.ellipse((50, 168, w - 50, 288), fill=(74, 26, 20)); d.ellipse((62, 170, w - 62, 250), fill=(176, 126, 64) if kind == 'udon' else (150, 96, 46)); [d.arc((72 + i * 9, 184, 128 + i * 9, 240), 20, 200, fill=(214, 200, 168), width=4) for i in range(9 if kind == 'udon' else 0)]; T(d, w / 2, 340, {'udon': '300円', 'burger': '250円'}[kind], 44, (226, 214, 180))
+        d.rectangle((24, h - 96, w - 24, h - 30), fill=(22, 22, 25)); d.rectangle((w - 66, h - 166, w - 26, h - 112), fill=(150, 152, 154)); d.rectangle((w - 60, h - 160, w - 32, h - 150), fill=(20, 20, 22)); return age(im, .8)
+    return AT.add(280, 540, f)
+U_v = [vend((128, 38, 30), 'うどん・そば', 'udon'), vend((42, 74, 122), 'つめた〜い', 'can'), vend((136, 44, 32), 'あったか〜い', 'can'), vend((168, 106, 40), 'ハンバーガー', 'burger'), vend((188, 186, 178), 'コーヒー', 'can')]
+def main_sign(d, w, h, im):
+    d.rectangle((0, 0, w, h), fill=(222, 212, 186)); d.rectangle((0, h - 34, w, h), fill=(150, 34, 26)); d.rectangle((0, h - 44, w, h - 39), fill=(150, 34, 26)); T(d, w * .335, h * .43, 'ドライブイン', 138, (150, 32, 24)); T(d, w * .795, h * .43, 'ふもと', 164, (28, 38, 78)); return age(im, 1.15, [(x, y) for x in range(24, w, 253) for y in (10, h - 52)], 8)
+U_main = AT.add(1500, 230, main_sign)
+def arrow(d, w, h, im): d.rectangle((0, 0, w, h), fill=(206, 196, 168)); d.polygon([(14, h * .28), (w * .62, h * .28), (w * .62, 10), (w - 10, h / 2), (w * .62, h - 10), (w * .62, h * .72), (14, h * .72)], fill=(168, 48, 34)); T(d, w * .36, h * .5, '営業中', 68, (236, 228, 208)); return age(im, 1.1, [(10, 8), (w - 10, 8)])
+U_arrow = AT.add(420, 190, arrow)
 def side(d, w, h, im):
-    for y in range(h): c = y / h; d.line((0, y, w, y), fill=(int(20 + 220 * c), int(40 + 110 * c), int(110 - 30 * c)))
-    d.ellipse((w * .60, h * .30, w * .84, h * .30 + w * .24), fill=(255, 240, 200)); d.polygon([(w * .28, h), (w * .56, h * .22), (w * .90, h)], fill=(70, 80, 130)); d.polygon([(w * .47, h * .47), (w * .56, h * .22), (w * .66, h * .44), (w * .60, h * .40), (w * .55, h * .50), (w * .51, h * .41)], fill=(245, 248, 255))
-    for i in range(7): d.arc((i * w / 6 - 90, h * .80, i * w / 6 + 90, h * 1.3), 180, 360, fill=(240, 246, 255), width=9)
-    tx(d, w * .24, h * .40, '夜明便', 150, (255, 246, 214), stroke_width=8, stroke_fill=(150, 20, 16))
-U_side = art(1100, 380, side)
-U_front = art(330, 70, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(150, 18, 14)), tx(d, w / 2, h / 2, '麓 運 送', 52, (255, 236, 150))))
-U_noren = art(700, 130, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(24, 32, 84)), [tx(d, w * (i + .5) / 4, h / 2, t, 92, (246, 240, 224)) for i, t in enumerate('お食事処')], [d.rectangle((w * i / 4 - 2, 30, w * i / 4 + 2, h), fill=(8, 10, 24)) for i in (1, 2, 3)]))
-AT.save(W + '/sign.png')
+    for y in range(h): c = y / h; d.line((0, y, w, y), fill=(int(34 + 150 * c), int(48 + 78 * c), int(88 - 10 * c)))
+    d.ellipse((w * .62, h * .30, w * .80, h * .30 + w * .18), fill=(222, 206, 170)); d.polygon([(w * .28, h), (w * .56, h * .24), (w * .90, h)], fill=(58, 64, 92)); d.polygon([(w * .475, h * .47), (w * .56, h * .24), (w * .655, h * .44), (w * .60, h * .41), (w * .55, h * .50), (w * .51, h * .42)], fill=(206, 210, 214))
+    for i in range(7): d.arc((i * w / 6 - 90, h * .80, i * w / 6 + 90, h * 1.3), 180, 360, fill=(204, 212, 220), width=7)
+    T(d, w * .24, h * .40, '夜明便', 140, (228, 216, 184), stroke_width=6, stroke_fill=(110, 28, 22)); return age(im, 1., [(i * 137 + 20, 8) for i in range(8)], 8)
+U_side = AT.add(1100, 380, side)
+U_road = AT.add(420, 260, lambda d, w, h, im: (d.rounded_rectangle((0, 0, w - 1, h - 1), 18, fill=(20, 62, 126), outline=(214, 220, 224), width=7), T(d, w / 2, 90, '横丁方面', 66, (220, 226, 230)), T(d, w / 2, 186, '24 km', 70, (220, 226, 230)), age(im, .7))[-1])
+U_menu = AT.add(980, 90, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(214, 204, 176)), [T(d, 98 + i * 196, h / 2, t, 46, (120, 36, 26)) for i, t in enumerate(('うどん', 'カレー', '焼肉定食', 'ラーメン', 'もつ煮'))], age(im, .7, [(8, 6), (970, 6)]))[-1])
+U_vsign = AT.add(560, 84, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(206, 172, 70)), T(d, w / 2, h / 2, '自動販売機コーナー', 52, (36, 40, 70)), age(im, .7, [(10, 6), (550, 6)]))[-1])
+U_front = AT.add(330, 66, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(112, 26, 20)), T(d, w / 2, h / 2, '麓 運 送', 48, (222, 206, 160)), age(im, .7))[-1])
+U_noren = AT.add(700, 150, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(34, 40, 78)), [T(d, w * (i + .5) / 4, h * .52, t, 88, (214, 208, 192)) for i, t in enumerate('お食事処')], [d.rectangle((w * i / 4 - 2, 26, w * i / 4 + 2, h), fill=(10, 11, 20)) for i in (1, 2, 3)], [d.rectangle((x, 0, x + ng.integers(4, 16), h), fill=None, outline=None) for x in ()], age(im, .8))[-1])
+def paper(lines, bg, fg, s, w=150, h=210):
+    return AT.add(w, h, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=bg), [T(d, w / 2, h * (i + .6) / (len(lines) + .2), t, s, fg) for i, t in enumerate(lines)], age(im, 1.))[-1])
+U_p = [paper(('冬の', 'もつ煮', '定食'), (218, 208, 180), (140, 36, 26), 44), paper(('手打ち', 'うどん'), (196, 176, 130), (40, 36, 34), 42), paper(('営業中',), (150, 40, 30), (228, 218, 196), 46, 150, 90), paper(('お手洗い',), (206, 206, 200), (40, 50, 90), 34, 150, 60), paper(('チェーン', 'あります'), (212, 196, 110), (40, 38, 36), 32, 150, 100), paper(('大盛', '無料'), (206, 170, 70), (120, 30, 22), 60)]
+U_num = AT.add(120, 60, lambda d, w, h, im: (d.rectangle((0, 0, w, h), fill=(204, 204, 196)), T(d, w / 2, h / 2, '58-14', 34, (30, 78, 48)), age(im, .7))[-1])
+AT.im.save(W + '/sign.png'); AM = artmat(W + '/sign.png', name='sign'); AL = artmat(W + '/sign.png', em=1.25, name='signl'); AV = artmat(W + '/sign.png', em=.75, name='signv')
+pn = lambda uv, x, y, z, w, h, m=AM, **k: panel(uv, x, y, z, w, h, m, **k)
 
 # ---------- 食堂 ----------
-X0, X1, Y0, Y1 = -17, 8, 27, 38; H = 3.7
-box(-4.5, 32.5, -.2, 25.6, 11.6, .38, 'conc', .04); box(-4.5, Y1, 0, 25, .25, H, 'wall'); box(X0, 32.5, 0, .25, 11, H, 'wall'); box(X1, 32.5, 0, .25, 11, H, 'wall'); box(-4.5, 32.5, .18, 24.6, 10.6, .02, 'floor', 0)
-box(-4.5, Y0, 0, 25, .22, .85, 'wall2', .02); box(-4.5, Y0, 2.75, 25, .24, .95, 'wall', .02)              # 腰の板と、窓の上
-xs = [-17, -14, -11, -8, -5.9]; xe = [-3.1, -1, 2, 5, 8]
-for x in xs + xe: box(x, Y0, .85, .14, .16, 1.9, 'frame', .01)
-for a in (xs, xe):
-    for i in range(len(a) - 1): box((a[i] + a[i + 1]) / 2, Y0, 1.75, a[i + 1] - a[i], .06, .05, 'frame', 0); box((a[i] + a[i + 1]) / 2, Y0 - .06, .82, a[i + 1] - a[i] + .1, .26, .06, 'trim', .01)
-box(-4.5, Y0 - .02, .18, 2.9, .30, .03, 'dark', 0); box(-5.2, Y0 + .02, .2, 1.2, .05, 2.45, 'frame', .01); box(-3.8, Y0 - .1, .2, 1.2, .05, 2.45, 'frame', .01); box(-5.2, Y0 - .01, .75, 1.0, .02, 1.8, 'warm', 0); box(-3.8, Y0 - .13, .75, 1.0, .02, 1.8, 'warm', 0)
-box(-4.5, Y1 - .2, .2, 24.5, .05, 3.3, 'warm', 0); box(-6, Y1 - 2.4, .2, 15, .6, 1.05, 'wood', .02); box(-6, Y1 - 2.45, 1.25, 15.2, .8, .06, 'trim', .01); box(-6, Y1 - .5, 1.7, 14, .35, .05, 'wood', 0)
-for i in range(26): x = -12.6 + i * .52; cyl((x, Y1 - .5, 1.75), (x, Y1 - .5, 1.95 + R.random() * .12), .06, R.choice(['green', 'wood', 'white', 'red']), 7)
-for i in range(9): x = -13 + i * 1.6; cyl((x, Y1 - 3.3, .2), (x, Y1 - 3.3, .8), .05, 'chrome', 8); cyl((x, Y1 - 3.3, .8), (x, Y1 - 3.3, .92), .2, 'seat', 12)
-for x in (-15.4, -12.4, -9.4, .6, 3.6, 6.4):
-    box(x, 29.6, .85, 1.5, .8, .06, 'wood', .02); box(x, 29.6, .2, .12, .3, .65, 'dark', 0)
-    for q in (-1, 1): box(x + q * 1.0, 29.6, .2, .45, .85, .45, 'seat', .05, seg=2); box(x + q * 1.22, 29.6, .5, .12, .85, .65, 'seat', .05, seg=2)
+X0, X1, Y0, Y1 = -17, 8, 27, 38; H = 3.35
+box(-4.5, 32.3, -.2, 25.8, 12.2, .36, 'conc', .03); box(-4.5, Y1, 0, 25, .25, H, 'inw'); box(X0, 32.5, 0, .25, 11, H, 'wall'); box(X1, 32.5, 0, .25, 11, H, 'wall'); box(-4.5, 32.5, .165, 24.6, 10.6, .02, 'floor', 0); box(-4.5, 32.5, H - .28, 24.6, 10.6, .04, 'inw', 0)
+# 腰の下見板と、窓の上の壁（板を 1 枚ずつ重ねる）
+for a, b in ((X0, -6.15), (-2.85, X1)):
+    for i in range(5): box((a + b) / 2, Y0 - .03, .12 + i * .15, b - a, .10, .165, 'board', .006, rx=-.10)
+    n = int((b - a) / 2.1); q = (b - a) / n
+    for i in range(n + 1): box(a + q * i, Y0, .85, .09, .12, 1.75, 'frame', .006)
+    for i in range(n):
+        x = a + q * (i + .5); box(x, Y0 + .02, .87, q, .04, .045, 'frame', 0); box(x, Y0 + .02, 2.52, q, .05, .05, 'frame', 0); box(x, Y0 + .03, .87, .035, .035, 1.68, 'frame', 0)
+        if i % 3 != 1: box(x - q * .26, Y0 + .16, 2.02, q * .46, .02, .52, 'curt', 0); box(x + q * .26, Y0 + .16, 2.0, q * .46, .02, .54, 'curt', 0)
+    box((a + b) / 2, Y0 - .10, .80, b - a + .1, .22, .05, 'trim', .008); box((a + b) / 2, Y0 - .12, .85, b - a, .16, .05, 'snow', .024, seg=2)
+box(-4.5, Y0, 2.58, 25, .20, .80, 'wall', .01); [box(X0 + .1 + i * 1.55, Y0 - .105, 2.6, .04, .02, .76, 'trim', 0) for i in range(17)]
+for i, (x, z, w, h) in enumerate(((-8.3, 1.15, .42, .59), (-1.75, 1.2, .42, .59), (-9.9, 1.0, .0, .0), (4.2, 1.05, .45, .30), (-12.6, 1.1, .44, .44))):
+    if w: pn(U_p[(0, 1, 0, 4, 5)[i]], x, Y0 - .012, z, w, h)
+# 入口：風除けの小部屋・引き戸・のれん
+for q in (-1, 1): box(-4.5 + q * 1.62, Y0 - .62, .16, .08, 1.3, 2.42, 'frame', .006); box(-4.5 + q * 1.62, Y0 - .62, .9, .03, 1.1, 1.55, 'glassd', 0)
+box(-4.5, Y0 - 1.25, 2.38, 3.3, .10, .22, 'frame', .006); box(-4.5, Y0 - .62, 2.60, 3.6, 1.7, .10, 'roof', .01); box(-4.5, Y0 - .62, 2.69, 3.5, 1.6, .22, 'snow', .10, seg=3); icicles(-6.2, -2.8, Y0 - 1.44, 2.62, 26)
+for q in (-1, 1): x = -4.5 + q * .74; [box(x + s * .70, Y0 + .02 * q, .19, .07, .05, 2.15, 'frame', .004) for s in (-1, 1)]; [box(x, Y0 + .02 * q, z, 1.45, .05, s, 'frame', .004) for z, s in ((.19, .22), (1.1, .06), (2.28, .07))]
+pn(U_noren, -4.5, Y0 - 1.32, 1.86, 2.9, .56); cyl((-6.05, Y0 - 1.31, 2.42), (-2.95, Y0 - 1.31, 2.42), .016, 'wood', 8); pn(U_p[2], -5.35, Y0 - .02, 1.45, .40, .24); box(-4.5, Y0 - .9, .165, 2.0, 1.0, .02, 'dark', .005)
+# 店の中：カウンター・椅子・卓・短冊の品書き・冷蔵庫・ストーブ
+box(-6, Y1 - 2.4, .17, 15, .6, 1.0, 'wood', .02); box(-6, Y1 - 2.45, 1.17, 15.2, .75, .05, 'trim', .01); [box(-6, Y1 - .35, z, 14, .30, .04, 'wood', 0) for z in (1.5, 1.95)]
+for i in range(60): x = -12.8 + R.random() * 13.6; z = R.choice((1.54, 1.99)); cyl((x, Y1 - .36, z), (x, Y1 - .36, z + .10 + R.random() * .18), .045, R.choice(['green', 'wood', 'white', 'red', 'dark', 'cream']), 7)
+for i in range(22): box(-13 + i * .62, Y1 - .15, 2.42, .16, .01, .52, 'white' if i % 4 else 'cream', 0)
+for i in range(9): x = -13 + i * 1.6; cyl((x, Y1 - 3.3, .17), (x, Y1 - 3.3, .76), .035, 'chrome', 8); cyl((x, Y1 - 3.3, .76), (x, Y1 - 3.3, .84), .17, 'seat', 14)
+for x in (-15.4, -12.7, -9.9, -7.6, -.9, 1.6, 4.1, 6.6):
+    for y in (28.6, 31.4):
+        r = R.uniform(-.06, .06); box(x, y, .86, 1.25, .78, .04, 'wood', .012, rz=r); [cyl((x + a * .5, y + b * .3, .17), (x + a * .5, y + b * .3, .86), .02, 'dark', 6) for a in (-1, 1) for b in (-1, 1)]; cyl((x + .4, y + .1, .9), (x + .4, y + .1, 1.03), .025, 'red', 8); box(x + .25, y + .12, .9, .12, .07, .10, 'white', .01); box(x - .1, y + .2, .9, .2, .12, .02, 'card', 0)
+        for q in (-1, 1): box(x + q * .85, y, .56, .38, .40, .05, 'seat', .02, rz=r); box(x + q * 1.02, y, .60, .05, .38, .42, 'seat', .02, rz=r); [cyl((x + q * .85 + a * .16, y + b * .16, .17), (x + q * .85 + a * .16, y + b * .16, .56), .012, 'steel', 5) for a in (-1, 1) for b in (-1, 1)]
+box(6.9, Y1 - .7, .17, .8, .7, 1.9, 'white', .02); box(-2.6, 32.4, .17, .55, .5, .6, 'dark', .03); cyl((-2.6, 32.4, .77), (-2.6, 32.4, 3.0), .06, 'steel', 10)
 for x in range(-15, 8, 3):
-    for y in (29.6, 33.5): cyl((x, y, 2.75), (x, y, 3.5), .02, 'dark', 6); cyl((x, y, 2.55), (x, y, 2.8), .24, 'red', 14, .08); cyl((x, y, 2.50), (x, y, 2.56), .14, 'lamp', 10)
-box(-4.5, 32.3, H, 26.4, 13, .22, 'roof', .03); box(-4.5, 32.6, H + .2, 26.2, 12.4, .42, 'snow', .18, seg=3); box(-4.5, Y0 - 1.0, 2.86, 25.6, 1.9, .10, 'red', .02, rx=.16)   # 屋根とひさし
-for i in range(17): box(-16.9 + i * 1.55, Y0 - 1.0, 2.93, .72, 1.92, .06, 'white', .01, rx=.16)
-box(-4.5, Y0 - .75, 3.10, 25.4, 1.2, .16, 'snow', .07, rx=.16, seg=2)
-for i in range(46): x = -17 + i * .56 + R.random() * .2; l = .08 + R.random() * .32; cyl((x, Y0 - 1.95, 2.78), (x, Y0 - 1.95, 2.78 - l), .022, 'snow', 5, .003)       # つらら
-for x in (-15, -9.5, -4, 1.5, 6.5): cyl((x, Y0 + 1.6, H + .2), (x, Y0 + 1.6, H + 1.6), .06, 'steel', 6); cyl((x, Y0 + 3.4, H + .3), (x, Y0 + 1.7, H + 3.2), .05, 'steel', 6)
-box(-4.5, Y0 + 1.6, H + .75, 21.6, .35, 3.55, 'frame', .03); panel(U_main, -4.5, Y0 + 1.40, H + .85, 21.2, 3.35); box(-4.5, Y0 + 1.6, H + 4.3, 21.7, .5, .22, 'snow', .1, seg=2)
-panel(U_menu, 2.4, Y0 - .13, 2.95, 5.4, .53); panel(U_noren, -4.5, Y0 - .22, 2.10, 2.9, .55)
-cyl((5.2, 36, H), (5.2, 36, H + 2.6), .28, 'steel', 12); cyl((5.2, 36, H + 2.6), (5.2, 36, H + 2.9), .4, 'steel', 12, .15); box(-13, 35, H + .5, 1.6, 1.2, 1.1, 'silver', .05)
+    for y in (29.8, 33.5): cyl((x, y, 2.5), (x, y, 3.1), .008, 'dark', 5); cyl((x, y, 2.34), (x, y, 2.52), .20, 'green', 16, .05); cyl((x, y, 2.33), (x, y, 2.37), .055, 'lamp', 10)
+# 屋根：鼻かくし・といと縦どい・雪・つらら
+box(-4.5, 32.2, H, 26.4, 13.4, .10, 'roof', .01); box(-4.5, Y0 - 1.25 + .74, H - .06, 26.5, .06, .30, 'roof', .01); box(-4.5, 32.6, H + .08, 26.2, 12.7, .36, 'snow', .16, seg=3)
+cyl((-17.8, Y0 - .62, H - .06), (8.8, Y0 - .62, H - .06), .055, 'galv', 10)
+for x in (-17.2, 8.15): pipe([(x, Y0 - .62, H - .08), (x, Y0 - .14, H - .4), (x, Y0 - .14, .1)], .038, 'galv', 8)
+for i in range(120): bx = -17.7 + i * .222; drift(bx, Y0 - .58, .30, .16, R.uniform(.05, .16), i) if i % 3 == 0 else None
+[o.data.transform(Matrix.Translation((0, 0, H + .32))) for o in parts[-40:]]
+icicles(-17.6, -6.4, Y0 - .66, H - .10, 60); icicles(-2.6, 8.6, Y0 - .66, H - .10, 60)
+# 屋根の看板：鉄骨の足場と、板をつないだ面。下から蛍光灯で照らす
+SW, SZ, SH = 14.4, H + .75, 2.2; sy = Y0 + 1.5
+for i in range(8): x = -4.5 - SW / 2 + .5 + i * (SW - 1) / 7; cyl((x, sy + .1, H), (x, sy + .1, SZ + SH), .035, 'rust', 6); cyl((x, sy + 1.7, H + .1), (x, sy + .1, SZ + SH * .8), .028, 'rust', 6)
+for z in (SZ + .2, SZ + SH - .25): cyl((-4.5 - SW / 2, sy + .12, z), (-4.5 + SW / 2, sy + .12, z), .03, 'rust', 6)
+box(-4.5, sy, SZ, SW + .08, .07, SH, 'galv', .006); pn(U_main, -4.5, sy - .045, SZ + .02, SW, SH - .04); box(-4.5, sy + .02, SZ + SH, SW + .1, .24, .13, 'snow', .06, seg=2)
+for i in range(6): x = -4.5 - SW / 2 + 1.2 + i * 2.4; pipe([(x, sy, SZ - .05), (x, sy - .75, SZ - .02)], .014, 'galv', 5); box(x, sy - .78, SZ - .06, 1.25, .10, .05, 'white', .01, rx=.6); (box(x, sy - .745, SZ - .01, 1.15, .035, .025, 'tube', 0) if i != 4 else None)
+pn(U_menu, 2.75, Y0 - .115, 2.68, 5.6, .52)
+# 屋根の上と横：煙突・ダクト・室外機・ガスボンベ・水槽
+cyl((5.2, 35, H), (5.2, 35, H + 1.7), .17, 'galv', 14); cyl((5.2, 35, H + 1.78), (5.2, 35, H + 1.95), .26, 'galv', 14, .06); [cyl((5.2 + math.cos(a) * .16, 35 + math.sin(a) * .16, H + 1.68), (5.2 + math.cos(a) * .2, 35 + math.sin(a) * .2, H + 1.8), .01, 'galv', 4) for a in (0, 2.1, 4.2)]; box(-13, 35, H + .35, 1.1, .5, .75, 'cream', .02); cyl((-10, 36, H), (-10, 36, H + 1.3), .12, 'rust', 10)
+for i, x in enumerate((8.5, 8.5)): y = 29.4 + i * 1.3; box(x, y, .12, .32, .85, .62, 'cream', .015); cyl((x + .165, y - .12, .43), (x + .175, y - .12, .43), .24, 'dark', 18); box(x, y, .74, .34, .87, .10, 'snow', .045, seg=2)
+for i in range(3): cyl((8.55, 32.4 + i * .42, .12), (8.55, 32.4 + i * .42, 1.25), .17, 'silver', 14, smooth=True); cyl((8.55, 32.4 + i * .42, 1.25), (8.55, 32.4 + i * .42, 1.42), .15, 'silver', 14, .05, smooth=True)
+# 軒先の小物：ビールの箱・灰皿・傘立て・長椅子・雪かき・のぼり・縦看板・自転車・薪
+for i, (x, z, c) in enumerate(((-15.9, .16, 'yel'), (-15.9, .47, 'yel'), (-15.4, .16, 'red'), (-15.42, .47, 'yel'), (-14.9, .16, 'blue'))): box(x, 26.55, z, .44, .36, .30, c, .012, rz=R.uniform(-.06, .06)); box(x, 26.55, z + .31, .36, .28, .015, 'snow', .005) if i in (1, 3, 4) else None
+cyl((-7.0, 26.2, .16), (-7.0, 26.2, .80), .11, 'silver', 14, smooth=True); box(-2.2, 26.45, .16, .5, .28, .55, 'steel', .01); [cyl((-2.35 + i * .1, 26.45, .3), (-2.33 + i * .11, 26.43, 1.05), .014, ('dark', 'navy', 'white', 'red')[i], 6) for i in range(4)]
+box(1.2, 26.35, .55, 1.7, .36, .045, 'wood', .01); [box(1.2 + q * .7, 26.35, .16, .06, .32, .39, 'steel', .005) for q in (-1, 1)]; box(1.5, 26.35, .595, .9, .32, .06, 'snow', .028, seg=2)
+cyl((-10.6, 26.55, .16), (-10.75, 26.86, 1.55), .016, 'wood', 6); box(-10.58, 26.50, .10, .42, .05, .42, 'red', .015, rx=-.25); cyl((-11.2, 26.55, .16), (-11.25, 26.86, 1.5), .014, 'wood', 6); box(-11.18, 26.5, .12, .36, .03, .30, 'galv', .01, rx=-.2)
+for i in range(34): r = i // 9; cyl((5.2 + (i % 9) * .15 + r * .07, 26.78, .22 + r * .13), (5.2 + (i % 9) * .15 + r * .07, 26.32, .22 + r * .13), .062, 'wood', 7)
+box(3.4, 25.6, .02, .62, .5, .05, 'dark', .01); box(3.4, 25.6, .07, .58, .06, 1.55, 'frame', .01, rx=-.08); pn(U_p[0], 3.4, 25.56, .28, .50, 1.1)
+for x, l in ((-7.9, .05), (-1.1, -.09)): cyl((x, Y0 - 2.4, 0), (x + l, Y0 - 2.4, 2.5), .014, 'galv', 6); cyl((x + l, Y0 - 2.4, 2.45), (x + l + .5, Y0 - 2.4, 2.43), .009, 'galv', 5); pn(U_kan, x + l + .26, Y0 - 2.38, .62, .46, 1.75, rz=.12); cyl((x, Y0 - 2.4, 0), (x, Y0 - 2.4, .12), .2, 'conc', 12)
 # ---------- 自販機コーナー ----------
-box(13.6, 31, -.1, 9.6, 6.4, .25, 'conc', .03); box(13.6, 33.6, 0, 9.4, .2, 3.0, 'wall'); box(18.3, 31.2, 0, .2, 5, 3.0, 'wall'); box(13.6, 30.6, 3.0, 10, 6.8, .16, 'roof', .03); box(13.6, 30.7, 3.14, 9.8, 6.6, .36, 'snow', .15, seg=3)
-for x in (9.2, 13.6, 18.1): cyl((x, 27.6, 0), (x, 27.6, 3), .07, 'white', 8)
-box(13.6, 27.25, 2.62, 9.6, .12, .62, 'frame', .02); panel(U_vsign, 13.6, 27.17, 2.66, 5.0, .54)
-for i in range(5): x = 10.0 + i * 1.62; box(x, 32.9, .15, 1.34, .95, 2.15, ['red', 'blue', 'red', 'wood', 'white'][i], .04, seg=2); panel(U_v[i], x, 32.41, .28, 1.20, 1.98)
-for x in (11.5, 15.8): box(x, 31, 2.88, 1.6, .16, .06, 'tube', 0)
-box(11, 29.6, .15, 1.8, .45, .42, 'wood', .03); box(15.5, 29.4, .15, 1.8, .45, .42, 'wood', .03); cyl((18, 29, .15), (18, 29, .95), .24, 'silver', 12)
+box(13.6, 31, -.1, 9.6, 6.4, .24, 'conc', .02); box(13.6, 33.6, 0, 9.4, .14, 2.75, 'wall', .01); box(18.3, 31.2, 0, .14, 5, 2.75, 'wall', .01); box(13.6, 30.6, 2.75, 10, 6.8, .08, 'galv', .01); box(13.6, 30.7, 2.81, 9.8, 6.6, .32, 'snow', .14, seg=3); [box(9.2 + i * .98, 30.6, 2.70, .05, 6.6, .05, 'rust', 0) for i in range(10)]
+for i in range(40): box(8.75 + i * .25, 27.21, 2.72, .06, .04, .12, 'galv', 0)
+for x in (9.2, 13.6, 18.1): cyl((x, 27.6, 0), (x, 27.6, 2.75), .045, 'rust', 8); box(x, 27.6, .1, .22, .22, .02, 'rust', 0)
+box(13.6, 27.25, 2.30, 5.1, .06, .48, 'galv', .006); pn(U_vsign, 13.6, 27.21, 2.32, 5.0, .44); icicles(8.8, 18.4, 27.18, 2.74, 46)
+for i in range(5): x = 10.0 + i * 1.62; box(x, 32.95, .14, 1.22, .82, 1.92, ['red', 'navy', 'red', 'wood', 'white'][i], .025, seg=2); pn(U_v[i], x, 32.53, .24, 1.12, 1.76, AV); box(x, 32.9, 2.06, 1.1, .7, .03, 'dark', 0)
+for x in (11.5, 15.8): box(x, 30.6, 2.62, 1.3, .12, .05, 'white', .01); box(x, 30.6, 2.60, 1.2, .04, .03, 'tube', 0)
+box(11, 29.6, .52, 1.8, .36, .04, 'wood', .01); [box(11 + q * .7, 29.6, .14, .05, .3, .38, 'steel', .004) for q in (-1, 1)]; box(15.5, 29.4, .78, 1.3, .7, .04, 'cream', .01); [cyl((15.5 + a * .55, 29.4 + b * .28, .14), (15.5 + a * .55, 29.4 + b * .28, .78), .018, 'steel', 6) for a in (-1, 1) for b in (-1, 1)]; [cyl((17.7, 28.9 + i * .5, .14), (17.7, 28.9 + i * .5, .82), .19, ('silver', 'blue')[i], 14) for i in range(2)]; box(9.3, 33, .14, .5, .5, .9, 'card', .01)
 # ---------- 高い看板 ----------
-px, py = 21.5, 24; cyl((px, py, 0), (px, py, 13.4), .22, 'pole', 12); box(px, py, 0, 1.3, 1.3, .5, 'conc', .05); box(px, py, 6.6, 3.9, .5, 6.6, 'frame', .05); panel(U_pole, px, py - .27, 6.75, 3.6, 6.3); panel(U_pole, px, py + .27, 6.75, 3.6, 6.3, math.pi); box(px, py, 13.2, 4.1, .7, .3, 'snow', .13, seg=2)
-box(px - .2, py, 4.6, 4.2, .4, 1.7, 'frame', .05); panel(U_arrow, px - .2, py - .22, 4.7, 3.9, 1.5)
+px, py = 21.5, 24
+for q in (-1, 1): cyl((px + q * .75, py, 0), (px + q * .75, py, 11.6), .10, 'pole', 12)
+for z in (2.2, 4.0): cyl((px - .75, py, z), (px + .75, py, z), .04, 'pole', 6)
+box(px, py, 0, 2.2, .9, .35, 'conc', .03); box(px, py, 6.2, 3.0, .34, 5.4, 'galv', .02); pn(U_pole, px, py - .18, 6.25, 2.9, 5.3, AL); pn(U_pole, px, py + .18, 6.25, 2.9, 5.3, AL, rz=PI); box(px, py, 11.58, 3.05, .42, .20, 'snow', .09, seg=2); box(px, py, 4.75, 2.9, .22, 1.2, 'galv', .02); pn(U_arrow, px, py - .12, 4.8, 2.75, 1.1); drift(px, py, 2.2, 1.5, .45, 3)
 
-# ---------- 車 ----------
-def wheel(P, x, y, r, w):
-    cyl((x - w / 2, y, r), (x + w / 2, y, r), r, 'tire', 18, P=P)
-    for q in (-1, 1): cyl((x + q * w * .48, y, r), (x + q * w * .54, y, r), r * .56, 'chrome', 14, P=P)
-def truck(x, y, rz, cab, art_side=False, long=7.2):
-    """前は -Y を向く（rz=0）"""
-    P = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rz, 4, 'Z'); b = lambda *a, **k: box(*a, P=P, **k)
-    b(0, .2, .75, 2.2, long + 1.6, .22, 'dark', .02); b(0, -3.2, .72, 2.42, 1.9, 1.15, cab, .10, seg=3); b(0, -3.05, 1.80, 2.36, 1.62, 1.12, cab, .16, seg=3); b(0, -3.84, 1.98, 2.06, .10, .78, 'glassd', .04, rx=-.06); b(0, -3.1, 1.98, 2.40, .95, .66, 'glassd', .05)
-    b(0, -4.16, .95, 1.7, .08, .52, 'chrome', .02)
-    for i in range(5): b(0, -4.21, 1.0 + i * .09, 1.55, .04, .04, 'dark', 0)
-    b(0, -4.26, .50, 2.5, .26, .34, 'chrome', .05, seg=2); b(0, -3.75, 2.98, 2.2, .5, .30, cab, .08, seg=2); panel(U_front, 0, -4.02, 3.00, 1.7, .27, P=P)
+# ---------- 車：横から見た形を押し出し、上をしぼって丸める ----------
+cars = []
+def shell(P, prof, w, m, belt, tuck=.10, bev=.05, seg=3, grp=cars):
+    """prof＝(y, z) の輪郭。belt より上は内へ倒す"""
+    bm = bmesh.new(); vs = [[bm.verts.new((s * (w / 2 - (tuck * max(0, z - belt) / .7)), y, z)) for y, z in prof] for s in (-1, 1)]; n = len(prof); bm.faces.new(vs[0][::-1]); bm.faces.new(vs[1]); [bm.faces.new((vs[0][i], vs[0][(i + 1) % n], vs[1][(i + 1) % n], vs[1][i])) for i in range(n)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bev, segments=seg, profile=.6, affect='EDGES', clamp_overlap=True); bm.transform(P); return put(bm, m, grp, smooth=True)
+def pane(P, w, belt, ps, tuck=.10, off=.008, m='glassd'):
+    """横の窓"""
+    for s in (-1, 1):
+        bm = bmesh.new(); v = [bm.verts.new((s * (w / 2 - tuck * max(0, z - belt) / .7 + off), y, z)) for y, z in ps]; bm.faces.new(v if s > 0 else v[::-1]); bm.transform(P); put(bm, m, cars)
+def wheel(P, x, y, r, w, s):
+    cyl((x - w / 2, y, r), (x + w / 2, y, r), r, 'tire', 22, P=P, grp=cars, smooth=True); f = x + s * w / 2; cyl((f - s * .02, y, r), (f + s * .006, y, r), r * .62, 'silver', 18, P=P, grp=cars); cyl((f, y, r), (f + s * .02, y, r), r * .22, 'steel', 10, P=P, grp=cars); [cyl((f, y + math.cos(a) * r * .42, r + math.sin(a) * r * .42), (f + s * .010, y + math.cos(a) * r * .42, r + math.sin(a) * r * .42), r * .09, 'dark', 6, P=P, grp=cars) for a in np.arange(6) * PI / 3]
+def arch(P, x, y, r, s): cyl((x - s * .10, y, r * .98), (x + s * .012, y, r * .98), r * 1.20, 'dark', 22, P=P, grp=cars)
+def kei(x, y, rz, c, van=False, snow=.10):
+    """軽トラ・軽のワゴン（前は -Y）"""
+    P = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rz, 4, 'Z'); b = lambda *a, **k: box(*a, P=P, grp=cars, **k); w = 1.46; B = .98
+    if van:
+        shell(P, [(-1.64, .30), (-1.66, .72), (-1.58, .98), (-1.16, 1.66), (-1.0, 1.75), (1.50, 1.76), (1.63, 1.62), (1.66, .95), (1.65, .30)], w, c, B); pane(P, w, B, [(-1.30, 1.02), (-.98, 1.56), (-.42, 1.58), (-.42, 1.02)]); pane(P, w, B, [(-.34, 1.02), (-.34, 1.58), (.62, 1.58), (.62, 1.02)]); pane(P, w, B, [(.70, 1.02), (.70, 1.58), (1.44, 1.57), (1.52, 1.02)]); b(0, 1.655, 1.05, 1.16, .02, .50, 'glassd', .01, rx=.03); b(0, .2, 1.74, 1.26, 2.5, snow + .02, 'snow', .05, seg=3)
+        for q in (-1, 1): b(q * .735, .66, .42, .008, .012, 1.12, 'dark', 0); b(q * .735, -.38, .42, .008, .012, 1.12, 'dark', 0); b(q * .738, -.30, .86, .014, .13, .03, 'dark', 0)
+    else:
+        shell(P, [(-1.64, .30), (-1.66, .72), (-1.58, .98), (-1.16, 1.66), (-1.0, 1.75), (-.36, 1.75), (-.30, 1.60), (-.28, .40), (-.28, .30)], w, c, B); pane(P, w, B, [(-1.30, 1.02), (-.98, 1.56), (-.46, 1.58), (-.42, 1.02)]); b(0, -.275, 1.15, 1.0, .02, .40, 'glassd', .01); b(0, .70, .50, 1.40, 1.90, .10, 'dark', .01); b(0, .70, .62, 1.44, 1.92, .05, c, .01)
+        for q in (-1, 1): b(q * .71, .70, .64, .035, 1.92, .29, c, .008); [b(q * .732, -.1 + i * .54, .64, .012, .03, .27, 'dark', 0) for i in range(4)]; b(q * .735, -.40, .42, .008, .012, 1.12, 'dark', 0)
+        b(0, 1.65, .64, 1.42, .035, .29, c, .008); b(0, .70, .66, 1.36, 1.84, .24, 'snow', .10, seg=3); b(0, -.72, 1.74, 1.22, .62, snow, 'snow', .045, seg=3)
+    P2 = P @ Matrix.Translation((0, -1.385, 1.305)) @ Matrix.Rotation(-.555, 4, 'X'); box(0, 0, 0, 1.16, .02, .70, 'glassd', .01, base=False, P=P2, grp=cars); [cyl((q, -.02, -.33), (q + .30, -.02, -.02), .007, 'dark', 5, P=P2, grp=cars) for q in (-.42, .10)]
+    b(0, -1.68, .32, 1.42, .10, .20, 'dark', .03, seg=2); b(0, -1.668, .56, .62, .02, .12, 'dark', .005); b(0, 1.68, .32, 1.42, .08, .16, 'dark', .02); panel(U_num, 0, -1.735, .37, .30, .13, AM, P=P)
     for q in (-1, 1):
-        b(q * .95, -4.17, 1.02, .36, .08, .26, 'lamp' if art_side else 'chrome', .03); b(q * 1.36, -3.95, 1.75, .10, .16, .55, 'chrome', .03); cyl((q * 1.15, -3.95, 2.2), (q * 1.36, -3.95, 2.2), .02, 'dark', 5, P=P); wheel(P, q * 1.02, -3.0, .48, .30); wheel(P, q * 1.02, 2.1, .48, .34); wheel(P, q * 1.02, 3.2, .48, .34)
-    b(0, 1.15, 1.05, 2.46, long - .6, 2.55, 'white' if not art_side else 'silver', .05); b(0, 1.15, 3.58, 2.40, long - .8, .22, 'snow', .10, seg=2); b(0, -3.0, 2.93 + .28, 2.1, 1.0, .14, 'snow', .06, seg=2)
-    for i in range(6):
-        for q in (-1, 1): b(q * 1.24, -1.7 + i * 1.12, .98, .05, .10, .09, 'mark', 0)
-    if art_side:
-        for q in (-1, 1): panel(U_side, q * 1.245, 1.15, 1.2, long - .9, 2.25, math.pi / 2 * q, P=P)
-        for i in range(9): b(-1.0 + i * .25, -4.02, 3.36, .10, .08, .08, 'mark', 0)
-truck(-29, 21, .30, 'blue', True); truck(-24.4, 23, .30, 'green'); truck(29.5, 26, -.42, 'red', True)
-def kei(x, y, rz, c, van=False):
-    P = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rz, 4, 'Z'); b = lambda *a, **k: box(*a, P=P, **k); b(0, 0, .28, 1.48, 3.3, .75, c, .12, seg=3)
-    if van: b(0, .1, .95, 1.42, 3.0, .85, c, .16, seg=3); b(0, -1.42, 1.08, 1.22, .10, .55, 'glassd', .04, rx=-.12); b(0, .2, 1.12, 1.46, 2.3, .46, 'glassd', .05); b(0, .1, 1.78, 1.3, 2.7, .12, 'snow', .05, seg=2)
-    else: b(0, -.85, .95, 1.40, 1.25, .80, c, .16, seg=3); b(0, -1.47, 1.06, 1.2, .08, .52, 'glassd', .04, rx=-.12); b(0, -.85, 1.08, 1.44, .75, .45, 'glassd', .05); b(0, .75, .95, 1.46, 1.8, .28, c, .02); b(0, .75, .98, 1.3, 1.65, .30, 'snow', .1, seg=2); b(0, -.85, 1.73, 1.25, 1.1, .11, 'snow', .05, seg=2)
-    for q in (-1, 1): b(q * .55, -1.66, .62, .28, .05, .18, 'chrome', .03); wheel(P, q * .66, -1.05, .28, .16); wheel(P, q * .66, 1.05, .28, .16)
-    b(0, -1.68, .36, 1.4, .08, .16, 'dark', .02)
-kei(-13.5, 22.2, .05, 'white'); kei(-9.8, 22.5, -.04, 'silver', True); kei(5.6, 22.3, .06, 'red', True); kei(9.4, 22.0, -.03, 'white', True)
+        b(q * .54, -1.665, .58, .26, .04, .19, 'chrome', .02, seg=2); b(q * .54, -1.688, .60, .20, .02, .14, 'glassd', .01); b(q * .55, -1.68, .50, .20, .02, .05, 'yel', .004); b(q * .60, 1.66, .55, .16, .03, .24, 'red', .008); b(q * .83, -1.30, 1.14, .13, .06, .19, 'dark', .02); cyl((q * .70, -1.34, 1.08), (q * .82, -1.30, 1.18), .011, 'dark', 5, P=P, grp=cars)
+        for yy in (-1.06, 1.02): arch(P, q * .725, yy, .27, q); wheel(P, q * .66, yy, .27, .16, q)
+def truck(x, y, rz, cab, deco=False, L=7.0):
+    """大型の箱トラック（前は -Y）"""
+    P = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rz, 4, 'Z'); b = lambda *a, **k: box(*a, P=P, grp=cars, **k); w = 2.36; B = 1.72; f = -4.1
+    shell(P, [(f, .62), (f - .03, 1.55), (f + .05, 1.72), (f + .26, 2.72), (f + .42, 2.86), (f + 1.75, 2.88), (f + 1.85, 2.72), (f + 1.86, .62)], w, cab, B, .07, .07); pane(P, w, B, [(f + .24, 1.80), (f + .42, 2.55), (f + 1.12, 2.57), (f + 1.12, 1.62), (f + .60, 1.62)], .07); P2 = P @ Matrix.Translation((0, f + .135, 2.20)) @ Matrix.Rotation(-.205, 4, 'X'); box(0, 0, 0, 2.02, .02, .78, 'glassd', .01, base=False, P=P2, grp=cars); [cyl((q, -.02, -.36), (q + .5, -.02, -.05), .010, 'dark', 5, P=P2, grp=cars) for q in (-.85, -.25, .30)]
+    b(0, f - .035, 1.02, 1.5, .03, .46, 'dark', .01); [b(0, f - .06, 1.05 + i * .10, 1.46, .025, .035, 'chrome', .005) for i in range(5)]; b(0, f - .10, .42, 2.40, .24, .34, 'chrome' if deco else 'silver', .05, seg=2); b(0, f + .75, 2.86, 2.1, 1.0, .12, 'snow', .05, seg=3); panel(U_front, 0, f + .02, 2.90, 1.6, .26, AL, P=P); b(0, f + .10, 2.88, 1.7, .10, .30, cab, .02); panel(U_num, 0, f - .235, .50, .40, .18, AM, P=P)
+    for q in (-1, 1):
+        b(q * .94, f - .05, .98, .34, .05, .24, 'chrome', .02, seg=2); b(q * .94, f - .078, 1.01, .28, .02, .18, 'head' if deco else 'glassd', .01); b(q * 1.18, f + .02, 1.02, .05, .16, .14, 'yel', .01); b(q * 1.185, f + 1.16, .70, .012, .015, 1.9, 'dark', 0); b(q * 1.19, f + 1.05, 1.42, .025, .16, .04, 'dark', .005); pipe([(q * 1.12, f + .10, 2.5), (q * 1.42, f - .06, 2.45), (q * 1.42, f - .06, 1.75), (q * 1.14, f + .04, 1.70)], .014, 'dark', 5, P=P, grp=cars); b(q * 1.42, f - .02, 1.80, .20, .05, .46, 'dark', .02)
+        arch(P, q * 1.17, f + 1.0, .47, q); wheel(P, q * 1.06, f + 1.0, .47, .28, q)
+        for yy in (2.0, 3.1): wheel(P, q * .98, yy, .47, .44, q); b(q * .98, yy, .98, .5, 1.02, .02, 'dark', .005)
+        b(q * .9, 3.75, .32, .5, .02, .5, 'tire', 0); b(q * 1.08, .15, .52, .04, 2.6, .05, 'steel', .01); b(q * 1.08, .15, .74, .04, 2.6, .05, 'steel', .01); b(q * .85, -.9, .55, .55, .95, .42, 'silver', .06, seg=3)
+        for i in range(6): b(q * 1.225, -1.95 + i * 1.12, .93, .03, .09, .06, 'mark', .005)
+    b(0, .4, .70, .8, L + .8, .20, 'dark', .01); C = -2.15 + L / 2; b(0, C, .98, 2.40, L, 2.45, 'white' if not deco else 'silver', .02); [b(q * 1.21, -2.15 + (i + .5) * L / 9, 1.10, .02, .05, 2.2, 'silver', .004) for q in (-1, 1) for i in range(9) if not deco]; [b(q * 1.205, C, z, .04, L + .02, .10, 'silver', .008) for q in (-1, 1) for z in (.96, 3.36)]; b(0, C, 3.42, 2.32, L - .1, .17, 'snow', .08, seg=3); b(0, C - L / 2 - .02, 3.0, 1.0, .10, .35, 'cream', .02)
+    if deco: [panel(U_side, q * 1.215, C, 1.10, L - .12, 2.22, AM, rz=PI / 2 * q, P=P) for q in (-1, 1)]
+truck(-29, 21, .30, 'navy', True); truck(-24.4, 23, .30, 'green'); truck(29.5, 26, -.42, 'red', True)
+kei(-13.5, 22.2, .05, 'white'); kei(-9.8, 22.5, -.04, 'silver', True); kei(5.6, 22.3, .06, 'cream', True); kei(9.4, 22.0, -.03, 'white', True, .16)
 # ---------- 線・車止め・雪の山・国道 ----------
-for i in range(9): x = -15.6 + i * 3.55 + (3.0 if i > 4 else 0); box(x, 22.2, .012, .11, 4.6, .006, 'white', 0)
-for i in range(4): box(-32.2 + i * 4.6, 22, .012, .13, 10.5, .006, 'white', 0, rz=.30)
-for (x, y, sx, sy, h) in [(-34, 8, 4, 7, 1.7), (-22, 3, 7, 2.4, 1.1), (33, 11, 4.5, 6, 2.0), (22, 4, 6, 2.6, 1.3), (-20.4, 31, 1.9, 3.4, 1.5), (20.6, 33, 1.7, 3, 1.4), (12, 2, 5, 1.6, .7), (-35, 32, 3, 6, 1.6), (36, 36, 3, 6, 1.5)]: mound(x, y, sx, sy, h, x + y)
-box(0, 52, -.02, 150, 8.4, .04, 'dark', 0); box(0, 47.4, 0, 150, .6, .5, 'snow', .2, seg=2); box(0, 57, 0, 150, 1.4, .8, 'snow', .3, seg=2)
-for i in range(22): box(-72 + i * 7, 52, .022, 3.6, .15, .006, 'white', 0)
+for i in range(9): x = -15.6 + i * 3.55 + (3.0 if i > 4 else 0); box(x, 22.2, .010, .11, 4.6, .004, 'line', 0); box(x + 1.75, 24.6, 0, 1.5, .16, .12, 'conc', .02) if i not in (4,) else None
+for i in range(4): box(-32.2 + i * 4.6, 22, .010, .13, 10.5, .004, 'line', 0, rz=.30)
+for (x, y, sx, sy, h) in [(-34, 8, 5, 8, 2.0), (-22, 3, 8, 3, 1.2), (33, 11, 5.5, 7, 2.3), (22, 4, 7, 3.2, 1.4), (-20.6, 31, 2.4, 4.2, 1.7), (20.8, 33, 2.1, 3.6, 1.6), (12, 1.6, 6, 2.2, .7), (-35, 32, 3.6, 7, 1.8), (36, 36, 3.6, 7, 1.7), (-2, .8, 6, 1.8, .45)]: drift(x, y, sx, sy, h, x + y)
+for i in range(46):   # 除雪で寄せた、よごれた雪のかたまり
+    x, y = R.choice([(-22, 5.2), (22, 6.6), (-33, 14), (32, 17), (12, 3.2)]); x += R.gauss(0, 3.2); y += R.gauss(0, .7); s = R.uniform(.10, .34); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=s)
+    for v in bm.verts: v.co *= 1 + .5 * noise.noise(v.co * 5 + Vector((i, 0, 0)))
+    bm.transform(Matrix.Translation((x, y, s * .35))); put(bm, R.choice(['slush', 'snow']))
+box(0, 52, -.02, 150, 8.4, .04, 'dark', 0); drift(-40, 47.2, 34, 1.3, .9, 1); drift(38, 47.2, 36, 1.3, .85, 2); drift(-30, 57.4, 46, 1.6, 1.1, 3); drift(34, 57.4, 42, 1.6, 1.1, 4); [box(-72 + i * 7, 52, .022, 3.6, .15, .004, 'line', 0) for i in range(22)]
 for i in range(38): x = -74 + i * 4; cyl((x, 56, 0), (x, 56, .8), .06, 'white', 7)
 for z in (.55, .72): box(0, 55.93, z, 148, .05, .12, 'white', .02)
 for i in range(6):
-    x = -62 + i * 25; cyl((x, 46.4, 0), (x, 46.4, 9), .16, 'conc', 9, .11); box(x, 46.4, 8.1, 2.2, .12, .12, 'steel', 0); box(x, 46.4, 7.3, 1.6, .1, .1, 'steel', 0); cyl((x + .35, 46.4, 6.2), (x + .35, 46.4, 7.0), .2, 'steel', 9); cyl((x, 46.4, 6.0), (x, 48.0, 6.4), .04, 'steel', 6); box(x, 48.1, 6.34, .3, .6, .12, 'tube', .02)
+    x = -62 + i * 25; cyl((x, 46.4, 0), (x, 46.4, 9), .16, 'conc', 9, .11); box(x, 46.4, 8.1, 2.2, .10, .10, 'steel', 0); box(x, 46.4, 7.3, 1.6, .08, .08, 'steel', 0); cyl((x + .35, 46.4, 6.2), (x + .35, 46.4, 7.0), .2, 'steel', 12); [cyl((x + q, 46.4, 8.2), (x + q, 46.4, 8.36), .045, 'white', 6) for q in (-.95, 0, .95)]; cyl((x, 46.4, 6.0), (x, 48.0, 6.4), .04, 'steel', 6); box(x, 48.1, 6.34, .3, .6, .10, 'tube', .02)
     if i < 5:
-        for q, z in ((-1, 8.2), (0, 8.2), (1, 8.2), (.7, 7.35)):
-            p = [(x + 25 * t / 8, 46.4 + 0, z - 3.0 * (t / 8) * (1 - t / 8)) for t in range(9)]
-            for a, c in zip(p, p[1:]): cyl((a[0] + 0, a[1] + q * .9 * 0, a[2] + q * .02), (c[0], c[1], c[2] + q * .02), .02, 'dark', 3)
-cyl((-26, 45.6, 0), (-26, 45.6, 4.6), .07, 'steel', 8); panel(U_road, -26, 45.5, 2.9, 2.9, 1.8)
-for x in (-6.5, -2.5): cyl((x, Y0 - 2.6, 0), (x, Y0 - 2.6, 2.1), .02, 'steel', 6); box(x + .3, Y0 - 2.6, .55, .55, .03, 1.5, 'red', 0)   # のぼり
+        for q, z in ((-1, 8.36), (0, 8.36), (1, 8.36), (.7, 7.35)):
+            p = [(x + 25 * t / 8, 46.4, z + q * .02 - 3.0 * (t / 8) * (1 - t / 8)) for t in range(9)]; pipe(p, .018, 'dark', 3)
+cyl((-26, 45.6, 0), (-26, 45.6, 4.6), .07, 'steel', 8); pn(U_road, -26, 45.5, 2.9, 2.9, 1.8); pipe([(-37, 46.4, 7.35), (-17.2, 38, 3.6)], .012, 'dark', 3)
 
-# ---------- まとめる・光・焼きこみ ----------
-def join(objs, name):
-    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in objs]; bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); o = bpy.context.object; o.name = o.data.name = name; return o
-house = join(parts, 'house'); sign = join(signs, 'sign')
-me = bpy.data.meshes.new('lot'); g = 24; vs = [(-40 + 80 * i / g, -4 + 52 * j / g, .008) for j in range(g + 1) for i in range(g + 1)]; fs = [(j * (g + 1) + i, j * (g + 1) + i + 1, (j + 1) * (g + 1) + i + 1, (j + 1) * (g + 1) + i) for j in range(g) for i in range(g)]; me.from_pydata(vs, [], fs); l = me.uv_layers.new(name='UV')
+# ---------- まとめる ----------
+house = join(parts, 'house'); car = join(cars, 'cars'); sign = join(signs, 'sign'); sign.data.uv_layers[0].name = 'UV'
+for m in (AM, AL, AV): [setattr(n, 'uv_map', 'UV') for n in m.node_tree.nodes if n.type == 'UVMAP']
+me = bpy.data.meshes.new('lot'); g = 24; vs = [(-40 + 80 * i / g, -4 + 52 * j / g, .006) for j in range(g + 1) for i in range(g + 1)]; fs = [(j * (g + 1) + i, j * (g + 1) + i + 1, (j + 1) * (g + 1) + i + 1, (j + 1) * (g + 1) + i) for j in range(g) for i in range(g)]; me.from_pydata(vs, [], fs); l = me.uv_layers.new(name='UV')
 for p in me.polygons:
     for k in p.loop_indices: v = me.vertices[me.loops[k].vertex_index].co; l.data[k].uv = ((v.x + 40) / 80, (v.y + 4) / 52)
 lot = bpy.data.objects.new('lot', me); sc.collection.objects.link(lot)
-# 地面：ぬれたアスファルト・残った雪・タイヤの跡。手前のふちは雪にとけこむ
-gm = bpy.data.materials.new('lotm'); gm.use_nodes = True; nt = gm.node_tree; N = nt.nodes; K = nt.links; bs = N['Principled BSDF']; bs.inputs['Roughness'].default_value = .75
+# 地面：ひびと継ぎはぎのある、ぬれたアスファルト。踏まれてにごった雪（シャーベット）と、わだち、残った雪
+gm = bpy.data.materials.new('lotm'); gm.use_nodes = True; nt = gm.node_tree; N = nt.nodes; K = nt.links; bs = N['Principled BSDF']
 def nd(t, **k):
     n = N.new(t); [setattr(n, a, v) for a, v in k.items()]; return n
 geo = nd('ShaderNodeNewGeometry'); sep = nd('ShaderNodeSeparateXYZ'); K.new(geo.outputs['Position'], sep.inputs[0])
-def noi(s, d=6, st=(1, 1, 1)):
-    m = nd('ShaderNodeMapping'); m.inputs['Scale'].default_value = st; n = nd('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = s; n.inputs['Detail'].default_value = d; K.new(geo.outputs['Position'], m.inputs[0]); K.new(m.outputs[0], n.inputs['Vector']); return n.outputs['Fac']
-def ma(op, a, b=0., c=None):
-    n = nd('ShaderNodeMath', operation=op); 
-    for i, v in enumerate((a, b, c)):
-        if v is None: continue
+def noi(s, d=6, st=(1, 1, 1), rot=0., t='ShaderNodeTexNoise', out='Fac', off=0.):
+    m = nd('ShaderNodeMapping'); m.inputs['Scale'].default_value = st; m.inputs['Rotation'].default_value = (0, 0, rot); m.inputs['Location'].default_value = (off, off, 0); n = nd(t); n.inputs['Scale'].default_value = s
+    if t == 'ShaderNodeTexNoise': n.inputs['Detail'].default_value = d
+    else: n.feature = 'DISTANCE_TO_EDGE'
+    K.new(geo.outputs['Position'], m.inputs[0]); K.new(m.outputs[0], n.inputs['Vector']); return n.outputs[out]
+def ma(op, a, b=0.):
+    n = nd('ShaderNodeMath', operation=op)
+    for i, v in enumerate((a, b)):
         if isinstance(v, (int, float)): n.inputs[i].default_value = v
         else: K.new(v, n.inputs[i])
     return n.outputs[0]
 def rng(v, a, b, c=0., d=1.):
     n = nd('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP'); K.new(v, n.inputs[0]); [setattr(n.inputs[i + 1], 'default_value', q) for i, q in enumerate((a, b, c, d))]; return n.outputs[0]
-x, y = sep.outputs[0], sep.outputs[1]; n1 = noi(.22); n2 = noi(1.6); tr = noi(.9, 4, (1.6, .10, 1)); edge = ma('ADD', rng(y, 2.5, 9, .55, 0.), ma('ADD', rng(ma('ABSOLUTE', x), 30, 38, 0., .5), rng(y, 38, 45, 0., .22)))
-snowf = rng(ma('ADD', ma('ADD', ma('MULTIPLY', n1, .75), ma('MULTIPLY', n2, .28)), ma('ADD', edge, ma('MULTIPLY', ma('SUBTRACT', tr, .5), .35))), .56, .66)
-mx = nd('ShaderNodeMix', data_type='RGBA'); mx.inputs[6].default_value = (.045, .047, .055, 1); mx.inputs[7].default_value = (.82, .86, .93, 1); K.new(snowf, mx.inputs[0]); mv = nd('ShaderNodeMix', data_type='RGBA', blend_type='MULTIPLY'); mv.inputs[0].default_value = 1; K.new(mx.outputs[2], mv.inputs[6]); K.new(rng(noi(9, 8), .3, .7, .72, 1.12), mv.inputs[7]); K.new(mv.outputs[2], bs.inputs['Base Color']); lot.data.materials.append(gm)
+def mix(f, a, b, mode='MIX'):
+    n = nd('ShaderNodeMix', data_type='RGBA', blend_type=mode)
+    for i, v in ((0, f), (6, a), (7, b)):
+        if isinstance(v, (int, float)): n.inputs[i].default_value = v
+        elif isinstance(v, tuple): n.inputs[i].default_value = (*v, 1)
+        else: K.new(v, n.inputs[i])
+    return n.outputs[2]
+x, y = sep.outputs[0], sep.outputs[1]; big = noi(.16); mid = noi(.7, 8); fine = noi(5, 8); grain = noi(46, 3); track = ma('MULTIPLY', noi(1.35, 3, (1, .05, 1), .10), noi(1.1, 3, (.05, 1, 1), -.12, off=9)); edge = ma('ADD', rng(y, 3.5, 12, .42, 0.), ma('ADD', rng(ma('ABSOLUTE', x), 27, 38, 0., .42), rng(y, 38, 46, 0., .25)))
+cover = ma('ADD', ma('ADD', ma('MULTIPLY', big, .55), ma('MULTIPLY', mid, .38)), ma('ADD', ma('MULTIPLY', fine, .14), ma('SUBTRACT', edge, ma('MULTIPLY', rng(track, .20, .34), .16)))); slush = rng(cover, .50, .62); white = rng(cover, .62, .80); wet = rng(noi(.32, 5, off=4), .46, .62)
+asph = mix(rng(grain, .3, .7), (.050, .051, .055), (.105, .105, .108)); asph = mix(rng(noi(.45, 4, off=21), .52, .56, 0., .5), asph, (.060, .060, .066)); asph = mix(rng(ma('ADD', noi(.21, t='ShaderNodeTexVoronoi', out='Distance', d=0), ma('MULTIPLY', ma('SUBTRACT', mid, .5), .10)), -.004, .009, .38, 0.), asph, (.014, .014, .016)); asph = mix(ma('MULTIPLY', wet, .60), asph, (.030, .032, .040))
+sl = mix(rng(fine, .3, .7), (.20, .20, .21), (.44, .45, .47)); col = mix(ma('MULTIPLY', slush, .88), asph, sl); col = mix(white, col, (.80, .84, .91)); K.new(col, bs.inputs['Base Color']); K.new(ma('SUBTRACT', .75, ma('MULTIPLY', wet, .30)), bs.inputs['Roughness']); bu = nd('ShaderNodeBump'); bu.inputs['Strength'].default_value = .5; bu.inputs['Distance'].default_value = .05; K.new(ma('ADD', cover, ma('MULTIPLY', fine, .3)), bu.inputs['Height']); K.new(bu.outputs[0], bs.inputs['Normal']); lot.data.materials.append(gm)
 # 光（ゲームの夜明けと同じ向き）
-su = bpy.data.lights.new('sun', 'SUN'); su.energy = 4.0; su.angle = .03; su.color = (1, .78, .55); so = bpy.data.objects.new('sun', su); so.rotation_euler = Vector((-.45, -.80, -.42)).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(so)
-wd = bpy.data.worlds.new('w'); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes['Background'].inputs[0].default_value = (.46, .55, .80, 1); wd.node_tree.nodes['Background'].inputs[1].default_value = 1.0
-for (px_, py_, c, e, s) in [(-9, 32, (1, .72, .42), 560, 6), (2, 32, (1, .72, .42), 560, 6), (13.6, 30.5, (.85, .93, 1), 150, 4), (-4.5, 25.4, (1, .5, .3), 60, 8)]:
-    a = bpy.data.lights.new('a', 'AREA'); a.energy = e; a.color = c; a.size = s; o = bpy.data.objects.new('a', a); o.location = (px_, py_, 2.5); sc.collection.objects.link(o)
-# 看板の材質（光る字）
-t = smat.node_tree; im = bpy.data.images.load(W + '/sign.png'); ti = t.nodes.new('ShaderNodeTexImage'); ti.image = im; t.links.new(ti.outputs[0], t.nodes['Principled BSDF'].inputs['Base Color'])
-bpy.ops.object.select_all(action='DESELECT'); house.select_set(True); bpy.context.view_layer.objects.active = house
-while house.data.uv_layers: house.data.uv_layers.remove(house.data.uv_layers[0])
-house.data.uv_layers.new(name='UV'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.0008, area_weight=0.); bpy.ops.object.mode_set(mode='OBJECT')
-print('tris', sum(len(p.vertices) - 2 for p in house.data.polygons))
-if '--look' in sys.argv:
-    c = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', c); sc.collection.objects.link(co); sc.camera = co; c.lens = 28; sc.render.resolution_x = 1280; sc.render.resolution_y = 720; sc.cycles.samples = 20; sc.cycles.use_denoising = True
-    co.location = (2, -16, 3.2); co.rotation_euler = (math.radians(88), 0, .05); sc.render.filepath = W + '/look.png'; bpy.ops.render.render(write_still=True); sys.exit()
-SC = .62
-def bake(o, name, size):
-    im = bpy.data.images.new(name, size, size, float_buffer=True); im.colorspace_settings.name = 'Non-Color'
-    for m in o.data.materials: n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = im; m.node_tree.nodes.active = n; [setattr(q, 'select', q == n) for q in m.node_tree.nodes]
-    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type='COMBINED', margin=6, use_clear=True)
-    import numpy as np; a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(size, size, 4)[::-1, :, :3] * SC; a = np.where(a <= .0031308, a * 12.92, 1.055 * np.power(np.maximum(a, 1e-6), 1 / 2.4) - .055); p = Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('uint8')); 
-    p.save(f'{W}/{name}.png'); return p
-sc.cycles.use_denoising = False
-for o, n in ((lot, 'lot'), (house, 'house')): bake(o, n, 2048)
-from PIL import ImageFilter
-def simple(o, png):
-    m = bpy.data.materials.new(o.name); m.use_nodes = True; i = m.node_tree.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(png); m.node_tree.links.new(i.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs['Base Color']); o.data.materials.clear(); o.data.materials.append(m)
-    for p in o.data.polygons: p.material_index = 0
-for n in ('lot', 'house'): Image.open(f'{W}/{n}.png').filter(ImageFilter.MedianFilter(3)).save(f'{W}/{n}_f.png')
-simple(lot, W + '/lot_f.png'); simple(house, W + '/house_f.png'); simple(sign, W + '/sign.png')
-bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in (lot, house, sign)]
-bpy.ops.export_scene.gltf(filepath=OUT + '/drivein.glb', use_selection=True, export_image_format='JPEG', export_jpeg_quality=86, export_animations=False, export_normals=False, export_yup=True)
-print('OK', os.path.getsize(OUT + '/drivein.glb') // 1024, 'KB')
+sun((-.45, -.80, -.42), 3.6, (1, .78, .56)); world((.46, .55, .78), 1.0)
+for (a, b, c, e, s) in [(-10.5, 31, (1, .74, .46), 210, 5), (-2, 31, (1, .74, .46), 210, 5), (5, 31, (1, .74, .46), 150, 4), (13.6, 30.5, (.86, .94, 1), 70, 4)]: area((a, b, 2.45), c, e, s)
+CAMS = [(x, y, z) for x in (-40, 0, 40) for y in (-90, -20, 12, 24) for z in (1, 6, 40)]; cull(house, CAMS); cull(car, CAMS + [(-19, 24, 1.5), (18, 25, 1.5)]); unwrap(house); unwrap(car)
+if '--look' in sys.argv: v = {'a': ((-3, 3, 2.0), (-3, 27, 2.6), 26), 'b': ((-9, 13, 1.7), (-12, 24, 1.3), 28), 'c': ((9, 14, 1.7), (17, 28, 3), 24), 'd': ((-13, 8, 1.8), (-27, 21, 1.8), 30)}[sys.argv[-1]]; look(W + '/look_' + sys.argv[-1] + '.png', *v, 10, (900, 500)); sys.exit()
+jobs = {'lot': lot, 'house': house, 'cars': car, 'sign': sign}
+for n, o in jobs.items(): finish(o, bake(o, f'{W}/{n}.png', 2048, .62 if n != 'sign' else .72))
+export(list(jobs.values()), OUT + '/drivein.glb')

@@ -1,7 +1,7 @@
 /* サイレント・ダウンヒル：調整用の数値・人物・トリック・セリフ。window.HR の下に置く（画面が無くても動く。node のテストでも読む） */
 (function (G) {
   const HR = G.HR = G.HR || {};
-  HR.VERSION = 'β0.11.2';
+  HR.VERSION = 'β0.12.0';
   HR.TITLE = 'サイレント・ダウンヒル';
   HR.KEY = 'holy-ride-v1';
 
@@ -35,10 +35,10 @@
 
   // ---------- 2 人 ----------
   HR.CHARS = {
-    gatasu: { name: 'がたす', goofy: false, color: '#7FC4E8', feat: '回転と空中のコントロールが得意。着地もていねい', zone: '無音', zoneText: '音が消え、時間がゆっくりになる', sig: '配管グラブ',
-      spin: 1.13, flip: 1.06, pop: .97, speed: .98, turn: 1.08, tol: 1.0, grab: 1.2, bars: [5, 3, 3, 4] },
-    chinko: { name: 'ちんこう', goofy: true, color: '#E8564A', feat: '速くて高く跳ぶ。少々の失敗は力で立て直す', zone: 'ふんどし開放', zoneText: '一気に加速。木も雪だるまもはじき飛ばす', sig: '四股グラブ',
-      spin: .96, flip: .97, pop: 1.14, speed: 1.05, turn: .95, tol: 1.2, grab: 1, bars: [3, 5, 5, 3] }
+    gatasu: { name: 'がたす', goofy: false, color: '#7FC4E8', short: 'よく回る、着地がきれい', shortE: 'Spins fast, lands clean', zone: '無音', zoneText: '音が消え、時間がゆっくりになる', sig: '配管グラブ',
+      spin: 1.13, flip: 1.06, pop: .97, speed: .98, turn: 1.08, tol: 1.0, grab: 1.2 },
+    chinko: { name: 'ちんこう', goofy: true, color: '#E8564A', short: '速い、高い、荒っぽい', shortE: 'Fast, big and rough', zone: 'ふんどし開放', zoneText: '一気に加速。木も雪だるまもはじき飛ばす', sig: '四股グラブ',
+      spin: .96, flip: .97, pop: 1.14, speed: 1.05, turn: .95, tol: 1.2, grab: 1 }
   };
 
   // ---------- トリック ----------

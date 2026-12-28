@@ -7,7 +7,7 @@
     constructor(char, board) {   // board＝板（gear.js の番号）。無ければ基準の板
       this.ch = board && HR.boardCh ? HR.boardCh(HR.CHARS[char], board) : HR.CHARS[char]; this.slip = this.ch.slip || 1; this.press = this.ch.press || 1; this.float = this.ch.float ?? .3; this.id = char; const s = 6; this.p = C.pos(s, 0); this.v = [0, 0, -7]; this.n = [0, 1, 0]; C.normal(this.p[0], this.p[2], this.n);
       this.mode = 'ground'; this.head = 0; this.yaw = 0; this.flip = 0; this.wy = 0; this.wf = 0; this.t = 0; this.charge = 0; this.held = false; this.ev = []; this.lean = 0; this.tuck = 0;
-      this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0; this.gauge = 0; this.zoneT = 0; this.used = {}; this.best = null; this.maxAir = 0; this.maxV = 0; this.crashes = 0; this.perfects = 0; this.tricks = []; this.maxCombo = 0; this.dist = 0;
+      this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0; this.gauge = 0; this.zoneT = 0; this.used = {}; this.best = null; this.maxAir = 0; this.maxV = 0; this.crashes = 0; this.perfects = 0; this.tricks = []; this.trail = []; this.maxCombo = 0; this.dist = 0;
       this.boost = 1; this.boosting = false; this.sum = { spin: 0, height: 0, perf: 0, grab: 0, rail: 0 }; this.air = null; this.rail = null; this.railCd = 0; this.gt = null; this.rt = null; this.cue = null; this.safeT = 0; this.bigs = 0; this.edge = 0; this.gtLock = false; this.heldTj = false; this.chain = new Set(); this.sum.ground = 0; this.done = false; this.seen = new Set();
       this.ki = C.L === Infinity ? 1 : null; this.fire = 0; this.fires = 0; this.out = false; this.vio = false;   // 闘気（フリーライドだけ）。ki＝暖ののこり、fire＝炎ののこり秒
     }
@@ -148,7 +148,7 @@
       const n = this.used[name] = (this.used[name] || 0) + 1, rep = [1, 1, .6, .4, .25][Math.min(n, 4)], qm = q === 'perfect' ? 1.35 : q === 'sketchy' ? .5 : 1; if (!(e && e.ground && this.chain.has(name))) this.combo++; this.chain.add(name); this.mult = Math.min(T.multMax, 1 + (this.combo - 1) * T.multStep); this.comboT = T.combo; this.maxCombo = Math.max(this.maxCombo, this.combo);
       const g = Math.round(pt * rep * qm * this.mult * (this.zoneT > 0 ? T.zoneMul : 1) / 10) * 10; this.score += g; if (q === 'perfect') { this.perfects++; this.sum.perf += pt * rep * .35; } if (this.zoneT <= 0) { const b = this.gauge; this.gauge = Math.min(1, this.gauge + (.04 + pt * rep * qm / 7500) * (this.fire > 0 ? T.fireGa : 1)); if (b < 1 && this.gauge >= 1) this.emit('gauge'); }
       let ki = 0; if (this.ki !== null && this.fire <= 0) { const b = this.ki; this.ki = Math.min(1, b + Math.min(T.kiMax, T.kiAdd + pt * rep * qm / T.kiPt)); ki = this.ki - b; }
-      const o = { ki, name, pt: g, q, mult: this.mult, combo: this.combo, first: n === 1, ground: !!(e && e.ground), special: !!(e && e.special) }; this.tricks.push(o); if (!this.best || g > this.best.pt) this.best = o; if (e) e.trick = o; this.emit('score', o); return o;
+      const o = { ki, name, s: this.s, pt: g, q, mult: this.mult, combo: this.combo, first: n === 1, ground: !!(e && e.ground), special: !!(e && e.special) }; this.tricks.push(o); if (!this.best || g > this.best.pt) this.best = o; if (e) e.trick = o; this.emit('score', o); return o;
     }
     // ---------- リバースターン（深く曲がっている途中で板を 180 度返し、同じ弧のまま、反対のエッジとスイッチで乗り続ける） ----------
     reverse(dt, I, sp) {
