@@ -21,7 +21,7 @@
   const mix = (s, k, d) => { const i = C.sect(s), v = q => S[q][k] === undefined ? d : S[q][k]; if (i > 0 && s < S[i].s + 35) return HR.lerp(v(i - 1), v(i), sm((s - S[i].s + 35) / 70)); if (i < S.length - 1 && s > S[i + 1].s - 35) return HR.lerp(v(i), v(i + 1), sm((s - S[i + 1].s + 35) / 70)); return v(i); };
   C.mar = s => S[C.sect(s)].mar || 5;
   /** 時間帯（0＝夜〜1.05＝朝）。フリーライドは夜と朝を行き来する */
-  C.day = s => { if (C.L < 1e9) return clamp(s / C.L, 0, 1.05); const p = Math.max(0, s) / 5200 % 2, t = p > 1 ? 2 - p : p; return HR.lerp(t, sm(t), .6); };
+  C.day = s => { if (def.day !== undefined) return def.day; if (C.L < 1e9) return clamp(s / C.L, 0, 1.05); const p = Math.max(0, s) / 5200 % 2, t = p > 1 ? 2 - p : p; return HR.lerp(t, sm(t), .6); };
   function table(n) {             // N+1 〜 n m の表を作る
     grow(n + 2); const big = C.big && C.big.s;
     for (let i = N ? N + 1 : 0; i <= n; i++) {
@@ -29,9 +29,9 @@
       for (const f of land) if (i > f.s && i < f.s + f.run + 60) g = HR.lerp(g, f.gl, sm((i - f.s) / 14) * (1 - sm((i - f.s - f.run) / 60)));   // 崖の下の急な着地の坂
       if (big && i > big) g = HR.lerp(g, .60, sm((i - big) / 40));          // 大ジャンプの着地の坂
       if (big && i > big + 130) g = HR.lerp(.60, .015, sm((i - big - 130) / 130));
-      B[i] = y0; y0 -= g; W[i] = mix(i, 'w'); if (C.L < 1e9) W[i] = HR.lerp(W[i], 95, sm((i - C.L + 150) / 110));                 // ふもとは広く平ら（ドライブイン）
+      B[i] = y0; y0 -= g; W[i] = mix(i, 'w'); if (C.L < 1e9 && !def.park) W[i] = HR.lerp(W[i], 95, sm((i - C.L + 150) / 110));                 // ふもとは広く平ら（ドライブイン）
       let p = 0; for (const [a, b] of pipes) if (i > a - 30 && i < b + 60) p = Math.max(p, sm((i - a) / 50) * (1 - sm((i - b) / 45))); PI[i] = p; BM[i] = mix(i, 'berm', 0);
-      const k = sm(i / 200) * (C.L < 1e9 ? 1 - sm((i - C.L + 720) / 200) : 1); CX[i] = k * ((26 * Math.sin(i / 172) + 13 * Math.sin(i / 71 + 1)) * (1 - .35 * p) + mix(i, 'bend', 0) * Math.sin(i / 33));
+      const k = sm(i / 200) * (C.L < 1e9 ? 1 - sm((i - C.L + 720) / 200) : 1); CX[i] = def.park ? 0 : k * ((26 * Math.sin(i / 172) + 13 * Math.sin(i / 71 + 1)) * (1 - .35 * p) + mix(i, 'bend', 0) * Math.sin(i / 33));
     }
     N = Math.max(N, n);
   }
@@ -96,8 +96,8 @@
   C.load = (id, seed = 1) => {
     def = C.def = HR.COURSES[id]; C.id = id; C.L = def.L || Infinity; C.seed = seed; N = 0; y0 = 0; S = C.sects = def.SECT.slice(); F = C.feat = []; grid = []; land = []; pipes = def.PIPE ? def.PIPE.slice() : []; C.rails = []; C.trees = []; C.hits = []; C.treeBy = []; C.news = []; treeS = -40; rt = HR.rng(7); R0 = []; C.big = null; C.ready = Infinity;
     if (C.L === Infinity) { seedR = HR.rng(seed * 7919 + 13); last = []; gi = 0; genS = S[S.length - 1].s; S.pop(); C.ready = 0; C.extend(1500); return; }
-    R0 = def.RAILS.slice(); addF([...def.FEAT.map(f => Object.assign({}, f)), ...lead(R0)]); C.big = F.find(f => f.big); table(C.L + 700); addR(R0); forest(C.L + 60); def.scat.forEach(scat);
-    for (let i = 0; i < 230; i++) { const s = C.L + 6 + rt() * 60, u = (rt() * 2 - 1) * 74; add('fir', s, u, .8 + rt() * .8, 0); } for (let i = 0; i < 70; i++) { const q = i % 2 ? 1 : -1; add('fir', C.L - 110 + rt() * 100, q * (44 + rt() * 30), .8 + rt() * .7, 0); }   // 国道の向こうと、駐車場の両わきの林
+    R0 = def.RAILS.slice(); addF([...def.FEAT.map(f => Object.assign({}, f)), ...lead(R0)]); C.big = F.find(f => f.big); table(C.L + 700); addR(R0); if (def.park) for (const r of R0) C.news.push({ t: 'edge', s: r.s0, f: { t: 'kick', s: r.s0 - .6, u: r.u0, w: 1.3 } });   /* 棒の入口が遠くから分かるように、旗を立てる */ forest(C.L + 60); def.scat.forEach(scat);
+    if (!def.park) for (let i = 0; i < 230; i++) { const s = C.L + 6 + rt() * 60, u = (rt() * 2 - 1) * 74; add('fir', s, u, .8 + rt() * .8, 0); } if (!def.park) for (let i = 0; i < 70; i++) { const q = i % 2 ? 1 : -1; add('fir', C.L - 110 + rt() * 100, q * (44 + rt() * 30), .8 + rt() * .7, 0); }   // 国道の向こうと、駐車場の両わきの林
     for (const [s, u] of def.men) add('man', s, u, 1, .5); for (const q of def.signs) C.news.push({ t: 'sign', s: q[0], a: q }); if (def.lift) C.news.push({ t: 'lift', s: def.lift[0], a: def.lift });
   };
 

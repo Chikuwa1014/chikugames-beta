@@ -1,7 +1,7 @@
 /* サイレント・ダウンヒル：調整用の数値・人物・トリック・セリフ。window.HR の下に置く（画面が無くても動く。node のテストでも読む） */
 (function (G) {
   const HR = G.HR = G.HR || {};
-  HR.VERSION = '1.1.2';
+  HR.VERSION = '1.2.0';
   HR.TITLE = 'サイレント・ダウンヒル';
   HR.KEY = 'holy-ride-v1';
 
@@ -76,6 +76,13 @@
   // RAILS＝すべれる棒：u0→u1、h＝雪からの高さ。前に小さな台が付く。どのコースも、始まりは非常口、終わりは同じ大ジャンプとドライブイン
   const Y = { bg: '#e8c22a', fg: '#1a1a1a', bd: '#1a1a1a' }, BL = { bg: '#1c4a7a', fg: '#f2f4f0', bd: '#f2f4f0' }, DI = { bg: '#5b1410', fg: '#ffe9b8', bd: '#e6c27a' }, EXIT = [58, 13, 2.6, 1.3, ['立入禁止', 'ネリテック']];
   const trail = { berm: 1.5, bend: 7, gap: 2.6, open: 1.35, mar: 1.6 }, cliff = (s, h, w = 46) => ({ t: 'drop', cliff: 1, s, u: 0, w, len: 44 + h * 3, h, gl: .62, run: 70 + h * 3.6 }), drop = (s, h) => ({ t: 'drop', s, u: 0, w: 46, len: 34 + h * 2, h }), kick = (s, u, w, h) => ({ t: 'kick', s, u, w, len: 7 + h * 1.6, h }), log = (s0, s1, u0, u1) => ({ s0, s1, u0, u1, h: .95, k: 'log' }), BIG = { t: 'kick', s: 3096, u: 0, w: 19, len: 40, h: 11, big: 1 };
+  // パーク（練習場）。ITEMS＝選べる物。a＝滑りだす所、v＝その時の速さ m/s、s＝物の始まり、e＝物を抜けた所、end＝ここまで来たら必ず戻る、w＝相棒が見ている所 [s, u]
+  const item = (id, n, en, s, e, o) => Object.assign({ id, n, en, s, e, a: s - 62, v: 15, end: e + 170, w: [s + 4, 7.5] }, o);
+  const ITEMS = [
+    item('box', 'ボックス', 'Box', 130, 152), item('pipe', 'パイプ', 'Pipe', 330, 358), item('rail', 'レール', 'Rail', 540, 570), item('log', '丸太', 'Log', 750, 772),
+    item('ks', 'キッカー 小', 'Small kicker', 950, 950, { a: 890, w: [946, 9.5] }), item('km', 'キッカー 中', 'Medium kicker', 1160, 1160, { a: 1092, v: 17, w: [1156, 11.5], end: 1330 }), item('kl', 'キッカー 大', 'Large kicker', 1400, 1400, { a: 1318, v: 19, w: [1396, 13], end: 1590 }),
+    item('hp', 'ハーフパイプ', 'Halfpipe', 1660, 1960, { a: 1625, v: 16, w: [1668, 13], end: 2030 }), item('cl', '崖 18m', '18 m cliff', 2220, 2220, { a: 2130, v: 18, w: [2214, 15], end: 2440 })
+  ], ps = (s, t) => [s, -13, 2.2, 1.1, [t], BL];
   HR.COURSES = {
     dawn: {
       name: '夜明けの下山', lv: '初級', L: 3420, ava: 2238, dawn: 2935, PIPE: [[1670, 2170]], lift: [1015, 1690],
@@ -168,6 +175,14 @@
       signs: [EXIT, [300, -12, 2.8, 1.3, ['断崖 14m', '止まれ'], Y], [735, 14, 2.8, 1.3, ['断崖 23m', '止まれ'], Y], [1545, -16, 3.2, 1.5, ['断崖 32m', '本当に止まれ'], Y], [2452, 18, 2.8, 1.3, ['断崖 26m', '雪崩 危険'], Y], [3050, -18, 3, 1.4, ['ドライブイン', 'この下 すぐ'], DI]]
     },
     // 終わらないコース。最初の区間だけ決めておき、先は course.js の KIT をつなぐ（最後の 1 つは、つなぎ始める位置の目印）
+    park: {
+      name: 'パーク', park: ITEMS, L: 3420, day: .16, lift: [20, 2100],
+      SECT: [{ s: 0, id: 'park', name: 'スキー場のパーク', grade: .27, w: 21 }, { s: 1640, id: 'pipe', name: 'ハーフパイプ', grade: .29, w: 7.2 }, { s: 2010, id: 'cliff', name: '崖', grade: .34, w: 20 }],
+      PIPE: [[1670, 1940]],
+      FEAT: [Object.assign(kick(950, 0, 6.5, 2.5), { park: 1 }), Object.assign(kick(1160, 0, 8, 4.1), { park: 1 }), Object.assign(kick(1400, 0, 9.5, 5.6), { park: 1 }), cliff(2220, 18)],
+      RAILS: [{ s0: 130, s1: 152, u0: 0, u1: 0, h: .7, k: 'box' }, { s0: 330, s1: 358, u0: 0, u1: 0, h: 1, k: 'pipe' }, { s0: 540, s1: 570, u0: 0, u1: 0, h: 1, k: 'rail' }, log(750, 772, 0, 0)],
+      scat: [], men: [], signs: [ps(112, 'ボックス'), ps(312, 'パイプ'), ps(522, 'レール'), ps(732, '丸太'), ps(925, 'キッカー 小'), ps(1132, 'キッカー 中'), ps(1370, 'キッカー 大'), [2190, -15, 2.4, 1.2, ['崖 18m'], Y]]
+    },
     free: { name: 'フリーライド', lv: '∞', SECT: [{ s: 0, id: 'exit', name: '非常口の裏山', grade: .27, w: 15 }, { s: 230 }] }
   };
 

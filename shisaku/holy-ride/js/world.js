@@ -219,7 +219,7 @@
   }
   let jobs = [], job = null; const seen = new Set();
   const enqueue = (s, f) => { let i = jobs.length; while (i > 0 && jobs[i - 1].s > s) i--; jobs.splice(i, 0, { s, f }); };
-  let nextT = 0; const lastT = () => C.L < 1e9 ? Math.ceil((C.L + 160) / TL) : Math.floor(C.ready / TL);
+  let nextT = 0; const lastT = () => C.L < 1e9 ? Math.ceil((C.def.park ? 2560 : C.L + 160) / TL) : Math.floor(C.ready / TL);
   function* tile(i) {
     const s0 = i * TL, P = W.proto, t = { i, s: s0 + TL / 2, trees: [] }; for (let k = Math.floor(s0 / 10); k < (s0 + TL) / 10; k++) for (const o of C.treeBy[k] || []) t.trees.push(o); t.hi = yield* tileMesh(s0, 0, W.snowM); t.lo = yield* tileMesh(s0, 1, W.snowM);
     t.trees.forEach((o, z) => { o.m = matOf(o); o.outer = Math.abs(o.u) >= C.w(Math.max(0, o.s)) + 13; o.odd = z % 2; const v = z % P[o.k + 'H'].length; o.v = v; o.hi = P[o.k + 'H'][v]; o.lo = P[o.k + 'L'][v % P[o.k + 'L'].length]; }); yield; t.sh = yield* treeShade(t.trees, W.shM); tiles.push(t); cur = -99;
@@ -231,7 +231,7 @@
   }
   const drop = p => { if (p.m.name === 'sign') p.m.material.dispose(false, true); else if (p.m.name === 'glow') p.m.material.dispose(); p.m.dispose(); };
   /** コースが変わったとき：前のコースの物を捨てて、作る列を入れなおす */
-  W.load = () => { if (job) for (const _ of job.g); job = null; jobs = []; for (const t of tiles) for (const m of [t.hi, t.lo, t.sh]) if (m) m.dispose(); tiles = []; props.filter(p => !p.keep).forEach(drop); props = props.filter(p => p.keep); for (const m of W.men || []) m.n.dispose(); W.men = []; W.lamps = []; nextT = -1; cur = -99; W.lot(C.L < 1e9 ? C.base(LOT) : null); sync(); };
+  W.load = () => { if (job) for (const _ of job.g); job = null; jobs = []; for (const t of tiles) for (const m of [t.hi, t.lo, t.sh]) if (m) m.dispose(); tiles = []; props.filter(p => !p.keep).forEach(drop); props = props.filter(p => p.keep); for (const m of W.men || []) m.n.dispose(); W.men = []; W.lamps = []; nextT = -1; cur = -99; W.lot(C.L < 1e9 && !C.def.park ? C.base(LOT) : null); sync(); };
   /** 作り終わっている道のり */
   W.ready = () => job ? job.s : jobs.length ? jobs[0].s : nextT * TL;
   /** ms ミリ秒だけ作る。until があれば、そこまでは時間を気にせず作る */
@@ -265,5 +265,5 @@
   /** 飛んでいる木を進める。落ちたら on(場所) を呼び、雪にしずむ */
   W.fellStep = (dt, on) => { if (!flying.length) return; for (const f of flying) { f.t += dt; const p = f.m.position; if (f.t < 4) { f.v.y -= 11 * dt; p.addInPlaceFromFloats(f.v.x * dt, f.v.y * dt, f.v.z * dt); f.a += f.w * dt; const g = C.H(p.x, p.z) + .3; if (p.y < g && f.v.y < 0) { p.y = g; if (!f.hit) { f.hit = 1; on(p); } f.v.scaleInPlace(Math.exp(-dt * 5)); f.v.y = 0; f.w += (1.4 - f.a > 0 ? .5 : -f.w) * Math.min(1, dt * 6); } B.Quaternion.RotationAxisToRef(f.ax, f.a, f.m.rotationQuaternion); f.m.rotationQuaternion.multiplyInPlace(f.yaw); } else { p.y -= dt * 3; if (f.t > 6) { f.t = 99; f.hit = 0; f.m.setEnabled(false); } } } flying = flying.filter(f => f.t < 9); };
   W.smash = (o, v, sd) => { if (o.k !== 'man') return v && fell(o, v, sd); const m = W.men.find(q => q.o === o); if (m) { m.n.getChildMeshes().forEach(x => { x.setEnabled(false); const p = props.find(q => q.m === x); if (p) p.gone = true; }); } };
-  W.reset = () => { flying.forEach(f => { f.t = 99; f.hit = 0; f.m.setEnabled(false); }); flying = []; stumps.forEach(s => s.position.y = -9999); for (const o of C.trees) o.gone = false; props.forEach(p => p.gone = false); cur = -99; };
+  W.reset = () => { flying.forEach(f => { f.t = 99; f.hit = 0; f.m.setEnabled(false); }); flying = []; stumps.forEach(s => s.position.y = -9999); for (const o of C.trees) o.gone = false; props.forEach(p => p.gone = false); cur = -99; W.pl = 0; };
 })();
