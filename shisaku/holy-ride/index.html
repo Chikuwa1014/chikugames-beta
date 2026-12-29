@@ -179,7 +179,7 @@ body.cut #sc0,body.cut #mt,body.cut #bPause,body.cut #prog0,body.cut #stick,body
 <div id="bug" class="scr dlg" hidden><div class="dbox" style="width:min(520px,100%)"><h2>バグを報告する</h2><div class="rw" id="bugK" role="group"></div><textarea id="bugT" rows="3" maxlength="400"></textarea><p id="bugM" role="status"></p><p class="bn">直前の操作の記録・エラー・ゲームの状態と、コントローラー・端末・ブラウザの種類を、開発者に送ります。名前や場所は送りません。</p><div class="rw"><button class="bt go" id="bugS">送る</button><button class="bt" id="bugC" hidden>内容を写す</button><button class="bt back" id="bugX">とじる</button></div></div></div>
 <script src="../../common/v1/core.js"></script><script src="../../common/v1/share.js"></script><script src="../../common/v1/save.js"></script><script src="../../common/v1/move.js"></script><script src="../../common/v1/pad.js"></script><script src="../../common/v1/debug.js"></script>
 <script src="../../common/lib/babylon/7.54.3/babylon.js"></script><script src="../../common/lib/babylon/7.54.3/babylonjs.loaders.min.js"></script>
-<script src="js/data.js?v=1.1.0"></script><script src="js/i18n.js?v=1.1.0"></script>
+<script src="js/data.js?v=1.1.1"></script><script src="js/i18n.js?v=1.1.1"></script>
 <script>
 CG.init({ game: 'holy-ride', title: HR.TITLE, version: HR.VERSION });
 /* βから移ってきた人の記録を受けとる（β の /holy-ride/ が #mv=<セーブコード> を付けて送ってくる）。ここにまだ記録が無いときだけ使う */
@@ -197,6 +197,6 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !e.tar
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false }); document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('touchstart', e => { if (e.touches.length > 1 && e.target.closest('.scr')) e.preventDefault(); }, { passive: false });
 </script>
-<script src="js/course.js?v=1.1.0"></script><script src="js/gear.js?v=1.1.0"></script><script src="js/ride.js?v=1.1.0"></script><script src="js/easy.js?v=1.1.0"></script><script src="js/ai.js?v=1.1.0"></script><script src="js/audio.js?v=1.1.0"></script><script src="js/pose.js?v=1.1.0"></script><script src="js/world.js?v=1.1.0"></script><script src="js/fx.js?v=1.1.0"></script><script src="js/input.js?v=1.1.0"></script><script src="js/map.js?v=1.1.0"></script><script src="js/ui.js?v=1.1.0"></script><script src="js/bug.js?v=1.1.0"></script><script src="js/main.js?v=1.1.0"></script>
+<script src="js/course.js?v=1.1.1"></script><script src="js/gear.js?v=1.1.1"></script><script src="js/ride.js?v=1.1.1"></script><script src="js/easy.js?v=1.1.1"></script><script src="js/ai.js?v=1.1.1"></script><script src="js/audio.js?v=1.1.1"></script><script src="js/pose.js?v=1.1.1"></script><script src="js/world.js?v=1.1.1"></script><script src="js/fx.js?v=1.1.1"></script><script src="js/input.js?v=1.1.1"></script><script src="js/map.js?v=1.1.1"></script><script src="js/ui.js?v=1.1.1"></script><script src="js/bug.js?v=1.1.1"></script><script src="js/main.js?v=1.1.1"></script>
 </body>
 </html>

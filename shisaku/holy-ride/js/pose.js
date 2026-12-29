@@ -22,8 +22,12 @@
     air: { pel: [0, .60, -.06], tilt: [.42, 0, .25], look: [1.0, .15], f: [.66, 1.02, .12], b: [-.66, 1.0, .02] },
     land: { pel: [-.02, .42, -.14], tilt: [.72, 0, .30], look: [1.2, -.1], f: [.66, .62, .30], b: [-.66, .70, .05], bn: [0, .20] },
     pop: { pel: [-.05, .90, -.02], tilt: [.10, -.12, .25], look: [1.1, 0], f: [.62, 1.42, .16], b: [-.52, 1.30, .02], bn: [.45, 0] },
-    rail: { pel: [0, .62, -.08], tilt: [.36, 0, .20], look: [1.2, .2], f: [.76, 1.02, .08], b: [-.76, 1.02, .02] },
-    board: { pel: [0, .54, -.10], tilt: [.45, 0, .0], look: [1.45, .2], f: [.76, .96, .06], b: [-.74, 1.06, .0] },
+    rail: { pel: [0, .58, -.09], tilt: [.40, 0, .24], look: [1.25, .12], f: [.72, .90, .18], b: [-.70, 1.00, .02] },
+    // 横向きに滑る（資料は CLAUDE.md 7 章）。slideB＝胸が進むほう：出口を正面に見て、前の手を出口へのばす。
+    // slideF＝背中が進むほう：上半身だけを逆へひねり、前の肩ごしに出口を見る。前の手は出口側へ低く、うしろの手は山側へ高く
+    slideB: { pel: [-.02, .53, -.14], tilt: [.70, .04, -.34], look: [-.05, -.16], f: [.46, .72, .50], b: [-.70, .98, -.18] },
+    slideF: { pel: [.03, .52, -.15], tilt: [.76, .10, 1.12], look: [2.3, .05], f: [.42, .58, -.50], b: [-.44, 1.10, .52] },
+    slideS: { pel: [0, .49, -.10], tilt: [.46, 0, 0], look: [0, .02], f: [.54, .86, .28], b: [-.54, .86, .28] },
     // プレス：腰を踏む足の外まで運び、背中は立てたまま、浮かせる足をのばす。板は足のあいだで曲がり、踏んでいる側は面に平らに付く
     nosep: { pel: [.33, .60, -.09], tilt: [.32, .04, .2], look: [1.2, .2], f: [.92, .92, .06], b: [-.40, 1.24, .02], bn: [-1, 0] },
     tailp: { pel: [-.33, .60, -.09], tilt: [.32, -.04, .2], look: [1.2, .2], f: [.42, 1.26, .06], b: [-.92, .92, .02], bn: [1, 0] },
@@ -54,6 +58,15 @@
   HR.frontFoot = (o, yaw, goofy, ttl) => { const now = Math.cos(yaw) > 0 !== goofy ? 1 : -1, a = o.mode === 'air' && o.air; if (!a) return now; if (!a.fw) a.fw = Math.cos(a.y0) > 0 !== goofy ? 1 : -1; if (!a.cur && a.t > .3 && ttl < .4) a.fw = now; return a.fw; };
   /** 空中の姿勢の重み */
   HR.airPose = (o, ttl, fw) => { const w = {}, c = o.air.cur; let add = null; if (c) w[o.zoneT > 0 && c.id === 'indy' ? o.id + 'Sig' : c.id] = 1; else { w.air = 1; if (o.air.t < .22) w.pop = 1.2; if (ttl < .35) w.land = 1.2 * (1 - ttl / .35); if (Math.abs(o.wf) > 1.5) w.tuck = .9; add = { tilt: [0, 0, HR.clamp(o.wy * .07, -.4, .4) * fw] }; } return { w, add }; };
+  /** レールの上の姿勢。q＝人の箱の向き、d＝進む向き。前の足は、乗ったときの向き（rail.base）で決める（真横では、どちらが前か決まらないため） */
+  HR.railFront = (o, goofy) => Math.cos(o.rail.base) > 0 !== goofy ? 1 : -1;
+  HR.railPose = (o, fw, q, d, t) => {
+    const k = o.rail.cur, w = {}, l = new V3(), sw = .6 + .4 * Math.sin(t * 1.7), add = { tilt: [Math.sin(t * 6) * .035, Math.sin(t * 4.3) * .05 * sw, 0], f: [0, Math.sin(t * 4.3 + .6) * .05 * sw, 0], b: [0, -Math.sin(t * 4.3 + .6) * .05 * sw, 0] }; d.rotateByQuaternionToRef(Q.Inverse(q), l);
+    if (k === 'nose' || k === 'tail') w[k + 'p'] = 1;
+    else if (k === 'spin') { const a = Math.atan2(l.x, l.z), s = Math.sign(o.wy) || 1; w.slideS = 1; add.tilt[2] = HR.clamp(o.wy * .08, -.45, .45) * fw; add.look = [(Math.abs(a) < 1.5 ? a : s * 1.4) * fw, 0]; }   // 回すとき：胸が先に回り、目は出口を追う。見えなくなったら、回る先から先に見つけにいく
+    else { const s = Math.min(1, Math.abs(l.z) * 1.05); w.rail = 1 - s + .001; w[l.z > 0 ? 'slideB' : 'slideF'] = s; }
+    return { w, add };
+  };
   /** 宙返りの向き。横回転といっしょだと、軸がななめ（コーク）になる */
   HR.flipQ = (q, d, rt, flip, wy) => { if (Math.abs(flip) < 1e-3) return q; const k = HR.clamp(wy * .09, -.5, .5); return Q.RotationAxis(rt.scale(Math.cos(k)).add(d.scale(Math.sin(k))).normalize(), flip).multiply(q); };
   /** フロントサイドのコークスクリュー：体が一周せず、ななめに倒れて頭が下になり、横へ回りこんで起きてくる（深さ CK、倒れる向きの回りこみ CW）。
@@ -130,7 +143,7 @@
       const T = (k, tw) => ax(0, 1, 0, c.tilt[2] * tw).multiply(ax(0, 0, 1, -c.tilt[1] * k)).multiply(ax(1, 0, 0, c.tilt[0] * k));
       this.put('pelvis', T(.42, .15), new V3(c.pel[0], c.pel[1] * (sc * .5 + .5), c.pel[2])); this.child('spine', T(.75, .45)); this.child('chest', T(1.12, .9)); this.child('neck', T(.8, 1).multiply(ax(1, 0, 0, -.1)));
       // 頭：進む側を見る（首のひねりには限りがある）
-      const ty = HR.clamp(c.look[0], -1.35, 1.35), hq = ax(0, 1, 0, ty * .93).multiply(ax(1, 0, 0, c.tilt[0] * .10 + c.look[1])).multiply(ax(0, 0, 1, -c.tilt[1] * .3)); this.child('neck', Q.Slerp(this.D.neck, hq, .42)); this.child('head', Q.Slerp(this.D.neck, hq, .88));
+      const lm = Math.max(1.35, 1.35 + Math.sign(c.look[0]) * c.tilt[2] * .9), ty = HR.clamp(c.look[0], -lm, lm), hq = ax(0, 1, 0, ty * .93).multiply(ax(1, 0, 0, c.tilt[0] * .10 + c.look[1])).multiply(ax(0, 0, 1, -c.tilt[1] * .3)); this.child('neck', Q.Slerp(this.D.neck, hq, .42)); this.child('head', Q.Slerp(this.D.neck, hq, .88));
       // 脚：足は板に付いたまま。ひざは足先の向き＋少し外
       for (const [k, s] of [['L', 1], ['R', -1]]) {
         const yaw = s * (s === 1 ? .26 : .16), fb = bq.multiply(ax(0, 0, 1, this.onBend(s * FT, 0, ob)[2])), fq = fb.multiply(ax(0, 1, 0, yaw)); this.W['thigh' + k] = this.W.pelvis.add(rot(this.D.pelvis, this.p0['thigh' + k].subtract(this.p0.pelvis)));

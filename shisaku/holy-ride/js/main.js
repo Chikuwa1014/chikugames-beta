@@ -146,12 +146,12 @@
     if (air || o.mode === 'rail') { const cy = o.mode === 'rail' ? 0 : .78; const c = n.scale(cy), rc = new V3(0, cy, 0); rc.rotateByQuaternionToRef(q, rc); P.root.position.addInPlace(c.subtract(rc)); }
     P.root.position.addInPlace(n.scale(.012)); P.rig.soft = clamp(HR.boardStat(P.dress.cur.b).press, .85, 1.18);   // やわらかい板ほど、よくしなる
     // 姿勢
-    const fw = HR.frontFoot(o, yaw, pt(o) !== 0, o.mode === 'air' ? o.ttl() : 9); let w = {}; const sp = o.speed; let add = null; P.land = Math.max(0, P.land - dt);
+    const fw = o.mode === 'rail' ? HR.railFront(o, pt(o) !== 0) : HR.frontFoot(o, yaw, pt(o) !== 0, o.mode === 'air' ? o.ttl() : 9); let w = {}; const sp = o.speed; let add = null; P.land = Math.max(0, P.land - dt);
     if (st === 'title' || st === 'intro' && !cs.go) { w.stand = 1; if (P.nod > 0) { P.nod = Math.max(0, P.nod - dt * 1.1); const k = Math.sin(P.nod * Math.PI); w.stand = 1 - k * .55; w.win = k * .55; } } else if (o.done) { if (o.out && sp < 5) w.spent = 1; else if (sp < 3) w.win = 1; else { w.carveH = 1; w.land = .4; } }
     else if (o.mode === 'ground' && o.gt) { const k = o.gt.press; w[k === 'nose' ? 'nosep' : k === 'tail' ? 'tailp' : 'air'] = 1; if (!k) { w.land = .8; w.ride = .4; } add = { tilt: [0, 0, clamp(o.wy * .06, -.35, .35) * fw] }; }
     else if (o.mode === 'ground' && o.rt) { w[(roll > 0) === (fw > 0) ? 'revT' : 'revH'] = 1; w.land = P.land * 3; }
     else if (o.mode === 'ground') { const toe = (roll > 0) === (fw > 0), L = clamp(Math.abs(o.lean) * 1.1, 0, 1); w.ride = Math.max(0, 1 - L) + .001; w[toe ? 'carveT' : 'carveH'] = L; w.tuck = (o.tuck * .9 + o.charge * .8) * 1.4; w.land = P.land * 6; const b = Math.sin(t * 9 + (o === r ? 0 : 2)) * .012 * clamp(sp / 15, 0, 1.4); add = { pel: [0, b, 0] }; }
-    else if (o.mode === 'rail') { const k = o.rail.cur; w[k === 'nose' ? 'nosep' : k === 'tail' ? 'tailp' : k === '5050' ? 'rail' : 'board'] = 1; if (k === 'spin') w.land = .7; add = { tilt: [Math.sin(t * 6) * .05, Math.sin(t * 4.3) * .07, k === 'spin' ? clamp(o.wy * .07, -.42, .42) * fw : 0] }; }   // 回すとき：低く構え、胸を先に回す
+    else if (o.mode === 'rail') { const g = HR.railPose(o, fw, q, d, t + (o === r ? 0 : 2)); w = g.w; add = g.add; }
     else if (o.mode === 'down') { w.down = 1; add = { f: [Math.sin(t * 13) * .3, Math.cos(t * 11) * .3, 0], b: [Math.cos(t * 12) * .3, Math.sin(t * 14) * .3, 0] }; }
     else { const q = HR.airPose(o, o.ttl(), fw); w = q.w; add = q.add; }
     P.rig.set(w, fw, dt, add, o.mode === 'air' && o.air && o.air.cur ? 17 : 13); P.root.computeWorldMatrix(true); P.body.computeWorldMatrix(true); P.rig.root.computeWorldMatrix(true);
