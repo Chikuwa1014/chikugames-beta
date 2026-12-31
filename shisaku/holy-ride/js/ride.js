@@ -147,7 +147,7 @@
         if (nf && deg < 180) w.push((a.sw ? 'スイッチ' : '') + ['', '', 'ダブル', 'トリプル', 'クワッド'][Math.min(4, nf)] + (fl < 0 ? 'フロントフリップ' : 'バックフリップ'));
         else if (nf === 1 && deg === 540 && a.pipe) w.push('マックツイスト');
         else if (nf === 1 && deg === 540 && fl > 0) w.push(fs ? (a.sw ? 'キャブ' : 'FS') + 'コークスクリュー540' : (a.sw ? 'スイッチ' : '') + 'BSロデオ540');
-        else { const pre = a.sw ? (fs ? 'キャブ' : 'スイッチBS') : fs ? 'FS' : 'BS'; w.push(pre + (nf ? cork[Math.min(4, nf)] : '') + deg); }
+        else { const pre = a.sw ? (fs ? 'キャブ' : 'スイッチBS') : fs ? 'FS' : 'BS'; w.push(pre + (nf === 2 && fs && fl > 0 && !a.pipe ? 'ダブルコークスクリュー' : nf ? cork[Math.min(4, nf)] : '') + deg); }
         pt += HR.SPIN[Math.min(half, HR.SPIN.length - 1)] + HR.FLIP[Math.min(nf, 4)]; if (nf && half) pt *= 1.15; if (a.sw) pt *= 1.2; if (a.edge && half) { a.hard = Math.sign(-dy) !== Math.sign(a.edge); if (a.hard) pt *= T.edgePt; }
       }
       if (a.lead && (half || nf)) { w[0] = (a.lead === 'nose' ? 'ノーリー' : 'オーリー') + w[0]; pt *= a.lead === 'nose' ? 1.25 : 1.1; }
