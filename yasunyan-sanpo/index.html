@@ -181,6 +181,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-appearance:none;appeara
 #talk .tch button{border:1px solid rgba(255,214,150,.5);background:rgba(255,244,220,.1);color:#FFF4DC;border-radius:10px;padding:9px 10px;font-size:13px;font-weight:800;text-align:left}
 #talk .tch button:active{background:rgba(255,244,220,.28)}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <div id="stage">
@@ -206,6 +208,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-appearance:none;appeara
       <div class="row">
         <button class="sm" id="btnHow" type="button">あそびかた</button>
         <button class="sm" id="btnSet" type="button">⚙ 設定</button>
+        <button class="sm cg-lang" type="button"></button>
       </div>
       <p id="bestline"></p>
     </div>
@@ -288,7 +291,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-appearance:none;appeara
    やすにゃんこんにゃん！散歩チュウ（yasunyan-sanpo）
    共通ルールは号口リポジトリの CLAUDE.md。ここは 1 ファイルにまとめている。
    ===================================================================== */
-const VERSION = 'β0.7.2';
+const VERSION = 'β0.8.0';
 CG.init({ game: 'yasunyan-sanpo', title: 'やすにゃんこんにゃん！散歩チュウ', version: VERSION });
 // デバッグ（共通部品 debug.js）：操作とエラーを端末に残し、一時停止メニューから送る。送り先は worker の DEBUG_GAMES（β はまだ未設定。未実装タスク）
 CG.debug.init({ snap: () => ({ st: state, pts, x: Math.round(P.x), y: Math.round(P.y), sec: secIdx, g: SAVE.gender }) });
@@ -1408,7 +1411,7 @@ $('#btnHow').onclick = () => openModal(`<h2>あそびかた</h2><ul>
 <li>屋台通り → 商店街 → 公園 → 神社 → 帰り道を歩いてゴール。集めたポイントで、こんにゃんが変身します。</li>
 <li>スタート画面で<b>こんにゃんの性別</b>を選べます。メスは女性、オスは男性のコンカフェ嬢に成長します。</li>
 <li>図鑑（女性・男性）で出会った子をタップすると、<b>お気に入り</b>にして<b>会話</b>を楽しめます。</li></ul>`);
-const openLog = () => openModal(`<h2>更新履歴</h2><table><tr><th>版</th><th>日付</th><th>内容</th></tr><tr><td>${VERSION}</td><td>2026-10-26</td><td>設定画面を見やすく（白いカードと濃い文字）。パスワードが入力できなかったのを直した</td></tr><tr><td>β0.7.1</td><td>2026-10-26</td><td>設定ボタン（更新履歴・データ初期化・不具合報告・パスワードつきのテスト用）。オリシャンの解放に要る累計を、ステージ1は10,000・ステージ2は80,000・ステージ3は150,000恋ンに</td></tr><tr><td>β0.7.0</td><td>2026-10-26</td><td>ツーショのチェキ（フロントカメラ）、チェキのSNS共有、オリシャン、ステージ2（特典デート）・3（自宅）、けっこん（キス顔のカットイン）</td></tr><tr><td>β0.6.0</td><td>2026-10-26</td><td>チェキのコメントを手書き（サインペン）風に。成長の光で元のこんにゃんが消える。名前を決めるまで結果画面に名前を出さない（入力欄にデフォルトの名前）</td></tr><tr><td>β0.5.1</td><td>2026-10-25</td><td>デバッグ：データ初期化（タイトル左下・一時停止メニュー。2秒長押しで消える）</td></tr><tr><td>β0.5.0</td><td>2026-10-25</td><td>名前をつけられるように（成長後の結果画面。🎲で自動生成）。会いに行く（1,500恋ンで入店、ターン制の会話・食事・ソロのチェキ）</td></tr><tr><td>β0.4.0</td><td>2026-10-25</td><td>おでん恋ン（クリア報酬）、能力の解放（2段ジャンプ・吸い寄せ・むてき時間・おとすポイントへらし・レア出現）、ポイントに応じて歩く速さと食べる数が変わる</td></tr><tr><td>β0.3.0</td><td>2026-10-25</td><td>プレイ中の一時停止（再開・リスタート・スタート画面へ戻る）と、その下にデバッグ（不具合の報告）を追加</td></tr><tr><td>β0.2.1</td><td>2026-10-25</td><td>スタート画面の説明文を削除。クリア後に画面を移って再プレイするとBGMが鳴らないことがあるのを直した</td></tr><tr><td>β0.2.0</td><td>2026-10-25</td><td>こんにゃんの性別を選べるように（女性・男性のコンカフェ嬢に成長）。Aの新キャラ（女性5人・男性5人×衣装11種）。図鑑を男女別に。お気に入りと会話（ホットモック）。スタート画面のボタンの位置を直した</td></tr><tr><td>β0.1.1</td><td>2026-10-25</td><td>結果の表記を「スコアランク」に。図鑑の見出しを嬢のレアリティ名に</td></tr><tr><td>β0.1.0</td><td>2026-10-25</td><td>最初の版。4 つの区間・アイテム・減点アイテム・障害物・ランク・図鑑・共有</td></tr></table>`);
+const openLog = () => openModal(`<h2>更新履歴</h2><table><tr><th>版</th><th>日付</th><th>内容</th></tr><tr><td>${VERSION}</td><td>2027-01-01</td><td>英語版モードを追加。「English」のボタンで、日本語と英語を切りかえられる。</td></tr><tr><td>β0.7.2</td><td>2026-10-26</td><td>設定画面を見やすく（白いカードと濃い文字）。パスワードが入力できなかったのを直した</td></tr><tr><td>β0.7.1</td><td>2026-10-26</td><td>設定ボタン（更新履歴・データ初期化・不具合報告・パスワードつきのテスト用）。オリシャンの解放に要る累計を、ステージ1は10,000・ステージ2は80,000・ステージ3は150,000恋ンに</td></tr><tr><td>β0.7.0</td><td>2026-10-26</td><td>ツーショのチェキ（フロントカメラ）、チェキのSNS共有、オリシャン、ステージ2（特典デート）・3（自宅）、けっこん（キス顔のカットイン）</td></tr><tr><td>β0.6.0</td><td>2026-10-26</td><td>チェキのコメントを手書き（サインペン）風に。成長の光で元のこんにゃんが消える。名前を決めるまで結果画面に名前を出さない（入力欄にデフォルトの名前）</td></tr><tr><td>β0.5.1</td><td>2026-10-25</td><td>デバッグ：データ初期化（タイトル左下・一時停止メニュー。2秒長押しで消える）</td></tr><tr><td>β0.5.0</td><td>2026-10-25</td><td>名前をつけられるように（成長後の結果画面。🎲で自動生成）。会いに行く（1,500恋ンで入店、ターン制の会話・食事・ソロのチェキ）</td></tr><tr><td>β0.4.0</td><td>2026-10-25</td><td>おでん恋ン（クリア報酬）、能力の解放（2段ジャンプ・吸い寄せ・むてき時間・おとすポイントへらし・レア出現）、ポイントに応じて歩く速さと食べる数が変わる</td></tr><tr><td>β0.3.0</td><td>2026-10-25</td><td>プレイ中の一時停止（再開・リスタート・スタート画面へ戻る）と、その下にデバッグ（不具合の報告）を追加</td></tr><tr><td>β0.2.1</td><td>2026-10-25</td><td>スタート画面の説明文を削除。クリア後に画面を移って再プレイするとBGMが鳴らないことがあるのを直した</td></tr><tr><td>β0.2.0</td><td>2026-10-25</td><td>こんにゃんの性別を選べるように（女性・男性のコンカフェ嬢に成長）。Aの新キャラ（女性5人・男性5人×衣装11種）。図鑑を男女別に。お気に入りと会話（ホットモック）。スタート画面のボタンの位置を直した</td></tr><tr><td>β0.1.1</td><td>2026-10-25</td><td>結果の表記を「スコアランク」に。図鑑の見出しを嬢のレアリティ名に</td></tr><tr><td>β0.1.0</td><td>2026-10-25</td><td>最初の版。4 つの区間・アイテム・減点アイテム・障害物・ランク・図鑑・共有</td></tr></table>`);
 const muteBtn = $('#mute');
 function paintMute() { muteBtn.textContent = Snd.mute ? 'おと：OFF' : 'おと：ON'; }
 muteBtn.onclick = () => { Snd.init(); Snd.resume(); Snd.setMute(!Snd.mute); paintMute(); };

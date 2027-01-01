@@ -84,6 +84,8 @@ details ul{margin:8px 0 0;padding-left:1.2em}
 .share a,.share button{flex:1;min-width:30%;text-align:center;text-decoration:none;font:inherit;font-weight:800;font-size:13px;border-radius:10px;padding:10px;background:var(--sunk);color:var(--ink);border:1px solid var(--line);cursor:pointer}
 @media (prefers-reduced-motion:reduce){#box .next{animation:none}.meter .fill{transition:none}}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <main>
@@ -121,6 +123,7 @@ details ul{margin:8px 0 0;padding-left:1.2em}
       <details>
         <summary>更新履歴</summary>
         <ul>
+          <li>β0.2.0（2027-01-01）英語版モードを追加。「English」のボタンで、日本語と英語を切りかえられる。</li>
           <li>β0.1.0（2026-10-24）ベータ版として公開。ヒロイン4人・ミニゲーム4種。</li>
         </ul>
       </details>
@@ -146,7 +149,7 @@ details ul{margin:8px 0 0;padding-left:1.2em}
 
 <script>
 "use strict";
-const VERSION = "β0.1.0";
+const VERSION = "β0.2.0";
 const $ = id => document.getElementById(id);
 $("verLabel").textContent = (VERSION.startsWith("β") ? "" : "v") + VERSION;
 
@@ -658,7 +661,7 @@ function say(who, text) {
     $("boxName").textContent = name; $("boxName").hidden = !name;
     $("boxText").textContent = ""; $("boxNext").hidden = true; $("box").hidden = false;
     let i = 0, done = false;
-    const chars = Array.from(text);
+    const chars = Array.from(CG.T(text));
     const tick = setInterval(() => {
       if (!G || G.token !== tok) { clearInterval(tick); return rej(ABORT); }
       i++; $("boxText").textContent = chars.slice(0, i).join("");

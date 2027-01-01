@@ -1,6 +1,6 @@
 /* 画面：歌詞（歌った所まで色が変わる）・頭出し・キーや速さ */
 (function () {
-  const VER = '0.1.0', DIR = 'songs/silent-downhill', KEY = 'karaoke-v1', P = window.PLAYER, $ = id => document.getElementById(id), HOLD = .5; CG.init({ game: 'karaoke', title: 'サイレント・ダウンヒル カラオケ', version: 'β' + VER }); $('ver').textContent = 'β' + VER;
+  const VER = '0.2.0', DIR = 'songs/silent-downhill', KEY = 'karaoke-v1', P = window.PLAYER, $ = id => document.getElementById(id), HOLD = .5; CG.init({ game: 'karaoke', title: 'サイレント・ダウンヒル カラオケ', version: 'β' + VER }); $('ver').textContent = 'β' + VER;
   const save = Object.assign({ guide: .5, inst: 1 }, CG.ls.getJSON(KEY, {})), store = () => CG.ls.setJSON(KEY, save); P.guide = save.guide; P.inst = save.inst; let D = null, cur = -2, spans = [], raf = 0, drag = null, want = false, wl = null, ended = false;
   const esc = s => s.replace(/[&<]/g, c => ({ '&': '&amp;', '<': '&lt;' }[c])), html = L => L.w.map(([t, r]) => t === ' ' ? '<span class="sp"></span>' : `<span class="w">${r ? `<ruby>${esc(t)}<rt>${r}</rt></ruby>` : esc(t)}</span>`).join('');
   /** 行の長さに合わせて、画面の幅に収まる大きさにする（いちばん長い行に合わせてそろえる） */

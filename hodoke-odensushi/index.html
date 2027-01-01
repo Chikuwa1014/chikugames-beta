@@ -46,6 +46,8 @@ canvas{display:block;touch-action:none;border-radius:14px;max-width:100%;max-hei
 .mbox details{text-align:left;margin-top:10px;font-size:13px;color:var(--sub)}
 .new{color:#f2b23a;font-weight:800}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <header><a href="../">← ちくわゲームズ</a><span class="ttl">ほどけ！おでん串</span></header>
@@ -62,6 +64,7 @@ canvas{display:block;touch-action:none;border-radius:14px;max-width:100%;max-hei
 <div class="modal" id="mTitle">
   <div class="mbox">
     <h1>ほどけ！おでん串</h1>
+    <p class="lng"><button type="button" class="cg-lang"></button></p>
     <p>絡まった串をほどいて、鍋にどんどん入れよう。</p>
     <div class="rule">
       ・串をタップすると、持ち手の方向へ引き抜けます（矢印の向き）<br>
@@ -86,6 +89,7 @@ canvas{display:block;touch-action:none;border-radius:14px;max-width:100%;max-hei
     </div>
     <div id="move"></div>
     <details><summary>更新履歴</summary>
+      <p>β0.2.0（2027-01-01）英語版モードを追加。「English」のボタンで、日本語と英語を切りかえられる。</p>
       <p>β0.1.0（2026-11-01）最初の試作。串・結び目・具のボーナス・終わらない盤面。</p>
     </details>
   </div>
@@ -98,7 +102,7 @@ canvas{display:block;touch-action:none;border-radius:14px;max-width:100%;max-hei
 <script>
 (() => {
 'use strict';
-const VERSION = 'β0.1.0';
+const VERSION = 'β0.2.0';
 const KEY_BEST = 'hodoke-odensushi-best-v1';
 CG.init({ game: 'hodoke-odensushi', title: 'ほどけ！おでん串', version: VERSION });
 try { CG.move.mount(document.getElementById('move'), { keys: [KEY_BEST] }); } catch (e) {}

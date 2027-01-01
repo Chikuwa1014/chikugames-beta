@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const SD = root.SD || (root.SD = {});
-SD.VERSION = 'β0.1.0';
+SD.VERSION = 'β0.2.0';
 
 /* ===== 調整用の数値（ボットで確かめて決める。dev/bot.js） ===== */
 const CFG = SD.CFG = {

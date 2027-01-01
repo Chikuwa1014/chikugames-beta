@@ -56,6 +56,7 @@ document.body.append(CG.chara.canvas('happy', { scale: 4, animate: true }));
 | ファイル | 中身 |
 |---|---|
 | `v1/core.js` | `CG.init`・`CG.ls`（保存）・`CG.copy`・`CG.download`・`CG.readText`・`CG.toast`・`CG.esc`・`CG.pageUrl` |
+| `v1/i18n.js`・`v1/en.js` | 英語版モード：`CG.T`・`CG.L`・`CG.i18n`。core より先でもよい。ゲームの辞書は `<フォルダ>/en.js`（使い方は `i18n.js` の先頭） |
 | `v1/share.js` | `CG.share`：`text`・`links`・`open`・`x`・`copy` |
 | `v1/save.js` | `CG.save`：`wrap`・`toFile`・`fromFile`・`toCode`・`fromCode`・`checksum` |
 | `v1/debug.js` | `CG.debug`：`init`・`add`・`wrap`・`send`・`mount`・`clear`・`log` |
