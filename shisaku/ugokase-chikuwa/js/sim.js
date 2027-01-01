@@ -75,6 +75,21 @@
       if (y.spec == null) y.spec = types[i % types.length];
       y.stock = y.stock.filter(p => p.t === y.spec);   // 指定に合わないものはトラックが引きとる
     });
+    fixItems(b);
+  }
+  /* その拠点でつくる製品：どこかのヤードに置けるものだけ（製品指定のないヤードが 1 つでもあれば全部） */
+  function madeTypes(b) {
+    const ys = spots(b, 'yard'), all = [...UC.PRODUCTS.keys()];
+    return !ys.length || ys.some(y => y.spec == null) ? all : all.filter(t => ys.some(y => y.spec === t));
+  }
+  UC.madeTypes = madeTypes;
+  /* 取り場・コンベア・プールなどに残っている、もうどこにも置けない製品を、置ける製品にかえる（つまって動かなくなるのを防ぐ） */
+  function fixItems(b, robots) {
+    const ok = madeTypes(b);
+    if (ok.length === UC.PRODUCTS.length) return;
+    const fix = p => { if (p && !ok.includes(p.t)) p.t = ok[rnd(0, ok.length - 1)]; };
+    for (const o of Object.values(b.objs)) { fix(o.item); if (o.type !== 'yard') (o.stock || []).forEach(fix); }
+    (robots || []).forEach(r => fix(r.hold));
   }
   UC.maxLv = b => UC.SIZES[b.size].maxLv;
   UC.levelOf = b => UC.LEVELS[(b.lv || 1) - 1];
@@ -153,6 +168,7 @@
       const G = JSON.parse(decodeURIComponent(escape(atob(b))));
       if (!G || G.v !== 1 || !Array.isArray(G.bases) || !G.bases.length) return null;
       G.bases.forEach(UC.fixBase);
+      G.bases.forEach((b, i) => fixItems(b, G.robots.filter(r => r.base === i)));   // 1.3 までのセーブ
       if (!G.demand) G.demand = { v: 100, hist: [] };   // 1.1 までのセーブ
       G.robots.forEach(r => { while (r.prog.f.length < UC.FUNC_N) r.prog.f.push([]); });   // F4・F5 の置き場所
       if (!G.lib) {   // 1.2 までのセーブ：F1〜F3 が使えていたので、使っているファンクションまでは買ったことにする
@@ -257,9 +273,10 @@
       if (operating) {
         b.prodT += dt;
         const every = CFG.produceEvery / UC.levelOf(b).prod;   // レベル 5・7 で生産量が増える
+        const made = madeTypes(b);
         while (b.prodT >= every) {
           b.prodT -= every;
-          for (const src of spots(b, 'src')) if (src.stock.length < CFG.srcMax) src.stock.push({ t: rnd(0, UC.PRODUCTS.length - 1), packed: false });
+          for (const src of spots(b, 'src')) if (src.stock.length < CFG.srcMax) src.stock.push({ t: made[rnd(0, made.length - 1)], packed: false });
         }
         b.coinT += dt;
         while (b.coinT >= CFG.coinEvery) { b.coinT -= CFG.coinEvery; if (Math.random() < 0.7) dropCoin(b, c.mi); }
@@ -330,7 +347,7 @@
       const kb = UC.levelOf(b).kb;
       // 個数のもと（月ごとに増える）に、需要・月・曜日の倍率をかける
       const rate = UC.demandRate(G, c);
-      const need = () => clamp(Math.round((CFG.kanbanBase + Math.floor(c.mi / 2) + (Math.random() < 0.3 ? 1 : 0)) * rate), 1, CFG.kanbanMax) + kb;
+      const need = () => clamp(Math.round((CFG.kanbanBase + Math.floor(c.mi / CFG.kanbanGrow) + (Math.random() < 0.3 ? 1 : 0)) * rate), 1, CFG.kanbanMax) + kb;
       for (const t of [...times].sort((a, z) => a - z)) for (const y of spots(b, 'yard')) {
         const yk = key(y.x, y.y);
         if (!b.kanban.some(k => k.t === t && k.yard === yk) && t > G.time) b.kanban.push({ t, need: need(), got: null, yard: yk });
@@ -362,7 +379,7 @@
     G.coin += earn; G.stats.shipped += take.length; G.stats.earned += earn;
     const ok = take.length >= k.need;
     for (const r of G.robots) if (r.base === bi) {
-      r.mp = clamp(r.mp + (ok ? CFG.okMental : CFG.ngMental), 0, 100);
+      if (ok || !r.sulk) r.mp = clamp(r.mp + (ok ? CFG.okMental : CFG.ngMental), 0, 100);   // 心がおれて休んでいるあいだは、集荷が足りなくてもへらない
       bubble(G, r, ok ? '✌' : '💦', 40);   // そろったらピース（平和）
     }
     // 足りなかった数は、同じヤードの次の集荷に上乗せする（きょうの予定が無ければ、次に届くかんばんへ）
@@ -378,7 +395,7 @@
     // 累計集荷数でレベルアップ（拠点の大きさで上限がある）
     b.shipped = (b.shipped || 0) + take.length;
     let nx;
-    while ((nx = UC.nextLevel(b)) && b.shipped >= nx.need) { b.lv++; applyLevel(b); emit('levelup', { base: b, lv: b.lv }); }
+    while ((nx = UC.nextLevel(b)) && b.shipped >= nx.need) { b.lv++; applyLevel(b); fixItems(b, G.robots.filter(r => r.base === bi)); emit('levelup', { base: b, lv: b.lv }); }
   }
 
   /* ---------- コンベア ---------- */
@@ -435,8 +452,8 @@
 
     // 季節（勤務中）。夏は体力、冬は精神力が減る。クーラー・暖房がオンなら防ぐ
     if (mode === 'work') {
-      if (c.season === 'summer' && !hasObj(b, 'cooler', true)) r.hp = clamp(r.hp + CFG.summerHp * dt / 60, 0, 100);
-      if (c.season === 'winter' && !hasObj(b, 'heater', true)) r.mp = clamp(r.mp + CFG.winterMp * dt / 60, 0, 100);
+      if (c.season === 'summer' && !r.injured && !hasObj(b, 'cooler', true)) r.hp = clamp(r.hp + CFG.summerHp * dt / 60, 0, 100);
+      if (c.season === 'winter' && !r.sulk && !hasObj(b, 'heater', true)) r.mp = clamp(r.mp + CFG.winterMp * dt / 60, 0, 100);
     }
 
     // 自動で歩く（れいぞうこへの行き帰り）
@@ -525,7 +542,9 @@
     if (br.phase === 'in') {
       r.hp = clamp(r.hp + CFG.fridgeHeal * dt / 60, 0, 100);
       r.mp = clamp(r.mp + CFG.fridgeMp * dt / 60, 0, 100);
-      if (r.sulk && r.mp >= 20) { r.sulk = false; r.bub = null; }
+      // お金がなくても、休けいを重ねれば立ち直る（有給・すり身部品ならすぐ）
+      if (r.sulk && r.mp >= CFG.sulkBack) { r.sulk = false; r.bub = null; emit('back', r); }
+      if (r.injured && r.hp >= CFG.injuryBack) { r.injured = false; r.bub = null; emit('back', r); }
     }
   }
   /* れいぞうこから出す／もう一度入る（休けい中だけ） */
