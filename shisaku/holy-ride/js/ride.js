@@ -22,7 +22,7 @@
       this.t += dt; if (this.railCd > 0) this.railCd -= dt; if (this.safeT > 0) this.safeT -= dt;
       if (I.zone && this.gauge >= 1 && this.zoneT <= 0) { this.zoneT = T.zone; this.gauge = 0; this.emit('zone'); }
       const hold = this.cue || this.air && (this.air.ch || this.air.bm); if (this.zoneT > 0 && !(hold && this.zoneT < .1)) { this.zoneT -= dt; if (this.zoneT <= 0) this.emit('zoneoff'); }
-      this.boosting = this.mode === 'ground' && (I.y < -.4 || I.boost) && this.boost > (this.boosting ? 0 : .12); this.boost = clamp(this.boost + (this.boosting ? -dt / T.boostT : dt / T.boostRe), 0, 1);
+      this.boosting = this.mode === 'ground' && (I.y < -.4 || I.boost) && this.boost > (this.boosting ? 0 : .12); this.boost = clamp(this.boost + (this.boosting ? -dt / T.boostT : dt / (this.alp ? T.alpRe : T.boostRe)), 0, 1); this.cvb = false;
       if (this.mode === 'ground') this.ground(dt, I); else if (this.mode === 'air') this.fly(dt, I); else if (this.mode === 'rail') this.slide(dt, I); else this.tumble(dt);
       if (this.ki !== null) { this.spirit(dt); this.comboFire(); } if (this.done) return;
       if (this.ki === null) { if (!this.combo) { if (this.vio) { this.vio = false; this.emit('viooff'); } } else if (!this.vio && this.combo >= T.vio) { this.vio = true; this.emit('vio'); } }
@@ -82,7 +82,7 @@
     }
     /** カービング：深く倒して曲がり続けると、切りかえたときに技として数える（アルペンだけ） */
     carve(dt, sx, sp) {
-      const d = Math.abs(sx) > T.cvOn && !this.gt && !this.rt && sp > 14 ? Math.sign(sx) : 0, c = this.cv; if (c && c.d === d) { c.t += dt; c.v = Math.max(c.v, sp); return; }
+      const d = Math.abs(sx) > T.cvOn && !this.gt && !this.rt && sp > 14 ? Math.sign(sx) : 0, c = this.cv; if (c && c.d === d) { c.t += dt; if (d && c.t > T.cvLag && !this.boosting && this.boost < 1) { this.boost = Math.min(1, this.boost + dt / T.cvRe); this.cvb = true; } c.v = Math.max(c.v, sp); return; }
       this.cv = d ? { d, t: 0, v: sp, toe: (d > 0) === ((Math.cos(this.yaw) > 0) !== this.ch.goofy) } : null; if (c && c.t >= T.cvT) { const pt = (60 + 7 * c.v) * Math.min(2, c.t); this.sum.ground += pt; this.award((c.toe ? 'トゥサイド' : 'ヒールサイド') + 'カービング', pt, 'ok', { ground: true }); }
     }
     pop(auto) {

@@ -1,7 +1,7 @@
 /* サイレント・ダウンヒル：調整用の数値・人物・トリック・セリフ。window.HR の下に置く（画面が無くても動く。node のテストでも読む） */
 (function (G) {
   const HR = G.HR = G.HR || {};
-  HR.VERSION = '1.6.0';
+  HR.VERSION = '1.7.0';
   HR.TITLE = 'サイレント・ダウンヒル';
   HR.KEY = 'holy-ride-v1';
 
@@ -36,6 +36,7 @@
     ezLoad: .7, ezPop: .05, ezCharge: .8, ezFree: .35, ezEnd: .45, ezOff: .24, ezTol: 1.8,
     // アルペンボード：最高速（ギネス世界記録 201.907km/h）、坂で速くなる強さ、深く曲がっているときの足し、速いほど曲がりにくくなる目安、ふちから飛び上がる強さの上限、カービングの点になるまでの秒・倒す量
     alpV: 201.907 / 3.6, alpA: 4.4, alpC: .35, alpTV: 70, alpUp: 7.5, cvT: .7, cvOn: .6,
+    alpRe: 24, cvRe: 3.5, cvLag: .2,   // アルペンボードの加速：ひとりでにたまる秒（ほかの板より遅い）・カービングで 0 から満タンになる秒・倒してからたまりはじめるまで
     crash: 1.5
   };
 
@@ -78,15 +79,15 @@
   // RAILS＝すべれる棒：u0→u1、h＝雪からの高さ。前に小さな台が付く。どのコースも、始まりは非常口、終わりは同じ大ジャンプとドライブイン
   const Y = { bg: '#e8c22a', fg: '#1a1a1a', bd: '#1a1a1a' }, BL = { bg: '#1c4a7a', fg: '#f2f4f0', bd: '#f2f4f0' }, DI = { bg: '#5b1410', fg: '#ffe9b8', bd: '#e6c27a' }, EXIT = [58, 13, 2.6, 1.3, ['立入禁止', 'ネリテック']];
   const trail = { berm: 1.5, bend: 7, gap: 2.6, open: 1.35, mar: 1.6 }, cliff = (s, h, w = 46) => ({ t: 'drop', cliff: 1, s, u: 0, w, len: 44 + h * 3, h, gl: .62, run: 70 + h * 3.6 }), drop = (s, h) => ({ t: 'drop', s, u: 0, w: 46, len: 34 + h * 2, h }), kick = (s, u, w, h) => ({ t: 'kick', s, u, w, len: 7 + h * 1.6, h }), log = (s0, s1, u0, u1) => ({ s0, s1, u0, u1, h: .95, k: 'log' }), BIG = { t: 'kick', s: 3096, u: 0, w: 19, len: 40, h: 11, big: 1 };
-  // バックカントリーの地形（2027-01-01 開発者の指示「上級コースはバックカントリーに近づけたい」）：nat＝風が作った雪のふち（旗も線も無い）、pil＝岩に雪がのったこぶ（ピロー）、BC＝区間の型（spine 雪ひだの高さ、ridge 尾根、wall 岩壁、rock 岩の出やすさ、pow 粉雪）
-  const nat = HR.nat = (s, u, w, h) => ({ t: 'kick', nat: 1, s, u, w, len: 11 + h * 3, h }), pil = (s, u, h = 2.1, w = 2.6) => ({ t: 'drop', nat: 1, pil: 1, s, u, w, len: 11, h }), ncl = (s, h, o) => Object.assign(cliff(s, h, 90), { nat: 1 }, o), rocks = (s0, s1, n, w, k = 5) => ({ k: 'rock', n, s0, s1, w, in: k });
+  // バックカントリーの地形（2027-01-01 開発者の指示「上級コースはバックカントリーに近づけたい」）：nat＝風が作った雪のふち（旗も線も無い）、BC＝区間の型（spine 雪ひだの高さ、ridge 尾根。コースの ridge: 1 は、麓の手前まで全部が尾根、wall 岩壁、rock 岩の出やすさ、pow 粉雪）
+  const nat = HR.nat = (s, u, w, h) => ({ t: 'kick', nat: 1, s, u, w, len: 11 + h * 3, h }), ncl = (s, h, o) => Object.assign(cliff(s, h, 90), { nat: 1 }, o), rocks = (s0, s1, n, w, k = 5) => ({ k: 'rock', n, s0, s1, w, in: k });
   const BC = HR.BC = {
     face: (name, grade, w, o) => Object.assign({ id: 'face', name, grade, w, open: .05, gap: 10, pow: 1, rock: .5 }, o),
     spine: (name, grade, w, o) => Object.assign({ id: 'spine', name, grade, w, open: .02, gap: 16, pow: 1, rock: .9, spine: 4.2, mar: 3 }, o),
     ridge: (name, grade, w, o) => Object.assign({ id: 'ridge', name, grade, w, open: .03, gap: 12, pow: 1, rock: 1, ridge: 1, mar: -1.5, bend: 3 }, o),
     couloir: (name, grade, w, o) => Object.assign({ id: 'couloir', name, grade, w, open: .02, gap: 22, pow: 1, rock: 1.2, wall: 1, mar: 1, bend: 4 }, o),
     glacier: (name, grade, w, o) => Object.assign({ id: 'glacier', name, grade, w, open: .02, gap: 30, pow: 1, rock: 0, mar: 2, bend: 3 }, o)
-  }, at = (s, q) => Object.assign({ s }, q), OUT = [300, -12, 3, 1.5, ['管理区域外', 'この先 自己責任'], Y], DAWN = { s: 2900, id: 'dawn', name: '夜明けの大ジャンプ', grade: .33, w: 20, tree: 'ice' }, TOP = { s: 0, id: 'exit', name: '非常口の裏山', grade: .28, w: 15 }, DRV = [3050, -18, 3, 1.4, ['ドライブイン', 'この下 すぐ'], DI], RAIL = { s0: 2960, s1: 2998, u0: 0, u1: 0, h: 1.1, k: 'rail' };
+  }, at = (s, q) => Object.assign({ s }, q), OUT = [300, -12, 3, 1.5, ['管理区域外', 'この先 自己責任'], Y], DAWN = { s: 2900, id: 'dawn', name: '夜明けの大ジャンプ', grade: .33, w: 20, tree: 'ice' }, TOP = { s: 0, id: 'exit', name: '非常口の裏山', grade: .28, w: 15 }, TOPR = Object.assign({}, TOP, { gap: 9, open: .4, mar: -1 }), DRV = [3050, -18, 3, 1.4, ['ドライブイン', 'この下 すぐ'], DI], RAIL = { s0: 2960, s1: 2998, u0: 0, u1: 0, h: 1.1, k: 'rail' };
   // パーク（練習場）。ITEMS＝選べる物。a＝滑りだす所、v＝その時の速さ m/s、s＝物の始まり、e＝物を抜けた所、end＝ここまで来たら必ず戻る、w＝相棒が見ている所 [s, u]
   const item = (id, n, en, s, e, o) => Object.assign({ id, n, en, s, e, a: s - 62, v: 15, end: e + 170, w: [s + 4, 7.5] }, o);
   const ITEMS = [
@@ -162,12 +163,12 @@
       signs: [EXIT, [318, -9, 2.4, 1.2, ['けもの道', 'この先 せまい']], [1255, 9, 2.4, 1.2, ['熊に注意', '目を合わせるな'], Y], [1752, -13, 2.8, 1.3, ['断崖 15m', '止まれ'], Y], [2478, 12, 2.8, 1.3, ['雪崩 危険', '大声を出すな'], Y], [3050, -18, 3, 1.4, ['ドライブイン', 'この下 すぐ'], DI]]
     },
     kaze: {
-      name: '風の大斜面', sea: 1, lv: '上級', L: 3420, ava: 2500, dawn: 2935, need: ['kemono', 60000, 'B'],
-      SECT: [TOP, at(320, BC.face('新雪の大斜面', .38, 24)), at(930, BC.ridge('風の尾根', .33, 10)), at(1420, BC.face('風の段々', .40, 24, { spine: 1.4 })), Object.assign(at(1990, BC.face('新雪の林', .36, 17)), { open: 1.1, gap: 4, rock: 0 }), at(2470, BC.face('大雪崩', .42, 27, { id: 'slide' })), DAWN],
+      name: '風の大斜面', lv: '上級', L: 3420, ava: 2500, dawn: 2935, need: ['kemono', 60000, 'B'],
+      SECT: [TOP, at(320, BC.face('新雪の大斜面', .38, 24)), at(930, BC.face('風の広場', .34, 20)), at(1420, BC.face('風の段々', .40, 24)), Object.assign(at(1990, BC.face('新雪の林', .36, 17)), { open: 1.1, gap: 4, rock: 0 }), at(2470, BC.face('大雪崩', .42, 27, { id: 'slide' })), DAWN],
       FEAT: [
         kick(96, 0, 8, 3), kick(200, 0, 6, 3.4),
         nat(430, 0, 10, 3), { t: 'roll', s: 520, u: 0, w: 24, len: 40, h: 2.2 }, nat(620, -8, 7, 3.2), nat(640, 9, 7, 3.4), drop(745, 8), nat(860, 0, 11, 3.8),
-        nat(1040, 0, 5, 2.6), drop(1150, 6), nat(1265, 0, 5, 3), nat(1375, 0, 5.5, 3.4),
+        nat(1040, 0, 11, 2.8), drop(1150, 7), nat(1265, -5, 8, 3.2), nat(1375, 2, 11, 3.6),
         drop(1510, 9), nat(1615, 0, 12, 3.8), drop(1725, 11), nat(1835, -9, 7, 3.6), nat(1850, 9, 7, 3.6), ncl(1960, 13),
         nat(2120, 0, 5, 3), drop(2230, 7), nat(2330, 3, 5, 3.2), drop(2430, 7),
         nat(2570, 0, 12, 4), drop(2690, 11), nat(2800, 0, 12, 4), BIG
@@ -177,39 +178,38 @@
       men: [[232, 5]], signs: [EXIT, OUT, DRV]
     },
     gake: {
-      name: '大断崖', sea: 1, lv: '超級', L: 3420, ava: 2470, dawn: 2935, day0: .1, need: ['kaze', 60000, 'B'],
-      SECT: [TOP, at(300, BC.ridge('月の稜線', .35, 10)), at(700, BC.face('一の崖', .40, 19)), at(1110, BC.face('ピローの段', .46, 13, { gap: 5, open: .5, rock: .8 })), at(1500, BC.face('二の崖', .40, 21, { spine: 1.2 })), at(1990, BC.couloir('岩の回廊', .43, 7)), at(2440, BC.face('大雪崩', .44, 27, { id: 'slide', spine: 1.6 })), DAWN],
+      name: '大断崖', sea: 1, ridge: 1, lv: '超級', L: 3420, ava: 2470, dawn: 2935, day0: .1, need: ['kaze', 60000, 'B'],
+      SECT: [TOPR, at(300, BC.ridge('月の稜線', .35, 10)), at(700, BC.ridge('一の崖', .40, 17)), at(1110, BC.ridge('細い稜線', .43, 9)), at(1500, BC.ridge('二の崖', .40, 18)), at(1990, BC.ridge('岩の稜線', .43, 8)), at(2440, BC.ridge('大雪崩', .44, 24, { id: 'slide' })), DAWN],
       FEAT: [
         kick(96, 0, 8, 3), kick(200, 0, 6, 3.6), nat(390, 0, 5, 2.8), ncl(515, 11), nat(660, 0, 6, 3.4),
         nat(790, 0, 7, 3.2), ncl(910, 23), nat(1080, 0, 8, 3.8),
-        pil(1160, -4), pil(1160, 4), pil(1178, 0, 2.3), pil(1196, -5), pil(1196, 5), pil(1214, 1, 2.4), pil(1232, -4, 2.2), pil(1250, 3, 2.4), drop(1300, 8),
-        pil(1355, 4), pil(1355, -4), pil(1373, 0, 2.3), pil(1391, -4), pil(1391, 5), pil(1409, 0, 2.5), nat(1470, 0, 7, 3.4),
+        nat(1195, 0, 4.5, 3), drop(1300, 9), nat(1400, 0, 4.5, 3.2), nat(1475, 0, 6, 3.4),
         nat(1580, 0, 9, 4), ncl(1735, 32), nat(1945, 0, 8, 4),
         nat(2080, 0, 3.5, 2.6), drop(2190, 9), nat(2290, 0, 3.5, 2.8), drop(2395, 9),
         ncl(2620, 26), BIG
       ],
       RAILS: [RAIL],
-      scat: [rocks(720, 1080, 22, 24, 8), rocks(1120, 1480, 26, 17, 9), rocks(1520, 1960, 26, 26, 8), rocks(2470, 2880, 16, 28, 9)],
+      scat: [rocks(720, 1080, 22, 24, 8), rocks(1120, 1480, 26, 17, 9), rocks(1520, 1960, 26, 26, 8), rocks(2470, 2850, 16, 36, 25)],
       men: [[232, 5]], signs: [EXIT, OUT, DRV]
     },
     hida: {
-      name: '雪ひだの壁', sea: 1, lv: '極級', L: 3420, ava: 2500, dawn: 2935, day0: .5, need: ['gake', 60000, 'B'],
-      SECT: [TOP, at(310, BC.ridge('ひだの頭', .36, 9)), at(640, BC.spine('一の雪ひだ', .50, 21)), at(1200, BC.face('ひだの間', .44, 18, { spine: 2 })), at(1460, BC.spine('二の雪ひだ', .54, 22, { spine: 5 })), at(2080, BC.couloir('ひだの裂け目', .45, 6.5)), at(2460, BC.face('大雪崩', .45, 27, { id: 'slide', spine: 2.4 })), DAWN],
+      name: '雪庇の稜線', sea: 1, ridge: 1, lv: '極級', L: 3420, ava: 2500, dawn: 2935, day0: .5, need: ['gake', 60000, 'B'],
+      SECT: [TOPR, at(310, BC.ridge('雪庇の入口', .36, 9)), at(640, BC.ridge('一の雪庇', .48, 15)), at(1200, BC.ridge('稜線の鞍部', .42, 10)), at(1460, BC.ridge('二の雪庇', .51, 15)), at(2080, BC.ridge('やせ尾根', .45, 7)), at(2460, BC.ridge('大雪崩', .45, 24, { id: 'slide' })), DAWN],
       FEAT: [
         kick(96, 0, 8, 3), kick(200, 0, 6, 3.6), nat(410, 0, 4.5, 2.8), drop(520, 7), nat(615, 0, 5, 3.4),
         drop(760, 9), nat(870, 0, 6, 3.4), ncl(1000, 16), nat(1150, 0, 7, 3.6),
-        nat(1290, -7, 6, 3.4), nat(1305, 8, 6, 3.4), drop(1420, 10),
+        nat(1300, 0, 5, 3.4), drop(1420, 10),
         nat(1560, 0, 6, 3.6), ncl(1700, 22), nat(1860, 0, 7, 3.8), drop(1985, 13),
         nat(2160, 0, 3.4, 2.8), drop(2270, 10), nat(2370, 0, 3.4, 3),
         ncl(2630, 24), BIG
       ],
       RAILS: [RAIL],
-      scat: [rocks(660, 1190, 30, 30, 9), rocks(1220, 1440, 10, 22, 8), rocks(1480, 2060, 34, 30, 9), rocks(2480, 2880, 14, 28, 9)],
+      scat: [rocks(660, 1190, 30, 30, 9), rocks(1220, 1440, 10, 22, 8), rocks(1480, 2060, 34, 30, 9), rocks(2480, 2850, 14, 36, 25)],
       men: [[232, 5]], signs: [EXIT, OUT, DRV]
     },
     hyoga: {
-      name: '氷河の果て', sea: 1, lv: '神級', L: 3420, ava: 2500, dawn: 2935, day0: .62, need: ['hida', 130000, 'A'],
-      SECT: [TOP, at(300, BC.ridge('ナイフの尾根', .40, 6.5)), at(760, BC.couloir('喉', .52, 5.6)), at(1120, BC.spine('氷河の肩', .52, 20, { spine: 4.6 })), at(1520, BC.glacier('氷の塔', .42, 10)), at(2120, BC.glacier('氷の裂け目', .46, 15)), at(2470, BC.face('大雪崩', .47, 27, { id: 'slide', spine: 3 })), DAWN],
+      name: '氷河の果て', sea: 1, ridge: 1, lv: '神級', L: 3420, ava: 2500, dawn: 2935, day0: .62, need: ['hida', 130000, 'A'],
+      SECT: [TOPR, at(300, BC.ridge('ナイフの尾根', .40, 6.5)), at(760, BC.ridge('刃の先', .50, 6)), at(1120, BC.ridge('氷河の肩', .50, 13)), at(1520, BC.ridge('氷の塔', .42, 9, { rock: 0, gap: 30 })), at(2120, BC.ridge('氷の裂け目', .46, 12, { rock: 0, gap: 30 })), at(2470, BC.ridge('大雪崩', .47, 24, { id: 'slide' })), DAWN],
       FEAT: [
         kick(96, 0, 8, 3), kick(200, 0, 6, 3.6), nat(400, 0, 3.4, 2.8), drop(510, 8), nat(610, 0, 3.4, 3), drop(715, 9),
         nat(850, 0, 3, 2.8), ncl(970, 18), nat(1085, 0, 3, 3),
@@ -219,7 +219,7 @@
         ncl(2640, 28), BIG
       ],
       RAILS: [RAIL], walls: [{ k: 'serac', s0: 1545, s1: 2110, step: 13, gap: 3.5, sc: [.8, 1.6], rows: 2 }, { k: 'serac', s0: 2130, s1: 2440, step: 22, gap: 6, sc: [.7, 1.3] }],
-      scat: [rocks(1140, 1500, 20, 28, 9), rocks(2480, 2880, 14, 28, 9)],
+      scat: [rocks(1140, 1500, 20, 28, 9), rocks(2480, 2850, 14, 36, 25)],
       men: [[232, 5]], signs: [EXIT, OUT, DRV]
     },
     // 終わらないコース。最初の区間だけ決めておき、先は course.js の KIT をつなぐ（最後の 1 つは、つなぎ始める位置の目印）

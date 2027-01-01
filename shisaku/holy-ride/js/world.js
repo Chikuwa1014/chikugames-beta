@@ -70,7 +70,7 @@
       let ao = 1, r = 1, g = 1, b = 1; if (T) for (let q = Math.floor(s / 10) - 1; q <= Math.floor(s / 10) + 1; q++) for (const o of T[q] || []) { const dx = o.x - x, dz = o.z + s, d2 = dx * dx + dz * dz, R = 2.6 * o.sc; if (d2 < R * R * 4) ao *= 1 - .42 * Math.exp(-d2 / (R * R * .5)); }
       const hol = clamp(.5 + noise(s / 9, u / 7 + 3) * .5, 0, 1); ao *= .93 + .07 * hol; r = g = b = ao; r *= .97; b = Math.min(1, b * 1.03);
       // 急な所は雪が付かず、岩が出る（バックカントリー。rk＝出やすさ）
-      if (rk > .05) { const st = Math.abs(du) + .35 * Math.max(0, -dsv - .8), n1 = noise(s / 5.5 + 3, u / 3.1), n2 = noise(s / 1.9, u / 1.5 + 7), q = sm((st - 1.16 + n1 * .42 + n2 * .22) / .26) * Math.min(1, rk), d = .36 + .13 * n2 + .10 * noise(s / 9, y / 1.5) + .06 * noise(s / .9, u * 1.3); if (q > 0 && !C.onPil(s, u)) { r = lerp(r, d * 1.02, q); g = lerp(g, d, q); b = lerp(b, d * 1.06, q); } }
+      if (rk > .05) { const st = Math.abs(du) + .35 * Math.max(0, -dsv - .8), n1 = noise(s / 5.5 + 3, u / 3.1), n2 = noise(s / 1.9, u / 1.5 + 7), q = sm((st - 1.16 + n1 * .42 + n2 * .22) / .26) * Math.min(1, rk), d = .36 + .13 * n2 + .10 * noise(s / 9, y / 1.5) + .06 * noise(s / .9, u * 1.3); if (q > 0) { r = lerp(r, d * 1.02, q); g = lerp(g, d, q); b = lerp(b, d * 1.06, q); } }
       const f = lips.find(f => s > f.s - .43 && s <= f.s + .0005 && Math.abs(u - f.u) < f.w + .1 && !f.small && !f.nat && (f.t === 'kick' || f.cliff)); if (f && s > f.s - .41 && s < f.s - .01) { r *= .40; g *= .62; b *= .96; }
       K[k * 4] = r; K[k * 4 + 1] = g; K[k * 4 + 2] = b; K[k * 4 + 3] = park && Math.abs(u) < 20 ? .98 : 1;
     } }

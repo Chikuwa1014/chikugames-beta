@@ -30,7 +30,7 @@
       if (big && i > big) g = HR.lerp(g, .60, sm((i - big) / 40));          // 大ジャンプの着地の坂
       if (big && i > big + 130) g = HR.lerp(.60, .015, sm((i - big - 130) / 130));
       B[i] = y0; y0 -= g; W[i] = mix(i, 'w'); if (C.L < 1e9 && !def.park) W[i] = HR.lerp(W[i], 95, sm((i - C.L + 150) / 110));                 // ふもとは広く平ら（ドライブイン）
-      let p = 0; for (const [a, b] of pipes) if (i > a - 30 && i < b + 60) p = Math.max(p, sm((i - a) / 50) * (1 - sm((i - b) / 45))); PI[i] = p; BM[i] = mix(i, 'berm', 0); SP[i] = mix(i, 'spine', 0) * (1 - p); RG[i] = mix(i, 'ridge', 0); WL[i] = mix(i, 'wall', 0); RK[i] = mix(i, 'rock', 0);
+      let p = 0; for (const [a, b] of pipes) if (i > a - 30 && i < b + 60) p = Math.max(p, sm((i - a) / 50) * (1 - sm((i - b) / 45))); PI[i] = p; BM[i] = mix(i, 'berm', 0); SP[i] = mix(i, 'spine', 0) * (1 - p); RG[i] = def.ridge ? sm((i - 50) / 90) * (1 - sm((i - C.L + 590) / 170)) : mix(i, 'ridge', 0); WL[i] = mix(i, 'wall', 0); RK[i] = mix(i, 'rock', 0);
       const k = sm(i / 200) * (C.L < 1e9 ? 1 - sm((i - C.L + 720) / 200) : 1); CX[i] = def.park ? 0 : k * ((26 * Math.sin(i / 172) + 13 * Math.sin(i / 71 + 1)) * (1 - .35 * p) + mix(i, 'bend', 0) * Math.sin(i / 33));
     }
     N = Math.max(N, n);
@@ -45,9 +45,9 @@
   function feat(s, u) {
     const g = grid[Math.floor(s / 20)]; if (!g) return 0; let h = 0;
     for (const f of g) {
-      if (s < f.a || s > f.b) continue; const d = Math.abs(u - f.u), e = f.nat ? f.pil ? 1.7 : 4 : f.t === 'kick' ? EDGE : 8; if (d > f.w + e) continue;
+      if (s < f.a || s > f.b) continue; const d = Math.abs(u - f.u), e = f.nat ? 4 : f.t === 'kick' ? EDGE : 8; if (d > f.w + e) continue;
       const side = sm((f.w + e - d) / e), t = (s - f.a) / f.len;
-      h = Math.max(h, side * f.h * (f.t === 'roll' ? .5 - .5 * Math.cos(t * 2 * Math.PI) : f.cliff ? t * t * (2.1 - 1.1 * t) : f.pil ? sm(t / .62) * (1 - .06 * t * t) : f.t === 'drop' ? t * t * (1.6 - .6 * t) : f.big ? Math.pow(t, 2.0) : Math.pow(t, 1.9)));
+      h = Math.max(h, side * f.h * (f.t === 'roll' ? .5 - .5 * Math.cos(t * 2 * Math.PI) : f.cliff ? t * t * (2.1 - 1.1 * t) : f.t === 'drop' ? t * t * (1.6 - .6 * t) : f.big ? Math.pow(t, 2.0) : Math.pow(t, 1.9)));
     }
     return h;
   }
@@ -73,7 +73,6 @@
   const slope = (b, m, f, e) => { const p = (m - b) / e, q = (f - m) / e; return Math.abs(p - q) > 1.4 ? Math.abs(p) < Math.abs(q) ? p : q : (p + q) / 2; };
   C.normal = (x, z, o) => { const e = .22, m = C.H(x, z), hx = slope(C.H(x - e, z), m, C.H(x + e, z), e), hz = slope(C.H(x, z - e), m, C.H(x, z + e), e), l = 1 / Math.sqrt(hx * hx + hz * hz + 1); o[0] = -hx * l; o[1] = l; o[2] = -hz * l; return o; };
   C.pos = (s, u) => [at(CX, s) + u, C.hs(s, u), -s];
-  C.onPil = (s, u) => { for (let k = Math.max(0, Math.floor(s / 20) - 1); k <= Math.floor(s / 20); k++) for (const f of grid[k] || []) if (f.pil && s > f.a - 1 && s < f.s + 1 && Math.abs(u - f.u) < f.w + 2.6) return true; return false; };
   /** 次のジャンプ台のふちまでの道のり（無ければ大きい数） */
   C.lipAhead = (s, u) => { let d = 1e9; for (let k = Math.floor(s / 20); k <= Math.floor(s / 20) + 1; k++) for (const f of grid[k] || []) if (f.t !== 'roll' && f.s >= s && Math.abs(u - f.u) <= f.w) d = Math.min(d, f.s - s); return d; };
   /** ジャンプ台の坂の上か、崖のふちにいるか（レール前の小さい台は数えない） */
