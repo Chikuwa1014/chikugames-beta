@@ -184,6 +184,8 @@
     else if (o.mode === 'rail') { const g = HR.railPose(o, fw, q, d, t + (o === r ? 0 : 2)); w = g.w; add = g.add; }
     else if (o.mode === 'down') { w.down = 1; add = { f: [Math.sin(t * 13) * .3, Math.cos(t * 11) * .3, 0], b: [Math.cos(t * 12) * .3, Math.sin(t * 14) * .3, 0] }; }
     else { const q = HR.airPose(o, o.ttl(), fw); w = q.w; add = q.add; }
+    // ジャンプ台・崖の前の予備動作（wl＝ねらっているふち。曲がりながら台の横から抜けても、途中でやめない）。飛んだあとは、ふちを越えたときの向きのまま、回転へつなぐ
+    { let wd = null; if (o.mode === 'ground' && !o.gt && !o.rt && !o.done && (st === 'run' || demo)) { const s0 = -o.p[2], lip = HR.course.pipe(s0) > .3 ? 1e9 : HR.course.lipAhead(s0, o.u); if (lip < 1e8) P.wl = s0 + lip; const tl = P.wl > s0 - 3 ? Math.max(0, P.wl - s0) / Math.max(6, o.speed) : 9; P.wx = tl < 1.2 ? o.lean : 0; if (P.wx) wd = HR.windup(P.wx, tl, -1); } else if (o.mode === 'air' && P.wx && !o.air.pipe && !o.air.cur) wd = HR.windup(P.wx, 0, o.air.t); else P.wx = P.wl = 0; if (wd && Math.abs(wd[0]) + wd[1] > .01) add = HR.addWind(add, wd, fw); }
     P.rig.set(w, fw, dt, add, o.mode === 'air' && o.air && o.air.cur ? 17 : 13); P.root.computeWorldMatrix(true); P.body.computeWorldMatrix(true); P.rig.root.computeWorldMatrix(true);
     const side = V3.Cross(v.lengthSquared() > 1 ? v.normalizeToNew() : d, up0).normalize(); P.cl.step(dt, st === 'run' || st === 'finish' ? v : new V3(Math.sin(t) * .6, 0, -1.6), side); if (P.sf) { P.sf.position.copyFrom(P.rig.bonePos('neck', [0, .035, 0])); const uq = P.rig.D.neck; P.sf.rotationQuaternion = P.root.rotationQuaternion.multiply(uq); }
     return { p: P.root.position, d, n, v };

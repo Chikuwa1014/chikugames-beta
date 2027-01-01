@@ -59,6 +59,12 @@
   HR.frontFoot = (o, yaw, goofy, ttl) => { const now = Math.cos(yaw) > 0 !== goofy ? 1 : -1, a = o.mode === 'air' && o.air; if (!a) return now; if (!a.fw) a.fw = Math.cos(a.y0) > 0 !== goofy ? 1 : -1; if (!a.cur && a.t > .3 && ttl < .4) a.fw = now; return a.fw; };
   /** 空中の姿勢の重み */
   HR.airPose = (o, ttl, fw) => { const w = {}, c = o.air.cur; let add = null; if (c) w[o.zoneT > 0 && c.id === 'indy' ? o.id + 'Sig' : c.id] = 1; else { w.air = 1; if (o.air.t < .22) w.pop = 1.2; if (ttl < .35) w.land = 1.2 * (1 - ttl / .35); if (Math.abs(o.wf) > 1.5) w.tuck = .9; add = { tilt: [0, 0, HR.clamp(o.wy * .07, -.4, .4) * fw] }; } return { w, add }; };
+  /** 踏み切る前の予備動作（上半身だけ）。x＝左右の入力（-1〜1）, tl＝ふちまでの秒, at＝飛んでからの秒（まだなら負）。
+      はじめに入力の逆へ巻き、ふちの手前でほどいて、入力のほう（回るほう）へ先に振り出す。返り値 [胴と腕のひねり（回るほうが yaw と同じ符号）, 沈みこみ 0〜1, 顔を向ける量] */
+  const sst = (a, b, x) => { const k = HR.clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  HR.windup = (x, tl, at) => { const s = -Math.sign(x) * sst(.22, .65, Math.abs(x)), a = sst(1.15, .75, tl), b = at >= 0 ? 1 - sst(.06, .34, at) : sst(.56, .22, tl); return at >= 0 ? [s * 1.0 * b, 0, s * .4 * b] : [s * (-.95 * a * (1 - b) + 1.0 * b), a * (1 - b) * Math.abs(s), s * .4 * b]; };
+  /** windup を、姿勢に足す値（add）へ入れる。fw＝前の足 */
+  HR.addWind = (add, w, fw) => { add = add || {}; const t = add.tilt || [0, 0, 0], p = add.pel || [0, 0, 0]; add.tilt = [t[0] + w[1] * .06, t[1], t[2] + w[0] * fw]; add.pel = [p[0], p[1] - w[1] * .05, p[2]]; add.look = [((add.look || [0])[0]) + w[2] * fw, 0]; add.sw = w[0] * .9; return add; };
   /** レールの上の姿勢。q＝人の箱の向き、d＝進む向き。前の足は、乗ったときの向き（rail.base）で決める（真横では、どちらが前か決まらないため） */
   HR.railFront = (o, goofy) => Math.cos(o.rail.base) > 0 !== goofy ? 1 : -1;
   HR.railPose = (o, fw, q, d, t) => {
@@ -105,11 +111,11 @@
       const out = {}, tot = Object.values(w).reduce((a, b) => a + b, 0) || 1; let gf = 0, gb = 0; const g = { gf: [0, 0, 0], gb: [0, 0, 0] };
       for (const key of KEYS) out[key] = key === 'look' || key === 'bn' ? [0, 0] : [0, 0, 0];
       for (const n in w) { const p = P[n], a = w[n] / tot; for (const key of KEYS) { const s = p[key]; if (!s) { if (key === 'f' || key === 'b') { const d = key === 'f' ? [.5, .8, .1] : [-.5, .8, .1]; d.forEach((x, i) => out[key][i] += x * a); } continue; } s.forEach((x, i) => out[key][i] += x * a); } if (p.gf) { gf += a; p.gf.forEach((x, i) => g.gf[i] += x * a); } if (p.gb) { gb += a; p.gb.forEach((x, i) => g.gb[i] += x * a); } }
-      if (add) for (const key in add) add[key].forEach((x, i) => out[key][i] += x);
+      if (add) for (const key in add) if (out[key]) add[key].forEach((x, i) => out[key][i] += x);
       if (gf) g.gf = g.gf.map(x => x / gf); if (gb) g.gb = g.gb.map(x => x / gb);
       // 前の足が右のときは左右を入れかえる
       const m = front, T = { pel: [out.pel[0] * m, out.pel[1], out.pel[2]], tilt: [out.tilt[0], out.tilt[1] * m, out.tilt[2] * m], look: [out.look[0] * m, out.look[1]], bd: [out.bd[0] * m, out.bd[1], out.bd[2]], br: [out.br[0] * m, out.br[1], out.br[2] * m] }, BN = [out.bn[0] * m * this.soft, out.bn[1] * this.soft];
-      const F = [out.f[0] * m, out.f[1], out.f[2]], K = [out.b[0] * m, out.b[1], out.b[2]], GF = [g.gf[0] * m, g.gf[1], g.gf[2], gf], GB = [g.gb[0] * m, g.gb[1], g.gb[2], gb]; T.hL = m > 0 ? F : K; T.hR = m > 0 ? K : F; T.gL = m > 0 ? GF : GB; T.gR = m > 0 ? GB : GF;
+      const F = [out.f[0] * m, out.f[1], out.f[2]], K = [out.b[0] * m, out.b[1], out.b[2]], GF = [g.gf[0] * m, g.gf[1], g.gf[2], gf], GB = [g.gb[0] * m, g.gb[1], g.gb[2], gb]; if (add && add.sw) { const c = Math.cos(add.sw), s = Math.sin(add.sw), px = T.pel[0], pz = T.pel[2]; const e = Math.abs(add.sw), R = 1 + .32 * e; for (const h of [F, K]) { const x = (h[0] - px) * R, z = (h[2] - pz) * R; h[1] += .17 * e; h[0] = px + x * c + z * s; h[2] = pz - x * s + z * c; } } T.hL = m > 0 ? F : K; T.hR = m > 0 ? K : F; T.gL = m > 0 ? GF : GB; T.gR = m > 0 ? GB : GF;
       if (!this.cur) this.cur = T; else { const a = 1 - Math.exp(-dt * k); for (const key in T) T[key].forEach((x, i) => { const c = this.cur[key]; if ((key === 'gL' || key === 'gR') && i < 3 && c[3] < .05) c[i] = x; else c[i] += (x - c[i]) * a; }); }
       // しなりは、はずむばね。戻るときに少しふるえる
       { const e = this.bn = this.bn || BN.slice(), u = this.bv = this.bv || [0, 0], n = Math.max(1, Math.ceil(dt / .008)), h = dt / n; for (let j = 0; j < n; j++) for (let i = 0; i < 2; i++) { u[i] += ((BN[i] - e[i]) * 620 - u[i] * 24) * h; e[i] += u[i] * h; } }
