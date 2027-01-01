@@ -17,9 +17,15 @@
     carveT: { pel: [0, .60, .02], tilt: [.10, .05, .45], look: [1.2, 0], f: [.62, .88, .26], b: [-.46, .72, .30] },
     carveH: { pel: [0, .56, -.24], tilt: [.62, .05, .50], look: [1.25, 0], f: [.62, .82, .20], b: [-.56, 1.02, -.12] },
     // アルペン（資料は CLAUDE.md 7 章）：両足とも先のほうを向くので、胸も進むほうを向く。深く倒し、腰は雪のすぐ上、内側の手が雪をなでる。外側の手は前へ上げてつり合いを取る
-    alpR: { pel: [-.02, .68, -.02], tilt: [.26, .12, 1.0], look: [1.35, .02], f: [.46, .90, -.16], b: [.20, .88, .44] },
-    alpT: { pel: [.02, .50, .07], tilt: [.10, .16, 1.0], look: [1.35, .05], f: [.50, .98, -.30], b: [.10, .80, .50] },
-    alpH: { pel: [.02, .47, -.19], tilt: [.46, .14, 1.05], look: [1.35, .05], f: [.12, .70, -.46], b: [.44, .96, .36] },
+    //  cf・cb（前の手・うしろの手）は、肩から見た手の場所 [外, 上, 前]（胸の向きが基準、腕の長さ＝1）。胸が板の先を向くので、板の向きで書くと肩とひじがねじれる
+    alpR: { pel: [-.02, .68, -.02], tilt: [.30, .12, 1.0], look: [1.35, .02], cf: [.48, -.38, .56], cb: [.46, -.42, .54] },
+    alpT: { pel: [.02, .50, .07], tilt: [.14, .16, 1.0], look: [1.35, .05], cf: [.34, -.30, .68], cb: [.58, -.52, .38] },
+    alpH: { pel: [.02, .47, -.19], tilt: [.46, .14, 1.05], look: [1.35, .05], cf: [.62, -.52, .30], cb: [.16, -.36, .74] },
+    // アルペンのときに入れかわる姿勢（名前＋A）：加速・空中・着地・踏み切り
+    tuckA: { pel: [-.02, .50, -.11], tilt: [.80, .10, .95], look: [1.35, -.25], cf: [.06, -.46, .62], cb: [.06, -.46, .62] },
+    airA: { pel: [0, .58, -.05], tilt: [.42, .04, .85], look: [1.25, .10], cf: [.60, -.34, .48], cb: [.60, -.36, .44] },
+    landA: { pel: [-.02, .42, -.12], tilt: [.64, .05, .90], look: [1.3, -.1], cf: [.54, -.42, .54], cb: [.54, -.44, .50], bn: [0, .20] },
+    popA: { pel: [-.05, .86, -.02], tilt: [.14, -.08, .85], look: [1.2, 0], cf: [.44, -.02, .76], cb: [.48, -.08, .70], bn: [.45, 0] },
     // リバースターン：返した後は後ろ（山側）を向いて、雪に手が届くほど倒しこむ
     revT: { pel: [0, .50, .06], tilt: [.16, -.10, -.55], look: [-.5, -.1], f: [.52, .62, .42], b: [-.60, .30, .52] },
     revH: { pel: [0, .44, -.34], tilt: [.50, -.10, -.35], look: [-.4, .1], f: [.62, .92, .16], b: [-.58, .34, -.46] },
@@ -112,15 +118,15 @@
     }
     /** 目標の数値へばねのように近づける。w＝{姿勢の名前: 重み}、front＝+1 なら左足（+X）が前 */
     set(w, front, dt, add, k = 14) {
-      const out = {}, tot = Object.values(w).reduce((a, b) => a + b, 0) || 1; let gf = 0, gb = 0; const g = { gf: [0, 0, 0], gb: [0, 0, 0] };
+      const out = {}, tot = Object.values(w).reduce((a, b) => a + b, 0) || 1; let gf = 0, gb = 0; const g = { gf: [0, 0, 0], gb: [0, 0, 0] }, ch = { cf: [0, 0, 0, 0], cb: [0, 0, 0, 0] };
       for (const key of KEYS) out[key] = key === 'look' || key === 'bn' ? [0, 0] : [0, 0, 0];
-      for (const n in w) { const p = P[n], a = w[n] / tot; for (const key of KEYS) { const s = p[key]; if (!s) { if (key === 'f' || key === 'b') { const d = key === 'f' ? [.5, .8, .1] : [-.5, .8, .1]; d.forEach((x, i) => out[key][i] += x * a); } continue; } s.forEach((x, i) => out[key][i] += x * a); } if (p.gf) { gf += a; p.gf.forEach((x, i) => g.gf[i] += x * a); } if (p.gb) { gb += a; p.gb.forEach((x, i) => g.gb[i] += x * a); } }
+      for (const n in w) { const p = this.alp && P[n + 'A'] || P[n], a = w[n] / tot; for (const h in ch) if (p[h]) { p[h].forEach((x, i) => ch[h][i] += x * a); ch[h][3] += a; } for (const key of KEYS) { const s = p[key]; if (!s) { if (key === 'f' || key === 'b') { const d = key === 'f' ? [.5, .8, .1] : [-.5, .8, .1]; d.forEach((x, i) => out[key][i] += x * a); } continue; } s.forEach((x, i) => out[key][i] += x * a); } if (p.gf) { gf += a; p.gf.forEach((x, i) => g.gf[i] += x * a); } if (p.gb) { gb += a; p.gb.forEach((x, i) => g.gb[i] += x * a); } }
       if (add) for (const key in add) if (out[key]) add[key].forEach((x, i) => out[key][i] += x);
       if (gf) g.gf = g.gf.map(x => x / gf); if (gb) g.gb = g.gb.map(x => x / gb);
       // 前の足が右のときは左右を入れかえる
       const m = front, T = { pel: [out.pel[0] * m, out.pel[1], out.pel[2]], tilt: [out.tilt[0], out.tilt[1] * m, out.tilt[2] * m], look: [out.look[0] * m, out.look[1]], bd: [out.bd[0] * m, out.bd[1], out.bd[2]], br: [out.br[0] * m, out.br[1], out.br[2] * m] }, BN = [out.bn[0] * m * this.soft, out.bn[1] * this.soft];
-      const F = [out.f[0] * m, out.f[1], out.f[2]], K = [out.b[0] * m, out.b[1], out.b[2]], GF = [g.gf[0] * m, g.gf[1], g.gf[2], gf], GB = [g.gb[0] * m, g.gb[1], g.gb[2], gb]; if (add && add.sw) { const c = Math.cos(add.sw), s = Math.sin(add.sw), px = T.pel[0], pz = T.pel[2]; const e = Math.abs(add.sw), R = 1 + .32 * e; for (const h of [F, K]) { const x = (h[0] - px) * R, z = (h[2] - pz) * R; h[1] += .17 * e; h[0] = px + x * c + z * s; h[2] = pz - x * s + z * c; } } T.hL = m > 0 ? F : K; T.hR = m > 0 ? K : F; T.gL = m > 0 ? GF : GB; T.gR = m > 0 ? GB : GF;
-      if (!this.cur) this.cur = T; else { const a = 1 - Math.exp(-dt * k); for (const key in T) T[key].forEach((x, i) => { const c = this.cur[key]; if ((key === 'gL' || key === 'gR') && i < 3 && c[3] < .05) c[i] = x; else c[i] += (x - c[i]) * a; }); }
+      const F = [out.f[0] * m, out.f[1], out.f[2]], K = [out.b[0] * m, out.b[1], out.b[2]], GF = [g.gf[0] * m, g.gf[1], g.gf[2], gf], GB = [g.gb[0] * m, g.gb[1], g.gb[2], gb]; if (add && add.sw) { const c = Math.cos(add.sw), s = Math.sin(add.sw), px = T.pel[0], pz = T.pel[2]; const e = Math.abs(add.sw), R = 1 + .32 * e; for (const h of [F, K]) { const x = (h[0] - px) * R, z = (h[2] - pz) * R; h[1] += .17 * e; h[0] = px + x * c + z * s; h[2] = pz - x * s + z * c; } } T.hL = m > 0 ? F : K; T.hR = m > 0 ? K : F; for (const h in ch) if (ch[h][3]) for (let i = 0; i < 3; i++) ch[h][i] /= ch[h][3]; T.cL = m > 0 ? ch.cf : ch.cb; T.cR = m > 0 ? ch.cb : ch.cf; T.gL = m > 0 ? GF : GB; T.gR = m > 0 ? GB : GF;
+      if (!this.cur) this.cur = T; else { const a = 1 - Math.exp(-dt * k); for (const key in T) T[key].forEach((x, i) => { const c = this.cur[key]; if (/^[gc][LR]$/.test(key) && i < 3 && (c[3] < .05 || key[0] === 'c' && !T[key][3])) { if (T[key][3]) c[i] = x; } else c[i] += (x - c[i]) * a; }); }
       // しなりは、はずむばね。戻るときに少しふるえる
       { const e = this.bn = this.bn || BN.slice(), u = this.bv = this.bv || [0, 0], n = Math.max(1, Math.ceil(dt / .008)), h = dt / n; for (let j = 0; j < n; j++) for (let i = 0; i < 2; i++) { u[i] += ((BN[i] - e[i]) * 620 - u[i] * 24) * h; e[i] += u[i] * h; } }
       this.solve();
@@ -164,9 +170,13 @@
       // 腕：手の先を目標（または板の点）へ。ひじは外・下・うしろ
       for (const [k, s] of [['L', 1], ['R', -1]]) {
         this.child('clav' + k, this.D.chest); const h = c['h' + k], g = c['g' + k]; this.W['uarm' + k] = this.W['clav' + k].add(rot(this.D['clav' + k], this.p0['uarm' + k].subtract(this.p0['clav' + k])));
-        const free = v3(h), gw = HR.clamp(g[3], 0, 1); let tgt = free, hd = null; const S = this.W['uarm' + k];
+        let free = v3(h), S = this.W['uarm' + k]; const gw = HR.clamp(g[3], 0, 1), cv = c['c' + k], cw = HR.clamp(cv[3], 0, 1) * (1 - gw), dq = this.D.chest; let tgt, hd = null;
+        if (cw > .001) {   // 胸を基準にした腕：鎖骨を手のほうへ少し送ってから、肩・ひじを解く
+          const al = this.len('uarm' + k, 'farm' + k) + this.len('farm' + k, 'hand' + k), o = rot(dq, new V3(s * cv[0], cv[1], cv[2]).scale(al)), a0 = new V3(s * .35, -.94, 0), a1 = new V3(s * cv[0], cv[1], cv[2]).normalize(), cq = new Q(); Q.FromUnitVectorsToRef(a0.normalize(), a1, cq);
+          this.child('clav' + k, dq.multiply(Q.Slerp(Q.Identity(), cq, .16 * cw))); S = this.W['uarm' + k] = this.W['clav' + k].add(rot(this.D['clav' + k], this.p0['uarm' + k].subtract(this.p0['clav' + k]))); free = V3.Lerp(free, S.add(o), cw);
+        } tgt = free;
         const hl = .055 * sc, gp = onB(g), dir = gp.subtract(S).normalize(); if (gw > .01) { tgt = V3.Lerp(free, gp.subtract(dir.scale(hl)), gw); hd = dir; }
-        const pole = new V3(s * .55, -.55, -.55), p0 = new V3(0, 0, -1), got = this.limb('uarm' + k, 'farm' + k, 'hand' + k, null, tgt, pole, p0); let fd = got.subtract(this.W['farm' + k]).normalize(); if (hd) fd = V3.Lerp(fd, hd, gw * .7); this.put('hand' + k, turn(this.tip[k], p0, fd, V3.Lerp(pole, new V3(0, -.4, -1), .5)), got);
+        const pole = V3.Lerp(new V3(s * .55, -.55, -.55), rot(dq, new V3(s * .50, -.62, -.60)), cw), p0 = new V3(0, 0, -1), got = this.limb('uarm' + k, 'farm' + k, 'hand' + k, null, tgt, pole, p0); let fd = got.subtract(this.W['farm' + k]).normalize(); if (hd) fd = V3.Lerp(fd, hd, gw * .7); this.put('hand' + k, turn(this.tip[k], p0, fd, V3.Lerp(pole, V3.Lerp(new V3(0, -.4, -1), rot(dq, new V3(s * .9, .1, -.5)), cw), .5)), got);
       }
     }
     bonePos(name, off) { const r = new V3(); V3.TransformCoordinatesToRef(this.W[name].add(rot(this.D[name], v3(off))), this.root.getWorldMatrix(), r); return r; }

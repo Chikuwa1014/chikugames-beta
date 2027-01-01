@@ -23,7 +23,8 @@
       if (I.zone && this.gauge >= 1 && this.zoneT <= 0) { this.zoneT = T.zone; this.gauge = 0; this.emit('zone'); }
       const hold = this.cue || this.air && (this.air.ch || this.air.bm); if (this.zoneT > 0 && !(hold && this.zoneT < .1)) { this.zoneT -= dt; if (this.zoneT <= 0) this.emit('zoneoff'); }
       this.boosting = this.mode === 'ground' && (I.y < -.4 || I.boost) && this.boost > (this.boosting ? 0 : .12); this.boost = clamp(this.boost + (this.boosting ? -dt / T.boostT : dt / (this.alp ? T.alpRe : T.boostRe)), 0, 1); this.cvb = false;
-      if (this.mode === 'ground') this.ground(dt, I); else if (this.mode === 'air') this.fly(dt, I); else if (this.mode === 'rail') this.slide(dt, I); else this.tumble(dt);
+      if (this.mode === 'ground') this.ground(dt, I); else if (this.mode === 'air') this.fly(dt, I); else if (this.mode === 'rail') this.slide(dt, I); else if (this.off) this.fall(dt); else this.tumble(dt);
+      this.edgeOff();
       if (this.ki !== null) { this.spirit(dt); this.comboFire(); } if (this.done) return;
       if (this.ki === null) { if (!this.combo) { if (this.vio) { this.vio = false; this.emit('viooff'); } } else if (!this.vio && this.combo >= T.vio) { this.vio = true; this.emit('vio'); } }
       if (this.alp && this.mode !== 'air') { const k = T.alpV / Math.max(T.alpV, this.speed); if (k < 1) this.v = this.v.map(x => x * k); } this.held = I.jump; this.heldTj = !!I.tj; this.near(); this.maxV = Math.max(this.maxV, this.speed);
@@ -241,6 +242,21 @@
     crash(why, o) {
       this.mode = 'down'; this.downT = T.crash * (this.id === 'chinko' ? .85 : 1); this.crashes++; this.combo = 0; this.mult = 1; this.chain.clear(); this.gt = this.rt = this.cue = null; this.charge = 0; this.air = null; this.rail = null; if (this.fire > 0) { this.fire = 0; this.emit('fireoff'); } const v = this.v; if (o) { v[0] = Math.sign(this.p[0] - o.x || 1) * 3; v[2] *= .3; } v[1] = Math.max(v[1], 1.5); this.emit('crash', { why });
     }
+    /** 尾根の外へ落ちたか。落ちていく斜面には下りる所が無いので、ふちより T.offY 下か、ふちから T.offX 外へ出たら失敗にする */
+    edgeOff() {
+      if (this.mode === 'down') return; const s = this.s, w = C.w(s), a = Math.abs(this.u), rg = C.ridge(s); if (a <= w) { this.okS = s; return; }
+      if (a < w + 4 || !(this.p[1] < C.base(s) - .3 * w * rg - T.offY || rg > .5 && a > w + T.offX)) return;
+      const v = this.v.slice(); this.crash('滑落'); this.v = v; this.off = { t: 0, s: this.okS === undefined ? s : this.okS };
+    }
+    /** 落ちていく（T.offT 秒）。そのあと、外れた所の少し手前の、尾根のまん中から滑り直す */
+    fall(dt) {
+      const o = this.off, p = this.p, v = this.v, b = o.t; o.t += dt; const k = Math.exp(-dt * .7); v[0] *= k; v[2] *= k; v[1] = Math.max(-46, v[1] - T.g * dt); for (let i = 0; i < 3; i++) p[i] += v[i] * dt;
+      const h = C.H(p[0], p[2]); if (p[1] < h) { p[1] = h; C.normal(p[0], p[2], this.n); const d = v[0] * this.n[0] + v[1] * this.n[1] + v[2] * this.n[2]; if (d < 0) for (let i = 0; i < 3; i++) v[i] -= this.n[i] * d * 1.25; } this.flip += dt * 7;
+      if (b < T.offT - T.offW && o.t >= T.offT - T.offW) this.emit('offwipe'); if (o.t < T.offT) return;
+      const s = this.safeS(o.s); this.off = null; this.p = C.pos(s, 0); C.normal(this.p[0], this.p[2], this.n); const c = (C.cx(s + 4) - C.cx(s)) / 4, sp = T.offV, m = Math.hypot(1, c); this.v = [sp * c / m, (C.hs(s + 1, 0) - C.hs(s, 0)) * sp / m, -sp / m]; this.head = Math.atan2(c, 1); this.mode = 'ground'; this.yaw = this.nearest(this.yaw, PI); this.flip = this.wf = this.wy = this.lean = this.edge = this.tuck = 0; this.okS = s; this.safeT = 1.5; this.emit('back');
+    }
+    /** もどる所：s より 10m 以上手前で、段の上でなく、前に岩や木が無い所 */
+    safeS(s) { const from = Math.max(6, s - 10); for (let q = from; q > Math.max(5, from - 90); q -= 5) { if (C.onLip(q, 0) || C.lipAhead(q, 0) < 14) continue; let ok = true; for (let i = Math.floor(q / 10) - 1; i <= Math.floor(q / 10) + 3; i++) for (const o of C.hits[i] || []) if (o.s > q - 3 && o.s < q + 25 && Math.abs(o.u) < 3.5) ok = false; if (ok) return q; } return from; }
     tumble(dt) {
       this.downT -= dt; const p = this.p, v = this.v; const k = Math.exp(-dt * 1.1); v[0] *= k; v[2] = Math.min(v[2] * k, -4.5); v[1] -= T.g * dt; p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt; const h = C.H(p[0], p[2]); if (p[1] < h) { p[1] = h; C.normal(p[0], p[2], this.n); v[1] = Math.max(v[1] * -.25, -2); }
       this.flip += dt * 9 * clamp(this.downT, 0, 1); if (this.downT <= 0 && p[1] <= h + .3) { this.mode = 'ground'; this.yaw = this.nearest(this.yaw, PI); this.flip = 0; p[1] = h; const sp = 9; this.head = 0; v[0] = 0; v[1] = 0; v[2] = -sp; this.emit('up'); }

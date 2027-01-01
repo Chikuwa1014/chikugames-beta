@@ -22,14 +22,14 @@
   const tag = (d, c, w, x = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${x}/>`;
 
   // ---------- 題名の地図 ----------
-  let pkY = 0, ck = '', cd = '', last = null;
+  let pkY = 0, pkL = [0, 0], ck = '', cd = '', last = null;
   /** o＝{ cur, open(id) }。名前のボタン（.cs）の置き場所も、線に合わせてここで決める */
   LOOK.map = o => {
     if (o) last = o; else o = last; const box = $('mp'), W = box.clientWidth, H = box.clientHeight; if (!o || !W || !H) return;
-    const pt = port(), dr = pt ? W * .1495 : 44, cx = W * .528, sp = Math.min(W * .287, 190), k = sp / 112, y0 = pt ? dr * .47 + 33 : 52, y1 = H - dr * .53 - 16, LV = Object.keys(MAP).filter((id, i) => i < BASE || o.open(id)), F = {};   // はじめは 3 本。4 本目からは、開いたら 1 本ずつ足す
+    const pt = port(), dr = pt ? W * .1495 : 44, cx = W * (pt ? .528 : .6), sp = Math.min(W * (pt ? .287 : .26), 190), k = sp / 112, y0 = pt ? dr * .47 + 33 : 52, y1 = H - dr * .53 - 16, LV = Object.keys(MAP).filter((id, i) => i < BASE || o.open(id)), F = {};   // はじめは 3 本。4 本目からは、開いたら 1 本ずつ足す
     for (const id of LV) { const b = (LV.indexOf(id) * 2 / (LV.length - 1) - 1) * sp, a = .34, X = MAP[id].x; F[id] = s => { const t = s / LEN, i = Math.min(X.length - 1, s / STEP), j = Math.floor(i), x = X[j] + ((X[j + 1] ?? X[j]) - X[j]) * (i - j); return [cx + b * Math.pow(Math.sin(Math.PI * Math.min(1, t)), .75) + x * a * k * Math.min(1, t * 5, (1 - t) * 6), y0 + (y1 - y0) * t]; }; }
     const free = []; for (let x = cx; x <= W + (pt ? 12 : H * .5); x += 6) { const q = (x - cx) / k; free.push([x, y0 - 3 + 5 * Math.sin(q * .075) * Math.min(1, q / 30) - q * .03]); }
-    const D = {}; for (const id in F) D[id] = route(F[id]); D.free = path(free); { const p = F.dawn(LEN * .76), x1 = pt ? W * .045 : cx - sp * 1.5, yy = y1 + 5; D.park = path([0, .2, .4, .6, .8, 1].map(t => [p[0] + (x1 - p[0]) * t, p[1] + (yy - p[1]) * Math.pow(t, .8) + 5 * Math.sin(t * 9)])); pkY = p[1]; }
+    const D = {}; for (const id in F) D[id] = route(F[id]); D.free = path(free); { const p = F.dawn(LEN * (pt ? .76 : .5)), x1 = pt ? W * .045 : cx - sp * 1.9, yy = pt ? y1 + 5 : p[1] + 12; pkL = [x1, yy]; D.park = path([0, .2, .4, .6, .8, 1].map(t => [p[0] + (x1 - p[0]) * t, p[1] + (yy - p[1]) * Math.pow(t, .8) + 5 * Math.sin(t * 9)])); pkY = p[1]; }
     const key = [W, H, LV].join(); if (key !== ck) { ck = key; cd = contours(Object.values(F), pt ? W : W + H * .5, H, y0, y1, k); }
     let h = tag(cd, '#a9bac6', .9) + `<path d="M0 ${H}L${W * 2} ${f1(H - dr * 2)}V${H + 24}H0Z" fill="${P}"/>`; const c = o.cur, m = MAP[c];
     for (const id in D) if (id !== c) h += tag(D[id], P, 9) + tag(D[id], o.open(id) ? N : '#8496a3', o.open(id) ? 2.6 : 1.8, id === 'free' ? 'stroke-dasharray="9 5"' : '');
@@ -37,7 +37,7 @@
     if (m) { let ly = -99; m.cliff.forEach(q => { const p = F[c](q[0]); h += `<path d="M${f1(p[0] - 13)} ${f1(p[1] + 4)}L${f1(p[0] + 13)} ${f1(p[1] - 4)}" stroke="${N}" stroke-width="5"/>`; if (p[1] - ly < 15) return; ly = p[1]; h += `<text x="${f1(p[0] - 18)}" y="${f1(p[1] + 7)}" text-anchor="end" font-size="13" fill="${N}" stroke="${P}" stroke-width="5" paint-order="stroke">${q[1]}m</text>`; }); }
     for (const id in D) if (o.open(id)) h += tag(D[id], '#0000', 40, `data-k="${id}" style="cursor:pointer;pointer-events:stroke"`);
     $('mpS').setAttribute('viewBox', `0 0 ${W} ${H}`); $('mpS').innerHTML = h;
-    const at = { free: { right: 14, y: y0 - 22 }, park: { left: pt ? 14 : cx - sp * 1.5, y: y1 - 22 } };
+    const at = { free: { right: 14, y: y0 - 22 }, park: { left: pt ? 14 : pkL[0], y: pkL[1] - (pt ? 27 : 22) } };
     // 難易度の札は、線の上に高さを互いちがいにして置く（となりと押しまちがえないように）
     LV.forEach((id, i) => { const p = F[id](LEN * (i % 2 ? .66 : .32)); at[id] = { left: p[0] - 14, y: p[1] }; });
     document.querySelectorAll('.cs').forEach(e => { const q = at[e.dataset.k]; e.hidden = !q; if (!q) return; e.style.left = q.left === undefined ? 'auto' : q.left - 8 + 'px'; e.style.right = q.right === undefined ? 'auto' : q.right - 8 + 'px'; e.style.top = q.y - 22 + 'px'; });
