@@ -13,23 +13,29 @@
   A.play = (n, v = 1, rate = 1, pan = 0) => { if (!ac || !buf[n]) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[n]; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out.se); } else g.connect(out.se); s.start(); };
   /** 声。前の声と重ねない（force なら止めて言う） */
   A.say = (id, force) => { if (!HR.LINES[id]) return 0; if (vsrc && !force) return 0; if (vsrc) { try { vsrc.stop(); } catch (e) { } vsrc = null; } const d = buf[id] ? buf[id].duration : 2; if (HR.ui) HR.ui.sub(id, d + .5); if (!ac || !buf[id]) return d; const s = ac.createBufferSource(); s.buffer = buf[id]; s.connect(out.voice); vsrc = s; s.onended = () => { if (vsrc === s) vsrc = null; }; s.start(); if (cur) { const t = ac.currentTime, f = (g, v) => { g.cancelScheduledValues(t); g.setTargetAtTime(v, t, .05); g.setTargetAtTime(1, t + d, .25); }; f(cur.d.gain, .55); f(cur.vd.gain, .5); } return d; };
-  /** 加速の音（ヒュイーーン）。ボックスに乗った音（rail.mp3：すべる音の中に 1614Hz の笛のような音がある）に近づける。
-      その音そのものの速さを上げていく層と、息のまじった笛の音の層を重ね、すばやく上がって 1614Hz のあたりで伸ばす。はなすと下がって消える */
-  let mot = null; A.motorOn = (c, dest, t, rail) => {
-    const g = c.createGain(), os = [], P0 = 520, P1 = 1614, freq = []; g.connect(dest);
-    const up = (p, k, a = P0, b = P1) => { p.setValueAtTime(a * k, t); p.exponentialRampToValueAtTime(b * .93 * k, t + .30); p.exponentialRampToValueAtTime(b * k, t + .55); p.linearRampToValueAtTime(b * 1.10 * k, t + 1.9); freq.push([p, a * k]); };
+  /** 加速の音（キュィーン）。電気自動車のモーターとインバーターの音（開発者の示した動画）に近づける：
+      回転に合わせてそろって上がる何本もの澄んだ音（モーターの次数。24 次を芯に、8・16・36・48・72 次）、高い所で動かない音（インバーターの切りかえ 5kHz）と、そこから上下へ開いていく 2 本ずつの音。
+      はじめの「キュ」で一気に上がり、あとは伸び続ける。はなすと回転が落ちて消える */
+  let mot = null; A.motorOn = (c, dest, t) => {
+    const g = c.createGain(), os = [], R = [[0, 17], [.10, 34], [.32, 52], [.75, 72], [1.3, 92], [1.9, 108]], freq = []; g.connect(dest);   // R＝[秒, 1 秒あたりの回転数]
+    const curve = (p, f) => { R.forEach(([d, n], i) => i ? p.linearRampToValueAtTime(f(n), t + d) : p.setValueAtTime(f(n), t)); freq.push([p, f(12)]); };
+    const tone = (f, v, pan, cents = 0) => { const o = c.createOscillator(), q = c.createGain(); curve(o.frequency, f); o.detune.value = cents; q.gain.setValueAtTime(0, t); v.forEach(([d, a]) => q.gain.linearRampToValueAtTime(a, t + d)); o.connect(q); if (c.createStereoPanner) { const s = c.createStereoPanner(); s.pan.value = pan; q.connect(s); s.connect(body); } else q.connect(body); o.start(t); os.push(o); return o; };
+    // ボンネットの中のひびき：決まった高さで少しふくらむ（上がっていく音が、通るたびに強くなる）
+    const body = c.createGain(); let last = body; for (const [f, q, d] of [[780, 2.2, 5], [1650, 2.6, 6], [2700, 3, 4], [6800, .7, -9]]) { const b = c.createBiquadFilter(); b.type = d < 0 ? 'highshelf' : 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = d; last.connect(b); last = b; } last.connect(g);
+    // モーター
+    tone(n => n * 8, [[.05, .10], [1.9, .05]], 0); tone(n => n * 16, [[.05, .10], [.6, .07], [1.9, .05]], -.2);
+    tone(n => n * 24, [[.03, .26], [.5, .30], [1.9, .22]], 0); tone(n => n * 24, [[.03, .10], [1.9, .10]], .25, 7);
+    tone(n => n * 36, [[.08, .03], [.9, .06], [1.9, .04]], .2); tone(n => n * 48, [[.05, .09], [.5, .10], [1.9, .06]], -.15); tone(n => n * 72, [[.1, .03], [.8, .03], [1.9, .01]], .1);
+    // インバーター：切りかえの音と、回転（電気の周波数＝回転の 4 倍）で開いていく音
+    for (const [k, v] of [[0, .012], [2, .030], [-2, .030], [4, .016], [-4, .018]]) tone(n => 5000 + k * 4 * n, [[.04, v], [1.9, v * .7]], k * .08);
+    // 回転のこまかなゆれと、ギアのざらつき
+    const lf = c.createOscillator(), lg = c.createGain(); lf.type = 'triangle'; lf.frequency.value = 27; lg.gain.value = 5; lf.connect(lg); lf.start(t); os.slice().forEach(o => lg.connect(o.detune)); os.push(lf);
     if (!A.air || A.air.sampleRate !== c.sampleRate) { const n = c.sampleRate * 2, b = A.air = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
-    const loop = b => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; if (b === rail) { s.loopStart = .05; s.loopEnd = b.duration - .05; } s.start(t); os.push(s); return s; }, gain = v => { const q = c.createGain(); q.gain.value = v; q.connect(g); return q; };
-    // 息のまじった笛：せまい帯だけ残した雑音（芯と、2 倍・3 倍の高さ）
-    const air = loop(A.air); for (const [k, Q, v] of [[1, 26, 2.3], [2.01, 20, .75], [3.03, 14, .32]]) { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = Q; up(f.frequency, k); air.connect(f); f.connect(gain(v)); }
-    // 笛の芯：ゆれのある澄んだ音
-    const vb = c.createOscillator(), vg = c.createGain(); vb.frequency.value = 6.3; vg.gain.value = 13; vb.connect(vg); vb.start(t); os.push(vb); for (const [k, v] of [[1, .20], [1.0035, .13], [2, .045]]) { const o = c.createOscillator(); o.type = 'sine'; up(o.frequency, k); vg.connect(o.detune); o.connect(gain(v)); o.start(t); os.push(o); }
-    // ボックスをすべる音
-    if (rail) { const s = loop(rail), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700; up(s.playbackRate, 1, .55, 1); s.connect(hp); hp.connect(gain(1.05)); }
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.34, t + .16); g.gain.linearRampToValueAtTime(.40, t + .5); g.gain.linearRampToValueAtTime(.30, t + 1.6);
-    return at => { const f = p => { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(at); else { const v = p.value; p.cancelScheduledValues(at); p.setValueAtTime(v, at); } }; for (const [p, a] of freq) { f(p); p.setTargetAtTime(a, at + .01, .20); } os.forEach(o => o.stop(at + .8)); f(g.gain); g.gain.setTargetAtTime(0, at + .02, .14); };
+    { const s = c.createBufferSource(), f = c.createBiquadFilter(), q = c.createGain(); s.buffer = A.air; s.loop = true; f.type = 'bandpass'; f.Q.value = 9; curve(f.frequency, n => n * 24); q.gain.value = .22; s.connect(f); f.connect(q); q.connect(body); s.start(t); os.push(s); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.23, t + .05); g.gain.linearRampToValueAtTime(.30, t + .45); g.gain.linearRampToValueAtTime(.23, t + 1.8);
+    return at => { const f = p => { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(at); else { const v = p.value; p.cancelScheduledValues(at); p.setValueAtTime(v, at); } }; for (const [p, a] of freq) { f(p); p.setTargetAtTime(a, at + .01, .22); } os.forEach(o => o.stop(at + .9)); f(g.gain); g.gain.setTargetAtTime(0, at + .03, .15); };
   };
-  A.motor = on => { if (!ac) return; if (on && !mot) mot = A.motorOn(ac, out.se, ac.currentTime, buf.rail); else if (!on && mot) { mot(ac.currentTime); mot = null; } };
+  A.motor = on => { if (!ac) return; if (on && !mot) mot = A.motorOn(ac, out.se, ac.currentTime); else if (!on && mot) { mot(ac.currentTime); mot = null; } };
   /** 闘気（炎）の燃える音。その場で作る：低いうなりと、ぱちぱち */
   let fr = null; A.fire = v => { if (!ac) return; if (!fr) { if (!v) return; const n = ac.sampleRate * 3, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let q = 0, c = 0; for (let i = 0; i < n; i++) { q = q * .985 + (Math.random() * 2 - 1) * .06; if (Math.random() < 14 / ac.sampleRate) c = .3 + Math.random() * .7; c *= .9965; d[i] = q * (1 + .3 * Math.sin(i / n * 6.2832 * 13)) + c * (Math.random() * 2 - 1) * .30; } for (let i = 0; i < 2000; i++) d[i] = d[i] * i / 2000 + d[n - 2000 + i] * (1 - i / 2000); const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.loop = true; s.loopEnd = (n - 2000) / ac.sampleRate; g.gain.value = 0; s.connect(g); g.connect(out.se); s.start(); fr = { g, v: 0 }; } if (fr.v !== v) { fr.v = v; fr.g.gain.setTargetAtTime(v, ac.currentTime, v ? .05 : .25); } };
   /** のこりわずかの鼓動 */

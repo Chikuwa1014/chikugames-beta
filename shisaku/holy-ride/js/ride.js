@@ -106,7 +106,7 @@
     }
     /** ジャンプ台・崖：深く曲がりながら踏み切っても、道の先へ飛ぶ。速さは変えず、飛び出しのあいだに向きだけをそろえる（回転のかかり方は変えない） */
     straight(dt) {
-      const p = this.p, v = this.v, t = Math.max(.25, this.ttlF()), h = Math.hypot(v[0], v[2]), sL = this.s - v[2] * t, w = C.w(sL) * T.lipW, way = Math.atan2(C.cx(sL) - C.cx(this.s), Math.max(1, sL - this.s)), a = Math.atan2(v[0], -v[2]);
+      const p = this.p, v = this.v, t = Math.max(.25, this.ttlF()), h = Math.hypot(v[0], v[2]), sL = this.s - v[2] * t, w = C.w(sL) * T.lipW * (1 - .4 * C.ridge(sL)), way = Math.atan2(C.cx(sL) - C.cx(this.s), Math.max(1, sL - this.s)), a = Math.atan2(v[0], -v[2]);
       const k = way + clamp(a - way, -T.lipDir, T.lipDir), uL = this.u + (Math.tan(k) - Math.tan(way)) * (sL - this.s), to = Math.atan2(C.cx(sL) + clamp(uL, -w, w) - p[0], Math.max(1, sL - this.s)), b = a + (to - a) * Math.min(1, dt * 14); v[0] = Math.sin(b) * h; v[2] = -Math.cos(b) * h;
     }
     /** 着地までの秒（だいたい） */
@@ -233,7 +233,7 @@
     }
     // ---------- ぶつかる ----------
     hitTest() {
-      const p = this.p, s = this.s, k = Math.floor(s / 10); for (let i = k - 1; i <= k + 1; i++) for (const o of C.hits[i] || []) { const d = Math.hypot(o.x - p[0], o.z - p[2]); if (d < o.hit * o.sc + (this.fire > 0 && o.k !== 'man' ? 1.5 : .35) && p[1] - o.y < 5 * o.sc) { if (this.seen.has(o)) continue; this.seen.add(o); if (o.k === 'man' || (this.zoneT > 0 && this.id === 'chinko') || this.fire > 0 || this.safeT > 0 || this.air && this.air.bm) { this.emit('smash', { o, fire: this.fire > 0 }); this.score += 200; if (this.fire <= 0) this.v = this.v.map(x => x * .96); this.comboT = Math.max(this.comboT, 3); continue; } return this.crash('ぶつかった', o); } }
+      const p = this.p, s = this.s, k = Math.floor(s / 10); for (let i = k - 1; i <= k + 1; i++) for (const o of C.hits[i] || []) { const d = Math.hypot(o.x - p[0], o.z - p[2]); if (d < o.hit * o.sc + (this.fire > 0 && o.k !== 'man' ? 1.5 : .35) && p[1] - o.y < (o.h || 5) * o.sc) { if (this.seen.has(o)) continue; this.seen.add(o); if (o.k === 'man' || (this.zoneT > 0 && this.id === 'chinko') || this.fire > 0 || this.safeT > 0 || this.air && this.air.bm) { this.emit('smash', { o, fire: this.fire > 0 }); this.score += 200; if (this.fire <= 0) this.v = this.v.map(x => x * .96); this.comboT = Math.max(this.comboT, 3); continue; } return this.crash('ぶつかった', o); } }
     }
     near() {
       if (this.mode === 'down' || this.speed < 11) return; const p = this.p, k = Math.floor(this.s / 10); for (const o of C.hits[k] || []) { if (o.k === 'man' || this.seen.has(o) || o.s > this.s) continue; const d = Math.hypot(o.x - p[0], o.z - p[2]); if (d < 2.5 && p[1] - o.y < 4) { this.seen.add(o); this.score += 100; if (this.combo) this.comboT = Math.min(T.combo, this.comboT + 2); if (this.zoneT <= 0) this.gauge = Math.min(1, this.gauge + .03); this.emit('near', { o }); } }
