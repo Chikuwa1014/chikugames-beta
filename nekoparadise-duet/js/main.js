@@ -2,7 +2,7 @@
 (function (root) {
   var NP = root.NP;
   var B = root.BABYLON;
-  NP.VERSION = 'β0.1.2';
+  NP.VERSION = 'β0.2.0';
 
   var params = new URLSearchParams(location.search);
   var $ = function (id) { return document.getElementById(id); };

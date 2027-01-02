@@ -48,6 +48,10 @@ header .sp{flex:1}
 #topbox{position:fixed;left:0;right:0;top:calc(44px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px))}
 #goal{align-self:center;max-width:min(92vw,640px);width:max-content;text-align:center;
   background:rgba(24,22,16,.72);border:1px solid var(--line);border-radius:999px;padding:6px 16px;font-size:14px;font-weight:700;line-height:1.5}
+html[lang=en] .hb{min-width:0;padding:0 9px;white-space:nowrap}
+/* 英語版モードの切りかえは、タイトルの間だけ出す */
+body:has(#title[hidden]) header .cg-lang{display:none}
+html[lang=en] #goal::before{content:"Goal　"!important}
 #goal::before{content:"目標　";color:var(--accent);font-size:11px}
 #pop{font-size:12px;line-height:1.6;background:rgba(24,22,16,.62);border-radius:8px;padding:4px 10px;max-width:92vw}
 #pop .low{color:var(--warn);font-weight:800}
@@ -182,6 +186,8 @@ body.under #bHit,body.under #bBike,body.under #bHorse,body.under #bCar,body.unde
 @media (orientation:landscape) and (max-height:500px){.note{font-size:12px;padding:2px 8px}.note:nth-last-child(n+4){display:none}}
 @media (prefers-reduced-motion:reduce){.note,#banner.show{animation-duration:.01s}}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <canvas id="cv" aria-label="荒野"></canvas>
@@ -238,6 +244,7 @@ body.under #bHit,body.under #bBike,body.under #bHorse,body.under #bCar,body.unde
   <div class="mbox"><div id="dlgText"></div><div class="row"><button class="go sub" id="dlgNo" style="min-width:110px">やめる</button><button class="go" id="dlgOk" style="min-width:110px;padding:10px 24px;font-size:15px">はい</button></div></div>
 </div>
 
+<script>CG.i18n.reload = true;   // 看板の字を作り直すので、ことばを変えたらページを開き直す</script>
 <section class="scr" id="title">
   <h1>荒野開拓記<small>（仮）</small></h1>
   <div class="tbtn" id="tbtn"></div>

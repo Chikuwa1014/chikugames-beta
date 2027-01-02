@@ -56,6 +56,7 @@ a{color:inherit}
 .brand svg{width:34px;height:34px;flex:none}
 .brand b{font-family:var(--f-body);font-weight:800;font-size:18px;letter-spacing:.02em}
 .brand small{display:block;font-family:var(--f-display);font-weight:600;font-size:11px;letter-spacing:.18em;color:var(--muted);line-height:1}
+.top .cg-lang{margin-left:auto}
 .toplink{font-size:14px;color:var(--muted);text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line)}
 .toplink:hover{color:var(--ink);border-color:var(--muted)}
 
@@ -130,6 +131,8 @@ footer a:hover{color:var(--ink)}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.card:hover{transform:none}}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="./common/v1/i18n.js"></script><script src="./common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <header class="top">
@@ -138,6 +141,7 @@ footer a:hover{color:var(--ink)}
       <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#C9772E"/><circle cx="16" cy="16" r="12" fill="#E9A55B"/><path d="M8 11.5c2-.6 3.4-.3 4.6.6M19.5 22c1.6.4 3 .2 4.3-.7" stroke="#B5651F" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle cx="16" cy="16" r="6.2" fill="#FFF6EA"/></svg>
       <span><b>ちくわゲームズβ</b><small>CHIKUWA GAMES BETA</small></span>
     </a>
+    <button type="button" class="cg-lang"></button>
     <a class="toplink" href="https://games.chikuwa-hookah.com/">ちくわゲームズへ</a>
   </div>
 </header>

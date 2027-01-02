@@ -4,7 +4,7 @@
    座標：x 東、z 北、y 上（メートル）。猫は足元（y）が基準。 */
 (function () {
   const NP = window.NP = window.NP || {};
-  NP.VERSION = 'β0.4.0';
+  NP.VERSION = 'β0.5.0';
   NP.SAVE_KEY = 'nekoparadise-save';
   NP.SAVE_VER = 1;
 

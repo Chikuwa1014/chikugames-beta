@@ -123,10 +123,12 @@ button.danger{color:#FFB4AA;border-color:#6A2F2B}
 .toggle{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:10px}
 .toggle input{width:20px;height:20px}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <main>
-  <div class="topbar"><span class="muted">β版</span><span class="ver" id="verLabel"></span></div>
+  <div class="topbar"><span class="muted">β版</span><button type="button" class="cg-lang"></button><span class="ver" id="verLabel"></span></div>
 
   <!-- 年齢確認 -->
   <section id="sGate" class="screen" hidden>
@@ -253,8 +255,9 @@ button.danger{color:#FFB4AA;border-color:#6A2F2B}
    ボクセルのオリジナルキャラを作ってデータベースファイルに保存し、
    クイズに正解するたびに装飾パーツを1つずつ脱がせる（下着姿まで）
    ========================================================== */
-const VERSION = 'β0.1.0';
+const VERSION = 'β0.2.0';
 const HISTORY = [
+  ['β0.2.0', '2027-01-01', '英語版モードを追加。「English」のボタンで、日本語と英語を切りかえられる。'],
   ['β0.1.0', '2026-10-24', 'ベータ版として公開。細かいボクセル（一辺4倍）のキャラ作成（体型・身長のスライダー、部位ごとの装飾パーツ、下着の色）、データベースファイルの書き出しと読み込み、コレクション、クイズ、ショップでの装飾パーツの解放'],
 ];
 

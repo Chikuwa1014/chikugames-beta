@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<title>ちいさなお店 - 商品販売シミュレーター</title>
+<link rel="stylesheet" href="css/style.css">
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
+</head>
+<body>
+<div id="dfc" style="display:none"><div class="dfin"><div class="dfhd"><div class="dflogo">🏪</div><h1>ちいさなお店</h1><h2>難易度を選んでください</h2><button type="button" class="cg-lang"></button></div><label class="dftut"><input type="checkbox" id="tutoff"><span>遊び方（チュートリアル）を表示しない</span></label><button class="big df" data-a="diff" data-v="easy"><span class="dfi">🌱</span>イージー<div class="meta">病気なし・月収不要。資金に余裕あり、イベントも少なめ。融資・粗利率の調整はできません。</div></button><button class="big df" data-a="diff" data-v="normal"><span class="dfi">☀️</span>ノーマル<div class="meta">病気あり・自分の月収あり。やや優しめ。融資・粗利率の調整はできません。</div></button><button class="big df" data-a="diff" data-v="hard"><span class="dfi">🔥</span>ハード<div class="meta">全機能解放（融資・粗利率の調整も可）。標準の難しさ。</div></button><button class="big df" data-a="diff" data-v="inferno"><span class="dfi">👹</span>インフェルノ<div class="meta">全機能解放。より厳しく、イベント発生率が約15倍。融資の利子も高め。</div></button><div class="card" id="cgMoveD" style="margin-top:16px"><div class="meta">前のアドレス・別の端末で遊んでいたお店は、ここから引っ越せます。</div></div></div></div>
+<div class="awning"></div>
+<div class="money" id="m"></div>
+<div class="meta" id="dt"></div>
+<details open class="card shop"><summary><span class="shn" title="店の様子（タップで開け閉め）">🏪</span><span id="ph"></span><button type="button" class="hp" data-a="help" data-k="phase" aria-label="説明">?</button><span id="pw" class="pw"></span></summary><canvas id="px" width="240" height="115"></canvas></details>
+<div id="sp" style="display:none"></div>
+<div class="sd" id="sd"></div>
+<div class="card"><div class="gr"><b>購買欲<button type="button" class="hp" data-a="help" data-k="gauge" aria-label="説明">?</button></b><div class="bar g"><i id="gb"></i></div><span id="gl"></span></div><div class="gr"><b>ノルマ<button type="button" class="hp" data-a="help" data-k="quota" aria-label="説明">?</button></b><div class="bar" id="qb"><i id="qi"></i></div><span id="ql"></span></div><div class="gr"><b>幸福度<button type="button" class="hp" data-a="help" data-k="happy" aria-label="説明">?</button></b><div class="bar"><i id="hb"></i></div><span id="hp"></span></div><details class="dtl" id="dtl"><summary id="dsum"></summary><div class="meta" id="hs"></div><div class="meta"><span id="fe"></span> / <span id="qd"></span></div><div class="meta" id="qx"></div></details></div>
+
+
+<div id="act"></div>
+<div class="log" id="lg"></div>
+<div id="pn"></div><div id="mg"></div><details class="card" id="mny"><summary>💰 お金の管理（融資・預金・粗利率・月収）</summary><div id="mnyA"></div><div id="mnyB"></div></details>
+<h2>陳列棚</h2>
+<div class="grid" id="sh"></div>
+<h2>投資</h2>
+<div id="up"></div>
+<div id="co"></div>
+<div class="card lngc"><b>🌐 ことば / Language</b><button type="button" class="cg-lang"></button></div>
+<div class="card thc" id="thc"></div>
+<div class="card tutc" id="tutc"><b>📖 遊び方</b><div class="meta">ちくわくんが、画面のどこで何をするのかを順に案内します。</div><button class="alt" data-a="tutorial">📖 遊び方を見る</button><button class="alt" data-a="tutco" id="tutcob" hidden>🏢 会社の遊び方を見る</button></div>
+<div class="card clrc" id="clrc" hidden><b>🏆 クリア</b><div class="meta">累計売上1兆円・5店舗・預金1,000億円・営業50年をそろえた記念です。</div><button class="alt" data-a="clrshow">🏆 クリア演出をもう一度見る</button></div>
+<div class="card v1c" id="v1c"><b>🕰 前の画面（ver.1）で遊ぶ</b><div class="meta">v1.5.4 までの見た目で遊べます。セーブは同じなので、どちらの画面でも続きから遊べます（同じ端末・同じアドレスのとき）。</div><a class="v1l" href="./v1/">ver.1 の画面を開く</a></div>
+<div class="card" id="svd"></div><input type="file" id="svf" accept=".json,application/json" hidden>
+<div class="card" id="cgMove"></div>
+<div class="card" id="dbg"></div>
+<div class="card rst"><b>🔄 最初からやり直す</b><div class="meta">今のお店をたたんで、難易度えらびからやり直します。セーブデータを残したいときは、先に書き出してください。</div><button class="big rstb" data-a="reset">最初からやり直す</button></div>
+<div class="card chg" id="chg"></div>
+<div class="foot"><div class="ver" id="ver"></div></div>
+<!-- ちくわゲームズ共通部品（common/v1）。build.py・make-artifact.py が中に埋め込む -->
+<script src="../common/v1/core.js"></script>
+<script src="../common/v1/share.js"></script>
+<script src="../common/v1/save.js"></script>
+<script src="../common/v1/move.js"></script>
+<script src="../common/v1/debug.js"></script>
+<script src="../common/v1/ad.js"></script>
+<script src="js/data.js"></script>
+<script src="js/util.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/state.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/events.js"></script>
+<script src="js/company.js"></script>
+<script src="js/styles.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/town.js"></script>
+<script src="js/pixel.js"></script>
+<script src="js/pixelfx.js"></script>
+<script src="js/share.js"></script>
+<script src="js/save.js"></script>
+<script src="js/amazake.js"></script>
+<script src="js/adgame.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/clear.js"></script>
+<script src="js/builder.js"></script>
+<script src="js/achv.js"></script>
+<script src="js/debuglog.js"></script>
+<script src="js/tutorial.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -84,6 +84,8 @@ header a{color:var(--muted);text-decoration:none}
 .stats span:nth-child(even){text-align:right}
 .badge{font-size:11px;color:var(--gold);border:1px solid var(--gold);border-radius:6px;padding:0 6px}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <div id="app">
@@ -152,7 +154,7 @@ header a{color:var(--muted);text-decoration:none}
    リズム（3レーン）で「押し出し！／はっけい！／お漏らし💦」を判定し、
    お相撲さんがシコを踏みながらママのもとへ進む。コードの地図は ikuiku-sumo/CLAUDE.md
    ===================================================================== */
-const VERSION = 'β0.3.3';
+const VERSION = 'β0.4.0';
 CG.init({ game: 'ikuiku-sumo', title: 'いくいく！雲紅亭珍光〜すもう編〜', version: VERSION });
 
 /* ---- 調整用の数値（バランスはここだけ直す） ---- */

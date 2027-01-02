@@ -106,7 +106,11 @@ body.born #skip{display:none}
 @media (orientation:portrait){body.touch #rotate{display:flex}}
 @media (prefers-reduced-motion:reduce){.note,.ph{animation-duration:.01s}}
 @media (orientation:landscape) and (max-height:480px){.how{font-size:11px;line-height:1.7;padding:5px 12px}.scr{gap:8px}.go{padding:10px 36px;font-size:16px}}
+/* 英語版モードの切りかえは、タイトルの間だけ出す */
+body:has(#title[hidden]) header .cg-lang{display:none}
 </style>
+<!-- 英語版モード：画面の日本語を辞書（en.js）で英語に置きかえる -->
+<script src="../common/v1/i18n.js"></script><script src="../common/v1/en.js"></script><script src="./en.js"></script>
 </head>
 <body>
 <canvas id="cv" aria-label="猫の島"></canvas>
