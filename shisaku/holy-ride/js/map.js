@@ -1,7 +1,7 @@
 /* 画面の絵：題名のコース地図（等高線と道のり）と、結果の「滑った跡」。どちらも SVG。
    MAP＝実際のコースの、まん中の線の x（30 m おき）・標高差・ジャンプ台の数・崖 [道のり, 高さ]。コースを変えたら dev/ui.cjs が ずれを知らせる */
 (function () {
-  const HR = window.HR, N = '#0b1626', V = '#e2331f', P = '#f5f8f9', $ = id => document.getElementById(id), LOOK = HR.look = {}, LEN = 3420, STEP = 30, BASE = 3;
+  const HR = window.HR, N = 'var(--ink)', V = 'var(--rl)', P = 'var(--snow)', $ = id => document.getElementById(id), LOOK = HR.look = {}, LEN = 3420, STEP = 30, BASE = 3;
   const MAP = LOOK.MAP = {
     dawn: { drop: 1086, kick: 14, cliff: [], x: [0,1,5,10,14,17,17,15,13,13,14,17,20,23,24,24,22,17,10,1,-9,-19,-27,-32,-35,-35,-33,-28,-22,-16,-11,-7,-5,-4,-5,-6,-6,-6,-4,0,6,13,21,28,34,38,39,36,31,24,15,6,-2,-8,-12,-14,-14,-9,-8,-7,-7,-7,-9,-12,-15,-18,-20,-20,-19,-17,-12,-6,0,8,18,25,29,31,30,27,22,18,14,12,10,11,12,14,15,15,13,8,2,-3,-5,-4,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
     kemono: { drop: 1219, kick: 13, cliff: [[1870,15],[2650,17]], x: [0,1,5,10,14,17,17,15,13,13,14,15,13,18,26,30,28,19,5,-6,-14,-17,-20,-26,-34,-40,-40,-31,-22,-16,-11,-7,-5,-4,-5,-6,-6,-6,-4,0,6,13,22,36,41,37,31,28,28,28,24,12,-3,-16,-21,-17,-9,-5,-9,-11,-10,-11,-14,-18,-23,-27,-30,-31,-30,-26,-19,-8,3,7,12,20,29,36,37,30,19,11,9,12,11,11,12,14,15,15,13,8,2,-3,-5,-4,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
@@ -19,7 +19,7 @@
     return d;
   }
   const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + f1(p[0]) + ' ' + f1(p[1])).join(''), route = f => { const a = []; for (let s = 0; s <= LEN; s += STEP) a.push(f(s)); return path(a); };
-  const tag = (d, c, w, x = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${x}/>`;
+  const tag = (d, c, w, x = '') => `<path d="${d}" fill="none" style="stroke:${c}" stroke-width="${w}" ${x}/>`;
 
   // ---------- 題名の地図 ----------
   let pkY = 0, pkL = [0, 0], ck = '', cd = '', last = null;
@@ -31,11 +31,11 @@
     const free = []; for (let x = cx; x <= W + (pt ? 12 : H * .5); x += 6) { const q = (x - cx) / k; free.push([x, y0 - 3 + 5 * Math.sin(q * .075) * Math.min(1, q / 30) - q * .03]); }
     const D = {}; for (const id in F) D[id] = route(F[id]); D.free = path(free); { const p = F.dawn(LEN * (pt ? .76 : .5)), x1 = pt ? W * .045 : cx - sp * 1.9, yy = pt ? y1 + 5 : p[1] + 12; pkL = [x1, yy]; D.park = path([0, .2, .4, .6, .8, 1].map(t => [p[0] + (x1 - p[0]) * t, p[1] + (yy - p[1]) * Math.pow(t, .8) + 5 * Math.sin(t * 9)])); pkY = p[1]; }
     const key = [W, H, LV].join(); if (key !== ck) { ck = key; cd = contours(Object.values(F), pt ? W : W + H * .5, H, y0, y1, k); }
-    let h = tag(cd, '#a9bac6', .9) + `<path d="M0 ${H}L${W * 2} ${f1(H - dr * 2)}V${H + 24}H0Z" fill="${P}"/>`; const c = o.cur, m = MAP[c];
-    for (const id in D) if (id !== c) h += tag(D[id], P, 9) + tag(D[id], o.open(id) ? N : '#8496a3', o.open(id) ? 2.6 : 1.8, id === 'free' ? 'stroke-dasharray="9 5"' : '');
+    let h = tag(cd, 'var(--con)', .9) + `<path d="M0 ${H}L${W * 2} ${f1(H - dr * 2)}V${H + 24}H0Z" style="fill:${P}"/>`; const c = o.cur, m = MAP[c];
+    for (const id in D) if (id !== c) h += tag(D[id], P, 9) + tag(D[id], o.open(id) ? N : 'var(--dim)', o.open(id) ? 2.6 : 1.8, id === 'free' ? 'stroke-dasharray="9 5"' : '');
     h += tag(D[c], P, 13) + tag(D[c], V, 7, c === 'free' ? 'class="fl" stroke-dasharray="16 6"' : 'class="dr" pathLength="1"');
-    if (m) { let ly = -99; m.cliff.forEach(q => { const p = F[c](q[0]); h += `<path d="M${f1(p[0] - 13)} ${f1(p[1] + 4)}L${f1(p[0] + 13)} ${f1(p[1] - 4)}" stroke="${N}" stroke-width="5"/>`; if (p[1] - ly < 15) return; ly = p[1]; h += `<text x="${f1(p[0] - 18)}" y="${f1(p[1] + 7)}" text-anchor="end" font-size="13" fill="${N}" stroke="${P}" stroke-width="5" paint-order="stroke">${q[1]}m</text>`; }); }
-    for (const id in D) if (o.open(id)) h += tag(D[id], '#0000', 40, `data-k="${id}" style="cursor:pointer;pointer-events:stroke"`);
+    if (m) { let ly = -99; m.cliff.forEach(q => { const p = F[c](q[0]); h += `<path d="M${f1(p[0] - 13)} ${f1(p[1] + 4)}L${f1(p[0] + 13)} ${f1(p[1] - 4)}" style="stroke:${N}" stroke-width="5"/>`; if (p[1] - ly < 15) return; ly = p[1]; h += `<text x="${f1(p[0] - 18)}" y="${f1(p[1] + 7)}" text-anchor="end" font-size="13" style="fill:${N};stroke:${P}" stroke-width="5" paint-order="stroke">${q[1]}m</text>`; }); }
+    for (const id in D) if (o.open(id)) h += tag(D[id], '#0000', 40, `data-k="${id}"`);
     $('mpS').setAttribute('viewBox', `0 0 ${W} ${H}`); $('mpS').innerHTML = h;
     const at = { free: { right: 14, y: y0 - 22 }, park: { left: pt ? 14 : pkL[0], y: pkL[1] - (pt ? 27 : 22) } };
     // 難易度の札は、線の上に高さを互いちがいにして置く（となりと押しまちがえないように）
@@ -50,8 +50,8 @@
     const n = A.length, H = Math.max(120, n * 50 + 8), cx = 58, st = Math.max(1, Math.floor(T.length / 130)), Q = T.filter((q, i) => i % st === 0 || i === T.length - 1), mid = Q.reduce((a, q) => a + q[1], 0) / Q.length, dev = Math.max(12, ...Q.map(q => Math.abs(q[1] - mid))), X = x => cx + (x - mid) / dev * 42, Y = s => HR.clamp(s / L, 0, 1) * H;
     const px = s => { let i = 0; while (i < T.length - 1 && T[i + 1][0] < s) i++; return X(T[i][1]); }, line = path(Q.map(q => [X(q[1]), Y(q[0])])), f = s => { const i = Math.min(Q.length - 1, Math.round(s / LEN * (Q.length - 1))); return [X(Q[i][1]), 0]; };
     const y = A.map(q => HR.clamp(Y(q.s), 16, H - 34)); for (let i = 1; i < n; i++) y[i] = Math.max(y[i], y[i - 1] + 46); for (let i = n - 1, m = H - 26; i >= 0; i--) { y[i] = Math.min(y[i], m); m = y[i] - 46; }
-    let h = tag(contours([f], W, H, 0, H, 1), '#c3cfd7', .9) + tag(line, P, 13) + tag(line, N, 5, 'class="dr" pathLength="1"'); const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    A.forEach((q, i) => { const b = r.best && q.pt === r.best.pt && q.name === r.best.name, c = b ? V : N, x = px(q.s), u = HR.ui.split(q.name), a = u.num ? [u.lead, u.dir].filter(Boolean).join(' ') + (u.dir && HR.lang === 'ja' ? '' : ' ') + u.num : u.main, w = W - 224, cw = t => [...t].reduce((k, ch) => k + (ch > '\u2e80' ? 1 : .6), 0), fs = Math.min(b ? 28 : 19, w / cw(a)), sub = u.kind; h += `<g class="in" style="animation-delay:${(.25 + i * .13).toFixed(2)}s">` + tag(`M${f1(x)} ${f1(Y(q.s))}L112 ${f1(y[i])}H122`, c, 2) + tag(`M${f1(x - 9)} ${f1(Y(q.s) + 3)}L${f1(x + 9)} ${f1(Y(q.s) - 3)}`, c, 9) + `<g fill="${c}" stroke="${P}" stroke-width="6" paint-order="stroke"><text x="128" y="${f1(y[i] + fs * .34)}" font-size="${f1(fs)}">${esc(a)}</text><text x="${W - 4}" y="${f1(y[i] + (b ? 8 : 6))}" text-anchor="end" font-size="${b ? 23 : 18}">${q.pt.toLocaleString()}</text><text x="128" y="${f1(y[i] + (b ? 28 : 22))}" font-size="${f1(Math.min(13, (W - 136) / Math.max(1, cw(sub))))}" style="font-weight:500">${esc(sub)}</text></g></g>`; });
+    let h = tag(contours([f], W, H, 0, H, 1), 'var(--con2)', .9) + tag(line, P, 13) + tag(line, N, 5, 'class="dr" pathLength="1"'); const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    A.forEach((q, i) => { const b = r.best && q.pt === r.best.pt && q.name === r.best.name, c = b ? V : N, x = px(q.s), u = HR.ui.split(q.name), a = u.num ? [u.lead, u.dir].filter(Boolean).join(' ') + (u.dir && HR.lang === 'ja' ? '' : ' ') + u.num : u.main, w = W - 224, cw = t => [...t].reduce((k, ch) => k + (ch > '\u2e80' ? 1 : .6), 0), fs = Math.min(b ? 28 : 19, w / cw(a)), sub = u.kind; h += `<g class="in" style="animation-delay:${(.25 + i * .13).toFixed(2)}s">` + tag(`M${f1(x)} ${f1(Y(q.s))}L112 ${f1(y[i])}H122`, c, 2) + tag(`M${f1(x - 9)} ${f1(Y(q.s) + 3)}L${f1(x + 9)} ${f1(Y(q.s) - 3)}`, c, 9) + `<g style="fill:${c};stroke:${P}" stroke-width="6" paint-order="stroke"><text x="128" y="${f1(y[i] + fs * .34)}" font-size="${f1(fs)}">${esc(a)}</text><text x="${W - 4}" y="${f1(y[i] + (b ? 8 : 6))}" text-anchor="end" font-size="${b ? 23 : 18}">${q.pt.toLocaleString()}</text><text x="128" y="${f1(y[i] + (b ? 28 : 22))}" font-size="${f1(Math.min(13, (W - 136) / Math.max(1, cw(sub))))}" style="font-weight:500">${esc(sub)}</text></g></g>`; });
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${h}</svg>`;
   };
   let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!$('title').hidden) LOOK.map(); if (!$('result').hidden && LOOK.res) LOOK.trace(LOOK.res); }, 120); });
